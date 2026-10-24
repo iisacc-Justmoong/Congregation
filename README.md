@@ -1,5 +1,7 @@
 # Congregation 1.0.0
 
+[Windows 빌드 및 실행](docs/WindowsBuildAndRun.md)
+
 Congregation 1.0.0 is a private, local-first raster drawing app built with Qt 6 and
 QML. It provides a focused desktop canvas for drawing, handwriting, layered
 raster editing, and PSD-compatible import and export without accounts,
