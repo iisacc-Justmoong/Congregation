@@ -1,0 +1,70 @@
+import panel congregation.ui.InspectorPanelBackend
+
+Window {
+    VStack(id: "glyph-inspector", spacing: Metric.space16, padding: Metric.space8, alignment: .stretch, flex: 1) {
+        Label(text: panel.title, fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {},
+        ScrollView(id: "glyph-inspector-scroll", width: Metric.inspectorWidth - 2 * Metric.space8, flex: 1) {
+            VStack(spacing: Metric.space16, alignment: .stretch) {
+                VStack(spacing: Metric.space8, alignment: .stretch) {
+                    Label(text: "Font", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {},
+                    HStack(id: "glyph-family-row", height: Metric.size20, spacing: Metric.space8, alignment: .center) {
+                        Label(text: "Family", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {},
+                        ComboBox(text: "Pretendard", arrow: .down, enabled: true, width: Metric.size94) {},
+                    },
+                    HStack(id: "glyph-style-row", height: Metric.size20, spacing: Metric.space8, alignment: .center) {
+                        Label(text: "Style", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {},
+                        ComboBox(text: "Regular", arrow: .down, enabled: true, width: Metric.size72 + Metric.stroke1) {},
+                    },
+                    HStack(height: Metric.size22, spacing: Metric.space8, alignment: .center) {
+                        Label(text: "Search", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {},
+                        InputField(id: "glyph-search", placeholder: "Search glyphs", readOnly: true, enabled: true, width: Metric.size200 + Metric.space6, size: .compact, surface: .rounded) {},
+                    },
+                },
+                VStack(spacing: Metric.space8, alignment: .stretch) {
+                    Label(text: "Glyphs", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {},
+                    HStack(spacing: Metric.space8, alignment: .center) {
+                        VStack(id: "glyph-cell-A", width: Metric.size48, height: Metric.size32 + Metric.space8, alignment: .center, backgroundColor: Color.surfacePanel) { Spacer() {}, Label(id: "glyph-sample-A", text: "A", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {}, Spacer() {}, },
+                        VStack(id: "glyph-cell-B", width: Metric.size48, height: Metric.size32 + Metric.space8, alignment: .center, backgroundColor: Color.surfacePanel) { Spacer() {}, Label(id: "glyph-sample-B", text: "B", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {}, Spacer() {}, },
+                        VStack(id: "glyph-cell-C", width: Metric.size48, height: Metric.size32 + Metric.space8, alignment: .center, backgroundColor: Color.surfacePanel) { Spacer() {}, Label(id: "glyph-sample-C", text: "C", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {}, Spacer() {}, },
+                        VStack(id: "glyph-cell-D", width: Metric.size48, height: Metric.size32 + Metric.space8, alignment: .center, backgroundColor: Color.surfacePanel) { Spacer() {}, Label(id: "glyph-sample-D", text: "D", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {}, Spacer() {}, },
+                        VStack(id: "glyph-cell-E", width: Metric.size48, height: Metric.size32 + Metric.space8, alignment: .center, backgroundColor: Color.surfacePanel) { Spacer() {}, Label(id: "glyph-sample-E", text: "E", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {}, Spacer() {}, },
+                        VStack(id: "glyph-cell-F", width: Metric.size48, height: Metric.size32 + Metric.space8, alignment: .center, backgroundColor: Color.surfacePanel) { Spacer() {}, Label(id: "glyph-sample-F", text: "F", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {}, Spacer() {}, },
+                    },
+                    HStack(spacing: Metric.space8, alignment: .center) {
+                        VStack(id: "glyph-cell-G", width: Metric.size48, height: Metric.size32 + Metric.space8, alignment: .center, backgroundColor: Color.surfacePanel) { Spacer() {}, Label(id: "glyph-sample-G", text: "G", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {}, Spacer() {}, },
+                        VStack(id: "glyph-cell-H", width: Metric.size48, height: Metric.size32 + Metric.space8, alignment: .center, backgroundColor: Color.surfacePanel) { Spacer() {}, Label(id: "glyph-sample-H", text: "H", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {}, Spacer() {}, },
+                        VStack(id: "glyph-cell-I", width: Metric.size48, height: Metric.size32 + Metric.space8, alignment: .center, backgroundColor: Color.surfacePanel) { Spacer() {}, Label(id: "glyph-sample-I", text: "I", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {}, Spacer() {}, },
+                        VStack(id: "glyph-cell-J", width: Metric.size48, height: Metric.size32 + Metric.space8, alignment: .center, backgroundColor: Color.surfacePanel) { Spacer() {}, Label(id: "glyph-sample-J", text: "J", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {}, Spacer() {}, },
+                        VStack(id: "glyph-cell-K", width: Metric.size48, height: Metric.size32 + Metric.space8, alignment: .center, backgroundColor: Color.surfacePanel) { Spacer() {}, Label(id: "glyph-sample-K", text: "K", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {}, Spacer() {}, },
+                        VStack(id: "glyph-cell-L", width: Metric.size48, height: Metric.size32 + Metric.space8, alignment: .center, backgroundColor: Color.surfacePanel) { Spacer() {}, Label(id: "glyph-sample-L", text: "L", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {}, Spacer() {}, },
+                    },
+                    HStack(spacing: Metric.space8, alignment: .center) {
+                        VStack(id: "glyph-cell-M", width: Metric.size48, height: Metric.size32 + Metric.space8, alignment: .center, backgroundColor: Color.surfacePanel) { Spacer() {}, Label(id: "glyph-sample-M", text: "M", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {}, Spacer() {}, },
+                        VStack(id: "glyph-cell-N", width: Metric.size48, height: Metric.size32 + Metric.space8, alignment: .center, backgroundColor: Color.surfacePanel) { Spacer() {}, Label(id: "glyph-sample-N", text: "N", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {}, Spacer() {}, },
+                        VStack(id: "glyph-cell-O", width: Metric.size48, height: Metric.size32 + Metric.space8, alignment: .center, backgroundColor: Color.surfacePanel) { Spacer() {}, Label(id: "glyph-sample-O", text: "O", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {}, Spacer() {}, },
+                        VStack(id: "glyph-cell-P", width: Metric.size48, height: Metric.size32 + Metric.space8, alignment: .center, backgroundColor: Color.surfacePanel) { Spacer() {}, Label(id: "glyph-sample-P", text: "P", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {}, Spacer() {}, },
+                        VStack(id: "glyph-cell-Q", width: Metric.size48, height: Metric.size32 + Metric.space8, alignment: .center, backgroundColor: Color.surfacePanel) { Spacer() {}, Label(id: "glyph-sample-Q", text: "Q", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {}, Spacer() {}, },
+                        VStack(id: "glyph-cell-R", width: Metric.size48, height: Metric.size32 + Metric.space8, alignment: .center, backgroundColor: Color.surfacePanel) { Spacer() {}, Label(id: "glyph-sample-R", text: "R", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {}, Spacer() {}, },
+                    },
+                    HStack(spacing: Metric.space8, alignment: .center) {
+                        VStack(id: "glyph-cell-S", width: Metric.size48, height: Metric.size32 + Metric.space8, alignment: .center, backgroundColor: Color.surfacePanel) { Spacer() {}, Label(id: "glyph-sample-S", text: "S", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {}, Spacer() {}, },
+                        VStack(id: "glyph-cell-T", width: Metric.size48, height: Metric.size32 + Metric.space8, alignment: .center, backgroundColor: Color.surfacePanel) { Spacer() {}, Label(id: "glyph-sample-T", text: "T", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {}, Spacer() {}, },
+                        VStack(id: "glyph-cell-U", width: Metric.size48, height: Metric.size32 + Metric.space8, alignment: .center, backgroundColor: Color.surfacePanel) { Spacer() {}, Label(id: "glyph-sample-U", text: "U", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {}, Spacer() {}, },
+                        VStack(id: "glyph-cell-V", width: Metric.size48, height: Metric.size32 + Metric.space8, alignment: .center, backgroundColor: Color.surfacePanel) { Spacer() {}, Label(id: "glyph-sample-V", text: "V", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {}, Spacer() {}, },
+                        VStack(id: "glyph-cell-W", width: Metric.size48, height: Metric.size32 + Metric.space8, alignment: .center, backgroundColor: Color.surfacePanel) { Spacer() {}, Label(id: "glyph-sample-W", text: "W", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {}, Spacer() {}, },
+                        VStack(id: "glyph-cell-X", width: Metric.size48, height: Metric.size32 + Metric.space8, alignment: .center, backgroundColor: Color.surfacePanel) { Spacer() {}, Label(id: "glyph-sample-X", text: "X", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {}, Spacer() {}, },
+                    },
+                    HStack { Label(text: "Latin", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {}, Label(text: "A  B  C  D  E", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold) {}, },
+                    HStack { Label(text: "Numerals", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {}, Label(text: "0  1  2  3  4", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold) {}, },
+                    HStack { Label(text: "Symbols", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {}, Label(text: "©  ®  §  ¶  •", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold) {}, },
+                },
+                VStack(spacing: Metric.space8, alignment: .stretch) {
+                    Label(text: "Selection", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {},
+                    HStack { Label(text: "Glyph", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {}, Label(text: "A", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold) {}, },
+                    HStack { Label(text: "Unicode", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {}, Label(text: "U+0041", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold) {}, },
+                    HStack { PushButton(id: "glyph-insert", text: "Insert glyph", enabled: true, width: Metric.size64 + Metric.space16 + Metric.space6 + Metric.stroke1, height: Metric.size22) {}, Spacer() {}, },
+                },
+            }
+        },
+    },
+}

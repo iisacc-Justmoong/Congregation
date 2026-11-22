@@ -1,0 +1,51 @@
+import class InspectorRow congregation.ui.InspectorPanelRow
+import panel congregation.ui.InspectorPanelBackend
+
+Window {
+    VStack(id: "brush-library", spacing: Metric.space16, padding: Metric.space8,
+           alignment: .stretch, flex: 1) {
+        Label(text: panel.title, fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {},
+        ScrollView(id: "brush-library-scroll", width: Metric.inspectorWidth - 2 * Metric.space8,
+                   height: Metric.toolScrollHeight, flex: 1) {
+            VStack(spacing: Metric.space4, alignment: .stretch) {
+                for (item in panel.rows, key: item.id, id: "brush-library-rows", spacing: Metric.space4) {
+                    VStack(spacing: Metric.space4, alignment: .stretch,
+                           topPadding: item.kind == "section" ? (item.label == "Brushes" || item.label == "Round" ? Metric.space12 : Metric.space8) :
+                                       (item.kind == "brush_search" || item.kind == "brush_source" ? Metric.space4 : Metric.space0)) {
+                        if (item.kind == "section") {
+                            Label(text: item.label, fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {}
+                        }
+                        if (item.kind == "notice") {
+                            Label(text: item.label, fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {}
+                        }
+                        if (item.kind == "brush_search") {
+                            HStack(height: Metric.size22, spacing: Metric.space8, alignment: .center) {
+                                Label(text: item.label, fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {},
+                                InputField(id: "brush-study-search", placeholder: "Search brushes", readOnly: true, enabled: true,
+                                           width: Metric.size200 + Metric.space6,
+                                           size: .compact, surface: .rounded) {},
+                            }
+                        }
+                        if (item.kind == "brush_source") {
+                            HStack(height: Metric.size20, spacing: Metric.space8, alignment: .center) {
+                                Label(text: item.label, fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {},
+                                ComboBox(id: "brush-study-source", text: "Design studies", arrow: .down, enabled: true,
+                                         width: Metric.size97) {},
+                            }
+                        }
+                        if (item.kind == "brush_study") {
+                            HStack(height: Metric.size22, spacing: Metric.space8, alignment: .center) {
+                                ListItem(id: "brush-study-item", type: .Mini, label: item.label, enabled: true,
+                                         width: Metric.inspectorWidth - 2 * Metric.space8 - Metric.size64 - Metric.space16 - Metric.space2 - Metric.space8,
+                                         height: Metric.size18 - Metric.stroke1) {},
+                                Image(id: "brush-study-preview", source: item.preview,
+                                      width: Metric.size64 + Metric.space16 + Metric.space2, height: Metric.size22,
+                                      fit: .Contain, allowEmpty: true, accessibilityName: item.label) {},
+                            }
+                        }
+                    }
+                }
+            }
+        },
+    },
+}

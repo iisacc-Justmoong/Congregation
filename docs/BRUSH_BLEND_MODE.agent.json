@@ -1,0 +1,85 @@
+{
+  "format": "iisacc.agent-document",
+  "schema_version": 1,
+  "document_id": "urn:iisacc:document:92a4928a3abf72f3cffb8adfe4e329ef0a4ae80085b46d0c764f1eee8a7d8d9f",
+  "project": {
+    "id": "urn:iisacc:project:Product%2FCongregation",
+    "name": "Congregation",
+    "root": "Product/Congregation",
+    "kind": "application"
+  },
+  "source": {
+    "path": "docs/BRUSH_BLEND_MODE.md",
+    "sha256": "c2dc1732280cd594811ca090dc0e56b0a0f96d17f7959ec1ea39f4302cbe3663",
+    "bytes": 567,
+    "line_count": 5,
+    "encoding": "utf-8",
+    "language": "ko"
+  },
+  "document": {
+    "title": "브러시 블렌딩 모드",
+    "role": "guide",
+    "authority": "markdown_source"
+  },
+  "blocks": [
+    {
+      "id": "b000001",
+      "kind": "heading",
+      "start_line": 1,
+      "end_line": 1,
+      "raw": "# 브러시 블렌딩 모드\n",
+      "level": 1,
+      "title": "브러시 블렌딩 모드"
+    },
+    {
+      "id": "b000002",
+      "kind": "blank",
+      "start_line": 2,
+      "end_line": 2,
+      "raw": "\n"
+    },
+    {
+      "id": "b000003",
+      "kind": "paragraph",
+      "start_line": 3,
+      "end_line": 3,
+      "raw": "Brush 도구의 설정에서 Normal, Multiply, Screen, Overlay를 선택한다. 이 값은 레이어 합성 모드와 별개로 브러시가 칠하는 픽셀의 합성 방식에 적용된다. 기본값은 Normal이다.\n"
+    },
+    {
+      "id": "b000004",
+      "kind": "blank",
+      "start_line": 4,
+      "end_line": 4,
+      "raw": "\n"
+    },
+    {
+      "id": "b000005",
+      "kind": "paragraph",
+      "start_line": 5,
+      "end_line": 5,
+      "raw": "선택기는 기존 `brush-blend-mode` 도구 설정을 사용한다. 설정 저장 시 다른 도구 파라미터와 함께 보존되며 `ToolSettings::brush`가 활성 브러시의 래스터라이저에 전달한다. 다른 브러시 계열의 기존 블렌딩 선택기는 해당 도구별 설정을 유지한다.\n"
+    }
+  ],
+  "outline": [
+    {
+      "block_id": "b000001",
+      "parent_id": null,
+      "level": 1,
+      "title": "브러시 블렌딩 모드",
+      "anchor": "브러시-블렌딩-모드",
+      "start_line": 1
+    }
+  ],
+  "indexes": {
+    "commands": [],
+    "links": [],
+    "tables": [],
+    "directive_candidates": []
+  },
+  "provenance": {
+    "generator": "manual",
+    "version": "1.0.0",
+    "profile": "lossless-blocks-v1",
+    "derived": true
+  }
+}

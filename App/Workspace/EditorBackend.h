@@ -11,7 +11,9 @@
 #include <utility>
 #include "Tools/ToolSettings.h"
 #include "Document/LayerCreation.h"
+#include "Document/SelectedContent.h"
 #include "Timeline/TimelineModel.h"
+#include "Workspace/InspectorSegments.h"
 #include <Agent/WorkspaceAgentClient.h>
 
 namespace congregation::ui
@@ -108,6 +110,8 @@ class EditorBackend
     virtual ~EditorBackend() { lifetime_.reset(); }
     std::shared_ptr<native::ToolSettings> parameters = std::make_shared<native::ToolSettings>();
     std::shared_ptr<native::TimelineModel> timeline = std::make_shared<native::TimelineModel>();
+    // Shared selection context; panels resolve the current object without owning the document.
+    std::shared_ptr<native::SelectedContentContext> selected_content = std::make_shared<native::SelectedContentContext>();
     ii::core::Observable<double> tool_button_extent{lvui::icon_button_defaults::extent};
     ii::core::Observable<std::string> preset{"Textured oil · Normal"}, selected_tool{"brush"}, inspected_tool{"brush"},
         document_info{"1536 × 1024 · RGB / 16-bit · sRGB"}, asset_root{""};
@@ -142,7 +146,6 @@ class EditorBackend
     void choose_tool_color_picker() { select_tool("color-picker"); }
     void choose_tool_brush() { select_tool("brush"); }
     void choose_tool_pencil() { select_tool("pencil"); }
-    void choose_tool_airbrush() { select_tool("airbrush"); }
     void choose_tool_mixer_brush() { select_tool("mixer-brush"); }
     void choose_tool_dry_brush() { select_tool("dry-brush"); }
     void choose_tool_bristle_brush() { select_tool("bristle-brush"); }
@@ -311,7 +314,7 @@ class EditorBackend
     void toggle_grid() { invoke(command, std::string{"grid"}); }
     void toggle_rulers() { invoke(command, std::string{"rulers"}); }
     void toggle_snap() { invoke(command, std::string{"snap"}); }
-    void show_document_options() { option_tab.set(2); }
+    void show_document_options() { option_tab.set(native::inspector_document); }
     [[nodiscard]] std::string timeline_status(const native::TimelinePosition& position) const {
         const auto seconds = position.rate > 0 ? double(position.frame) / position.rate : 0.0;
         return native::TimelineModel::format_time(seconds) + " / " + native::TimelineModel::format_time(position.duration);

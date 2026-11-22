@@ -93,6 +93,8 @@ public:
     explicit ToolPanelBackend(std::shared_ptr<EditorBackend>, bool expanded = false);
     ToolPanelBackend(const ToolPanelBackend&) = delete;
     ToolPanelBackend& operator=(const ToolPanelBackend&) = delete;
+    // Provide the current application selection to a tool parameter consumer.
+    [[nodiscard]] std::shared_ptr<native::SelectedContentContext> selection_context() const { return editor->selected_content; }
     [[nodiscard]] std::shared_ptr<ToolParameterRow> row(const std::string&) const;
     std::shared_ptr<EditorBackend> editor;
     const bool expanded;

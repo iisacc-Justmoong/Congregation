@@ -24,6 +24,7 @@ struct AsyncLicenseService::Worker final : std::enable_shared_from_this<Worker> 
     bool enforced;
     std::atomic_bool active{true};
     std::unique_ptr<LicenseService> service;
+    ii::runtime::TaskToken retry_timer;
     std::string device;
     std::uint64_t revision=0;
 
@@ -86,8 +87,20 @@ struct AsyncLicenseService::Worker final : std::enable_shared_from_this<Worker> 
             owner.delivered_revision_=failed_revision;
             owner.fail_to_start(std::move(reason));
         });
+        // Initialization can fail transiently while Society or its storage
+        // starts. Retry on the worker loop and continue to require a signed grant.
+        if (authority==LicenseService::Authority::society && active) {
+            (void)retry_timer.cancel();
+            const auto weak=weak_from_this();
+            auto retry=loop.after(std::chrono::seconds(3), [weak] {
+                if (auto worker=weak.lock(); worker && worker->active && !worker->service)
+                    worker->prepare();
+            });
+            if (retry) retry_timer=retry.token;
+        }
     }
     void prepare(bool restore_initial = true) {
+        (void)retry_timer.cancel();
         try {
             auto options=factory();
             if (!active) return;

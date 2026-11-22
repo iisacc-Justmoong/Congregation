@@ -1,0 +1,42 @@
+import panel congregation.ui.NavigatorInspectorBackend
+
+Window {
+    VStack(id: "navigator-inspector", spacing: Metric.space16, padding: Metric.space8, alignment: .stretch, flex: 1) {
+        Label(text: "Navigator", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {},
+        ScrollView(id: "navigator-inspector-scroll", width: Metric.inspectorWidth - 2 * Metric.space8, flex: 1) {
+            VStack(spacing: Metric.space16, alignment: .stretch) {
+                VStack(spacing: Metric.space8, alignment: .stretch) {
+                    Label(text: "Navigator", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {},
+                    Image(id: "navigator-sample", source: panel.preview, width: Metric.inspectorWidth - 2 * Metric.space8,
+                          height: Metric.size160, fit: .Stretch, allowEmpty: true,
+                          accessibilityName: "Example overview; not the current canvas") {},
+                    HStack { Label(text: "Document", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {}, Label(text: "Current canvas", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold) {}, },
+                    HStack { Label(text: "Preview", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {}, Label(text: "Viewport overview", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold) {}, },
+                    HStack { PushButton(id: "navigator-fit", text: "Fit canvas", onClick: panel.fit) {}, Spacer() {}, },
+                },
+                VStack(spacing: Metric.space8, alignment: .stretch) {
+                    Label(text: "View", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {},
+                    HStack { Label(text: "Zoom", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {}, Label(id: "navigator-zoom", text: panel.zoom, fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold) {}, },
+                    HStack {
+                        Slider(from: 0, to: 1, value: 0.5, enabled: true, width: Metric.inspectorWidth - 4 * Metric.space8, size: .mini) {},
+                        Spacer() {},
+                    },
+                    HStack(height: Metric.size22, alignment: .center) {
+                        Label(text: "Rotation", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {},
+                        InputField(id: "navigator-rotation", text: "—", readOnly: true, enabled: true, width: Metric.size200 + Metric.space6, size: .compact, surface: .rounded) {},
+                    },
+                    HStack(id: "navigator-flip-row", height: Metric.size20, alignment: .center) {
+                        Label(text: "Flip", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {},
+                        ComboBox(id: "navigator-flip", text: "—", arrow: .down, enabled: true, width: Metric.size60 - Metric.stroke1) {},
+                    },
+                },
+                VStack(spacing: Metric.space8, alignment: .stretch) {
+                    Label(text: "Position", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {},
+                    HStack { Label(text: "X", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {}, Label(text: "—", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold) {}, },
+                    HStack { Label(text: "Y", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {}, Label(text: "—", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold) {}, },
+                    HStack { PushButton(id: "navigator-reset", text: "Reset view", onClick: panel.reset) {}, Spacer() {}, },
+                },
+            }
+        },
+    },
+}

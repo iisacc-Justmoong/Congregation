@@ -171,9 +171,9 @@ constexpr ExpectedRow layer_rows[]{
 
 constexpr ExpectedRow sequence_rows[]{
     {"Sequence Settings…"}, {},
-    {.title="Render Effects In to Out", .key="\r", .meta=false},
-    {"Render In to Out"}, {"Render Selection"}, {"Render Audio"},
-    {"Delete Render Files"}, {"Delete Render Files In to Out"}, {},
+    {.title="Render Effects in Work Area", .key="\r", .meta=false},
+    {"Render Entire Work Area"}, {"Render Selection"}, {"Render Audio"},
+    {"Delete Render Files"}, {"Delete Work Area Render Files"}, {},
     {.title="Match Frame", .key="f", .meta=false},
     {.title="Reverse Match Frame", .key="r", .shift=true, .meta=false}, {},
     {.title="Add Edit", .key="k"}, {.title="Add Edit to All Tracks", .key="k", .shift=true},
@@ -181,13 +181,14 @@ constexpr ExpectedRow sequence_rows[]{
     {.title="Extend Selected Edit to Playhead", .key="e", .meta=false}, {},
     {.title="Apply Video Transition", .key="d"}, {.title="Apply Audio Transition", .key="d", .shift=true},
     {.title="Apply Default Transitions to Selection", .key="d", .shift=true, .meta=false}, {},
-    {.title="Lift", .key=";", .meta=false}, {"Extract"}, {},
+    {.title="Lift", .key=";", .meta=false}, {.title="Extract", .key="'", .meta=false}, {},
     {.title="Zoom In", .key="=", .meta=false}, {.title="Zoom Out", .key="-", .meta=false}, {},
     {"Close Gap"}, {.title="Go to Gap", .child_title=unavailable}, {},
     {.title="Snap in Timeline", .key="s", .meta=false}, {"Linked Selection"},
     {"Selection Follows Playhead"}, {"Show Through Edits"}, {},
     {"Normalize Mix Track…"}, {}, {.title="Make Subsequence", .key="u", .shift=true, .meta=false}, {},
-    {"Auto Reframe Sequence…"},
+    {"Auto Reframe Sequence…"}, {"Transcribe Sequence…"}, {"Simplify Sequence…"}, {},
+    {"Add Tracks…"}, {"Delete Tracks…"}, {}, {.title="Captions", .child_title=unavailable},
 };
 
 constexpr ExpectedRow image_rows[]{

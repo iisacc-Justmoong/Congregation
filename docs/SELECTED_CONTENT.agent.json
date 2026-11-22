@@ -1,0 +1,113 @@
+{
+  "format": "iisacc.agent-document",
+  "schema_version": 1,
+  "document_id": "urn:iisacc:document:3fb24e6dc9040bc75ac595c78cd9d30159966448d2e49377b00c7599fcf160c4",
+  "project": {
+    "id": "urn:iisacc:project:Product%2FCongregation",
+    "name": "Congregation",
+    "root": "Product/Congregation",
+    "kind": "application"
+  },
+  "source": {
+    "path": "docs/SELECTED_CONTENT.md",
+    "sha256": "b81de00ad9d673b1ba146d960911a41d031c3716b6a85d661450bdb66610adbc",
+    "bytes": 1933,
+    "line_count": 9,
+    "encoding": "utf-8",
+    "language": "ko"
+  },
+  "document": {
+    "title": "선택 콘텐츠 컨텍스트",
+    "role": "guide",
+    "authority": "markdown_source"
+  },
+  "blocks": [
+    {
+      "id": "b000001",
+      "kind": "heading",
+      "start_line": 1,
+      "end_line": 1,
+      "raw": "# 선택 콘텐츠 컨텍스트\n",
+      "level": 1,
+      "title": "선택 콘텐츠 컨텍스트"
+    },
+    {
+      "id": "b000002",
+      "kind": "blank",
+      "start_line": 2,
+      "end_line": 2,
+      "raw": "\n"
+    },
+    {
+      "id": "b000003",
+      "kind": "paragraph",
+      "start_line": 3,
+      "end_line": 3,
+      "raw": "Congregation의 `SelectedContentContext`는 현재 선택된 레이어와 해당 프레임의 에셋 식별자, 픽셀 선택 마스크를 보유한다. 픽셀 마스크는 불변 공유 핸들이며 문서나 픽셀 버퍼를 복사하지 않는다. 앱의 `EditorBackend`, 공통 우측 패널, Tool·Asset Library·Gradient·Histogram·Navigator 뷰모델은 같은 컨텍스트를 인자로 사용할 수 있다.\n"
+    },
+    {
+      "id": "b000004",
+      "kind": "blank",
+      "start_line": 4,
+      "end_line": 4,
+      "raw": "\n"
+    },
+    {
+      "id": "b000005",
+      "kind": "paragraph",
+      "start_line": 5,
+      "end_line": 5,
+      "raw": "패널은 `consume`에 방문 함수를 전달해 현재 문서·레이어·에셋과 마스크를 읽을 수 있다. 문서·레이어·에셋 포인터는 방문 함수가 실행되는 동안에만 유효하며 보관하거나 수정하면 안 된다. 문서 소유자가 종료되었거나 문서 세대, 선택 레이어, 에셋 또는 마스크가 달라진 오래된 선택은 해석하지 않는다.\n"
+    },
+    {
+      "id": "b000006",
+      "kind": "blank",
+      "start_line": 6,
+      "end_line": 6,
+      "raw": "\n"
+    },
+    {
+      "id": "b000007",
+      "kind": "paragraph",
+      "start_line": 7,
+      "end_line": 7,
+      "raw": "선택 및 프레임 변화는 `current`를 갱신한다. 선택된 콘텐츠에 영향을 주는 문서 편집은 별도 `content_revision`으로 알리며, 마스크가 없는 레이어 선택에서는 관련 없는 레이어의 범위가 알려진 변경에 선택 콘텐츠 알림을 발생시키지 않는다. 픽셀 마스크는 여러 레이어의 합성에 쓰일 수 있으므로 다른 레이어의 픽셀 변경도 보수적으로 알린다. 타일 패치 영향 정보에 선택 에셋이 있으면 협업 변경도 알린다. 문서 교체는 문서 세대를 갱신한다.\n"
+    },
+    {
+      "id": "b000008",
+      "kind": "blank",
+      "start_line": 8,
+      "end_line": 8,
+      "raw": "\n"
+    },
+    {
+      "id": "b000009",
+      "kind": "paragraph",
+      "start_line": 9,
+      "end_line": 9,
+      "raw": "현재 iiSharedCanvas의 활성 레이어와 해당 에셋, 비트맵·타일 마스크 및 벡터 에셋을 해석한다. 개별 벡터 경로의 다중 선택과 독립적인 편집 가능 텍스트·패턴 객체는 아직 제공하지 않는다. 현재 텍스트 도구는 비트맵 결과를 만들기 때문에 원래 문자열이나 글꼴을 이 컨텍스트에서 복구할 수 없다. Generation 등 패널의 실제 처리 기능은 이 API에 아직 연결되지 않았다.\n"
+    }
+  ],
+  "outline": [
+    {
+      "block_id": "b000001",
+      "parent_id": null,
+      "level": 1,
+      "title": "선택 콘텐츠 컨텍스트",
+      "anchor": "선택-콘텐츠-컨텍스트",
+      "start_line": 1
+    }
+  ],
+  "indexes": {
+    "directive_candidates": [],
+    "commands": [],
+    "links": [],
+    "tables": []
+  },
+  "provenance": {
+    "generator": "manual",
+    "version": "1.0.0",
+    "profile": "lossless-blocks-v1",
+    "derived": true
+  }
+}

@@ -37,7 +37,8 @@ inline fs::path society_registry() {
     return home ? fs::path(home) / ".config/iisacc/Society/storage.json" : fs::path{};
 #endif
 }
-inline SocietyAssetList society_assets(const fs::path& registry, const fs::path& override_root = {}) {
+inline SocietyAssetList society_assets(const fs::path& registry, const fs::path& override_root = {},
+                                       bool enumerate_files = true) {
     using namespace ii::network::wire;
     SocietyAssetList result;
     if (!override_root.empty()) result.root = override_root;
@@ -65,6 +66,8 @@ inline SocietyAssetList society_assets(const fs::path& registry, const fs::path&
     if (result.root.empty() || !result.root.is_absolute() || !fs::is_directory(result.root, ec) || ec) {
         result.error = "Asset Library is unavailable"; result.root.clear(); return result;
     }
+    // Tree consumers resolve the root without eagerly traversing all descendants.
+    if (!enumerate_files) return result;
     fs::recursive_directory_iterator it(result.root, fs::directory_options::skip_permission_denied, ec), end;
     while (!ec && it != end && result.files.size() < 512) {
         auto status = it->symlink_status(ec);

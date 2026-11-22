@@ -10,8 +10,8 @@
   },
   "source": {
     "path": "docs/TOOL_PREFERENCES.md",
-    "sha256": "ab215684d98dd341a6d073048995838716a9988e1829a8ac949f7d3b69618e3b",
-    "bytes": 1923,
+    "sha256": "f3c9f07efdb997a534af655057dd8b3e08a5327ff3376fbafac9fd1cddce7d40",
+    "bytes": 1900,
     "line_count": 9,
     "encoding": "utf-8",
     "language": "ko"
@@ -43,7 +43,7 @@
       "kind": "paragraph",
       "start_line": 3,
       "end_line": 3,
-      "raw": "사용자가 도구 패널의 저장 버튼을 누르면 현재 편집 가능한 도구 설정을 앱 데이터 디렉터리에 저장한다. 캔버스 파일이나 Society 컨테이너와는 별개이며, 앱을 다시 열 때 저장된 값을 복원한다. 저장하지 않은 이후 변경은 다음 실행에 반영되지 않는다.\n"
+      "raw": "도구 설정 저장 명령이 실행되면 현재 편집 가능한 도구 설정을 앱 데이터 디렉터리에 저장한다. 캔버스 파일이나 Society 컨테이너와는 별개이며, 앱을 다시 열 때 저장된 값을 복원한다. 저장하지 않은 이후 변경은 다음 실행에 반영되지 않는다.\n"
     },
     {
       "id": "b000004",
@@ -57,7 +57,7 @@
       "kind": "paragraph",
       "start_line": 5,
       "end_line": 5,
-      "raw": "저장 범위는 브러시별 수치와 필압 설정, 선택한 텍스처의 픽셀, 전경색과 배경색, 선택·채우기·복제·자르기·도형의 연결된 설정, 그라디언트 색상 정지점과 모드이다. Brush, Pencil, Airbrush, Mixer Brush, Dry Brush, Bristle Brush, Eraser, Smudge 및 Clone Stamp는 자기 브러시 설정을 유지한다. 도구 선택, 문서 내용과 취소 이력은 설정 저장에 포함하지 않는다. 아직 백엔드에 연결되지 않은 비활성 항목은 저장할 값이 없다.\n"
+      "raw": "저장 범위는 브러시별 수치와 필압 설정, 선택한 텍스처의 픽셀, 전경색과 배경색, 선택·채우기·복제·자르기·도형의 연결된 설정, 그라디언트 색상 정지점과 모드이다. Brush, Pencil, Mixer Brush, Dry Brush, Bristle Brush, Eraser, Smudge 및 Clone Stamp는 자기 브러시 설정을 유지한다. 도구 선택, 문서 내용과 취소 이력은 설정 저장에 포함하지 않는다. 아직 백엔드에 연결되지 않은 비활성 항목은 저장할 값이 없다.\n"
     },
     {
       "id": "b000006",

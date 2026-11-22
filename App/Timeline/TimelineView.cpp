@@ -187,7 +187,7 @@ ii::gui::Widget TimelineView::build(ii::gui::WidgetBuilder &raw, ii::gui::Widget
     b.icon(transport, "add-motion-keyframe", "add-keyframe");
     b.icon(transport, "remove-motion-keyframe", "delete-keyframe");
     b.icon(transport, "timeline-menu", "generalmoreVertical",
-           [vm = vm_] { vm->option_tab.set(2); });
+           [vm = vm_] { vm->option_tab.set(inspector_document); });
     ruler_ = take(b.controls.event_listener(
         root, "timeline-ruler", {Metric::size1361, ruler_height},
         [weak](const ii::gui::WidgetInput &e)

@@ -1,0 +1,43 @@
+import class AssetRow congregation.native.AssetLibraryRow
+import panel congregation.ui.AssetLibraryBackend
+
+Window {
+    VStack(id: "asset-library-panel", spacing: Metric.space16, padding: Metric.space8,
+           alignment: .stretch, flex: 1) {
+        Label(text: "Asset Library", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {},
+        VStack(spacing: Metric.space8, alignment: .stretch) {
+            Label(text: "Library", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {},
+            HStack(height: Metric.size20, spacing: Metric.space8, alignment: .center) {
+                Label(text: "Source", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {},
+                ListItemSelector(id: "asset-source", options: panel.sources, currentIndex: panel.source,
+                                 width: Metric.size97 + Metric.space8, onCurrentIndexChanged: panel.select_source) {},
+            },
+            HStack(height: Metric.size22, spacing: Metric.space8, alignment: .center) {
+                Label(text: "Search", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {},
+                InputField(id: "asset-search", placeholder: "Search assets", readOnly: true, enabled: true,
+                           width: Metric.size200 + Metric.space6, size: .compact, surface: .rounded) {},
+            },
+        },
+        VStack(spacing: Metric.space4, alignment: .stretch, flex: 1) {
+            Label(text: "Directories", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {},
+            ScrollView(id: "asset-list-scroll", width: Metric.inspectorWidth - 2 * Metric.space8, flex: 1) {
+                VStack(spacing: Metric.space0, alignment: .stretch) {
+                    for (item in panel.rows, key: item.id, id: "asset-directory-rows", spacing: Metric.space4) {
+                        ListItem(id: "asset-entry", type: .Mini, label: item.display,
+                                 iconName: item.icon,
+                                 accessibilityName: item.display, enabled: item.enabled,
+                                 width: Metric.inspectorWidth - 2 * Metric.space8, height: Metric.size22,
+                                 onClick: item.activate) {}
+                    }
+                }
+            },
+        },
+        if (panel.source == 1) {
+            HStack(spacing: Metric.space4) {
+                LabelButton(id: "refresh-assets", text: "Refresh", tone: .borderless, onClick: panel.refresh) {},
+                LabelButton(id: "more-assets", text: "Choose folder…", tone: .borderless, onClick: panel.choose_society) {},
+                LabelButton(id: "open-assets", text: "Open…", tone: .borderless, onClick: panel.open_society) {},
+            }
+        },
+    },
+}

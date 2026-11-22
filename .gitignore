@@ -130,3 +130,9 @@ packaging.sh
 dist.sh
 bundling.sh
 resources/
+# These small Figma-authored illustrations are packaged inputs, not runtime cache.
+!/resources/
+/resources/*
+!/resources/figma/
+/resources/figma/*
+!/resources/figma/brush-study-*.png

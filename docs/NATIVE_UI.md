@@ -59,16 +59,16 @@ Fit은 문서가 표시 영역보다 작을 때도 비율을 유지하며 확대
 
 macOS가 제공하는 기본 앱 메뉴를 그대로 사용하며 앱 이름의 메뉴를 별도로 추가하지
 않는다. 그 뒤의 메뉴 순서는 File, Edit, Select, View, Layer, Image, Sequence,
-Filter, 3D, Window, Help이다. Sequence 명령은 비활성이며 단축키는 안내용이다. Preferences 명령은
+Filter, 3D, Window, Help이다. Sequence의 작업 영역 렌더·편집·트랙 명령은 비활성이며 단축키는 안내용이다. Preferences 명령은
 Edit 메뉴에 있고 종료는 macOS 기본 앱 메뉴에서 처리한다.
 Undo와 Redo는 각각 Command-Z와 Shift-Command-Z로 실행하며,
 `Congregation.app_menu` 검사는 메뉴 순서, 단축키와 명령 연결을 확인한다.
 
 ## 우측 패널 세그먼트
 
-Figma `84:9464`의 LVUI 아이콘 세그먼트로 Tools, Generative, Document,
-Asset Library를 이 순서로 선택한다. 선택 상태는 작업 영역 뷰모델의 `option_tab`과
-동기화된다. Document에 기존 문서·보기 설정을 유지한다. Asset Library는 Society가
+Figma `518:24284`의 수직 LVUI 툴바에서 Tools, Generative, Document,
+Asset Library를 이 순서로 선택한다. 나머지 11개 슬롯은 미완성으로 비활성이다. 선택은
+작업 영역 뷰모델의 `option_tab`과 동기화된다. Document 설정을 유지한다. Asset Library는 Society가
 등록한 저장소와 컨테이너 식별자를 확인하고 매니페스트의 asset-library 섹션을 읽는다.
 명시적으로 선택한 로컬 폴더가 있으면 그 폴더를 사용한다. 하위 디렉터리를 포함해 최대
 512개 파일을 이름순으로 표시하며, 패널 진입과 Refresh에서 다시 읽는다. PNG·JPEG·WebP
@@ -108,3 +108,5 @@ Diffusion은 백분율이다. Build-up은 활성화, 누적률, 불투명도 상
 Tool 패널은 주요 고급 섹션을 Figma 순서로 배치하고 작은 슬라이더를 사용하며,
 Brush 섹션에 절대 간격과 필압 곡선 편집을 제공한다. `Congregation.tool_settings`와
 `Congregation.brush_tools_integration`은 설정 전달과 실제 픽셀 변화를 검사한다.
+
+캔버스 자는 선택한 레이어의 아트보드 경계에 붙으며, 아트보드가 없는 경우 문서 캔버스 경계를 사용한다. 이동에 따라 자가 함께 움직이며 자의 길이와 눈금 위치는 확대율을 따르고 눈금 값은 캔버스 로컬 픽셀을 나타낸다. 화면 바깥으로 벗어난 자는 보이지 않는다. 무한 캔버스에는 유한한 경계가 없어 경계 자를 표시하지 않는다.

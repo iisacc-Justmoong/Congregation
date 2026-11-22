@@ -1,0 +1,42 @@
+import panel congregation.ui.HistogramInspectorBackend
+
+Window {
+    VStack(id: "histogram-inspector", spacing: Metric.space16, padding: Metric.space8, alignment: .stretch, flex: 1) {
+        Label(text: "Histogram", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {},
+        ScrollView(id: "histogram-inspector-scroll", width: Metric.inspectorWidth - 2 * Metric.space8, flex: 1) {
+            VStack(spacing: Metric.space16, alignment: .stretch) {
+                VStack(spacing: Metric.space8, alignment: .stretch) {
+                    Label(text: "Histogram", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {},
+                    Image(id: "histogram-sample", source: panel.preview, width: Metric.inspectorWidth - 2 * Metric.space8,
+                          height: Metric.size64 + Metric.size32, fit: .Stretch, allowEmpty: true,
+                          accessibilityName: "Example histogram; not document data") {},
+                    HStack(height: Metric.size20, spacing: Metric.space8, alignment: .center) {
+                        Label(text: "Channel", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {},
+                        ComboBox(id: "histogram-channel", text: "RGB", arrow: .down, enabled: true, width: Metric.size52 + Metric.stroke1) {},
+                    },
+                    HStack(height: Metric.size20, spacing: Metric.space8, alignment: .center) {
+                        Label(text: "Source", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {},
+                        ComboBox(id: "histogram-source", text: "Entire document", arrow: .down, enabled: true, width: 2 * Metric.size60 + Metric.space4 + Metric.stroke1) {},
+                    },
+                    HStack(height: Metric.size20, spacing: Metric.space8, alignment: .center) {
+                        Label(text: "Display", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {},
+                        ComboBox(id: "histogram-display", text: "Linear", arrow: .down, enabled: true, width: Metric.size64) {},
+                    },
+                },
+                VStack(spacing: Metric.space8, alignment: .stretch) {
+                    Label(text: "Distribution", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {},
+                    HStack { Label(text: "Shadows", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {}, Label(text: "0 – 84", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold) {}, },
+                    HStack { Label(text: "Midtones", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {}, Label(text: "85 – 169", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold) {}, },
+                    HStack { Label(text: "Highlights", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {}, Label(text: "170 – 255", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold) {}, },
+                },
+                VStack(spacing: Metric.space8, alignment: .stretch) {
+                    Label(text: "Statistics", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {},
+                    HStack { Label(text: "Mean", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {}, Label(text: "—", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold) {}, },
+                    HStack { Label(text: "Median", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {}, Label(text: "—", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold) {}, },
+                    HStack { Label(text: "Standard deviation", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {}, Label(text: "—", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold) {}, },
+                    HStack { Label(text: "Pixels", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {}, Label(text: "—", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold) {}, },
+                },
+            }
+        },
+    },
+}

@@ -198,6 +198,7 @@ struct State final : std::enable_shared_from_this<State>
     std::shared_ptr<ui::EditorColor> color = std::make_shared<ui::EditorColor>();
     ii::core::ObservableSubscription first_presentation_subscription;
     ii::core::ObservableSubscription paint_presentation_subscription;
+    ii::core::ObservableSubscription ruler_visibility_subscription;
     ui::EditorBackend* main = nullptr;
     ui::EditorBackend* secondary = nullptr;
     AsyncLicenseService license;
@@ -212,6 +213,9 @@ struct State final : std::enable_shared_from_this<State>
     std::uint64_t airbrush_timer_generation = 0;
     std::shared_ptr<ToolSettings> tool_settings = std::make_shared<ToolSettings>();
     std::shared_ptr<TimelineModel> timeline_model = std::make_shared<TimelineModel>();
+    // One app-owned selection context is shared by all inspector view models.
+    std::shared_ptr<SelectedContentContext> selected_content = std::make_shared<SelectedContentContext>();
+    std::uint64_t selection_document_generation = 1;
     ii::core::ObservableSubscription timeline_subscription;
     std::function<void()> after_setup, after_preferences;
     std::size_t self_test_preference_round = 0;
@@ -535,9 +539,21 @@ struct State final : std::enable_shared_from_this<State>
             main->zoom.set(
                 ii::core::format_decimal(std::round(canvas.viewport().scale * 1000) / 10) + "%");
     }
+    // Publish identity changes and only notify content consumers for affected objects.
+    void publish_selection(const DocumentChange* change = nullptr)
+    {
+        const auto before = selected_content->current.get();
+        auto after = describe_selected_content(artwork, static_cast<iiSharedCanvas::FrameIndex>(timeline_model->frame()),
+                                               selection_document_generation);
+        selected_content->publish(after);
+        if (!change || !(before == after) || change->kind == DocumentChangeKind::selection ||
+            (after.layer_id.empty() && !after.dense_mask && !after.tiled_mask)) return;
+        if (selected_content_affected(after, *change)) selected_content->content_changed();
+    }
     void refresh()
     {
         update_timing();
+        publish_selection();
         update_layer_rows();
         update_document_info();
         canvas.initialize_document();
@@ -546,6 +562,8 @@ struct State final : std::enable_shared_from_this<State>
     bool applying_document_timing = false;
     void changed(const DocumentChange& change)
     {
+        if (change.kind == DocumentChangeKind::reset) ++selection_document_generation;
+        publish_selection(&change);
         if (collaboration) collaboration->local_change(change);
         if (change.kind == DocumentChangeKind::selection) {
             view->select_layer(artwork.selected());
@@ -570,6 +588,7 @@ struct State final : std::enable_shared_from_this<State>
         view->apply_document_change(artwork.document(), artwork.selected(), change);
         if (previous_frame != timeline_model->frame()) {
             canvas.set_frame(timeline_model->frame());
+            publish_selection();
             view->refresh_frame(artwork.document(), timeline_model->frame());
         }
     }
@@ -599,6 +618,7 @@ struct State final : std::enable_shared_from_this<State>
             secondary = &backend;
         else
             main = &backend;
+        backend.selected_content = selected_content;
         backend.set_presentation_lists(layer_source, member_source);
         const auto new_layer_owner = weak_from_this();
         backend.new_layer_requested = [new_layer_owner](NewLayerType type) {
@@ -614,6 +634,16 @@ struct State final : std::enable_shared_from_this<State>
         backend.sync_parameter_fields();
         if (!auxiliary)
             canvas_tool_bindings = std::make_unique<CanvasToolBindings>(backend, canvas);
+        if (!auxiliary) {
+            canvas.rulers = backend.rulers_visible.get();
+            const auto owner = weak_from_this();
+            ruler_visibility_subscription = backend.rulers_visible.observe([owner](const bool& visible, std::uint64_t) {
+                if (auto state = owner.lock(); state && !state->closed) {
+                    state->canvas.rulers = visible;
+                    state->canvas.render();
+                }
+            });
+        }
         if (!auxiliary)
         {
             std::error_code ec;
@@ -926,7 +956,7 @@ struct State final : std::enable_shared_from_this<State>
             return;
         }
         if (canvas.quick_mask_active() && name != "brush" && name != "pencil" && name != "dry-brush" &&
-            name != "airbrush" && name != "mixer-brush" && name != "bristle-brush" && name != "smudge" &&
+            name != "mixer-brush" && name != "bristle-brush" && name != "smudge" &&
             name != "eraser" && name != "hand" && name != "imagezoomIn" && name != "rulers") {
             status("Apply or cancel quick mask before selecting another tool"); return;
         }
@@ -934,7 +964,6 @@ struct State final : std::enable_shared_from_this<State>
             {"brush", Action::brush},
             {"pencil", Action::brush},
             {"dry-brush", Action::brush},
-            {"airbrush", Action::brush},
             {"mixer-brush", Action::brush},
             {"bristle-brush", Action::brush},
             {"smudge", Action::brush},
@@ -1296,6 +1325,11 @@ struct State final : std::enable_shared_from_this<State>
     void start()
     {
         const auto weak = weak_from_this();
+        selected_content->set_resolver([weak](const SelectedContent& selection, const SelectedContentVisitor& visitor) {
+            auto owner = weak.lock();
+            if (!owner || owner->closed || selection.frame != static_cast<iiSharedCanvas::FrameIndex>(owner->timeline_model->frame())) return false;
+            return visit_selected_content(owner->artwork, selection, visitor, owner->selection_document_generation);
+        });
         collaboration = std::make_unique<CanvasCollaboration>(session, CanvasCollaboration::DocumentPort{
             [weak] { if (auto p = weak.lock()) return p->artwork.snapshot(); return std::string{}; },
             [weak](std::string_view bytes) { if (auto p = weak.lock()) return p->artwork.receive(bytes); return false; },
@@ -1357,6 +1391,7 @@ struct State final : std::enable_shared_from_this<State>
             {
                 if (auto p = weak.lock(); p && !p->applying_document_timing) {
                     p->canvas.set_frame(value.frame);
+                    p->publish_selection();
                     p->view->refresh_frame(p->artwork.document(), value.frame);
                 }
             });
@@ -2935,6 +2970,8 @@ ii::core::Result<void> ii::runtime::configure_application(Application& app)
                                      if (auto p = weak.lock())
                                      {
                                          p->closed = true;
+                                         p->selected_content->set_resolver({});
+                                         p->selected_content->publish({});
                                          p->agent_worker.request_stop();
                                          p->artwork.close_temporary();
                                          p->artwork.cancel();

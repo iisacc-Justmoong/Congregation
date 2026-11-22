@@ -10,8 +10,8 @@
   },
   "source": {
     "path": "docs/TOOL_SHORTCUTS.md",
-    "sha256": "275a7e436e77530e94d636ff1dae9b8d7e9efd4d1d5ca0093f0af6cc2ecfc861",
-    "bytes": 7946,
+    "sha256": "93fa578350b5f7e4c5291e677d301b4b2ae80e9e92d29b988b336161350fb8f9",
+    "bytes": 7933,
     "line_count": 129,
     "encoding": "utf-8",
     "language": "ko"
@@ -333,7 +333,7 @@
       "kind": "table",
       "start_line": 77,
       "end_line": 100,
-      "raw": "| 키 | 도구 순서 |\n| --- | --- |\n| `V` | Move |\n| `M` | Rectangular Marquee → Elliptical Marquee |\n| `L` | Lasso → Polygonal Lasso → Magnetic Lasso |\n| `W` | Magic Wand |\n| `C` | Crop → Perspective Crop |\n| `I` | Eyedropper |\n| `B` | Brush → Pencil → Airbrush → Mixer Brush → Dry Brush → Bristle Brush |\n| `E` | Eraser |\n| `G` | Gradient → Paint Bucket |\n| `K` | Smudge → Blur → Sharpen |\n| `S` | Clone Stamp → Pattern Stamp |\n| `J` | Spot Healing Brush → Healing Brush |\n| `O` | Dodge → Burn → Sponge |\n| `Y` | Liquify → Warp |\n| `P` | Pen → Curvature Pen → Add Anchor Point → Delete Anchor Point |\n| `A` | Direct Selection |\n| `U` | Rectangle → Ellipse → Polygon |\n| `T` | Area Text → Path Text |\n| `H` | Hand |\n| `R` | Rotate View |\n| `Z` | Zoom |\n| `Q` | Quick Mask 켜기/적용 |\n",
+      "raw": "| 키 | 도구 순서 |\n| --- | --- |\n| `V` | Move |\n| `M` | Rectangular Marquee → Elliptical Marquee |\n| `L` | Lasso → Polygonal Lasso → Magnetic Lasso |\n| `W` | Magic Wand |\n| `C` | Crop → Perspective Crop |\n| `I` | Eyedropper |\n| `B` | Brush → Pencil → Mixer Brush → Dry Brush → Bristle Brush |\n| `E` | Eraser |\n| `G` | Gradient → Paint Bucket |\n| `K` | Smudge → Blur → Sharpen |\n| `S` | Clone Stamp → Pattern Stamp |\n| `J` | Spot Healing Brush → Healing Brush |\n| `O` | Dodge → Burn → Sponge |\n| `Y` | Liquify → Warp |\n| `P` | Pen → Curvature Pen → Add Anchor Point → Delete Anchor Point |\n| `A` | Direct Selection |\n| `U` | Rectangle → Ellipse → Polygon |\n| `T` | Area Text → Path Text |\n| `H` | Hand |\n| `R` | Rotate View |\n| `Z` | Zoom |\n| `Q` | Quick Mask 켜기/적용 |\n",
       "columns": [
         "키",
         "도구 순서"

@@ -13,7 +13,7 @@ constexpr std::array lasso{"lasso"sv, "polygon-lasso"sv, "magnetic-lasso"sv};
 constexpr std::array wand{"magic-wand"sv};
 constexpr std::array crop{"crop"sv, "perspective-crop"sv};
 constexpr std::array picker{"color-picker"sv};
-constexpr std::array brush{"brush"sv, "pencil"sv, "airbrush"sv, "mixer-brush"sv,
+constexpr std::array brush{"brush"sv, "pencil"sv, "mixer-brush"sv,
                            "dry-brush"sv, "bristle-brush"sv};
 constexpr auto opacity_digit_interval = std::chrono::milliseconds(300);
 constexpr std::array eraser{"eraser"sv};

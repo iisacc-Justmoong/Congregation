@@ -49,7 +49,12 @@ int main(int argc,char **argv) {
         check(art.replace(document(mode=="eyedropper" || mode=="selection" || mode=="fill" || mode=="wand")),"document creation failed");
         CanvasView view(art); view.brush_size=8; view.color=0xffff0000U; view.set_frame(4);
         using K=ii::gui::WidgetInputKind;
-        if (mode=="paint") {
+        if (mode=="ruler") {
+            check(art.select("other"), "cannot select world layer");
+            check(art.active_canvas_region() == CanvasRegion{{0,0},{160,80}}, "world layer ruler has wrong canvas");
+            check(art.select("layer"), "cannot select artboard layer");
+            check(art.active_canvas_region() == CanvasRegion{{40,0},{100,80}}, "ruler did not switch to active artboard");
+        } else if (mode=="paint") {
             send(view,K::pointer_down,73,40); send(view,K::pointer_up,73,40);
             const auto intended=alpha(art.document(),4,73,40), displaced=alpha(art.document(),4,93,40);
             std::cout << "view_intended_alpha=" << intended << " displaced_alpha=" << displaced << '\n';

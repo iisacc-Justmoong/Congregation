@@ -72,6 +72,8 @@ class Artwork final
     bool import_image(const std::filesystem::path&, double x, double y = 0);
     bool import_pixels(::RasterLayer, std::string name, double x, double y);
     [[nodiscard]] iiSharedCanvas::Point active_canvas_origin() const noexcept;
+    // The selected layer's artboard, or the document canvas if it has none.
+    [[nodiscard]] iiSharedCanvas::CanvasRegion active_canvas_region() const noexcept;
     // Add an independent, finite canvas to the open document as one undoable edit.
     bool add_canvas(const CanvasDefinition&);
     // Resolve the editable layer at a canvas-space point. Gaps are not paintable.

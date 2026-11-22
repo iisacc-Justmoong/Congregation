@@ -171,6 +171,10 @@ int main(){
     const auto desktop_root=take(root.snapshot());
     require(desktop_root.bounds.width==1280,"Chooser width changed");
     check_borderless_window(root,desktop_root.bounds);
+    const auto category_view=take(widget(tree,"/canvasCategoryScroll").snapshot()).bounds;
+    const auto custom_button=take(widget(tree,"/canvasCustomDimensions").snapshot()).bounds;
+    require(custom_button.y>=category_view.y+category_view.height && custom_button.height>0,
+            "Custom dimensions is not below the scrollable categories");
     good(widget(tree,"/canvasPresetCard_01-01-02").activate());
     require(model->new_height.get()=="1350","Preset selection did not reach the model");
     auto search=widget(tree,"/canvasPresetSearch");

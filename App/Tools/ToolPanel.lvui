@@ -63,7 +63,6 @@ const PressureChoice(row: ToolRow): View = HStack(id: "tool-opacity-control-row"
                      currentIndex: row.choice_index, width: 2 * Metric.size60 + Metric.space16,
                      onCurrentIndexChanged: row.choose_boolean) {},
 }
-const PressureShortcut(row: ToolRow): View = IconButton(id: "pressure-enabled", iconName: "brush-pressure", onClick: row.flip) {}
 const AbsoluteSpacing(row: ToolRow, display: String): View = VStack(id: "tool-absolute-spacing-block", spacing: Metric.space4) {
     HStack(id: "tool-absolute-spacing-row") {
         Label(text: "Spacing") {}, Spacer() {}, Label(text: display, fontSize: Metric.textCaption) {},
@@ -83,8 +82,6 @@ const BackgroundColorAction(model: BrushActions): View = HStack(id: "background-
     Label(text: "Background color") {}, Spacer() {},
     PushButton(id: "set-background-color", text: "Use current color", onClick: model.set_background) {},
 }
-const ResetTool(model: BrushActions, shown: Bool): View = IconButton(id: "reset-tool", iconName: "generalundo", visible: shown, onClick: model.reset) {}
-const SaveTool(model: BrushActions): View = IconButton(id: "save-tool", iconName: "generalsave", accessibilityName: "Save tool settings", onClick: model.save) {}
 const GradientControls(model: GradientView): View = VStack(id: "gradient-parameters", spacing: Metric.space6, padding: Metric.space4) {
     Label(text: "Selected gradient stop", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold) {},
     HStack() {
@@ -169,6 +166,7 @@ Window {
                     VStack(id: "brush-section", spacing: Metric.space4, leftPadding: Metric.space8 + Metric.space2,
                            rightPadding: Metric.space8 + Metric.space2, alignment: .stretch) {
                         Label(text: "Brush", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold) {},
+                        if (panel.selected_tool == "brush") { Choice(row: panel.row("brush-blend-mode")) {}, },
                         BrushSize(row: panel.row("size")) {},
                         Compact(row: panel.row("flow")) {},
                         PressureOpacity(row: panel.pressure_row) {},
@@ -299,18 +297,6 @@ Window {
                     GradientControls(model: panel.gradient_panel) {},
                 },
             },
-        },
-        HStack(id: "tool-actions", height: Metric.size30 + 2 * Metric.space4,
-               spacing: Metric.space6, padding: Metric.space4) {
-            IconSegmentedControl(id: "brush-dynamics", visible: panel.is_brush(panel.selected_tool)) {
-                PressureShortcut(row: panel.pressure_row) {},
-                IconButton(id: "tilt-detail", iconName: "panel-tilt-angle", onClick: panel.reveal_tilt) {},
-                IconButton(id: "smoothing-detail", iconName: "brush-smoothing", onClick: panel.reveal_smoothing) {},
-                IconButton(id: "clone-source", iconName: "clone-source", onClick: panel.select_clone) {},
-            },
-            Spacer() {},
-            ResetTool(model: panel.brush_actions, shown: panel.is_brush(panel.selected_tool)) {},
-            SaveTool(model: panel.brush_actions) {},
         },
     },
 }

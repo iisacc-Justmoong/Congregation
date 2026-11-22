@@ -55,11 +55,11 @@ void brush_opacity_shortcuts() {
     expect_percent(letter("0"), start + 810ms, 0);
     expect_percent(letter("0"), start + 1000ms, 100, "pencil");
     expect_percent(letter("5"), start + 1090ms, 5, "pencil");
-    expect_percent(letter("9"), start + 1500ms, 90, "airbrush");
+    expect_percent(letter("9"), start + 1500ms, 90, "mixer-brush");
     auto repeat = letter("9");
     repeat.key_repeat = true;
-    check(!shortcuts.resolve(repeat, "airbrush", start + 1560ms), "A held digit was treated as a second press");
-    expect_percent(letter("3"), start + 1800ms, 93, "airbrush");
+    check(!shortcuts.resolve(repeat, "mixer-brush", start + 1560ms), "A held digit was treated as a second press");
+    expect_percent(letter("3"), start + 1800ms, 93, "mixer-brush");
 
     auto keypad = letter("7");
     keypad.numeric_keypad = true;
@@ -117,8 +117,8 @@ int main(int argc, char** argv) try {
     selected(shortcuts, "brush");
     expect(shortcuts, letter("B"), "brush", "pencil");
     selected(shortcuts, "pencil");
-    expect(shortcuts, letter("b"), "pencil", "airbrush");
-    selected(shortcuts, "airbrush");
+    expect(shortcuts, letter("b"), "pencil", "mixer-brush");
+    selected(shortcuts, "mixer-brush");
     // A mouse-selected tool in the same group becomes the new cycle anchor.
     expect(shortcuts, letter("b"), "bristle-brush", "brush");
     selected(shortcuts, "brush");
@@ -137,8 +137,8 @@ int main(int argc, char** argv) try {
     expect(shortcuts, letter("j"), "brush", "spot-heal");
     selected(shortcuts, "brush");
     // A selection made elsewhere supersedes the remembered unavailable item.
-    expect(shortcuts, letter("b"), "airbrush", "mixer-brush");
-    selected(shortcuts, "mixer-brush");
+    expect(shortcuts, letter("b"), "mixer-brush", "dry-brush");
+    selected(shortcuts, "dry-brush");
 
     auto bad = letter("b", true);
     check(!shortcuts.resolve(bad, "brush"), "Shift must not cycle tools");

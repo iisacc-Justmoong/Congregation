@@ -13,7 +13,7 @@ void require(bool value, const char* message) {
 
 int main() {
     const auto all = panels();
-    require(all.size() == 47, "The Figma tool panel inventory is incomplete");
+    require(all.size() == 46 && !find("airbrush"), "Removed Airbrush still appears in the tool inventory");
     std::unordered_set<std::string_view> identifiers;
     for (const auto& panel : all) {
         require(!panel.tool.empty() && !panel.title.empty() && !panel.figma_node.empty(), "A tool panel lacks its identity");

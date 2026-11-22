@@ -249,31 +249,6 @@ constexpr Field fields_10[]{
     {"Symmetry", "Off", FieldKind::choice, false, 0.000},
 };
 
-// Tool / Airbrush · airbrush · Figma 365:6734
-constexpr Field fields_11[]{
-    {"Tip", "", FieldKind::section, false, 0.0},
-    {"Size", "80 px", FieldKind::slider, false, 0.400},
-    {"Hardness", "0%", FieldKind::slider, false, 0.000},
-    {"Spacing", "5%", FieldKind::slider, false, 0.100},
-    {"Spray radius", "100%", FieldKind::slider, false, 1.000},
-    {"Paint", "", FieldKind::section, false, 0.0},
-    {"Flow", "30%", FieldKind::slider, false, 0.300},
-    {"Opacity", "100%", FieldKind::slider, false, 1.000},
-    {"Blend mode", "Normal", FieldKind::choice, false, 0.000},
-    {"Build up while stationary", "", FieldKind::checkbox, true, 0.000},
-    {"Spray rate", "50%", FieldKind::slider, false, 0.500},
-    {"Dynamics", "", FieldKind::section, false, 0.0},
-    {"Pressure controls size", "", FieldKind::checkbox, true, 0.000},
-    {"Minimum diameter", "10%", FieldKind::slider, false, 0.100},
-    {"Pressure controls opacity", "", FieldKind::checkbox, true, 0.000},
-    {"Opacity minimum", "0%", FieldKind::slider, false, 0.000},
-    {"Opacity maximum", "100%", FieldKind::slider, false, 1.000},
-    {"Scatter", "0%", FieldKind::slider, false, 0.000},
-    {"Stroke", "", FieldKind::section, false, 0.0},
-    {"Smoothing", "20%", FieldKind::slider, false, 0.200},
-    {"Symmetry", "Off", FieldKind::choice, false, 0.000},
-};
-
 // Tool / Mixer Brush · mixer-brush · Figma 365:7152
 constexpr Field fields_12[]{
     {"Brush", "", FieldKind::section, false, 0.0},
@@ -1098,7 +1073,6 @@ constexpr Panel catalog[]{
     {"perspective-crop", "Perspective Crop", "364:6801", false, fields_08},
     {"color-picker", "Color Picker", "364:6970", true, fields_09},
     {"pencil", "Pencil", "365:6394", true, fields_10},
-    {"airbrush", "Airbrush", "365:6734", true, fields_11},
     {"mixer-brush", "Mixer Brush", "365:7152", true, fields_12},
     {"dry-brush", "Dry Brush", "365:7585", true, fields_13},
     {"bristle-brush", "Bristle Brush", "365:8073", true, fields_14},

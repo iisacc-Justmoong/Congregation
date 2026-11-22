@@ -1,0 +1,63 @@
+import class GradientStop congregation.ui.GradientInspectorStop
+import panel congregation.ui.GradientInspectorBackend
+
+Window {
+    VStack(id: "gradient-inspector", spacing: Metric.space16, padding: Metric.space8,
+           alignment: .stretch, flex: 1) {
+        Label(text: "Gradient", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {},
+        ScrollView(id: "gradient-inspector-scroll", width: Metric.inspectorWidth - 2 * Metric.space8, flex: 1) {
+            VStack(spacing: Metric.space16, alignment: .stretch) {
+                VStack(spacing: Metric.space8, alignment: .stretch) {
+                    Label(text: "Gradient", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {},
+                    Image(id: "gradient-inspector-preview", source: panel.preview,
+                          width: Metric.inspectorWidth - 2 * Metric.space8, height: Metric.size24,
+                          fit: .Stretch, allowEmpty: true, accessibilityName: "Current gradient" ) {},
+                    HStack(id: "gradient-preset-row", height: Metric.size20, spacing: Metric.space8, alignment: .center) {
+                        Label(text: "Preset", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {},
+                        ComboBox(id: "gradient-inspector-preset", text: "Custom", arrow: .down, enabled: true,
+                                 width: Metric.size185) {},
+                    },
+                    HStack(id: "gradient-type-row", height: Metric.size20, spacing: Metric.space8, alignment: .center) {
+                        Label(text: "Type", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {},
+                        ListItemSelector(id: "gradient-inspector-type", options: panel.types, currentIndex: panel.type_index,
+                                         width: Metric.size64, onCurrentIndexChanged: panel.choose_type) {},
+                    },
+                    HStack(height: Metric.size22, spacing: Metric.space8, alignment: .center) {
+                        Label(text: "Angle", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {},
+                        InputField(id: "gradient-inspector-angle", text: "—", readOnly: true, enabled: true, width: Metric.size200 + Metric.space6,
+                                   size: .compact, surface: .rounded) {},
+                    },
+                },
+                VStack(spacing: Metric.space8, alignment: .stretch) {
+                    Label(text: "Color stops", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {},
+                    for (item in panel.stops, key: item.id, id: "gradient-inspector-stops", spacing: Metric.space8) {
+                        HStack(height: Metric.textDescriptionLineHeight, alignment: .center) {
+                            Label(text: item.label, fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {},
+                            Label(text: item.detail, fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold) {},
+                        }
+                    },
+                    HStack {
+                        PushButton(id: "gradient-inspector-add", text: "Add stop", onClick: panel.add_stop) {},
+                        Spacer() {},
+                    },
+                },
+                VStack(spacing: Metric.space8, alignment: .stretch) {
+                    Label(text: "Options", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {},
+                    HStack { Label(text: "Opacity", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {}, Label(text: "—", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold) {}, },
+                    HStack {
+                        Slider(from: 0, to: 1, value: 0.5, enabled: true,
+                               width: Metric.inspectorWidth - 4 * Metric.space8, size: .mini) {},
+                        Spacer() {},
+                    },
+                    HStack { Label(text: "Scale", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {}, Label(text: "—", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold) {}, },
+                    HStack {
+                        Slider(from: 0, to: 1, value: 0.5, enabled: true,
+                               width: Metric.inspectorWidth - 4 * Metric.space8, size: .mini) {},
+                        Spacer() {},
+                    },
+                    HStack { Label(text: "Dither", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {}, Label(text: "—", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold) {}, },
+                },
+            }
+        },
+    },
+}

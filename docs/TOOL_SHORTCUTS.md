@@ -82,7 +82,7 @@ Paint의 주요 문자 할당을 우선하고, 두 제품의 기본값이 충돌
 | `W` | Magic Wand |
 | `C` | Crop → Perspective Crop |
 | `I` | Eyedropper |
-| `B` | Brush → Pencil → Airbrush → Mixer Brush → Dry Brush → Bristle Brush |
+| `B` | Brush → Pencil → Mixer Brush → Dry Brush → Bristle Brush |
 | `E` | Eraser |
 | `G` | Gradient → Paint Bucket |
 | `K` | Smudge → Blur → Sharpen |

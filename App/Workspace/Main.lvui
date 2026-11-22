@@ -113,7 +113,6 @@ ApplicationWindow(title: "Congregation", windowChrome: .custom, width: Metric.wi
                             IconButton(id: "tool-pencil", iconName: "pencil", accessibilityName: "pencil", tone: .borderless, checked: vm.selected_tool == "pencil", pointerFocusVisible: false, onClick: vm.choose_tool_pencil) {},
                         },
                         HStack(spacing: Metric.space2, alignment: .center) {
-                            IconButton(id: "tool-airbrush", iconName: "airbrush", accessibilityName: "airbrush", tone: .borderless, checked: vm.selected_tool == "airbrush", pointerFocusVisible: false, onClick: vm.choose_tool_airbrush) {},
                             IconButton(id: "tool-mixer-brush", iconName: "mixer-brush", accessibilityName: "mixer-brush", tone: .borderless, checked: vm.selected_tool == "mixer-brush", pointerFocusVisible: false, onClick: vm.choose_tool_mixer_brush) {},
                         },
                         HStack(spacing: Metric.space2, alignment: .center) {

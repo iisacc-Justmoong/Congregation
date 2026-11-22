@@ -79,6 +79,8 @@ class CanvasView final
     [[nodiscard]] std::uint64_t airbrush_generation() const { return airbrush_generation_; }
     bool presentation = false;
     bool grid = false;
+    // Rulers belong to the selected canvas and move with the viewport.
+    bool rulers = true;
     PolygonOptions polygon_options;
     double selection_feather = 0, magnetic_radius = 12, crop_aspect = 0;
     bool selection_antialias = true, crop_destructive = false;

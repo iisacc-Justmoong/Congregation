@@ -136,7 +136,7 @@ int main(int argc, char** argv)
                          "The declarative brush slider does not edit shared Tool state");
                  auto stale = take(mount.find("brush-size"));
                  auto settings = vm->parameters;
-                 good(take(mount.find("option-1")).activate());
+                 good(take(mount.find("option-18")).activate());
                  require(take(take(mount.find("document-detail")).snapshot()).visible,
                          "Document segment did not switch panels");
                  good(take(mount.find("option-0")).activate());

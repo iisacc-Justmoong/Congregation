@@ -1,0 +1,14 @@
+import class RailItem congregation.ui.InspectorRailItem
+import panel congregation.ui.InspectorRailBackend
+
+Window {
+    ScrollView(id: "inspector-rail-scroll", width: Metric.size22, showIndicator: false, flex: 1) {
+        IconSegmentedControl(id: "option-segments", orientation: .vertical) {
+            for (item in panel.rows, key: item.id, id: "inspector-segments", spacing: Metric.space2) {
+                IconButton(id: "inspector-segment", iconName: item.icon, accessibilityName: item.name,
+                           checked: item.selected, selectionStyle: .segmented,
+                           pointerFocusVisible: false, onClick: item.activate) {}
+            }
+        }
+    },
+}

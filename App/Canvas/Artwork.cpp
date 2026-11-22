@@ -1573,6 +1573,11 @@ Point Artwork::active_canvas_origin() const noexcept
     const auto origin = canvasOrigin(draft_);
     return {double(origin.x), double(origin.y)};
 }
+CanvasRegion Artwork::active_canvas_region() const noexcept
+{
+    if (const auto* board = layer_artboard(draft_, selected_)) return board->region;
+    return {canvasOrigin(draft_), draft_.extent};
+}
 bool Artwork::import_image(const std::filesystem::path& path)
 {
     const auto origin = active_canvas_origin();

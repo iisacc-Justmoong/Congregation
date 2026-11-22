@@ -56,7 +56,7 @@ ToolParameterRow::ToolParameterRow(std::shared_ptr<EditorBackend> editor, const 
     : key(spec.key), name(spec.name), icon(spec.icon),
       minimum_label(ii::core::format_decimal(spec.minimum)+std::string(spec.unit)),
       maximum_label(ii::core::format_decimal(spec.maximum)+std::string(spec.unit)),
-      choice_label(spec.id==P::texture_mode ? "Mode" : spec.id==P::smoothing_method ? "Method" : "Control"),
+      choice_label(spec.id==P::blend_mode ? "Blend mode" : spec.id==P::texture_mode ? "Mode" : spec.id==P::smoothing_method ? "Method" : "Control"),
       editor_(std::move(editor)), parameter_(spec.id) {
     if(spec.dynamics_choice)
         for(int value=int(spec.minimum);value<=int(spec.maximum);++value)

@@ -64,7 +64,7 @@ int main() try {
         check(probe_vm->parameters->value(native::ToolParameter::absolute_spacing)>1 &&
               scope->revision_0.revision()==root_before && unrelated->refresh_count()==unchanged,
               "Spacing input reevaluated the entire panel");
-        good(find("pressure-enabled").activate());
+        scope->backend_0.pressure_row.get()->toggle(false);
         check(!probe_vm->pressure_enabled.get() && scope->revision_0.revision()==root_before &&
               unrelated->refresh_count()==unchanged,"Pressure input reevaluated the entire panel");
         const auto graph=find("tool-pressure-curve");
@@ -86,7 +86,7 @@ int main() try {
         }
         check(probe_vm->pressure_min.get()!=old_min && scope->revision_0.revision()==root_before &&
               unrelated->refresh_count()==unchanged,"Pressure curve reevaluated the entire panel");
-        good(find("reset-tool").activate());
+        probe_vm->reset_parameters();
         check(probe_vm->parameters->value(native::ToolParameter::absolute_spacing)==0 &&
               scope->revision_0.revision()==root_before && unrelated->refresh_count()==unchanged,
               "Reset reevaluated unchanged rows");
@@ -138,6 +138,9 @@ int main() try {
         check(!node.id.ends_with("/brush-preset") &&
               node.text!="Drag to adjust · − / + for fine steps",
               "Tool panel still shows the extra brush preset or instruction strip");
+    for (const auto& node : take(tree->snapshots()))
+        for (const auto* id : {"/pressure-enabled", "/tilt-detail", "/smoothing-detail", "/clone-source", "/reset-tool", "/save-tool"})
+            check(!node.id.ends_with(id), "Removed tool-panel footer button still exists");
     // Figma 364:5591 places the tool icon and 13 px title at the left
     // edge of the parameter column: 22 px icon, then an 8 px gap.
     vm->selected_tool.set("ellipse-marquee");
@@ -153,6 +156,23 @@ int main() try {
           "Tool title is not aligned or sized like the Figma panel header");
     vm->selected_tool.set("brush");
     (void)take(tree->drawing_snapshot({400,800}));
+    // The primary brush panel exposes its own paint blend mode, independent of
+    // layer compositing; choosing it updates the brush engine state.
+    {
+        ui::ToolPanelBackend blend_panel(vm);
+        const auto blend = blend_panel.row("brush-blend-mode");
+        check(blend->choice_label == "Blend mode", "Brush blend selector has the wrong label");
+        check(blend->options == std::vector<std::string>{"Normal", "Multiply", "Screen", "Overlay"},
+              "Brush blend selector choices differ from the engine modes");
+        bool visible = false;
+        for (const auto& node : take(tree->snapshots()))
+            if (node.visible && node.accessibility_name == "Blend mode") visible = true;
+        check(visible, "The main brush panel has no visible blend mode selector");
+        blend->choose(1);
+        check(vm->parameters->brush("brush").engineState->rasterizer.blendMode == RasterBlendMode::Multiply,
+              "Selecting Multiply did not reach the brush rasterizer");
+        blend->choose(0);
+    }
     auto click=[&](Widget target){
         const auto bounds=take(target.snapshot()).bounds;
         const auto x=bounds.x+bounds.width/2,y=bounds.y+bounds.height/2;
@@ -170,7 +190,7 @@ int main() try {
     check(!take(tilt.snapshot()).enabled,"Tilt Scale was enabled without Pen Tilt");
     ui::ToolPanelBackend model(vm);
     check(model.row("size")->name=="Size","The declarative row did not borrow the brush model");
-    for (const auto* brush : {"brush", "pencil", "airbrush", "mixer-brush", "dry-brush", "bristle-brush"})
+    for (const auto* brush : {"brush", "pencil", "mixer-brush", "dry-brush", "bristle-brush"})
         check(model.is_brush(brush), "A paint brush does not expose the common LVUI parameters");
     for(const auto& spec:native::ToolSettings::specs())check(bool(model.row(std::string(spec.key))),"A brush row is missing");
     auto tool=vm->parameters;
@@ -300,9 +320,8 @@ int main() try {
           "Move did not show its Figma panel");
     bool save_requested=false;
     vm->perform=[&](ui::Action action) { if (action==ui::Action::save_tool_settings) save_requested=true; };
-    check(take(widget("save-tool").snapshot()).visible,"Non-brush panels must expose the existing save action");
-    good(widget("save-tool").activate());
-    check(save_requested,"Non-brush panel save did not dispatch the save action");
+    vm->save_parameters();
+    check(save_requested,"Tool-settings save action did not dispatch");
     vm->perform={};
     vm->selected_tool.set("hand");
     check(has_visible_text("Overscroll") && has_visible_text("Natural gesture direction") && !has_visible_text("Auto select"),
@@ -334,14 +353,6 @@ int main() try {
     good(tree->input({.kind=WidgetInputKind::key_down,.key=WidgetKey::down}));
     check(tool->brush("pencil").engineState->rasterizer.shape.kind==BrushTipShape::Square,
           "Pencil tip selector did not update the brush shape");
-    vm->selected_tool.set("airbrush");
-    (void)take(tree->drawing_snapshot({400,800}));
-    auto spray_rate=named("Spray rate","/figma-slider");reveal(spray_rate);
-    const auto rate_bounds=take(spray_rate.snapshot()).bounds;
-    good(tree->input({.kind=WidgetInputKind::pointer_down,.x=rate_bounds.x+rate_bounds.width*.7,.y=rate_bounds.y+rate_bounds.height/2}));
-    good(tree->input({.kind=WidgetInputKind::pointer_up,.x=rate_bounds.x+rate_bounds.width*.7,.y=rate_bounds.y+rate_bounds.height/2}));
-    check(std::abs(tool->brush("airbrush").engineState->rasterizer.airbrushRate-70)<4,
-          "Spray rate slider did not reach the paint engine");
     vm->selected_tool.set("mixer-brush");
     (void)take(tree->drawing_snapshot({400,800}));
     auto sample_all=named("Sample all layers","/figma-check");reveal(sample_all);good(sample_all.activate());
@@ -363,7 +374,7 @@ int main() try {
     good(tree->input({.kind=WidgetInputKind::pointer_up,.x=spread_bounds.x+spread_bounds.width*.7,.y=spread_bounds.y+spread_bounds.height/2}));
     check(std::abs(tool->brush("bristle-brush").engineState->material.bristle.spread-.7)<.04,
           "Bristle spread slider did not reach the paint engine");
-    for (const auto* brush : {"pencil", "airbrush", "mixer-brush", "dry-brush", "bristle-brush"}) {
+    for (const auto* brush : {"pencil", "mixer-brush", "dry-brush", "bristle-brush"}) {
         vm->selected_tool.set(brush);
         check(take(widget("tool-parameters").snapshot()).visible && has_text("Shape Dynamics") &&
               has_text("Scattering") && has_text("Transfer") && has_text("Brush Pose"),

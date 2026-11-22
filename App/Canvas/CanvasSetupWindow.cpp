@@ -628,7 +628,8 @@ struct CanvasSetupWindow::Content final : std::enable_shared_from_this<Content>
             b.column(column, {}, 0, Metric::space8);
             label(raw, column, "canvasPresetTotal",
                   std::to_string(model->catalogue().presets().size()) + " canvas presets");
-            category_custom_control = b.button(column, "canvasCustomDimensions", "Custom dimensions",
+            // Keep the custom-size action visible below the independently scrolling categories.
+            category_custom_control = b.button(body, "canvasCustomDimensions", "Custom dimensions",
                                        [weak]
                                        {
                                            if (auto s = weak.lock())
@@ -1019,7 +1020,12 @@ struct CanvasSetupWindow::Content final : std::enable_shared_from_this<Content>
             gallery_width =
                 std::max(0., double(bounds.width) - 4 * margin - Metric::canvasChooserCategories -
                                  Metric::canvasChooserDetails);
-            place(categories_scroll, margin, margin, Metric::canvasChooserCategories, height);
+            const auto footer_height = std::min(height, double(Metric::size22));
+            const auto footer_gap = std::min(std::max(0., height - footer_height), double(Metric::space8));
+            place(categories_scroll, margin, margin, Metric::canvasChooserCategories,
+                  height - footer_height - footer_gap);
+            place(category_custom, margin, margin + height - footer_height,
+                  Metric::canvasChooserCategories, footer_height);
             place(gallery_backdrop, 2 * margin + Metric::canvasChooserCategories, margin,
                   gallery_width, height);
             place(gallery_scroll, 2 * margin + Metric::canvasChooserCategories, margin,

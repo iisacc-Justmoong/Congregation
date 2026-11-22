@@ -301,13 +301,15 @@ int main(int argc, char** argv) {
     require(take(widget(tree, "/tool-rail").snapshot()).bounds.width == 54 &&
                 take(widget(tree, "/eraser").snapshot()).bounds.width == 22,
             "Declarative tool rail lost its shared button geometry");
+    for (const auto& node : take(tree->snapshots()))
+        require(!node.id.ends_with("/tool-airbrush"), "Removed Airbrush button remains in the toolbar");
     for (const auto& [id, tool] : std::initializer_list<std::pair<const char*, const char*>>{
              {"/select", "move"}, {"/tool-rect-marquee", "rect-marquee"},
              {"/tool-ellipse-marquee", "ellipse-marquee"}, {"/tool-lasso", "lasso"},
              {"/tool-polygon-lasso", "polygon-lasso"}, {"/tool-magnetic-lasso", "magnetic-lasso"},
              {"/tool-magic-wand", "magic-wand"}, {"/tool-crop", "crop"},
              {"/tool-perspective-crop", "perspective-crop"}, {"/tool-color-picker", "color-picker"},
-             {"/brush", "brush"}, {"/tool-pencil", "pencil"}, {"/tool-airbrush", "airbrush"},
+             {"/brush", "brush"}, {"/tool-pencil", "pencil"},
              {"/tool-mixer-brush", "mixer-brush"}, {"/tool-dry-brush", "dry-brush"},
              {"/tool-bristle-brush", "bristle-brush"}, {"/eraser", "eraser"},
              {"/tool-gradient", "gradient"}, {"/fill", "paint-bucket"}, {"/tool-smudge", "smudge"},

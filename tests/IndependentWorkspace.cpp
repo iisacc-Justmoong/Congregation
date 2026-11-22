@@ -1,4 +1,5 @@
 #include <Workspace/WorkspaceView.h>
+#include <Workspace/NavigatorInspectorState.h>
 #include <Shared/Style.h>
 #include <LVUI>
 #include <iiGUI>
@@ -10,6 +11,8 @@ namespace ii::gui { struct TextInputRevision; }
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 #include <iostream>
 #include <optional>
@@ -29,7 +32,15 @@ void good(ii::core::Result<void> value){
 }
 ii::gui::Widget widget(const std::shared_ptr<ii::gui::detail::WidgetState>& tree,std::string_view suffix){
     const auto nodes=take(tree->snapshots());
-    const auto found=std::ranges::find_if(nodes,[&](const auto& node){return node.id.ends_with(suffix);});
+    const auto found=std::ranges::find_if(nodes,[&](const auto& node){
+        if (suffix.starts_with("/option-") && suffix != "/option-segments") {
+            const int index = std::stoi(std::string(suffix.substr(8)));
+            return index >= 0 && std::size_t(index) < congregation::native::inspector_segments.size() &&
+                   node.id.ends_with("/inspector-segment") &&
+                   node.accessibility_name == congregation::native::inspector_segments[std::size_t(index)].name;
+        }
+        return node.id.ends_with(suffix);
+    });
     if(found==nodes.end())throw std::runtime_error("Workspace control did not mount: "+std::string(suffix));
     return take(tree->find(found->id));
 }
@@ -185,31 +196,47 @@ void input_loop_trace(){
 }
 int main(int argc,char** argv){
     if(argc!=2)throw std::runtime_error("Expected the Figma resource directory");
+    const auto brush_previews = congregation::native::load_brush_study_previews(argv[1]);
+    require(std::ranges::all_of(brush_previews, [](const auto& image) { return bool(image); }),
+            "A bundled Figma brush study preview could not be loaded");
     input_loop_trace();
     using namespace ii::gui;
     auto tree=std::make_shared<detail::WidgetState>([](ii::runtime::Task task){task();});
     auto host=take(tree->content_host({},"host",{1999,1080}));
     auto model=std::make_shared<congregation::ui::EditorBackend>();model->licensed.set(true);
+    congregation::ui::NavigatorInspectorBackend selection_navigator(model, {0, 0, 0, 1}, {1, 1, 1, 1}, {1, 0, 0, 1});
+    require(selection_navigator.selection_context() == model->selected_content,
+            "Navigator did not receive the editor selection context");
+    auto rail_editor = std::make_shared<congregation::ui::EditorBackend>();
+    congregation::ui::InspectorRailState rail_state(rail_editor);
+    const auto& rail_rows = rail_state.rows.get();
+    if (rail_rows.size() != 21 || !rail_rows[0]->selected.get())
+        throw std::runtime_error("Inspector rail initial selection is invalid");
+    const auto untouched_revision = rail_rows[3]->selected.revision();
+    rail_rows[5]->activate();
+    if (rail_editor->option_tab.get() != 5 || rail_rows[0]->selected.get() || !rail_rows[5]->selected.get() ||
+        rail_rows[3]->selected.revision() != untouched_revision)
+        throw std::runtime_error("Inspector rail changed unrelated selection state");
     auto view=std::make_shared<congregation::native::WorkspaceView>(model,argv[1]);
     congregation::ui::Action action=congregation::ui::Action::quit;
     model->perform=[&](auto value){action=value;};
     good(host.set_content([&](auto& builder)->ii::core::Result<void>{view->build(builder,{});return builder.retain(view);}));
     auto frame=take(tree->drawing_snapshot({1999,1080}));
-    // Figma 84:9425 starts the color picker immediately after the 30 px
-    // segment strip; there is no Options or current-tool heading above it.
-    const auto options=take(widget(tree,"/options").snapshot());
+    // Figma 518:24284 replaces the old horizontal strip with a vertical rail.
     const auto color_bounds=take(widget(tree,"/color-picker-panel").snapshot()).bounds;
-    require(std::abs(options.bounds.height-30)<.01 && options.child_count==1 &&
-            std::abs(color_bounds.y-options.bounds.y-30)<.01,
-            "Inspector has extra headings before the color picker");
-    // Figma 84:9464: four 22 px icon buttons with 2 px between them.
+    const auto inspector_bounds=take(widget(tree,"/inspector").snapshot()).bounds;
+    require(std::abs(color_bounds.y-inspector_bounds.y)<.01,
+            "Inspector has an obsolete strip above the color picker");
     const auto segment_bounds=take(widget(tree,"/option-segments").snapshot()).bounds;
-    require(std::abs(segment_bounds.width-94)<.01 && std::abs(segment_bounds.height-22)<.01,
-            "Inspector segments must hug the four original icon buttons");
-    for(int i=0;i<4;++i) {
+    const auto rail_bounds=take(widget(tree,"/inspector-rail-scroll").snapshot()).bounds;
+    require(std::abs(segment_bounds.width-22)<.01 &&
+            std::abs(rail_bounds.x+rail_bounds.width-inspector_bounds.x)<.01 &&
+            std::abs(rail_bounds.height-inspector_bounds.height)<.01,
+            "Inspector rail must stretch vertically immediately before the panel");
+    for(int i=0;i<static_cast<int>(congregation::native::inspector_segments.size());++i) {
         const auto bounds=take(widget(tree,"/option-"+std::to_string(i)).snapshot()).bounds;
         require(std::abs(bounds.width-22)<.01 && std::abs(bounds.height-22)<.01 &&
-                std::abs(bounds.x-segment_bounds.x-i*24)<.01,
+                std::abs(bounds.y-segment_bounds.y-i*24)<.01,
                 "Inspector icon buttons lost their Figma size or spacing");
     }
     auto color_panel=widget(tree,"/color-picker-panel");
@@ -415,18 +442,350 @@ int main(int argc,char** argv){
     good(tree->input({.kind=ii::gui::WidgetInputKind::pointer_up,
                       .x=layer_hit.x+100, .y=layer_hit.y+11}));
     require(clicked_layer == "layer-test", "Retained timeline row intercepted layer selection");
-    for (const auto& [index, panel] : std::array<std::pair<int, const char*>, 4>{{
-             {0, "/tool-detail"}, {1, "/generative-detail"},
-             {2, "/document-detail"}, {3, "/asset-detail"}}}) {
+    // Exercise the real keyed folder rows, including a return to the asset panel.
+    const auto asset_fixture = std::filesystem::path(argv[1]).parent_path() / "tests" /
+        ("asset-tree-ui-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    struct FixtureCleanup { std::filesystem::path path; ~FixtureCleanup() { std::error_code ec; std::filesystem::remove_all(path, ec); } } fixture_cleanup{asset_fixture};
+    std::filesystem::create_directories(asset_fixture / "Folder");
+    std::ofstream(asset_fixture / "Folder" / "sample.png") << "fixture";
+    std::ofstream(asset_fixture / "other.png") << "fixture";
+    for (int i = 0; i < 180; ++i)
+        std::ofstream(asset_fixture / ("bulk-" + std::to_string(i) + ".png")) << "fixture";
+    model->asset_root.set(asset_fixture.string());
+    good(widget(tree, "/option-2").activate());
+    (void)take(tree->drawing_snapshot({1999,1080}));
+    const auto asset_nodes = take(tree->snapshots());
+    const auto asset_label = [&](std::string_view name) -> ii::gui::WidgetSnapshot {
+        const auto it = std::ranges::find_if(asset_nodes, [&](const auto& node) { return node.text == name && node.visible; });
+        if (it == asset_nodes.end()) throw std::runtime_error("Asset Library label missing: " + std::string(name));
+        return *it;
+    };
+    require(std::abs(asset_label("Directories").bounds.y - asset_label("Asset Library").bounds.y - 116) < .1,
+            "Asset Library controls and directories differ from Figma vertical geometry");
+    const auto source_selector = widget(tree, "/asset-source");
+    good(take(source_selector.content_item("control")).activate());
+    good(take(source_selector.content_item("option-1")).activate());
+    (void)take(tree->drawing_snapshot({1999,1080}));
+    require(take(widget(tree, "/asset-list-scroll").snapshot()).bounds.height > 0,
+            "Asset Library scroll area has no usable height");
+    const auto asset_entry = [&](std::string_view label) {
+        const auto nodes = take(tree->snapshots());
+        const auto it = std::ranges::find_if(nodes, [&](const auto& node) {
+            return node.id.ends_with("/asset-entry") && node.accessibility_name == label;
+        });
+        if (it == nodes.end()) throw std::runtime_error("Asset row not found: " + std::string(label));
+        return take(tree->find(it->id));
+    };
+    (void)asset_entry("  bulk-179.png");
+    const auto folder_snapshot = take(asset_entry("▸ Folder").snapshot());
+    require(std::abs(folder_snapshot.bounds.width - 336) < .1 && std::abs(folder_snapshot.bounds.height - 22) < .1,
+            "Asset folder is not a full-width Figma Mini list item");
+    const auto retained_id = take(asset_entry("  other.png").snapshot()).id;
+    require(std::abs(take(asset_entry("  bulk-0.png").snapshot()).bounds.y -
+                     take(asset_entry("▸ Folder").snapshot()).bounds.y - 26) < .01,
+            "Asset directory rows lost the designed 22 pt height and 4 pt spacing");
+    good(asset_entry("▸ Folder").activate());
+    std::filesystem::path inserted_asset;
+    model->asset_inserted = [&](const auto& path) { inserted_asset = path; };
+    good(asset_entry("    sample.png").activate());
+    require(inserted_asset == asset_fixture / "Folder/sample.png", "Society image insertion was disconnected");
+    require(take(asset_entry("  other.png").snapshot()).id == retained_id,
+            "Opening a folder rebuilt an unrelated asset row");
+    good(widget(tree, "/asset-list-scroll").set_scroll_offset(300));
+    const auto asset_scroll_before = take(widget(tree, "/asset-list-scroll").snapshot()).scroll_offset;
+    require(asset_scroll_before > 0, "Asset fixture did not scroll");
+    good(widget(tree, "/option-0").activate());
+    require(std::ranges::none_of(take(tree->snapshots()), [](const auto& node) {
+        return node.id.ends_with("/asset-entry");
+    }), "Inactive asset rows were not released");
+    good(widget(tree, "/option-2").activate());
+    (void)take(tree->drawing_snapshot({1999,1080}));
+    require(std::abs(take(widget(tree, "/asset-list-scroll").snapshot()).scroll_offset - asset_scroll_before) < .1,
+            "Asset Library scroll position was not restored after switching panels");
+    const auto switch_asset_source = [&](int index) {
+        const auto selector = widget(tree, "/asset-source");
+        good(take(selector.content_item("control")).activate());
+        good(take(selector.content_item(index == 0 ? "option-0" : "option-1")).activate());
+        (void)take(tree->drawing_snapshot({1999,1080}));
+    };
+    switch_asset_source(0);
+    switch_asset_source(1);
+    require(std::abs(take(widget(tree, "/asset-list-scroll").snapshot()).scroll_offset - asset_scroll_before) < .1,
+            "Asset Library did not restore the source-specific scroll position");
+    const auto switch_without_frame = [&](int index) {
+        const auto selector = widget(tree, "/asset-source");
+        good(take(selector.content_item("control")).activate());
+        good(take(selector.content_item(index == 0 ? "option-0" : "option-1")).activate());
+    };
+    switch_without_frame(0);
+    switch_without_frame(1);
+    (void)take(tree->drawing_snapshot({1999,1080}));
+    require(std::abs(take(widget(tree, "/asset-list-scroll").snapshot()).scroll_offset - asset_scroll_before) < .1,
+            "Rapid source switches lost the saved scroll position");
+    (void)asset_entry("    sample.png");
+    good(asset_entry("▾ Folder").activate());
+    require(std::ranges::none_of(take(tree->snapshots()), [](const auto& node) {
+        return node.id.ends_with("/asset-entry") && node.accessibility_name == "    sample.png";
+    }), "Closing an asset folder did not hide its child");
+    good(widget(tree, "/option-4").activate());
+    (void)take(tree->drawing_snapshot({1999,1080}));
+    const auto channel_button = take(widget(tree, "/inspector-action").snapshot());
+    if (!(std::abs(channel_button.bounds.width - 106) < .1 && std::abs(channel_button.bounds.height - 22) < .1))
+        throw std::runtime_error("Create channel dimensions: " + std::to_string(channel_button.bounds.width) +
+                                 " × " + std::to_string(channel_button.bounds.height));
+    const auto channel_slider = take(widget(tree, "/inspector-sample-slider").snapshot());
+    if (!(std::abs(channel_slider.value - 0.5) < .001 && std::abs(channel_slider.bounds.width - 320) < .1))
+        throw std::runtime_error("Channels slider sample differs from Figma: value=" + std::to_string(channel_slider.value) +
+                                 " width=" + std::to_string(channel_slider.bounds.width));
+    good(widget(tree, "/option-1").activate());
+    (void)take(tree->drawing_snapshot({1999,1080}));
+    const auto generation_segment = take(widget(tree, "/generation-mode").snapshot()).bounds;
+    require(std::abs(generation_segment.width - 106) < .1 && std::abs(generation_segment.height - 22) < .1,
+            "Generation mode segment differs from Figma geometry");
+    const auto generation_nodes = take(tree->snapshots());
+    require(std::ranges::any_of(generation_nodes, [](const auto& node) {
+                return node.id.ends_with("/inspector-choice") && node.text == "Inpaint selection" &&
+                       node.enabled && std::abs(node.bounds.width - 125) < .1;
+            }), "Generation selector did not use its Figma width");
+    require(std::ranges::any_of(generation_nodes, [](const auto& node) {
+                return node.id.ends_with("/generation-toggle") && node.enabled && std::abs(node.bounds.width - 38) < .1;
+            }), "Generation mask controls are not designed toggle switches");
+    require(std::ranges::any_of(generation_nodes, [](const auto& node) {
+                return node.id.ends_with("/generation-toggle") && node.accessibility_name == "Preserve outside" && node.checked && node.enabled;
+            }), "The Preserve outside design example should use its default on state");
+    require(std::ranges::any_of(generation_nodes, [](const auto& node) {
+                return node.id.ends_with("/generation-toggle") && node.accessibility_name == "Invert mask" && !node.checked && node.enabled;
+            }), "The Invert mask design example should use its default off state");
+    require(std::ranges::any_of(generation_nodes, [](const auto& node) {
+                return node.id.ends_with("/generation-action") && node.text == "Generate" && node.enabled;
+            }), "Generation action is missing its designed button");
+    require(std::ranges::any_of(generation_nodes, [](const auto& node) {
+                return node.id.ends_with("/inspector-input") && std::abs(node.bounds.width - 206) < .1;
+            }), "Generation parameters lost the designed input width");
+    good(widget(tree, "/generation-prompt").focus());
+    good(tree->input({.kind=ii::gui::WidgetInputKind::text, .text="A castle"}));
+    require(take(widget(tree, "/generation-prompt").text_content({0, 8})).text == "A castle",
+            "Generation prompt did not accept text");
+    good(widget(tree, "/generation-negative-prompt").focus());
+    good(tree->input({.kind=ii::gui::WidgetInputKind::text, .text="noise"}));
+    good(widget(tree, "/generation-video").activate());
+    require(std::ranges::any_of(take(tree->snapshots()), [](const auto& node) { return node.text == "Camera motion 1"; }),
+            "Video mode did not show the designed camera fields");
+    good(widget(tree, "/option-3").activate());
+    (void)take(tree->drawing_snapshot({1999,1080}));
+    const auto brush_nodes = take(tree->snapshots());
+    require(std::ranges::count_if(brush_nodes, [](const auto& node) { return node.id.ends_with("/brush-study-preview"); }) == 30,
+            "Brush Library did not mount the 30 Figma study previews");
+    require(std::ranges::count_if(brush_nodes, [](const auto& node) {
+                return node.id.ends_with("/brush-study-item") && node.enabled &&
+                       std::abs(node.bounds.width - 246) < .1 && std::abs(node.bounds.height - 17) < .1;
+            }) == 30, "Brush studies did not use the designed Mini list item geometry");
+    require(std::ranges::any_of(brush_nodes, [](const auto& node) { return node.text == "Stroke previews are design studies"; }),
+            "Brush studies were not identified as design examples");
+    require(std::ranges::any_of(brush_nodes, [](const auto& node) {
+                return node.text == "Brush Library" && node.font_size == congregation::native::Metric::textBody;
+            }), "Brush Library title did not use the designed typography");
+    const auto brush_label = [&](std::string_view name) -> ii::gui::WidgetSnapshot {
+        const auto it = std::ranges::find_if(brush_nodes, [&](const auto& node) { return node.text == name && node.visible; });
+        if (it == brush_nodes.end()) throw std::runtime_error("Brush Library label missing: " + std::string(name));
+        return *it;
+    };
+    require(std::abs(brush_label("Round").bounds.y - brush_label("Brush Library").bounds.y - 145) < .1,
+            "Brush Library controls and first group differ from Figma vertical geometry");
+    require(std::abs(take(widget(tree, "/brush-study-search").snapshot()).bounds.width - 206) < .01 &&
+            std::abs(take(widget(tree, "/brush-study-source").snapshot()).bounds.width - 97) < .01,
+            "Brush Library controls lost their Figma widths");
+    good(widget(tree, "/option-4").activate());
+    (void)take(tree->drawing_snapshot({1999,1080}));
+    const auto channels_nodes = take(tree->snapshots());
+    const auto channel_text = [&](std::string_view label) -> ii::gui::WidgetSnapshot {
+        const auto it = std::ranges::find_if(channels_nodes, [&](const auto& node) { return node.visible && node.text == label; });
+        if (it == channels_nodes.end()) throw std::runtime_error("A Channels design label is missing");
+        return *it;
+    };
+    const auto channels_title = channel_text("Channels");
+    const auto channels_section = channel_text("Color channels");
+    const auto composite_row = channel_text("RGB composite");
+    const auto red_row = channel_text("Red");
+    require(channels_title.font_size == congregation::native::Metric::textBody &&
+            channels_section.font_size == congregation::native::Metric::textBody &&
+            composite_row.font_size == congregation::native::Metric::textDescription,
+            "Common inspector typography differs from Figma");
+    require(std::abs(channels_section.bounds.y - channels_title.bounds.y - 29) < .1,
+            "Channels first section is displaced from the Figma layout");
+    require(std::abs(red_row.bounds.y - composite_row.bounds.y - congregation::native::Metric::textDescriptionLineHeight - congregation::native::Metric::space8) < .1,
+            "Common inspector rows do not have the designed spacing");
+    good(widget(tree, "/option-6").activate());
+    (void)take(tree->drawing_snapshot({1999,1080}));
+    require(std::ranges::none_of(take(tree->snapshots()), [](const auto& node) {
+                return node.visible && node.text == "Design example";
+            }), "Comments contains a banner absent from Figma");
+    require(std::ranges::any_of(take(tree->snapshots()), [](const auto& node) {
+                return node.visible && node.text == "2 replies";
+            }), "Comments design example did not mount");
+    const auto comment_fields = take(tree->snapshots());
+    require(std::ranges::count_if(comment_fields, [](const auto& node) {
+                return node.id.ends_with("/inspector-input") && node.enabled && node.read_only && std::abs(node.bounds.width - 206) < .01;
+            }) == 2, "Comment fields must retain Figma appearance and remain read only");
+    good(widget(tree, "/option-8").activate());
+    (void)take(tree->drawing_snapshot({1999,1080}));
+    for (char letter = 'A'; letter <= 'X'; ++letter) {
+        const auto sample = widget(tree, std::string("/glyph-sample-") + letter);
+        require(take(sample.snapshot()).visible, "Glyph design sample did not mount");
+    }
+    const auto glyph_a = take(widget(tree, "/glyph-sample-A").snapshot()).bounds;
+    const auto glyph_cell = take(widget(tree, "/glyph-cell-A").snapshot()).bounds;
+    require(std::abs(glyph_cell.width - 48) < .1 && std::abs(glyph_cell.height - 40) < .1 &&
+            std::abs((glyph_a.x + glyph_a.width / 2) - (glyph_cell.x + glyph_cell.width / 2)) < .1 &&
+            std::abs((glyph_a.y + glyph_a.height / 2) - (glyph_cell.y + glyph_cell.height / 2)) < .1,
+            "Glyph sample cell does not match the centered Figma geometry");
+    require(std::abs(take(widget(tree, "/glyph-family-row").snapshot()).bounds.height - 20) < .1 &&
+            std::abs(take(widget(tree, "/glyph-style-row").snapshot()).bounds.height - 20) < .1,
+            "Glyph font selectors lost their Figma row height");
+    const auto glyph_insert = take(widget(tree, "/glyph-insert").snapshot());
+    require(std::abs(glyph_insert.bounds.width - 87) < .1 && std::abs(glyph_insert.bounds.height - 22) < .1,
+            "Glyph insert action differs from the Figma button size");
+    const auto glyph_search = take(widget(tree, "/glyph-search").snapshot());
+    require(glyph_search.enabled && glyph_search.read_only && std::abs(glyph_search.bounds.width - 206) < .1,
+            "Glyph search does not match the designed read-only input");
+    const auto glyph_drawing = take(tree->drawing_snapshot({1999,1080}));
+    bool glyph_placeholder = false;
+    const auto find_glyph_placeholder = [&](const auto& texts) {
+        glyph_placeholder |= std::ranges::any_of(texts, [](const auto& text) { return text.text == "Search glyphs"; });
+    };
+    find_glyph_placeholder(glyph_drawing.texts);
+    for (const auto& overlay : glyph_drawing.overlays) find_glyph_placeholder(overlay.texts);
+    require(glyph_placeholder, "Glyph search placeholder is not drawn");
+    require(std::ranges::any_of(take(tree->snapshots()), [](const auto& node) { return node.text == "U+0041"; }),
+            "Glyph selection design example is missing");
+    require(take(widget(tree, "/glyph-insert").snapshot()).enabled,
+            "Glyph insertion must use the Figma default appearance");
+    good(widget(tree, "/option-14").activate());
+    (void)take(tree->drawing_snapshot({1999,1080}));
+    require(std::abs(take(widget(tree, "/navigator-sample").snapshot()).bounds.y -
+                     take(widget(tree, "/navigator-inspector").snapshot()).bounds.y - 58) < .1,
+            "Navigator preview is displaced from the Figma layout");
+    require(take(widget(tree, "/navigator-sample").snapshot()).bounds.width > 0,
+            "Navigator sample did not mount");
+    require(std::abs(take(widget(tree, "/navigator-rotation").snapshot()).bounds.width - 206) < .1 &&
+            std::abs(take(widget(tree, "/navigator-flip").snapshot()).bounds.width - 59) < .1,
+            "Navigator controls lost their Figma widths");
+    require(std::abs(take(widget(tree, "/navigator-flip-row").snapshot()).bounds.height - 20) < .1,
+            "Navigator flip selector row height differs from Figma");
+    model->zoom.set("42%");
+    require(take(widget(tree, "/navigator-zoom").snapshot()).text == "42%",
+            "Navigator zoom did not observe the current canvas zoom");
+    action = congregation::ui::Action::quit;
+    good(widget(tree, "/navigator-fit").activate());
+    require(action == congregation::ui::Action::fit, "Navigator fit did not invoke the existing fit action");
+    std::string navigator_command;
+    auto previous_command = model->command;
+    model->command = [&](std::string name) { navigator_command = std::move(name); };
+    good(widget(tree, "/navigator-reset").activate());
+    require(navigator_command == "reset-view", "Navigator reset did not invoke the existing view command");
+    model->command = std::move(previous_command);
+    good(widget(tree, "/option-10").activate());
+    (void)take(tree->drawing_snapshot({1999,1080}));
+    require(std::abs(take(widget(tree, "/histogram-sample").snapshot()).bounds.y -
+                     take(widget(tree, "/histogram-inspector").snapshot()).bounds.y - 58) < .1,
+            "Histogram preview is displaced from the Figma layout");
+    require(take(widget(tree, "/histogram-sample").snapshot()).bounds.width > 0,
+            "Histogram sample did not mount");
+    require(take(widget(tree, "/histogram-channel").snapshot()).enabled,
+            "Histogram selector must use the Figma default appearance");
+    require(std::abs(take(widget(tree, "/histogram-channel").snapshot()).bounds.width - 53) < .1 &&
+            std::abs(take(widget(tree, "/histogram-source").snapshot()).bounds.width - 125) < .1 &&
+            std::abs(take(widget(tree, "/histogram-display").snapshot()).bounds.width - 64) < .1,
+            "Histogram selector widths differ from Figma");
+    good(widget(tree, "/option-9").activate());
+    (void)take(tree->drawing_snapshot({1999,1080}));
+    require(take(widget(tree, "/gradient-inspector-preview").snapshot()).bounds.width > 0,
+            "Gradient preview did not mount");
+    require(std::abs(take(widget(tree, "/gradient-inspector-preset").snapshot()).bounds.width - 185) < .1 &&
+            std::abs(take(widget(tree, "/gradient-inspector-type").snapshot()).bounds.width - 64) < .1 &&
+            std::abs(take(widget(tree, "/gradient-inspector-angle").snapshot()).bounds.width - 206) < .1,
+            "Gradient control widths differ from Figma");
+    require(std::abs(take(widget(tree, "/gradient-preset-row").snapshot()).bounds.height - 20) < .1 &&
+            std::abs(take(widget(tree, "/gradient-type-row").snapshot()).bounds.height - 20) < .1,
+            "Gradient selector row heights differ from Figma");
+    const auto stop_count = model->gradient_settings->stops().size();
+    good(widget(tree, "/gradient-inspector-add").activate());
+    require(model->gradient_settings->stops().size() == stop_count + 1,
+            "Gradient inspector did not modify the canonical stops");
+    const auto gradient_type = widget(tree, "/gradient-inspector-type");
+    good(take(gradient_type.content_item("control")).activate());
+    good(take(gradient_type.content_item("option-1")).activate());
+    require(model->gradient_settings->kind() == iiSharedCanvas::GradientKind::Radial,
+            "Gradient inspector type did not update canonical settings");
+    for (int index = 0; index < static_cast<int>(congregation::native::inspector_segments.size()); ++index) {
+        const std::string panel = index == 0 ? "/tool-detail" : index == 2 ? "/asset-detail" :
+            index == 18 ? "/document-detail" : "/inspector-state-" + std::to_string(index);
         good(widget(tree,"/option-" + std::to_string(index)).activate());
         require(model->option_tab.get()==index && take(widget(tree,panel).snapshot()).visible,
                 "Inspector segment did not show its matching panel");
     }
-    good(widget(tree, "/option-2").activate());
-    good(widget(tree, "/new").activate());
-    require(action == congregation::ui::Action::new_document, "Document panel new-file action is disconnected");
-    good(widget(tree, "/add-canvas").activate());
-    require(action == congregation::ui::Action::add_canvas, "Document panel add-canvas action is disconnected");
+    good(widget(tree, "/option-9").activate());
+    require(model->gradient_settings->kind() == iiSharedCanvas::GradientKind::Radial &&
+            std::ranges::any_of(take(tree->snapshots()), [](const auto& node) { return node.text == "Stop 3"; }),
+            "Gradient inspector did not restore the actual settings after eviction");
+    // Generation was evicted while traversing the other panels; it must mount
+    // successfully when revisited after the bounded cache releases its widgets.
+    good(widget(tree, "/option-1").activate());
+    require(model->option_tab.get() == 1 && take(widget(tree, "/inspector-state-1").snapshot()).visible,
+            "An evicted inspector panel did not reopen");
+    require(take(widget(tree, "/generation-prompt").text_content({0, 8})).text == "A castle",
+            "Generation prompt did not survive panel eviction");
+    require(take(widget(tree, "/generation-negative-prompt").text_content({0, 5})).text == "noise",
+            "Negative prompt did not survive panel eviction");
+    require(std::ranges::any_of(take(tree->snapshots()), [](const auto& node) { return node.text == "Camera motion 1"; }),
+            "Video mode did not survive panel eviction");
+    good(widget(tree, "/generation-image").activate());
+    require(std::ranges::any_of(take(tree->snapshots()), [](const auto& node) { return node.text == "Inpaint details"; }),
+            "Image mode did not restore the designed inpaint fields");
+    model->title.set("Fixture document");
+    model->document_info.set("2048 × 1024 · RGB / 8-bit · sRGB");
+    good(widget(tree, "/option-18").activate());
+    (void)take(tree->drawing_snapshot({1999,1080}));
+    const auto document_segment = take(widget(tree, "/document-properties-mode").snapshot()).bounds;
+    require(std::abs(document_segment.width - 222) < .1 && std::abs(document_segment.height - 22) < .1,
+            "Document Properties segment differs from Figma geometry");
+    require(std::ranges::any_of(take(tree->snapshots()), [](const auto& node) { return node.text == "File"; }),
+            "Document information fields were not shown");
+    require(std::ranges::any_of(take(tree->snapshots()), [](const auto& node) { return node.text == "Fixture document"; }),
+            "Document information did not show the actual document name");
+    const auto check_document_spacing = [&](std::string_view first, std::string_view second) {
+        (void)take(tree->drawing_snapshot({1999,1080}));
+        const auto nodes = take(tree->snapshots());
+        const auto locate = [&](std::string_view text) {
+            auto it = std::ranges::find_if(nodes, [&](const auto& node) { return node.text == text && node.visible; });
+            if (it == nodes.end()) throw std::runtime_error("Document properties design row is missing");
+            return it->bounds;
+        };
+        const auto a = locate(first), b = locate(second);
+        require(std::abs(b.y - a.y - 18) < .1, "Document property rows do not have the Figma six-point gap");
+    };
+    check_document_spacing("File alias name", "Native format");
+    good(widget(tree, "/document-contents").activate());
+    check_document_spacing("Canvas mode", "Pixel dimensions");
+    require(std::ranges::any_of(take(tree->snapshots()), [](const auto& node) { return node.text == "Pixel dimensions"; }),
+            "Document contents fields were not shown");
+    require(std::ranges::any_of(take(tree->snapshots()), [](const auto& node) { return node.text == "2048 × 1024"; }),
+            "Document contents did not show the actual pixel dimensions");
+    model->document_info.set("800 × 600 · RGB / 8-bit · sRGB");
+    require(std::ranges::any_of(take(tree->snapshots()), [](const auto& node) { return node.text == "800 × 600"; }),
+            "Document dimensions did not follow the document state");
+    auto document_scroll = take(widget(tree, "/document-detail").content_item("designed-inspector-scroll"));
+    good(document_scroll.set_scroll_offset(5000));
+    require(take(document_scroll.snapshot()).scroll_offset > 0,
+            "Document contents fields cannot be scrolled");
+    good(widget(tree, "/document-storage").activate());
+    check_document_spacing("Document ready", "Unsaved changes");
+    require(std::ranges::any_of(take(tree->snapshots()), [](const auto& node) { return node.text == "Document file path"; }),
+            "Document storage fields were not shown");
+    for (int index : {3, 4, 5, 6, 7}) good(widget(tree, "/option-" + std::to_string(index)).activate());
+    good(widget(tree, "/option-18").activate());
+    require(std::ranges::any_of(take(tree->snapshots()), [](const auto& node) { return node.text == "Document file path"; }),
+            "Document storage selection did not survive panel eviction");
     good(widget(tree,"/option-0").activate());
     (void)take(tree->drawing_snapshot({1999,1080}));
     require(take(widget(tree,"/color-alpha").snapshot()).bounds.width==336,
@@ -442,5 +801,29 @@ int main(int argc,char** argv){
     view->select_layer("selection-only");
     require(model->timeline->state.revision()==timeline_revision && model->layer_revision.get()==layers_revision,
             "Changing the selected layer mutated timeline or layer data");
+    // A short window must be able to reach the last of all 21 panel states.
+    good(host.set_extent({1999, 350}));
+    (void)take(tree->drawing_snapshot({1999, 350}));
+    auto rail_scroll = widget(tree, "/inspector-rail-scroll");
+    const auto rail_start = take(rail_scroll.snapshot());
+    good(tree->input({.kind=WidgetInputKind::scroll, .x=rail_start.bounds.x+10,
+                      .y=rail_start.bounds.y+30, .scroll_y=40}));
+    require(take(rail_scroll.snapshot()).scroll_offset > 0, "Inspector rail did not respond to wheel scrolling");
+    good(rail_scroll.set_scroll_offset(0));
+    good(tree->input({.kind=WidgetInputKind::scroll, .x=rail_start.bounds.x+10,
+                      .y=rail_start.bounds.y+30, .scroll_y=-40, .precise_scroll=true, .device=PointerDevice::touch}));
+    require(take(rail_scroll.snapshot()).scroll_offset > 0, "Inspector rail did not respond to touch scrolling");
+    good(rail_scroll.set_scroll_offset(10000));
+    (void)take(tree->drawing_snapshot({1999, 350}));
+    const auto rail = take(rail_scroll.snapshot());
+    const auto last = take(widget(tree, "/option-20").snapshot());
+    require(rail.scroll_offset > 0 && last.bounds.y >= rail.bounds.y &&
+            last.bounds.y + last.bounds.height <= rail.bounds.y + rail.bounds.height + .1,
+            "The final inspector segment cannot be reached in a short window");
+    good(tree->input({.kind=WidgetInputKind::pointer_down, .x=last.bounds.x+last.bounds.width/2,
+                      .y=last.bounds.y+last.bounds.height/2}));
+    good(tree->input({.kind=WidgetInputKind::pointer_up, .x=last.bounds.x+last.bounds.width/2,
+                      .y=last.bounds.y+last.bounds.height/2}));
+    require(model->option_tab.get() == 20, "The last inspector segment could not be selected by pointer");
     good(host.clear_content());view.reset();tree->close();
 }

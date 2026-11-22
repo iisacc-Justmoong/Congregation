@@ -112,9 +112,23 @@ void full_ui_queue_eventually_receives_failure() {
     until(ui,[&] { return !service.workspace_visible(); });
     require(service.code=="verification_unavailable", "The full UI queue lost the license result");
 }
+// A transient failure while constructing the Society client should be retried
+// without requiring the user to press the license button.
+void retries_transient_society_initialization() {
+    ii::runtime::EventLoop ui;
+    auto attempts = std::make_shared<std::atomic_int>(0);
+    AsyncLicenseService service(ui, true, LicenseService::Authority::society,
+        [attempts]() -> iisacc::accounts::native::SocietySessionOptions {
+            if (++*attempts == 1) throw std::runtime_error("transient fixture failure");
+            return {};
+        });
+    service.restore();
+    until(ui, [&] { return attempts->load() >= 2; });
+    require(!service.licensed, "Retry must not grant access without a signed license");
+}
 }
 int main() {
-    try { pending_and_missing_session(); construction_failure_and_lifetime(); full_ui_queue_eventually_receives_failure(); }
+    try { pending_and_missing_session(); construction_failure_and_lifetime(); full_ui_queue_eventually_receives_failure(); retries_transient_society_initialization(); }
     catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
     return 0;
 }

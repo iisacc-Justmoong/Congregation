@@ -1,5 +1,6 @@
 #include <Shared/EditorLayout.h>
 #include <Shared/EditorPalette.h>
+#include <Canvas/RulerGeometry.h>
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
@@ -13,6 +14,12 @@ int main()
 {
     try
     {
+        const auto ruler = canvas_ruler_geometry(120, 80, 0.5, 40, 20, 200, 100);
+        check(ruler.left == 140 && ruler.top == 90 && ruler.width == 100 && ruler.height == 50,
+              "Ruler must follow the active canvas origin and zoom");
+        const auto moved = canvas_ruler_geometry(150, 60, 1, 40, 20, 200, 100);
+        check(moved.left == 190 && moved.top == 80 && moved.width == 200 && moved.height == 100,
+              "Ruler did not follow viewport pan and scale");
         auto f = editor::fit(1341, 692, 1536, 1024);
         check(std::abs(f.scale - 562. / 1024) < 1e-12 && std::abs(f.x - 235) < 1e-9 &&
                   std::abs(f.y - 66) < 1e-9,

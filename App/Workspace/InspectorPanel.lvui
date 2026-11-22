@@ -1,0 +1,121 @@
+import class InspectorRow congregation.ui.InspectorPanelRow
+import panel congregation.ui.InspectorPanelBackend
+
+Window {
+    VStack(id: "designed-inspector", spacing: Metric.space16, padding: Metric.space8,
+           alignment: .stretch, flex: 1) {
+        Label(text: panel.title, fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {},
+        if (panel.title == "Generation") {
+            HStack {
+                LabelSegmentedControl(id: "generation-mode") {
+                    LabelButton(id: "generation-image", text: "Image", checked: !panel.video,
+                                selectionStyle: .segmented, method: panel.select_image) {},
+                    LabelButton(id: "generation-video", text: "Video", checked: panel.video,
+                                selectionStyle: .segmented, method: panel.select_video) {},
+                },
+                Spacer() {},
+            }
+        },
+        if (panel.title == "Document Properties") {
+            HStack {
+                LabelSegmentedControl(id: "document-properties-mode") {
+                    LabelButton(id: "document-information", text: "Information", checked: panel.document_section == 0,
+                                selectionStyle: .segmented, method: panel.select_document_information) {},
+                    LabelButton(id: "document-contents", text: "Contents", checked: panel.document_section == 1,
+                                selectionStyle: .segmented, method: panel.select_document_contents) {},
+                    LabelButton(id: "document-storage", text: "Storage", checked: panel.document_section == 2,
+                                selectionStyle: .segmented, method: panel.select_document_storage) {},
+                },
+                Spacer() {},
+            }
+        },
+        ScrollView(id: "designed-inspector-scroll", width: Metric.inspectorWidth - 2 * Metric.space8,
+                   height: Metric.toolScrollHeight, flex: 1) {
+            VStack(spacing: Metric.space8, alignment: .stretch) {
+                for (item in panel.rows, key: item.id, id: "inspector-fields", spacing: panel.title == "Document Properties" ? Metric.space6 : Metric.space8) {
+                    VStack(spacing: Metric.space4, alignment: .stretch,
+                           topPadding: item.kind == "section" && !item.first_section ? (panel.title == "Document Properties" ? Metric.space10 : Metric.space8) : Metric.space0) {
+                        if (item.kind == "section") {
+                            VStack(spacing: panel.title == "Generation" ? Metric.space8 : Metric.space4, alignment: .stretch) {
+                                Label(text: item.label, fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {},
+                                if (panel.title == "Generation" && item.label == "Prompt") {
+                                    InputField(id: "generation-prompt", text: panel.prompt,
+                                               placeholder: panel.video ? "Describe the scene, action and atmosphere" : "Describe the image, subject and style",
+                                               width: Metric.inspectorWidth - 2 * Metric.space8,
+                                               size: .compact, surface: .rounded, onEdited: panel.set_prompt) {}
+                                },
+                                if (panel.title == "Generation" && item.label == "Negative prompt") {
+                                    InputField(id: "generation-negative-prompt", text: panel.negative_prompt,
+                                               placeholder: "Describe what should be excluded",
+                                               width: Metric.inspectorWidth - 2 * Metric.space8,
+                                               size: .compact, surface: .rounded, onEdited: panel.set_negative_prompt) {}
+                                },
+                            }
+                        }
+                        if (item.kind == "value" || item.kind == "preview") {
+                            HStack(height: Metric.textDescriptionLineHeight, alignment: .center) {
+                                Label(text: item.label, fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {},
+                                if (panel.title == "Document Properties" && panel.document_section == 0 && item.section == "File" && item.label == "Name") {
+                                    Label(text: panel.document_name, fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold) {}
+                                },
+                                if (panel.title == "Document Properties" && panel.document_section == 1 && item.section == "Canvas" && item.label == "Pixel dimensions") {
+                                    Label(text: panel.pixel_dimensions(panel.document_summary), fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold) {}
+                                },
+                                if (!(panel.title == "Document Properties" && panel.document_section == 0 && item.section == "File" && item.label == "Name") &&
+                                    !(panel.title == "Document Properties" && panel.document_section == 1 && item.section == "Canvas" && item.label == "Pixel dimensions")) {
+                                    Label(text: item.example == "" ? item.value : item.example, fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold) {}
+                                },
+                            }
+                        }
+                        if (item.kind == "choice") {
+                            HStack(height: Metric.size20, alignment: .center) {
+                                Label(text: item.label, fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {},
+                                ComboBox(id: "inspector-choice", text: item.example == "" ? "—" : item.example, arrow: .down, enabled: item.control_enabled,
+                                         width: item.control_width == 0 ? 2 * Metric.size60 + Metric.space16 : item.control_width) {},
+                            }
+                        }
+                        if (item.kind == "input") {
+                            HStack(height: Metric.size22, alignment: .center) {
+                                Label(text: item.label, fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {},
+                                InputField(id: "inspector-input", text: item.placeholder == "" ? (item.example == "" ? item.value : item.example) : "",
+                                           placeholder: item.placeholder, readOnly: true, enabled: item.control_enabled,
+                                           width: Metric.size200 + Metric.space6,
+                                           size: .compact, surface: .rounded) {},
+                            }
+                        }
+                        if (item.kind == "check") {
+                            HStack(height: Metric.size22, spacing: Metric.space8, alignment: .center) {
+                                Label(text: item.label, fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {},
+                                ToggleSwitch(id: "generation-toggle", checked: item.example == "On", enabled: item.control_enabled, accessibilityName: item.label) {},
+                            }
+                        }
+                        if (item.kind == "slider") {
+                            HStack {
+                                Slider(id: "inspector-sample-slider", from: 0, to: 1, value: 0.5, enabled: true,
+                                       width: Metric.inspectorWidth - 4 * Metric.space8, size: .mini) {},
+                                Spacer() {},
+                            }
+                        }
+                        if (item.kind == "button") {
+                            VStack(alignment: .stretch) {
+                                if (panel.title == "Generation") {
+                                    HStack(height: Metric.size22, spacing: Metric.space8, alignment: .center) {
+                                        Label(text: item.label, fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {},
+                                        PushButton(id: "generation-action", text: item.action_label, enabled: item.control_enabled) {},
+                                    }
+                                },
+                                if (panel.title != "Generation") {
+                                    HStack {
+                                        PushButton(id: "inspector-action", text: item.label, enabled: item.control_enabled,
+                                                   width: item.control_width) {},
+                                        Spacer() {},
+                                    }
+                                },
+                            }
+                        }
+                    }
+                }
+            }
+        },
+    },
+}

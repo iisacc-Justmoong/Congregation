@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/NATIVE_UI.md",
-    "sha256": "b1ffe5e041eebaa01ecf579ebe12e8da318cf431b63d9e3cb2fd7e9363a49eec",
-    "bytes": 8623,
-    "line_count": 110,
+    "sha256": "44cd0b1a51113b95d6dd6be3772d0c725ca45ac4cace35889e88a9d4ca8104b6",
+    "bytes": 9134,
+    "line_count": 112,
     "encoding": "utf-8",
     "language": "ko"
   },
@@ -275,7 +275,7 @@
       "kind": "paragraph",
       "start_line": 60,
       "end_line": 65,
-      "raw": "macOS가 제공하는 기본 앱 메뉴를 그대로 사용하며 앱 이름의 메뉴를 별도로 추가하지\n않는다. 그 뒤의 메뉴 순서는 File, Edit, Select, View, Layer, Image, Sequence,\nFilter, 3D, Window, Help이다. Sequence 명령은 비활성이며 단축키는 안내용이다. Preferences 명령은\nEdit 메뉴에 있고 종료는 macOS 기본 앱 메뉴에서 처리한다.\nUndo와 Redo는 각각 Command-Z와 Shift-Command-Z로 실행하며,\n`Congregation.app_menu` 검사는 메뉴 순서, 단축키와 명령 연결을 확인한다.\n"
+      "raw": "macOS가 제공하는 기본 앱 메뉴를 그대로 사용하며 앱 이름의 메뉴를 별도로 추가하지\n않는다. 그 뒤의 메뉴 순서는 File, Edit, Select, View, Layer, Image, Sequence,\nFilter, 3D, Window, Help이다. Sequence의 작업 영역 렌더·편집·트랙 명령은 비활성이며 단축키는 안내용이다. Preferences 명령은\nEdit 메뉴에 있고 종료는 macOS 기본 앱 메뉴에서 처리한다.\nUndo와 Redo는 각각 Command-Z와 Shift-Command-Z로 실행하며,\n`Congregation.app_menu` 검사는 메뉴 순서, 단축키와 명령 연결을 확인한다.\n"
     },
     {
       "id": "b000036",
@@ -305,7 +305,7 @@
       "kind": "paragraph",
       "start_line": 69,
       "end_line": 82,
-      "raw": "Figma `84:9464`의 LVUI 아이콘 세그먼트로 Tools, Generative, Document,\nAsset Library를 이 순서로 선택한다. 선택 상태는 작업 영역 뷰모델의 `option_tab`과\n동기화된다. Document에 기존 문서·보기 설정을 유지한다. Asset Library는 Society가\n등록한 저장소와 컨테이너 식별자를 확인하고 매니페스트의 asset-library 섹션을 읽는다.\n명시적으로 선택한 로컬 폴더가 있으면 그 폴더를 사용한다. 하위 디렉터리를 포함해 최대\n512개 파일을 이름순으로 표시하며, 패널 진입과 Refresh에서 다시 읽는다. PNG·JPEG·WebP\n항목은 선택하면 이미지 레이어로 삽입한다. 다른 형식은 목록에 표시하되 이미지로 삽입할\n수 없다는 상태를 알린다. 연결되지 않았거나 빈 라이브러리는 각각 안내한다. Society\n라이브러리 열기와 폴더 연결도 제공한다. Generative는 연결된 생성 기능이 없어 안내만\n표시한다. `Congregation.society_assets`는 등록 정보와 파일 목록을 검사하고,\n`Congregation.inspector_segments`는 아이콘 자산과 순서를 확인한다.\nSociety 등록 정보와 매니페스트는 iiNetwork의 JSON 변환 경계를 통해 Core 값으로\n읽는다. JSON 모듈의 값 표현이 달라도 동일한 등록 정보를 사용할 수 있으며, 잘못된\nJSON은 유효하지 않은 정보로 처리한다.\n"
+      "raw": "Figma `518:24284`의 수직 LVUI 툴바에서 Tools, Generative, Document,\nAsset Library를 이 순서로 선택한다. 나머지 11개 슬롯은 미완성으로 비활성이다. 선택은\n작업 영역 뷰모델의 `option_tab`과 동기화된다. Document 설정을 유지한다. Asset Library는 Society가\n등록한 저장소와 컨테이너 식별자를 확인하고 매니페스트의 asset-library 섹션을 읽는다.\n명시적으로 선택한 로컬 폴더가 있으면 그 폴더를 사용한다. 하위 디렉터리를 포함해 최대\n512개 파일을 이름순으로 표시하며, 패널 진입과 Refresh에서 다시 읽는다. PNG·JPEG·WebP\n항목은 선택하면 이미지 레이어로 삽입한다. 다른 형식은 목록에 표시하되 이미지로 삽입할\n수 없다는 상태를 알린다. 연결되지 않았거나 빈 라이브러리는 각각 안내한다. Society\n라이브러리 열기와 폴더 연결도 제공한다. Generative는 연결된 생성 기능이 없어 안내만\n표시한다. `Congregation.society_assets`는 등록 정보와 파일 목록을 검사하고,\n`Congregation.inspector_segments`는 아이콘 자산과 순서를 확인한다.\nSociety 등록 정보와 매니페스트는 iiNetwork의 JSON 변환 경계를 통해 Core 값으로\n읽는다. JSON 모듈의 값 표현이 달라도 동일한 등록 정보를 사용할 수 있으며, 잘못된\nJSON은 유효하지 않은 정보로 처리한다.\n"
     },
     {
       "id": "b000040",
@@ -394,6 +394,20 @@
       "start_line": 108,
       "end_line": 110,
       "raw": "Tool 패널은 주요 고급 섹션을 Figma 순서로 배치하고 작은 슬라이더를 사용하며,\nBrush 섹션에 절대 간격과 필압 곡선 편집을 제공한다. `Congregation.tool_settings`와\n`Congregation.brush_tools_integration`은 설정 전달과 실제 픽셀 변화를 검사한다.\n"
+    },
+    {
+      "id": "b000052",
+      "kind": "blank",
+      "start_line": 111,
+      "end_line": 111,
+      "raw": "\n"
+    },
+    {
+      "id": "b000053",
+      "kind": "paragraph",
+      "start_line": 112,
+      "end_line": 112,
+      "raw": "캔버스 자는 선택한 레이어의 아트보드 경계에 붙으며, 아트보드가 없는 경우 문서 캔버스 경계를 사용한다. 이동에 따라 자가 함께 움직이며 자의 길이와 눈금 위치는 확대율을 따르고 눈금 값은 캔버스 로컬 픽셀을 나타낸다. 화면 바깥으로 벗어난 자는 보이지 않는다. 무한 캔버스에는 유한한 경계가 없어 경계 자를 표시하지 않는다.\n"
     }
   ],
   "outline": [
