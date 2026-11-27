@@ -69,8 +69,18 @@ class Artwork final
     void close_temporary() noexcept;
     bool export_image(const std::filesystem::path&, std::string format);
     bool import_image(const std::filesystem::path&);
-    bool import_image(const std::filesystem::path&, double x, double y = 0);
-    bool import_pixels(::RasterLayer, std::string name, double x, double y);
+    bool import_image(const std::filesystem::path&, double x, double y = 0,
+                      std::optional<std::string> target_artboard = std::nullopt);
+    // Import one local image or video at document coordinates and the current
+    // timeline frame. Warnings describe successful imports with omitted data.
+    bool import_media(const std::filesystem::path&, double x, double y,
+                      iiSharedCanvas::FrameIndex frame, std::string* warning = nullptr,
+                      std::optional<std::string> target_artboard = std::nullopt);
+    // Create a bitmap layer at a document position, optionally on a specific canvas.
+    bool import_pixels(::RasterLayer, std::string name, double x, double y,
+                       std::optional<std::string> target_artboard = std::nullopt);
+    // Resolve a drop position without requiring an editable paint layer.
+    bool import_canvas_at(iiSharedCanvas::Point, std::optional<std::string>& target_artboard);
     [[nodiscard]] iiSharedCanvas::Point active_canvas_origin() const noexcept;
     // The selected layer's artboard, or the document canvas if it has none.
     [[nodiscard]] iiSharedCanvas::CanvasRegion active_canvas_region() const noexcept;
@@ -83,6 +93,19 @@ class Artwork final
     bool add_layer_from_file(NewLayerType, const std::filesystem::path&);
     bool duplicate_layer();
     bool remove_layer();
+    // Create a non-destructive raster mask from the current selection, or select
+    // the existing mask for editing. The frame determines the layer transform.
+    bool create_layer_mask(iiSharedCanvas::FrameIndex frame = 0);
+    // Select an existing raster mask without changing the selected layer content.
+    bool select_layer_mask(std::string key);
+    // Remove only the selected layer's raster mask as one reversible edit.
+    bool remove_layer_mask();
+    // Toggle the selected layer's clipping relationship to the valid base below.
+    bool toggle_clipping_mask();
+    // Set clipping explicitly; requesting the current state leaves history untouched.
+    bool set_clipping_mask(bool enabled);
+    // The active paint target is session state and is not serialized.
+    [[nodiscard]] bool layer_mask_selected() const noexcept;
     bool rename(std::string key, std::string name);
     bool visible(std::string key, bool);
     bool opacity(std::string key, double);
@@ -369,6 +392,8 @@ class Artwork final
     ::DevicePixelRect stroke_dirty_total_{}, stroke_dirty_pending_{};
     double legacy_stroke_time_ = 0;
     std::string selected_, error_, stroke_selection_;
+    // A mask target belongs to one layer and is cleared when that layer changes.
+    std::string mask_edit_layer_;
     std::vector<std::uint8_t> stroke_tiles_;
     std::size_t stroke_tile_columns_ = 0;
     std::shared_ptr<const SelectionValue> selection_;

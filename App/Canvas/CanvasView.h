@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <map>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 namespace congregation::native
@@ -96,6 +97,8 @@ class CanvasView final
     iiSharedCanvas::BitmapBrush settings;
     StrokeTaper taper;
     std::function<void(std::string)> status;
+    // Deliver operation failures separately from ordinary canvas status updates.
+    std::function<void(std::string)> error;
     std::function<void(std::uint32_t)> color_picked;
     // Request an edit through the active tool's parameter model. Size is in
     // document pixels and hardness is in percentage points (0–100).
@@ -103,6 +106,11 @@ class CanvasView final
     std::function<void(bool)> quick_mask_changed;
 
   private:
+    // Preserve the existing status text and notify the owning application.
+    void report_error(std::string message) {
+        if (status) status(message);
+        if (error && !message.empty()) error(std::move(message));
+    }
     iiSharedCanvas::Point world(double x, double y) const;
     // Intercept a modified primary-pointer gesture before it can start paint.
     [[nodiscard]] bool brush_pointer_shortcut(const ii::gui::WidgetInput&);

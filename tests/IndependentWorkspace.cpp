@@ -272,18 +272,38 @@ int main(int argc,char** argv){
     layer.properties.id="layer-test"; layer.properties.name="Timeline test layer";
     layer.content.frameIndices={0,7};
     document.layers.emplace_back(std::move(layer));
+    document.assets.emplace_back(iiSharedCanvas::RasterAsset{"mask-test",makeRasterLayer(8,8,0xffffffffU)});
+    iiSharedCanvas::LayerMask layer_mask; layer_mask.assetId = "mask-test";
+    iiSharedCanvas::layerProperties(document.layers.back()).appearance.rasterMask = layer_mask;
     document.frames.push_back(iiSharedCanvas::Frame{0,{{"layer-test","asset-test"}}});
     document.frames.push_back(iiSharedCanvas::Frame{7,{{"layer-test","asset-next"}}});
     document.audioTracks.push_back({"audio-test", "Audio test track"});
     model->timeline->scrub(0);
     view->refresh_document(document,"layer-test");
+    good(widget(tree, "/layer-mask").activate());
+    require(action == congregation::ui::Action::create_layer_mask, "Layer mask button did not dispatch its action");
+    good(widget(tree, "/clipping-mask").activate());
+    require(action == congregation::ui::Action::toggle_clipping_mask, "Clipping button did not dispatch its action");
+    good(widget(tree, "/delete-layer").activate());
+    require(action == congregation::ui::Action::delete_timeline_target, "Timeline delete did not dispatch the active target action");
+    std::string selected_mask;
+    model->mask_selected = [&](std::string key) { selected_mask = std::move(key); };
+    good(widget(tree, "/row-mask-0").activate());
+    require(selected_mask == "layer-test", "Accessible layer mask button did not select its layer");
+    selected_mask.clear();
+    const auto mask_row = take(widget(tree, "/retained-row-0").snapshot()).bounds;
+    const auto mask_x = mask_row.x + congregation::native::Metric::size216 + lvui::design_icon_default_extent / 2;
+    const auto mask_y = mask_row.y + mask_row.height / 2;
+    good(tree->input({.kind=WidgetInputKind::pointer_down, .x=mask_x, .y=mask_y, .buttons=1}));
+    good(tree->input({.kind=WidgetInputKind::pointer_up, .x=mask_x, .y=mask_y}));
+    require(selected_mask == "layer-test", "Layer row did not select its mask");
     // Unimplemented timeline controls still accept input and provide button
     // feedback without changing the document or dispatching an action.
     const auto idle_frame = model->timeline->state.get().frame;
     const auto idle_timeline_revision = model->timeline->state.revision();
     const auto idle_layer_revision = model->layer_revision.get();
     const auto idle_action = action;
-    for (const char* id : {"/layer-lock", "/layer-groups", "/layer-mask", "/clipping-mask",
+    for (const char* id : {"/layer-lock", "/layer-groups",
                            "/link-layers", "/timeline-snap", "/onion-skin",
                            "/timeline-add-keyframe", "/timeline-remove-keyframe",
                            "/add-motion-keyframe", "/remove-motion-keyframe"}) {

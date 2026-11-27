@@ -32,7 +32,22 @@ Figma 색상과 이식된 원본 아이콘은 LVUI 설치본에서 제공한다.
 ./build.sh local
 ```
 
-기본 호출 `./build.sh`도 같은 로컬 네이티브 빌드와 전체 검사를 수행한다. 빌드 결과는 `build/Congregation.app` 하나이다. 현재 소스의 제품 버전은 1.0.2, 번들 빌드 번호는 3이다. 빌드 위치는 저장소의 `build/`로 제한한다.
+기본 호출 `./build.sh`도 같은 로컬 네이티브 빌드와 전체 검사를 수행한다. 빌드 결과는 `build/Congregation.app` 하나이다. 현재 소스의 제품 버전은 0.1.1, 번들 빌드 번호는 3이다. 빌드 위치는 저장소의 `build/`로 제한한다.
+
+`tests/release_version.json`은 이번 제품 릴리스의 버전과 번들 빌드 번호를 기록한다.
+`Congregation.bundle_version`은 CMake의 버전과 실제 앱의 Info.plist가 모두 이 계약과
+일치하는지 확인한다. 다음 제품 릴리스에서는 계약과 프로젝트 버전을 함께 갱신한다.
+2026-11-23 macOS arm64 Release 앱을 다시 빌드하고 버전 0.1.1 / 빌드 3, 로컬 임시
+서명 및 빌드 계약 검사 5개를 확인했다. 실행 파일의 SHA-256은
+`01290ab58233d7e2e44c54b1c3154fa62c867b98b5a4f3fdbf167e1c1683e44b`이다.
+CMake가 중복된 PaintEngine 검색 경로를 경고했으나, 번들 라이브러리의 Mach-O UUID가
+선택한 설치본과 일치함을 확인했다. 앱 실행·설치·공개 배포 검증은 포함하지 않는다.
+
+같은 날 증분 업데이트 SDK를 연결해 macOS arm64 Release를 다시 빌드했다. 새 결과도
+0.1.1 / 빌드 3이며 실행 파일 SHA-256은
+`6b652ea3134f999baa87c1f6e196d1a720d3150585f0fc582d00713215b000fc`이다.
+로컬 임시 서명과 번들·서비스·의존성 관련 검사 4개를 확인했다. 이 결과는 운영 배포용
+서명이나 설치 완료가 아니며, Society의 설치 코디네이터가 아직 없어 업데이트 적용은 차단된다.
 
 ```bash
 CONGREGATION_SDK_PREFIX=/absolute/path/to/native/prefix ./build.sh local
@@ -77,11 +92,11 @@ Linux는 X11/XInput2·XIM, Vulkan, XDG portal/GIO 기반 소스이다. 같은 �
 
 Windows·Linux는 사용자의 지시에 따라 이번 작업에서 소스 구현만 수행한다. macOS의 빌드·입력·GPU 실행 결과로 다른 OS의 실행 성공을 주장하지 않는다.
 
-이전 Qt·Developer ID·App Store 배포 절차는 [legacy/BUILD_QT.md](legacy/BUILD_QT.md)에 이행 당시 자료로 보존한다. 현재 네이티브 빌드 절차로 사용하지 않는다.
+이전 Qt·Developer ID·App Store 배포 절차는 [Legacy/BUILD_QT.md](Legacy/BUILD_QT.md)에 이행 당시 자료로 보존한다. 현재 네이티브 빌드 절차로 사용하지 않는다.
 
 ## 네이티브 빌드 자동화
 
-`.github/workflows/native-build.yml`은 설치된 iiSDK 키트의 절대 경로와 운영체제별 자체 실행기 레이블을 받아 수동으로 빌드·검사한다. 그래픽 세션이 필요하며 Qt 설치·서명·배포는 호출하지 않는다. Windows·Linux의 실제 원격 실행은 이번 검증에 포함하지 않았다. 이전 Qt 기반 Windows 배포·대응 소스 워크플로는 `docs/legacy/automation/`에 원본으로 보존한다.
+`.github/workflows/native-build.yml`은 설치된 iiSDK 키트의 절대 경로와 운영체제별 자체 실행기 레이블을 받아 수동으로 빌드·검사한다. 그래픽 세션이 필요하며 Qt 설치·서명·배포는 호출하지 않는다. Windows·Linux의 실제 원격 실행은 이번 검증에 포함하지 않았다. 이전 Qt 기반 Windows 배포·대응 소스 워크플로는 `docs/Legacy/Automation/`에 원본으로 보존한다.
 
 `Congregation.native_build_surface`는 활성 CMake·빌드 스크립트·워크플로에 Qt 탐색·설치·배포가 다시 들어오는지 검사한다. `Congregation.native_build_surface_contract`는 Qt 설치/탐색 거부와 정상 비활성화 플래그·이행 기록 허용을 별도의 build/ 내부 fixture로 검증한다.
 

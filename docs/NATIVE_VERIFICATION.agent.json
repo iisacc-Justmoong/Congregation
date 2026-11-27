@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/NATIVE_VERIFICATION.md",
-    "sha256": "e041cf8a8c7c85487620d737829a896b38c524a312a541b3a113603e3f27ecd3",
-    "bytes": 84313,
-    "line_count": 1010,
+    "sha256": "9a4a1cd7269fc19057da4fd1d2f658043916fe0f95e7c12be1a003f8b270bd94",
+    "bytes": 84877,
+    "line_count": 1002,
     "encoding": "utf-8",
     "language": "ko"
   },
@@ -1967,7 +1967,7 @@
       "kind": "paragraph",
       "start_line": 866,
       "end_line": 871,
-      "raw": "현재 소스는 LVRS와 Qt 패키지 탐색을 끄고 독립 LVUI·iiGUI와 나머지 iiSDK를\n조합한다. macOS arm64의 `build/Congregation.app`은 버전 1.0.2 / 빌드 3이며\n최소 macOS 12.0이다. `build/lvui-accent-final-all-build.log`의 앱과 모든 테스트\n대상 빌드가 통과했다. `build/native-bundle-dependencies.json`은 실행 파일과\n동적 라이브러리 7개, 동적 의존성 항목 70개 및 Qt·LVRS 의존성 없음을 기록한다.\n번들의 로컬 임시 서명도 확인했다. 이는 배포용 서명이나 공증이 아니다.\n"
+      "raw": "당시 소스는 LVRS와 Qt 패키지 탐색을 끄고 독립 LVUI·iiGUI와 나머지 iiSDK를\n조합했다. 당시 macOS arm64의 `build/Congregation.app`은 버전 1.0.2 / 빌드 3이며\n최소 macOS 12.0이다. `build/lvui-accent-final-all-build.log`의 앱과 모든 테스트\n대상 빌드가 통과했다. `build/native-bundle-dependencies.json`은 실행 파일과\n동적 라이브러리 7개, 동적 의존성 항목 70개 및 Qt·LVRS 의존성 없음을 기록한다.\n번들의 로컬 임시 서명도 확인했다. 이는 배포용 서명이나 공증이 아니다.\n"
     },
     {
       "id": "b000270",
@@ -2223,156 +2223,158 @@
     },
     {
       "id": "b000301",
-      "kind": "table",
       "start_line": 916,
-      "end_line": 928,
-      "raw": "| 검사 | 최종 결과 |\n| --- | --- |\n| Congregation.native_build_surface | 통과 |\n| Congregation.native_build_surface_contract | 통과 |\n| Congregation.engine | 통과 |\n| Congregation.services | 통과 |\n| Congregation.artwork | 통과 |\n| Congregation.editor_layout | 통과 · 맞춤 여백·배율·확대 금지·sRGB·압력 곡선 |\n| Congregation.standalone_native | 통과 · Metal 실제 편집·저장·팝업·단축키 |\n| Congregation.vincent_ui_native | 통과 · Metal 9개 화면·배치·압력 그래프 입력 |\n| Congregation.standalone_vulkan | 통과 · Vulkan 실제 편집·저장·팝업·단축키 |\n| Congregation.vincent_ui_vulkan | 통과 · Vulkan 9개 화면·배치·압력 그래프 입력 |\n| Congregation.bundle_relocation | 통과 · 이동한 앱에서 두 렌더러 실행·동적 로드 감사·원위치 복원 |\n",
-      "columns": [
-        "검사",
-        "최종 결과"
-      ],
-      "rows": [
-        [
-          "Congregation.native_build_surface",
-          "통과"
-        ],
-        [
-          "Congregation.native_build_surface_contract",
-          "통과"
-        ],
-        [
-          "Congregation.engine",
-          "통과"
-        ],
-        [
-          "Congregation.services",
-          "통과"
-        ],
-        [
-          "Congregation.artwork",
-          "통과"
-        ],
-        [
-          "Congregation.editor_layout",
-          "통과 · 맞춤 여백·배율·확대 금지·sRGB·압력 곡선"
-        ],
-        [
-          "Congregation.standalone_native",
-          "통과 · Metal 실제 편집·저장·팝업·단축키"
-        ],
-        [
-          "Congregation.vincent_ui_native",
-          "통과 · Metal 9개 화면·배치·압력 그래프 입력"
-        ],
-        [
-          "Congregation.standalone_vulkan",
-          "통과 · Vulkan 실제 편집·저장·팝업·단축키"
-        ],
-        [
-          "Congregation.vincent_ui_vulkan",
-          "통과 · Vulkan 9개 화면·배치·압력 그래프 입력"
-        ],
-        [
-          "Congregation.bundle_relocation",
-          "통과 · 이동한 앱에서 두 렌더러 실행·동적 로드 감사·원위치 복원"
-        ]
+      "end_line": 926,
+      "raw": "- 검사: Congregation.native_build_surface; 최종 결과: 통과\n- 검사: Congregation.native_build_surface_contract; 최종 결과: 통과\n- 검사: Congregation.engine; 최종 결과: 통과\n- 검사: Congregation.services; 최종 결과: 통과\n- 검사: Congregation.artwork; 최종 결과: 통과\n- 검사: Congregation.editor_layout; 최종 결과: 통과 · 맞춤 여백·배율·확대 금지·sRGB·압력 곡선\n- 검사: Congregation.standalone_native; 최종 결과: 통과 · Metal 실제 편집·저장·팝업·단축키\n- 검사: Congregation.vincent_ui_native; 최종 결과: 통과 · Metal 9개 화면·배치·압력 그래프 입력\n- 검사: Congregation.standalone_vulkan; 최종 결과: 통과 · Vulkan 실제 편집·저장·팝업·단축키\n- 검사: Congregation.vincent_ui_vulkan; 최종 결과: 통과 · Vulkan 9개 화면·배치·압력 그래프 입력\n- 검사: Congregation.bundle_relocation; 최종 결과: 통과 · 이동한 앱에서 두 렌더러 실행·동적 로드 감사·원위치 복원\n",
+      "kind": "list",
+      "items": [
+        {
+          "marker": "-",
+          "text": "검사: Congregation.native_build_surface; 최종 결과: 통과",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "검사: Congregation.native_build_surface_contract; 최종 결과: 통과",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "검사: Congregation.engine; 최종 결과: 통과",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "검사: Congregation.services; 최종 결과: 통과",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "검사: Congregation.artwork; 최종 결과: 통과",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "검사: Congregation.editor_layout; 최종 결과: 통과 · 맞춤 여백·배율·확대 금지·sRGB·압력 곡선",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "검사: Congregation.standalone_native; 최종 결과: 통과 · Metal 실제 편집·저장·팝업·단축키",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "검사: Congregation.vincent_ui_native; 최종 결과: 통과 · Metal 9개 화면·배치·압력 그래프 입력",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "검사: Congregation.standalone_vulkan; 최종 결과: 통과 · Vulkan 실제 편집·저장·팝업·단축키",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "검사: Congregation.vincent_ui_vulkan; 최종 결과: 통과 · Vulkan 9개 화면·배치·압력 그래프 입력",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "검사: Congregation.bundle_relocation; 최종 결과: 통과 · 이동한 앱에서 두 렌더러 실행·동적 로드 감사·원위치 복원",
+          "checked": null
+        }
       ]
     },
     {
       "id": "b000302",
+      "kind": "blank",
+      "start_line": 927,
+      "end_line": 927,
+      "raw": "\n"
+    },
+    {
+      "id": "b000303",
+      "kind": "paragraph",
+      "start_line": 928,
+      "end_line": 928,
+      "raw": "이번 변경과 관련된 SDK 검사도 통과했다. 아래 수치는 전체 SDK의 완전한 기능 이식률을 뜻하지 않는다.\n"
+    },
+    {
+      "id": "b000304",
       "kind": "blank",
       "start_line": 929,
       "end_line": 929,
       "raw": "\n"
     },
     {
-      "id": "b000303",
-      "kind": "paragraph",
-      "start_line": 930,
-      "end_line": 930,
-      "raw": "이번 변경과 관련된 SDK 검사도 통과했다. 아래 수치는 전체 SDK의 완전한 기능 이식률을 뜻하지 않는다.\n"
-    },
-    {
-      "id": "b000304",
-      "kind": "blank",
-      "start_line": 931,
-      "end_line": 931,
-      "raw": "\n"
-    },
-    {
       "id": "b000305",
-      "kind": "table",
-      "start_line": 932,
-      "end_line": 937,
-      "raw": "| 모듈 | 결과 | 로그 |\n| --- | --- | --- |\n| iiGUI | 21/21 | `SDK/iiGUI/build/vincent-ui-slider-tests.log` |\n| LVUI | 40/40 | `SDK/LVUI/build/vincent-ui-source-final-tests.log` |\n| LVRS | 9/9 | `SDK/LVRS/build/congregation/vincent-ui-final-scope-tests.log` |\n| 설치 키트 | 777개 파일 일치 | `SDK/iiSDKBuilder/build/vincent-ui-kit-check.log` |\n",
-      "columns": [
-        "모듈",
-        "결과",
-        "로그"
-      ],
-      "rows": [
-        [
-          "iiGUI",
-          "21/21",
-          "`SDK/iiGUI/build/vincent-ui-slider-tests.log`"
-        ],
-        [
-          "LVUI",
-          "40/40",
-          "`SDK/LVUI/build/vincent-ui-source-final-tests.log`"
-        ],
-        [
-          "LVRS",
-          "9/9",
-          "`SDK/LVRS/build/congregation/vincent-ui-final-scope-tests.log`"
-        ],
-        [
-          "설치 키트",
-          "777개 파일 일치",
-          "`SDK/iiSDKBuilder/build/vincent-ui-kit-check.log`"
-        ]
+      "start_line": 930,
+      "end_line": 933,
+      "raw": "- 모듈: iiGUI; 결과: 21/21; 로그: `SDK/iiGUI/build/vincent-ui-slider-tests.log`\n- 모듈: LVUI; 결과: 40/40; 로그: `SDK/LVUI/build/vincent-ui-source-final-tests.log`\n- 모듈: LVRS; 결과: 9/9; 로그: `SDK/LVRS/build/congregation/vincent-ui-final-scope-tests.log`\n- 모듈: 설치 키트; 결과: 777개 파일 일치; 로그: `SDK/iiSDKBuilder/build/vincent-ui-kit-check.log`\n",
+      "kind": "list",
+      "items": [
+        {
+          "marker": "-",
+          "text": "모듈: iiGUI; 결과: 21/21; 로그: `SDK/iiGUI/build/vincent-ui-slider-tests.log`",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "모듈: LVUI; 결과: 40/40; 로그: `SDK/LVUI/build/vincent-ui-source-final-tests.log`",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "모듈: LVRS; 결과: 9/9; 로그: `SDK/LVRS/build/congregation/vincent-ui-final-scope-tests.log`",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "모듈: 설치 키트; 결과: 777개 파일 일치; 로그: `SDK/iiSDKBuilder/build/vincent-ui-kit-check.log`",
+          "checked": null
+        }
       ]
     },
     {
       "id": "b000306",
+      "kind": "blank",
+      "start_line": 934,
+      "end_line": 934,
+      "raw": "\n"
+    },
+    {
+      "id": "b000307",
+      "kind": "paragraph",
+      "start_line": 935,
+      "end_line": 935,
+      "raw": "iiGUI는 원형 색상 버튼·동적 아이콘·18px 버튼·12px 슬라이더와 입력/수명 계약을, LVUI는 해당 속성의 타입 검사와 AOT 생성을 검증했다. LVRS는 목록 모델·외형·가상화·숨김 AppCard 그리기·색상 버튼·ABI·소스 경계·선언 대응표를 검사했다. SDK 로그의 경로는 Workspace 기준이다.\n"
+    },
+    {
+      "id": "b000308",
+      "kind": "blank",
+      "start_line": 936,
+      "end_line": 936,
+      "raw": "\n"
+    },
+    {
+      "id": "b000309",
+      "kind": "paragraph",
+      "start_line": 937,
+      "end_line": 937,
+      "raw": "화면 비교는 저장소 루트 `design-qa.md`를 따른다. 원본과 같은 1400×858 클라이언트 크기로 맞추고 DPR 2 캡처를 정규화했다. 최신 18개 원본 캡처와 비교 이미지는 `build/vincent-ui/`에 보존한다. 기존 임시 Undo/Redo 버튼을 찾던 초기 실행 검사는 네이티브 단축키 입력으로 갱신했으며 최종 일괄 실행에서 모두 통과했다.\n"
+    },
+    {
+      "id": "b000310",
       "kind": "blank",
       "start_line": 938,
       "end_line": 938,
       "raw": "\n"
     },
     {
-      "id": "b000307",
-      "kind": "paragraph",
-      "start_line": 939,
-      "end_line": 939,
-      "raw": "iiGUI는 원형 색상 버튼·동적 아이콘·18px 버튼·12px 슬라이더와 입력/수명 계약을, LVUI는 해당 속성의 타입 검사와 AOT 생성을 검증했다. LVRS는 목록 모델·외형·가상화·숨김 AppCard 그리기·색상 버튼·ABI·소스 경계·선언 대응표를 검사했다. SDK 로그의 경로는 Workspace 기준이다.\n"
-    },
-    {
-      "id": "b000308",
-      "kind": "blank",
-      "start_line": 940,
-      "end_line": 940,
-      "raw": "\n"
-    },
-    {
-      "id": "b000309",
-      "kind": "paragraph",
-      "start_line": 941,
-      "end_line": 941,
-      "raw": "화면 비교는 저장소 루트 `design-qa.md`를 따른다. 원본과 같은 1400×858 클라이언트 크기로 맞추고 DPR 2 캡처를 정규화했다. 최신 18개 원본 캡처와 비교 이미지는 `build/vincent-ui/`에 보존한다. 기존 임시 Undo/Redo 버튼을 찾던 초기 실행 검사는 네이티브 단축키 입력으로 갱신했으며 최종 일괄 실행에서 모두 통과했다.\n"
-    },
-    {
-      "id": "b000310",
-      "kind": "blank",
-      "start_line": 942,
-      "end_line": 942,
-      "raw": "\n"
-    },
-    {
       "id": "b000311",
       "kind": "heading",
-      "start_line": 943,
-      "end_line": 943,
+      "start_line": 939,
+      "end_line": 939,
       "raw": "## Qt 독립화 단계의 선행 빌드·제품 검사\n",
       "level": 2,
       "title": "Qt 독립화 단계의 선행 빌드·제품 검사"
@@ -2380,123 +2382,127 @@
     {
       "id": "b000312",
       "kind": "blank",
-      "start_line": 944,
-      "end_line": 944,
+      "start_line": 940,
+      "end_line": 940,
       "raw": "\n"
     },
     {
       "id": "b000313",
       "kind": "paragraph",
-      "start_line": 945,
-      "end_line": 945,
+      "start_line": 941,
+      "end_line": 941,
       "raw": "`./build.sh local`로 Qt5/Qt6 탐색을 비활성화하여 구성·빌드하고 실행 검사를 수행했다. 최종 재배치 검사 상태는 아래 확정 결과와 구조화된 기록을 따른다.\n"
     },
     {
       "id": "b000314",
       "kind": "blank",
-      "start_line": 946,
-      "end_line": 946,
+      "start_line": 942,
+      "end_line": 942,
       "raw": "\n"
     },
     {
       "id": "b000315",
       "kind": "paragraph",
-      "start_line": 947,
-      "end_line": 947,
+      "start_line": 943,
+      "end_line": 943,
       "raw": "Qt 독립화 당시 제품 검사 8개 모두 통과했다. 엔진·서비스·편집·Metal·Vulkan은 `build/congregation-abi-rebuilt-tests.log`의 빌드에 대한 통과 기록이며, 경로 분류를 수정한 번들 재배치 검사는 `build/congregation-relocation-final-tests.log`에서 추가 통과했다. 재배치 실행에서 개발 SDK·Homebrew 로딩은 0건이며 정식 앱 경로의 복원을 확인했다. 이후 활성 빌드 진입점과 그 회귀 계약 검사 2개를 `build/congregation-build-surface-tests.log`에서 추가 통과했다.\n"
     },
     {
       "id": "b000316",
       "kind": "blank",
-      "start_line": 948,
-      "end_line": 948,
+      "start_line": 944,
+      "end_line": 944,
       "raw": "\n"
     },
     {
       "id": "b000317",
-      "kind": "table",
-      "start_line": 949,
-      "end_line": 958,
-      "raw": "| 검사 | 결과 |\n| --- | --- |\n| Congregation.native_build_surface | 통과 · 활성 CMake·빌드 스크립트·워크플로의 Qt 획득·배포 차단 |\n| Congregation.native_build_surface_contract | 통과 · Qt 유입 거부·정상 비활성화·이행 기록 허용 |\n| Congregation.engine | 통과 |\n| Congregation.services | 통과 |\n| Congregation.artwork | 통과 |\n| Congregation.standalone_native | 통과 · Metal |\n| Congregation.standalone_vulkan | 통과 · Vulkan/MoltenVK |\n| Congregation.bundle_relocation | 통과 · 이동한 앱에서 두 렌더러 실행·동적 로드 감사·복원 |\n",
-      "columns": [
-        "검사",
-        "결과"
-      ],
-      "rows": [
-        [
-          "Congregation.native_build_surface",
-          "통과 · 활성 CMake·빌드 스크립트·워크플로의 Qt 획득·배포 차단"
-        ],
-        [
-          "Congregation.native_build_surface_contract",
-          "통과 · Qt 유입 거부·정상 비활성화·이행 기록 허용"
-        ],
-        [
-          "Congregation.engine",
-          "통과"
-        ],
-        [
-          "Congregation.services",
-          "통과"
-        ],
-        [
-          "Congregation.artwork",
-          "통과"
-        ],
-        [
-          "Congregation.standalone_native",
-          "통과 · Metal"
-        ],
-        [
-          "Congregation.standalone_vulkan",
-          "통과 · Vulkan/MoltenVK"
-        ],
-        [
-          "Congregation.bundle_relocation",
-          "통과 · 이동한 앱에서 두 렌더러 실행·동적 로드 감사·복원"
-        ]
+      "start_line": 945,
+      "end_line": 952,
+      "raw": "- 검사: Congregation.native_build_surface; 결과: 통과 · 활성 CMake·빌드 스크립트·워크플로의 Qt 획득·배포 차단\n- 검사: Congregation.native_build_surface_contract; 결과: 통과 · Qt 유입 거부·정상 비활성화·이행 기록 허용\n- 검사: Congregation.engine; 결과: 통과\n- 검사: Congregation.services; 결과: 통과\n- 검사: Congregation.artwork; 결과: 통과\n- 검사: Congregation.standalone_native; 결과: 통과 · Metal\n- 검사: Congregation.standalone_vulkan; 결과: 통과 · Vulkan/MoltenVK\n- 검사: Congregation.bundle_relocation; 결과: 통과 · 이동한 앱에서 두 렌더러 실행·동적 로드 감사·복원\n",
+      "kind": "list",
+      "items": [
+        {
+          "marker": "-",
+          "text": "검사: Congregation.native_build_surface; 결과: 통과 · 활성 CMake·빌드 스크립트·워크플로의 Qt 획득·배포 차단",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "검사: Congregation.native_build_surface_contract; 결과: 통과 · Qt 유입 거부·정상 비활성화·이행 기록 허용",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "검사: Congregation.engine; 결과: 통과",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "검사: Congregation.services; 결과: 통과",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "검사: Congregation.artwork; 결과: 통과",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "검사: Congregation.standalone_native; 결과: 통과 · Metal",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "검사: Congregation.standalone_vulkan; 결과: 통과 · Vulkan/MoltenVK",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "검사: Congregation.bundle_relocation; 결과: 통과 · 이동한 앱에서 두 렌더러 실행·동적 로드 감사·복원",
+          "checked": null
+        }
       ]
     },
     {
       "id": "b000318",
       "kind": "blank",
-      "start_line": 959,
-      "end_line": 960,
+      "start_line": 953,
+      "end_line": 954,
       "raw": "\n\n"
     },
     {
       "id": "b000319",
       "kind": "paragraph",
-      "start_line": 961,
-      "end_line": 961,
+      "start_line": 955,
+      "end_line": 955,
       "raw": "엔진·서비스·편집 검사 외에 실제 네이티브 창에서 새 캔버스 입력 검증·생성, 압력 스트로크와 취소, 화면 이동·확대·임시 확대, 레이어 추가·이름·선택·복제·삭제·가시성, 실행 취소·재실행, 이미지 드롭, 다중행 한글 텍스트, 실제 ColorPicker 팝업과 읽기 전용 스포이트, 정규 IISC 저장·재열기, PNG·PSD 내보내기, 비동기 환경설정 창, 프로필 이미지·브러시 설정을 실행한다. 순수 조회·화면 이동·선택은 문서 리비전을 바꾸지 않음을 확인한다.\n"
     },
     {
       "id": "b000320",
       "kind": "blank",
-      "start_line": 962,
-      "end_line": 962,
+      "start_line": 956,
+      "end_line": 956,
       "raw": "\n"
     },
     {
       "id": "b000321",
       "kind": "paragraph",
-      "start_line": 963,
-      "end_line": 963,
+      "start_line": 957,
+      "end_line": 957,
       "raw": "`tests/verify_standalone_bundle.py`는 정식 앱을 `build/` 안의 임시 경로로 이동하고 빈 작업 디렉터리에서 Metal과 Vulkan을 실행한다. 실행 중 실제 로드된 라이브러리 경로를 검사하고 성공·실패 모두 정식 경로로 복원한다. macOS Cryptex 시스템 볼륨의 OS 라이브러리도 시스템 경로로 구분하며 개발 SDK·Homebrew·임의 외부 경로는 허용하지 않는다.\n"
     },
     {
       "id": "b000322",
       "kind": "blank",
-      "start_line": 964,
-      "end_line": 964,
+      "start_line": 958,
+      "end_line": 958,
       "raw": "\n"
     },
     {
       "id": "b000323",
       "kind": "heading",
-      "start_line": 965,
-      "end_line": 965,
+      "start_line": 959,
+      "end_line": 959,
       "raw": "## Qt 독립화 단계의 선행 SDK 검사\n",
       "level": 2,
       "title": "Qt 독립화 단계의 선행 SDK 검사"
@@ -2504,100 +2510,95 @@
     {
       "id": "b000324",
       "kind": "blank",
-      "start_line": 966,
-      "end_line": 966,
+      "start_line": 960,
+      "end_line": 960,
       "raw": "\n"
     },
     {
       "id": "b000325",
-      "kind": "table",
-      "start_line": 967,
-      "end_line": 978,
-      "raw": "| 모듈 | 통과 기록 | 검증 범위 |\n| --- | --- | --- |\n| iiSDKCore | 58/58 | 작업 수명·관측 값·십진 변환·기반 경계 |\n| iiGUI | 176/176 | 네이티브 입력·IME·보안/다중행 입력·OS 서비스·보조창·GPU 효과·폴백 |\n| LVUI | 37/37 | HTML/인라인 구문·AOT·타입 바인딩·스코프 수명·목록·라우터 생성·예약어 조사 |\n| LVRS Native | 117/117, 재실행 포함 | 제품 위젯·모델·팝업·설치 ABI·선언 대응표와 병행 추가된 표·라우터 |\n| iiSharedCanvas Native | 20/20 | 문서·청크·타일·레이어·파일 형식·무한 영역의 읽기 불변식 |\n| iiImageCodec | 3/3 | 형식·방향·ICC·프로필 썸네일·알파 경계 |\n| iiNetwork | 32/32, 재실행 포함 | 네이티브 전송·HTTP/TLS·종료·OS 신뢰 저장소 |\n| 계정·라이선스·업데이트 Native | 각 1/1 | 정규화·GraphQL·서명/플랫폼·버전/대기 계약 |\n| iiSDKBuilder | 16/16, 재실행 포함 | JSON 숫자·명령·실제 SDK 빌드·리소스·설치 소비자·키트 고정 |\n| iiFileProvider | 37/38 | 로컬·SQL·Native·잠금·원자적 저장·CoreIO 통과; 작업 공간 전체 감사는 아래 별도 기록 |\n",
-      "columns": [
-        "모듈",
-        "통과 기록",
-        "검증 범위"
-      ],
-      "rows": [
-        [
-          "iiSDKCore",
-          "58/58",
-          "작업 수명·관측 값·십진 변환·기반 경계"
-        ],
-        [
-          "iiGUI",
-          "176/176",
-          "네이티브 입력·IME·보안/다중행 입력·OS 서비스·보조창·GPU 효과·폴백"
-        ],
-        [
-          "LVUI",
-          "37/37",
-          "HTML/인라인 구문·AOT·타입 바인딩·스코프 수명·목록·라우터 생성·예약어 조사"
-        ],
-        [
-          "LVRS Native",
-          "117/117, 재실행 포함",
-          "제품 위젯·모델·팝업·설치 ABI·선언 대응표와 병행 추가된 표·라우터"
-        ],
-        [
-          "iiSharedCanvas Native",
-          "20/20",
-          "문서·청크·타일·레이어·파일 형식·무한 영역의 읽기 불변식"
-        ],
-        [
-          "iiImageCodec",
-          "3/3",
-          "형식·방향·ICC·프로필 썸네일·알파 경계"
-        ],
-        [
-          "iiNetwork",
-          "32/32, 재실행 포함",
-          "네이티브 전송·HTTP/TLS·종료·OS 신뢰 저장소"
-        ],
-        [
-          "계정·라이선스·업데이트 Native",
-          "각 1/1",
-          "정규화·GraphQL·서명/플랫폼·버전/대기 계약"
-        ],
-        [
-          "iiSDKBuilder",
-          "16/16, 재실행 포함",
-          "JSON 숫자·명령·실제 SDK 빌드·리소스·설치 소비자·키트 고정"
-        ],
-        [
-          "iiFileProvider",
-          "37/38",
-          "로컬·SQL·Native·잠금·원자적 저장·CoreIO 통과; 작업 공간 전체 감사는 아래 별도 기록"
-        ]
+      "start_line": 961,
+      "end_line": 970,
+      "raw": "- 모듈: iiSDKCore; 통과 기록: 58/58; 검증 범위: 작업 수명·관측 값·십진 변환·기반 경계\n- 모듈: iiGUI; 통과 기록: 176/176; 검증 범위: 네이티브 입력·IME·보안/다중행 입력·OS 서비스·보조창·GPU 효과·폴백\n- 모듈: LVUI; 통과 기록: 37/37; 검증 범위: HTML/인라인 구문·AOT·타입 바인딩·스코프 수명·목록·라우터 생성·예약어 조사\n- 모듈: LVRS Native; 통과 기록: 117/117, 재실행 포함; 검증 범위: 제품 위젯·모델·팝업·설치 ABI·선언 대응표와 병행 추가된 표·라우터\n- 모듈: iiSharedCanvas Native; 통과 기록: 20/20; 검증 범위: 문서·청크·타일·레이어·파일 형식·무한 영역의 읽기 불변식\n- 모듈: iiImageCodec; 통과 기록: 3/3; 검증 범위: 형식·방향·ICC·프로필 썸네일·알파 경계\n- 모듈: iiNetwork; 통과 기록: 32/32, 재실행 포함; 검증 범위: 네이티브 전송·HTTP/TLS·종료·OS 신뢰 저장소\n- 모듈: 계정·라이선스·업데이트 Native; 통과 기록: 각 1/1; 검증 범위: 정규화·GraphQL·서명/플랫폼·버전/대기 계약\n- 모듈: iiSDKBuilder; 통과 기록: 16/16, 재실행 포함; 검증 범위: JSON 숫자·명령·실제 SDK 빌드·리소스·설치 소비자·키트 고정\n- 모듈: iiFileProvider; 통과 기록: 37/38; 검증 범위: 로컬·SQL·Native·잠금·원자적 저장·CoreIO 통과; 작업 공간 전체 감사는 아래 별도 기록\n",
+      "kind": "list",
+      "items": [
+        {
+          "marker": "-",
+          "text": "모듈: iiSDKCore; 통과 기록: 58/58; 검증 범위: 작업 수명·관측 값·십진 변환·기반 경계",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "모듈: iiGUI; 통과 기록: 176/176; 검증 범위: 네이티브 입력·IME·보안/다중행 입력·OS 서비스·보조창·GPU 효과·폴백",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "모듈: LVUI; 통과 기록: 37/37; 검증 범위: HTML/인라인 구문·AOT·타입 바인딩·스코프 수명·목록·라우터 생성·예약어 조사",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "모듈: LVRS Native; 통과 기록: 117/117, 재실행 포함; 검증 범위: 제품 위젯·모델·팝업·설치 ABI·선언 대응표와 병행 추가된 표·라우터",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "모듈: iiSharedCanvas Native; 통과 기록: 20/20; 검증 범위: 문서·청크·타일·레이어·파일 형식·무한 영역의 읽기 불변식",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "모듈: iiImageCodec; 통과 기록: 3/3; 검증 범위: 형식·방향·ICC·프로필 썸네일·알파 경계",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "모듈: iiNetwork; 통과 기록: 32/32, 재실행 포함; 검증 범위: 네이티브 전송·HTTP/TLS·종료·OS 신뢰 저장소",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "모듈: 계정·라이선스·업데이트 Native; 통과 기록: 각 1/1; 검증 범위: 정규화·GraphQL·서명/플랫폼·버전/대기 계약",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "모듈: iiSDKBuilder; 통과 기록: 16/16, 재실행 포함; 검증 범위: JSON 숫자·명령·실제 SDK 빌드·리소스·설치 소비자·키트 고정",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "모듈: iiFileProvider; 통과 기록: 37/38; 검증 범위: 로컬·SQL·Native·잠금·원자적 저장·CoreIO 통과; 작업 공간 전체 감사는 아래 별도 기록",
+          "checked": null
+        }
       ]
     },
     {
       "id": "b000326",
       "kind": "blank",
-      "start_line": 979,
-      "end_line": 979,
+      "start_line": 971,
+      "end_line": 971,
       "raw": "\n"
     },
     {
       "id": "b000327",
       "kind": "paragraph",
-      "start_line": 980,
-      "end_line": 980,
+      "start_line": 972,
+      "end_line": 972,
       "raw": "일부 초기 실행은 제한 시간을 초과했으며 단독 재실행에서 통과했다. LVRS의 Sheet 모션 검사도 일괄 실행에서 한 번 실패하고 단독 재실행에서 통과했다. 단일 일괄 실행의 전 항목이 항상 성공했다고 표현하지 않는다. 최종 앱의 기능 검사와 SDK 모듈별 통과 기록을 구분한다.\n"
     },
     {
       "id": "b000328",
       "kind": "blank",
-      "start_line": 981,
-      "end_line": 981,
+      "start_line": 973,
+      "end_line": 973,
       "raw": "\n"
     },
     {
       "id": "b000329",
       "kind": "heading",
-      "start_line": 982,
-      "end_line": 982,
+      "start_line": 974,
+      "end_line": 974,
       "raw": "## 설치·의존성 증거\n",
       "level": 2,
       "title": "설치·의존성 증거"
@@ -2605,43 +2606,43 @@
     {
       "id": "b000330",
       "kind": "blank",
-      "start_line": 983,
-      "end_line": 983,
+      "start_line": 975,
+      "end_line": 975,
       "raw": "\n"
     },
     {
       "id": "b000331",
       "kind": "paragraph",
-      "start_line": 984,
-      "end_line": 984,
+      "start_line": 976,
+      "end_line": 976,
       "raw": "`build/native-bundle-dependencies.json`은 앱 실행 파일과 동적 라이브러리 총 5개의 폐쇄된 의존성, 상대 RPATH, 최소 macOS 12.0 선언을 기록한다. Qt·Homebrew·개발 소스의 동적 런타임 의존성은 없다. 5개 이미지의 undefined symbol 검사에서도 Qt 클래스·실행 엔진 참조가 없으며 로컬 임시 서명의 엄격한 검증을 통과했다. 공개 배포용 서명·공증·스토어 제출은 수행한 범위가 아니다.\n"
     },
     {
       "id": "b000332",
       "kind": "blank",
-      "start_line": 985,
-      "end_line": 985,
+      "start_line": 977,
+      "end_line": 977,
       "raw": "\n"
     },
     {
       "id": "b000333",
       "kind": "paragraph",
-      "start_line": 986,
-      "end_line": 986,
+      "start_line": 978,
+      "end_line": 978,
       "raw": "위치를 바꾼 SDK 소비자는 Qt 탐색을 끈 상태에서 정규 IISC 생성·편집·재열기·픽셀 델타·타일 렌더링·PNG 왕복·PSD 내보내기/가져오기를 통과했다. `../../SDK/iiSharedCanvas/build/native-consumer/loaded-images-verification.json`은 실제 SDK 라이브러리가 원래 설치 위치가 아닌 `relocated-prefix`에서 로드되었음을 기록한다.\n"
     },
     {
       "id": "b000334",
       "kind": "blank",
-      "start_line": 987,
-      "end_line": 987,
+      "start_line": 979,
+      "end_line": 979,
       "raw": "\n"
     },
     {
       "id": "b000335",
       "kind": "heading",
-      "start_line": 988,
-      "end_line": 988,
+      "start_line": 980,
+      "end_line": 980,
       "raw": "## 작업 범위 밖의 전체 감사\n",
       "level": 2,
       "title": "작업 범위 밖의 전체 감사"
@@ -2649,29 +2650,29 @@
     {
       "id": "b000336",
       "kind": "blank",
-      "start_line": 989,
-      "end_line": 989,
+      "start_line": 981,
+      "end_line": 981,
       "raw": "\n"
     },
     {
       "id": "b000337",
       "kind": "paragraph",
-      "start_line": 990,
-      "end_line": 990,
+      "start_line": 982,
+      "end_line": 982,
       "raw": "`iiFileProvider.workspace_creation`은 Congregation만 검사하는 테스트가 아니다. SDK와 Product 전체를 조사하여 다음 Dreamscapes 경로 2건을 보고했다. 읽을 수 없는 파일은 0건이며 이번 Congregation·SDK 이행에서 발생한 위반은 없다. 이 검사를 통과로 바꾸거나 다른 제품의 변경을 덮어쓰지 않았다.\n"
     },
     {
       "id": "b000338",
       "kind": "blank",
-      "start_line": 991,
-      "end_line": 991,
+      "start_line": 983,
+      "end_line": 983,
       "raw": "\n"
     },
     {
       "id": "b000339",
       "kind": "list",
-      "start_line": 992,
-      "end_line": 993,
+      "start_line": 984,
+      "end_line": 985,
       "raw": "- `Product/Dreamscapes/src/App/Generation/FailureReportStorage.h:14`\n- `Product/Dreamscapes/src/App/Publishing/PublishReview.cpp:185`\n",
       "items": [
         {
@@ -2689,29 +2690,29 @@
     {
       "id": "b000340",
       "kind": "blank",
-      "start_line": 994,
-      "end_line": 994,
+      "start_line": 986,
+      "end_line": 986,
       "raw": "\n"
     },
     {
       "id": "b000341",
       "kind": "paragraph",
-      "start_line": 995,
-      "end_line": 995,
+      "start_line": 987,
+      "end_line": 987,
       "raw": "원본 보고서는 `../../SDK/iiFileProvider/build/congregation-final-creation-audit.json`이다. 경로와 줄 번호는 조사 당시 소스 기준이다.\n"
     },
     {
       "id": "b000342",
       "kind": "blank",
-      "start_line": 996,
-      "end_line": 996,
+      "start_line": 988,
+      "end_line": 988,
       "raw": "\n"
     },
     {
       "id": "b000343",
       "kind": "heading",
-      "start_line": 997,
-      "end_line": 997,
+      "start_line": 989,
+      "end_line": 989,
       "raw": "## 플랫폼과 남은 검증 경계\n",
       "level": 2,
       "title": "플랫폼과 남은 검증 경계"
@@ -2719,57 +2720,57 @@
     {
       "id": "b000344",
       "kind": "blank",
-      "start_line": 998,
-      "end_line": 998,
+      "start_line": 990,
+      "end_line": 990,
       "raw": "\n"
     },
     {
       "id": "b000345",
       "kind": "paragraph",
-      "start_line": 999,
-      "end_line": 999,
+      "start_line": 991,
+      "end_line": 991,
       "raw": "macOS는 Cocoa 창과 네이티브 입력, Metal 및 MoltenVK를 통한 강제 Vulkan의 실제 실행 결과이다. macOS의 Vulkan은 Metal 위의 구현이며 독립된 하드웨어 폴백을 뜻하지 않는다. Vulkan과 Direct3D11의 블러·그림자·변환 구현은 GPU 경로이며 Vulkan의 실제 픽셀 검사를 포함한다.\n"
     },
     {
       "id": "b000346",
       "kind": "blank",
-      "start_line": 1000,
-      "end_line": 1000,
+      "start_line": 992,
+      "end_line": 992,
       "raw": "\n"
     },
     {
       "id": "b000347",
       "kind": "paragraph",
-      "start_line": 1001,
-      "end_line": 1001,
+      "start_line": 993,
+      "end_line": 993,
       "raw": "Windows의 Win32/Direct3D11·Vulkan, 펜·IME·클립보드·드롭·메뉴·대화상자와 Linux의 X11/XInput2/XIM·Vulkan·XDG portal/GIO 소스를 구현했다. 해당 OS에서 컴파일·실행한 증거는 없다. Linux OS 접근성 객체 노출에는 미구현 영역이 남아 있고 직접 Wayland 호스트는 없다. LVRS 전체 149개 선언을 완전히 이식한 결과도 아니다. 기준은 Congregation 자체 실행에 필요한 계약이다.\n"
     },
     {
       "id": "b000348",
       "kind": "blank",
-      "start_line": 1002,
-      "end_line": 1002,
+      "start_line": 994,
+      "end_line": 994,
       "raw": "\n"
     },
     {
       "id": "b000349",
       "kind": "paragraph",
-      "start_line": 1003,
-      "end_line": 1003,
+      "start_line": 995,
+      "end_line": 995,
       "raw": "물리 펜 장비, macOS 12 실기기, 실운영 계정·라이선스·업데이트 서버, 공개 배포 설치자는 이번 로컬 자동 검사와 별개의 검증이다. 이전 Qt 소스는 기존 변경과 이행 비교를 위해 보존했으며 현재 구성·컴파일·링크·리소스·배포에는 포함하지 않는다.\n"
     },
     {
       "id": "b000350",
       "kind": "blank",
-      "start_line": 1004,
-      "end_line": 1005,
+      "start_line": 996,
+      "end_line": 997,
       "raw": "\n\n"
     },
     {
       "id": "b000351",
       "kind": "paragraph",
-      "start_line": 1006,
-      "end_line": 1010,
+      "start_line": 998,
+      "end_line": 1002,
       "raw": "The native installer contract uses the private test work directory inside\n`resources/` for its temporary payload and signature fixtures. The contract\nchecks that the directory is a child of the real resource root; the build\ndirectory is not a runtime fixture location. This test inspects synthetic\ninstaller data and does not launch the application.\n"
     }
   ],
@@ -3068,7 +3069,7 @@
       "level": 2,
       "title": "Qt 독립화 단계의 선행 빌드·제품 검사",
       "anchor": "qt-독립화-단계의-선행-빌드제품-검사",
-      "start_line": 943
+      "start_line": 939
     },
     {
       "block_id": "b000323",
@@ -3076,7 +3077,7 @@
       "level": 2,
       "title": "Qt 독립화 단계의 선행 SDK 검사",
       "anchor": "qt-독립화-단계의-선행-sdk-검사",
-      "start_line": 965
+      "start_line": 959
     },
     {
       "block_id": "b000329",
@@ -3084,7 +3085,7 @@
       "level": 2,
       "title": "설치·의존성 증거",
       "anchor": "설치의존성-증거",
-      "start_line": 982
+      "start_line": 974
     },
     {
       "block_id": "b000335",
@@ -3092,7 +3093,7 @@
       "level": 2,
       "title": "작업 범위 밖의 전체 감사",
       "anchor": "작업-범위-밖의-전체-감사",
-      "start_line": 988
+      "start_line": 980
     },
     {
       "block_id": "b000343",
@@ -3100,7 +3101,7 @@
       "level": 2,
       "title": "플랫폼과 남은 검증 경계",
       "anchor": "플랫폼과-남은-검증-경계",
-      "start_line": 997
+      "start_line": 989
     }
   ],
   "indexes": {
@@ -3457,42 +3458,42 @@
       },
       {
         "block_id": "b000301",
-        "line": 923,
-        "text": "| Congregation.editor_layout | 통과 · 맞춤 여백·배율·확대 금지·sRGB·압력 곡선 |",
+        "line": 921,
+        "text": "- 검사: Congregation.editor_layout; 최종 결과: 통과 · 맞춤 여백·배율·확대 금지·sRGB·압력 곡선",
         "basis": "lexical_match",
-        "context": "table"
+        "context": "list"
       },
       {
         "block_id": "b000303",
-        "line": 930,
+        "line": 928,
         "text": "이번 변경과 관련된 SDK 검사도 통과했다. 아래 수치는 전체 SDK의 완전한 기능 이식률을 뜻하지 않는다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000321",
-        "line": 963,
+        "line": 957,
         "text": "`tests/verify_standalone_bundle.py`는 정식 앱을 `build/` 안의 임시 경로로 이동하고 빈 작업 디렉터리에서 Metal과 Vulkan을 실행한다. 실행 중 실제 로드된 라이브러리 경로를 검사하고 성공·실패 모두 정식 경로로 복원한다. macOS Cryptex 시스템 볼륨의 OS 라이브러리도 시스템 경로로 구분하며 개발 SDK·Homebrew·임의 외부 경로는 허용하지 않는다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000327",
-        "line": 980,
+        "line": 972,
         "text": "일부 초기 실행은 제한 시간을 초과했으며 단독 재실행에서 통과했다. LVRS의 Sheet 모션 검사도 일괄 실행에서 한 번 실패하고 단독 재실행에서 통과했다. 단일 일괄 실행의 전 항목이 항상 성공했다고 표현하지 않는다. 최종 앱의 기능 검사와 SDK 모듈별 통과 기록을 구분한다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000345",
-        "line": 999,
+        "line": 991,
         "text": "macOS는 Cocoa 창과 네이티브 입력, Metal 및 MoltenVK를 통한 강제 Vulkan의 실제 실행 결과이다. macOS의 Vulkan은 Metal 위의 구현이며 독립된 하드웨어 폴백을 뜻하지 않는다. Vulkan과 Direct3D11의 블러·그림자·변환 구현은 GPU 경로이며 Vulkan의 실제 픽셀 검사를 포함한다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000349",
-        "line": 1003,
+        "line": 995,
         "text": "물리 펜 장비, macOS 12 실기기, 실운영 계정·라이선스·업데이트 서버, 공개 배포 설치자는 이번 로컬 자동 검사와 별개의 검증이다. 이전 Qt 소스는 기존 변경과 이행 비교를 위해 보존했으며 현재 구성·컴파일·링크·리소스·배포에는 포함하지 않는다.",
         "basis": "lexical_match",
         "context": "paragraph"
@@ -3550,195 +3551,10 @@
         "line": 904
       }
     ],
-    "tables": [
-      {
-        "block_id": "b000301",
-        "columns": [
-          "검사",
-          "최종 결과"
-        ],
-        "rows": [
-          [
-            "Congregation.native_build_surface",
-            "통과"
-          ],
-          [
-            "Congregation.native_build_surface_contract",
-            "통과"
-          ],
-          [
-            "Congregation.engine",
-            "통과"
-          ],
-          [
-            "Congregation.services",
-            "통과"
-          ],
-          [
-            "Congregation.artwork",
-            "통과"
-          ],
-          [
-            "Congregation.editor_layout",
-            "통과 · 맞춤 여백·배율·확대 금지·sRGB·압력 곡선"
-          ],
-          [
-            "Congregation.standalone_native",
-            "통과 · Metal 실제 편집·저장·팝업·단축키"
-          ],
-          [
-            "Congregation.vincent_ui_native",
-            "통과 · Metal 9개 화면·배치·압력 그래프 입력"
-          ],
-          [
-            "Congregation.standalone_vulkan",
-            "통과 · Vulkan 실제 편집·저장·팝업·단축키"
-          ],
-          [
-            "Congregation.vincent_ui_vulkan",
-            "통과 · Vulkan 9개 화면·배치·압력 그래프 입력"
-          ],
-          [
-            "Congregation.bundle_relocation",
-            "통과 · 이동한 앱에서 두 렌더러 실행·동적 로드 감사·원위치 복원"
-          ]
-        ]
-      },
-      {
-        "block_id": "b000305",
-        "columns": [
-          "모듈",
-          "결과",
-          "로그"
-        ],
-        "rows": [
-          [
-            "iiGUI",
-            "21/21",
-            "`SDK/iiGUI/build/vincent-ui-slider-tests.log`"
-          ],
-          [
-            "LVUI",
-            "40/40",
-            "`SDK/LVUI/build/vincent-ui-source-final-tests.log`"
-          ],
-          [
-            "LVRS",
-            "9/9",
-            "`SDK/LVRS/build/congregation/vincent-ui-final-scope-tests.log`"
-          ],
-          [
-            "설치 키트",
-            "777개 파일 일치",
-            "`SDK/iiSDKBuilder/build/vincent-ui-kit-check.log`"
-          ]
-        ]
-      },
-      {
-        "block_id": "b000317",
-        "columns": [
-          "검사",
-          "결과"
-        ],
-        "rows": [
-          [
-            "Congregation.native_build_surface",
-            "통과 · 활성 CMake·빌드 스크립트·워크플로의 Qt 획득·배포 차단"
-          ],
-          [
-            "Congregation.native_build_surface_contract",
-            "통과 · Qt 유입 거부·정상 비활성화·이행 기록 허용"
-          ],
-          [
-            "Congregation.engine",
-            "통과"
-          ],
-          [
-            "Congregation.services",
-            "통과"
-          ],
-          [
-            "Congregation.artwork",
-            "통과"
-          ],
-          [
-            "Congregation.standalone_native",
-            "통과 · Metal"
-          ],
-          [
-            "Congregation.standalone_vulkan",
-            "통과 · Vulkan/MoltenVK"
-          ],
-          [
-            "Congregation.bundle_relocation",
-            "통과 · 이동한 앱에서 두 렌더러 실행·동적 로드 감사·복원"
-          ]
-        ]
-      },
-      {
-        "block_id": "b000325",
-        "columns": [
-          "모듈",
-          "통과 기록",
-          "검증 범위"
-        ],
-        "rows": [
-          [
-            "iiSDKCore",
-            "58/58",
-            "작업 수명·관측 값·십진 변환·기반 경계"
-          ],
-          [
-            "iiGUI",
-            "176/176",
-            "네이티브 입력·IME·보안/다중행 입력·OS 서비스·보조창·GPU 효과·폴백"
-          ],
-          [
-            "LVUI",
-            "37/37",
-            "HTML/인라인 구문·AOT·타입 바인딩·스코프 수명·목록·라우터 생성·예약어 조사"
-          ],
-          [
-            "LVRS Native",
-            "117/117, 재실행 포함",
-            "제품 위젯·모델·팝업·설치 ABI·선언 대응표와 병행 추가된 표·라우터"
-          ],
-          [
-            "iiSharedCanvas Native",
-            "20/20",
-            "문서·청크·타일·레이어·파일 형식·무한 영역의 읽기 불변식"
-          ],
-          [
-            "iiImageCodec",
-            "3/3",
-            "형식·방향·ICC·프로필 썸네일·알파 경계"
-          ],
-          [
-            "iiNetwork",
-            "32/32, 재실행 포함",
-            "네이티브 전송·HTTP/TLS·종료·OS 신뢰 저장소"
-          ],
-          [
-            "계정·라이선스·업데이트 Native",
-            "각 1/1",
-            "정규화·GraphQL·서명/플랫폼·버전/대기 계약"
-          ],
-          [
-            "iiSDKBuilder",
-            "16/16, 재실행 포함",
-            "JSON 숫자·명령·실제 SDK 빌드·리소스·설치 소비자·키트 고정"
-          ],
-          [
-            "iiFileProvider",
-            "37/38",
-            "로컬·SQL·Native·잠금·원자적 저장·CoreIO 통과; 작업 공간 전체 감사는 아래 별도 기록"
-          ]
-        ]
-      }
-    ]
+    "tables": []
   },
   "provenance": {
-    "generator": "workspace-docs",
+    "generator": "codex",
     "version": "1.0.0",
     "profile": "lossless-blocks-v1",
     "derived": true

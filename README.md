@@ -1,4 +1,4 @@
-# Congregation 1.0.2
+# Congregation 0.1.1
 
 Congregation is a local canvas editor built with the native iiSDK platform. Its application lifecycle and asynchronous services use iiSDKCore; its views use LVUI-owned native widgets hosted by iiGUI. The active application does not link LVRS, Qt, QML, a browser engine, or a WebView.
 
@@ -34,7 +34,7 @@ A C++23 compiler, CMake 3.31+, Python 3.9+, and an installed native iiSDK kit ar
 
 On Windows, use `build-windows.ps1 -SdkPrefix <native-kit>`. The source requires an appropriate native kit for the target architecture. Existing Qt-era Store/MSI authoring material remains historical and is not a verified release path for this native migration.
 
-For a connected iPad, build the isolated iPhoneOS SDK kit with `python3 -B tools/build_ipados_sdk.py all`, then use `python3 -B tools/build_ipados.py --device <iPad-UDID> --install --launch`. The UIKit/Metal source shares the C++ document engine and LVUI views. The independent LVUI migration has not yet been validated on an iPad. The same canonical `build/Congregation.app` output slot is used; the previous macOS bundle is preserved in a verified ZIP before switching platforms. See [the iPadOS build and device checks](docs/IPADOS.md).
+For a connected iPad, build the isolated iPhoneOS SDK kit with `python3 -B tools/build_ipados_sdk.py all`, then use `python3 -B tools/build_ipados.py --device <iPad-UDID> --install --launch`. The UIKit/Metal source shares the C++ document engine and LVUI views. The independent LVUI build was installed on an iPad on 2026-11-24; its runtime behavior was not checked. The same canonical `build/Congregation.app` output slot is used; the previous macOS bundle is preserved in a verified ZIP before switching platforms. See [the iPadOS build and device checks](docs/IPADOS.md).
 
 See [the build guide](docs/BUILD.md), [native runtime contracts](docs/NATIVE_RUNTIME.md), and [migration verification](docs/NATIVE_VERIFICATION.md).
 
@@ -65,7 +65,7 @@ Navigation and selection do not change document revisions. Each finished stroke 
 
 `App/` groups application objects and their declarative LVUI views by domain, including `Canvas`, `Document`, `Tools`, `Timeline`, `Account`, and `Agent`. Shared contracts live in `App/Shared`; see [the domain map](docs/APP_DOMAINS.md). `tests/` contains executable contracts. `src/App` is preserved migration reference material and is excluded from every active build and runtime resource set.
 
-The current source declares version 1.0.2 and bundle build 3. A successful local build does not establish Windows/Linux runtime compatibility, physical-tablet validation, execution on an older macOS machine, or production account/update-server behavior.
+The current source declares version 0.1.1 and bundle build 3. A successful local build does not establish Windows/Linux runtime compatibility, physical-tablet validation, execution on an older macOS machine, or production account/update-server behavior.
 
 <!-- workspace-docs:readme:start -->
 ## Documentation entry points

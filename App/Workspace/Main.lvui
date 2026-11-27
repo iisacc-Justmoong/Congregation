@@ -1,5 +1,52 @@
 import vm congregation.ui.EditorBackend
 import host congregation.native.NativeViewBackend
+import class GlobalApplicationMenuEntry congregation.ui.GlobalApplicationMenuEntry
+
+let ShapeMenuItems(): [View] = [
+    MenuItem(keyVisible: false, showChevron: false, id: "rectangle", label: "Rectangle", iconName: "rectangle", onClick: vm.rectangle) {},
+    MenuItem(keyVisible: false, showChevron: false, id: "ellipse", label: "Ellipse", iconName: "ellipse", onClick: vm.ellipse) {},
+    MenuItem(keyVisible: false, showChevron: false, id: "triangle", label: "Triangle", iconName: "triangle", onClick: vm.triangle) {},
+    MenuItem(keyVisible: false, showChevron: false, label: "Diamond", iconName: "diamond", onClick: vm.diamond) {},
+    MenuItem(keyVisible: false, showChevron: false, label: "Star", iconName: "star", onClick: vm.star) {},
+    MenuItem(keyVisible: false, showChevron: false, iconName: "rectangle", label: "Rectangle bubble", onClick: vm.rectanglebubble) {},
+    MenuItem(keyVisible: false, showChevron: false, iconName: "ellipse", label: "Ellipse bubble", onClick: vm.ellipsebubble) {},
+]
+
+let ColorActionItems(): [View] = [
+    MenuItem(keyVisible: false, showChevron: false, label: "Brush color…", onClick: vm.open_color) {},
+    MenuItem(keyVisible: false, showChevron: false, label: "Preferences…", onClick: vm.preferences) {},
+    MenuItem(keyVisible: false, showChevron: false, label: "Presentation", onClick: vm.presentation) {},
+]
+
+let NewLayerMenuItems(): [View] = [
+    MenuItem(id: "new-layer-raster", label: "Raster layer", keyVisible: false, showChevron: false, onClick: vm.new_layer_raster) {},
+    MenuItem(id: "new-layer-vector", label: "Vector layer", keyVisible: false, showChevron: false, onClick: vm.new_layer_vector) {},
+    MenuItem(id: "new-layer-animated-raster", label: "Animated raster", keyVisible: false, showChevron: false, onClick: vm.new_layer_animated_raster) {},
+    MenuItem(id: "new-layer-animated-vector", label: "Animated vector", keyVisible: false, showChevron: false, onClick: vm.new_layer_animated_vector) {},
+    MenuItem(id: "new-layer-video", label: "Video…", keyVisible: false, showChevron: false, onClick: vm.new_layer_video) {},
+    MenuItem(id: "new-layer-audio", label: "Audio track", keyVisible: false, showChevron: false, onClick: vm.new_layer_audio) {},
+    MenuItem(id: "new-layer-segment", label: "Segment…", keyVisible: false, showChevron: false, onClick: vm.new_layer_segment) {},
+    MenuItem(id: "new-layer-pose", label: "Pose…", keyVisible: false, showChevron: false, onClick: vm.new_layer_pose) {},
+    MenuItem(id: "new-layer-depth", label: "Depth…", keyVisible: false, showChevron: false, onClick: vm.new_layer_depth) {},
+    MenuItem(id: "new-layer-line-art", label: "Line art…", keyVisible: false, showChevron: false, onClick: vm.new_layer_line_art) {},
+    MenuItem(id: "new-layer-canny", label: "Canny…", keyVisible: false, showChevron: false, onClick: vm.new_layer_canny) {},
+    MenuItem(id: "new-layer-scribble", label: "Scribble…", keyVisible: false, showChevron: false, onClick: vm.new_layer_scribble) {},
+    MenuItem(id: "new-layer-mlsd", label: "MLSD…", keyVisible: false, showChevron: false, onClick: vm.new_layer_mlsd) {},
+    MenuItem(id: "new-layer-normal-map", label: "Normal map…", keyVisible: false, showChevron: false, onClick: vm.new_layer_normal_map) {},
+    MenuItem(id: "new-layer-shuffle", label: "Shuffle…", keyVisible: false, showChevron: false, onClick: vm.new_layer_shuffle) {},
+    MenuItem(id: "new-layer-tile", label: "Tile…", keyVisible: false, showChevron: false, onClick: vm.new_layer_tile) {},
+    MenuItem(id: "new-layer-reference", label: "Reference…", keyVisible: false, showChevron: false, onClick: vm.new_layer_reference) {},
+    MenuItem(id: "new-layer-ip-adapter", label: "IP-Adapter…", keyVisible: false, showChevron: false, onClick: vm.new_layer_ip_adapter) {},
+]
+
+let LayerMenuItems(): [View] = [
+    MenuItem(keyVisible: false, showChevron: false, label: "Add layer", onClick: vm.add_layer) {},
+    MenuItem(keyVisible: false, showChevron: false, id: "menu-duplicate-layer", label: "Duplicate layer", onClick: vm.duplicate_layer) {},
+    MenuItem(keyVisible: false, showChevron: false, label: "Delete layer", onClick: vm.delete_layer) {},
+    MenuItem(keyVisible: false, showChevron: false, label: "Show / hide layer", onClick: vm.toggle_layer_visibility) {},
+    MenuDivider() {},
+    MenuItem(keyVisible: false, showChevron: false, label: "Place image…", onClick: vm.image) {},
+]
 
 ApplicationWindow(title: "Congregation", windowChrome: .custom, width: Metric.windowWidth, height: Metric.windowHeight, minimumWidth: Metric.windowMinimumWidth, minimumHeight: Metric.windowMinimumHeight) {
     VStack(id: "activation-shell", spacing: Metric.space0, alignment: .stretch, flex: 1) {
@@ -12,6 +59,13 @@ ApplicationWindow(title: "Congregation", windowChrome: .custom, width: Metric.wi
                 IconButton(id: "window-minimize", iconName: "minus", accessibilityName: "Minimize window", tone: .borderless, onClick: vm.titlebar_minimize) {},
                 IconButton(id: "window-maximize", iconName: "expand", accessibilityName: "Maximize or restore window", tone: .borderless, onClick: vm.titlebar_maximize) {},
             },
+            HStack(id: "global-application-menu", visible: vm.global_menu_visible && !vm.global_menu_compact, spacing: Metric.space0, alignment: .center) {
+                for (item in vm.global_menu_heads, key: item.id, id: "global-menu-heads", horizontal: true) {
+                    LabelButton(id: "global-menu-button", text: item.label, tone: .borderless, onClick: item.open) {}
+                }
+            },
+            LabelButton(id: "global-menu-compact", visible: vm.global_menu_visible && vm.global_menu_compact,
+                        text: "Menu", tone: .borderless, accessibilityName: "Application menu", onClick: vm.open_compact_global_menu) {},
             EventListener(id: "titlebar-drag-region", flex: 1, height: Metric.size24, onInput: vm.titlebar_input) {},
             InputField(id: "titlebar-agent", text: vm.agent_prompt, placeholder: "Agent", width: Metric.size400 - Metric.size32 - Metric.space4,
                        height: Metric.size22, size: .compact, surface: .rounded, onEdited: vm.set_agent_prompt, onSubmit: vm.submit_agent) {},
@@ -206,47 +260,68 @@ ApplicationWindow(title: "Congregation", windowChrome: .custom, width: Metric.wi
                 },
             },
         },
-        ContextMenu(id: "shape-menu", itemWidth: Metric.size180) {
-            MenuItem(keyVisible: false, showChevron: false, id: "rectangle", label: "Rectangle", iconName: "rectangle", onClick: vm.rectangle) {},
-            MenuItem(keyVisible: false, showChevron: false, id: "ellipse", label: "Ellipse", iconName: "ellipse", onClick: vm.ellipse) {},
-            MenuItem(keyVisible: false, showChevron: false, id: "triangle", label: "Triangle", iconName: "triangle", onClick: vm.triangle) {},
-            MenuItem(keyVisible: false, showChevron: false, label: "Diamond", iconName: "diamond", onClick: vm.diamond) {},
-            MenuItem(keyVisible: false, showChevron: false, label: "Star", iconName: "star", onClick: vm.star) {},
-            MenuItem(keyVisible: false, showChevron: false, iconName: "rectangle", label: "Rectangle bubble", onClick: vm.rectanglebubble) {},
-            MenuItem(keyVisible: false, showChevron: false, iconName: "ellipse", label: "Ellipse bubble", onClick: vm.ellipsebubble) {},
+        Menu(id: "global-application-menu-popup", itemWidth: Metric.size240, showIconSlot: false,
+             onOpened: vm.global_menu_opened, onClosed: vm.global_menu_closed) {
+            for (item in vm.global_menu_active_rows, key: item.id, id: "global-menu-rows") {
+                if (item.separator) {
+                    MenuDivider() {}
+                } else if (item.has_children) {
+                    MenuItem(label: item.label, enabled: item.enabled, keyVisible: false) {
+                        Menu(itemWidth: Metric.size240, showIconSlot: false,
+                             onOpened: item.open_children, onClosed: item.close_children) {
+                            for (child in item.active_children, key: child.id, id: "global-menu-children") {
+                                if (child.separator) {
+                                    MenuDivider() {}
+                                } else if (child.has_children) {
+                                    MenuItem(label: child.label, enabled: child.enabled, keyVisible: false) {
+                                        Menu(itemWidth: Metric.size240, showIconSlot: false,
+                                             onOpened: child.open_children, onClosed: child.close_children) {
+                                            for (leaf in child.active_children, key: leaf.id, id: "global-menu-leaves") {
+                                                if (leaf.separator) {
+                                                    MenuDivider() {}
+                                                } else {
+                                                    MenuItem(label: leaf.label, enabled: leaf.enabled, shortcut: leaf.shortcut,
+                                                             keyVisible: leaf.has_shortcut, showChevron: false, hasChildItems: false, keepOpen: leaf.keep_open, onClick: leaf.activate) {}
+                                                }
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    MenuItem(label: child.label, enabled: child.enabled, shortcut: child.shortcut,
+                                             keyVisible: child.has_shortcut, showChevron: false, hasChildItems: false, keepOpen: child.keep_open, onClick: child.activate) {}
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    MenuItem(label: item.label, enabled: item.enabled, shortcut: item.shortcut,
+                             keyVisible: item.has_shortcut, showChevron: false, hasChildItems: false, keepOpen: item.keep_open, onClick: item.activate) {}
+                }
+            }
         },
-        ContextMenu(id: "color-actions", itemWidth: Metric.size200) {
-            MenuItem(keyVisible: false, showChevron: false, label: "Brush color…", onClick: vm.open_color) {},
-            MenuItem(keyVisible: false, showChevron: false, label: "Preferences…", onClick: vm.preferences) {},
-            MenuItem(keyVisible: false, showChevron: false, label: "Presentation", onClick: vm.presentation) {},
+        ContextMenu(id: "shape-menu", itemWidth: Metric.size180,
+                    onOpened: vm.shape_menu_content.opened, onClosed: vm.shape_menu_content.closed) {
+          if (vm.shape_menu_content.active) {
+            ShapeMenuItems()
+          }
         },
-        ContextMenu(id: "new-layer-menu", itemWidth: Metric.size180, showIconSlot: false) {
-            MenuItem(id: "new-layer-raster", label: "Raster layer", keyVisible: false, showChevron: false, onClick: vm.new_layer_raster) {},
-            MenuItem(id: "new-layer-vector", label: "Vector layer", keyVisible: false, showChevron: false, onClick: vm.new_layer_vector) {},
-            MenuItem(id: "new-layer-animated-raster", label: "Animated raster", keyVisible: false, showChevron: false, onClick: vm.new_layer_animated_raster) {},
-            MenuItem(id: "new-layer-animated-vector", label: "Animated vector", keyVisible: false, showChevron: false, onClick: vm.new_layer_animated_vector) {},
-            MenuItem(id: "new-layer-video", label: "Video…", keyVisible: false, showChevron: false, onClick: vm.new_layer_video) {},
-            MenuItem(id: "new-layer-audio", label: "Audio track", keyVisible: false, showChevron: false, onClick: vm.new_layer_audio) {},
-            MenuItem(id: "new-layer-segment", label: "Segment…", keyVisible: false, showChevron: false, onClick: vm.new_layer_segment) {},
-            MenuItem(id: "new-layer-pose", label: "Pose…", keyVisible: false, showChevron: false, onClick: vm.new_layer_pose) {},
-            MenuItem(id: "new-layer-depth", label: "Depth…", keyVisible: false, showChevron: false, onClick: vm.new_layer_depth) {},
-            MenuItem(id: "new-layer-line-art", label: "Line art…", keyVisible: false, showChevron: false, onClick: vm.new_layer_line_art) {},
-            MenuItem(id: "new-layer-canny", label: "Canny…", keyVisible: false, showChevron: false, onClick: vm.new_layer_canny) {},
-            MenuItem(id: "new-layer-scribble", label: "Scribble…", keyVisible: false, showChevron: false, onClick: vm.new_layer_scribble) {},
-            MenuItem(id: "new-layer-mlsd", label: "MLSD…", keyVisible: false, showChevron: false, onClick: vm.new_layer_mlsd) {},
-            MenuItem(id: "new-layer-normal-map", label: "Normal map…", keyVisible: false, showChevron: false, onClick: vm.new_layer_normal_map) {},
-            MenuItem(id: "new-layer-shuffle", label: "Shuffle…", keyVisible: false, showChevron: false, onClick: vm.new_layer_shuffle) {},
-            MenuItem(id: "new-layer-tile", label: "Tile…", keyVisible: false, showChevron: false, onClick: vm.new_layer_tile) {},
-            MenuItem(id: "new-layer-reference", label: "Reference…", keyVisible: false, showChevron: false, onClick: vm.new_layer_reference) {},
-            MenuItem(id: "new-layer-ip-adapter", label: "IP-Adapter…", keyVisible: false, showChevron: false, onClick: vm.new_layer_ip_adapter) {},
+        ContextMenu(id: "color-actions", itemWidth: Metric.size200,
+                    onOpened: vm.color_actions_content.opened, onClosed: vm.color_actions_content.closed) {
+          if (vm.color_actions_content.active) {
+            ColorActionItems()
+          }
         },
-        ContextMenu(id: "layer-menu", itemWidth: Metric.size180) {
-            MenuItem(keyVisible: false, showChevron: false, label: "Add layer", onClick: vm.add_layer) {},
-            MenuItem(keyVisible: false, showChevron: false, id: "menu-duplicate-layer", label: "Duplicate layer", onClick: vm.duplicate_layer) {},
-            MenuItem(keyVisible: false, showChevron: false, label: "Delete layer", onClick: vm.delete_layer) {},
-            MenuItem(keyVisible: false, showChevron: false, label: "Show / hide layer", onClick: vm.toggle_layer_visibility) {},
-            MenuDivider() {},
-            MenuItem(keyVisible: false, showChevron: false, label: "Place image…", onClick: vm.image) {},
+        ContextMenu(id: "new-layer-menu", itemWidth: Metric.size180, showIconSlot: false,
+                    onOpened: vm.new_layer_menu_content.opened, onClosed: vm.new_layer_menu_content.closed) {
+          if (vm.new_layer_menu_content.active) {
+            NewLayerMenuItems()
+          }
+        },
+        ContextMenu(id: "layer-menu", itemWidth: Metric.size180,
+                    onOpened: vm.layer_menu_content.opened, onClosed: vm.layer_menu_content.closed) {
+          if (vm.layer_menu_content.active) {
+            LayerMenuItems()
+          }
         },
         Popover(id: "color-popup", width: Metric.size320, height: Metric.size320, padding: Metric.space20, surfaceColor: Color.surfaceSolid, cornerRadius: Metric.radius8) {
             ColorPickerSurface(id: "color-editor", model: vm.color_source, modelRevision: vm.color_revision, field: .wheel, width: Metric.size280, height: Metric.size280, onColorEdited: vm.color_edited) {},
@@ -263,10 +338,13 @@ ApplicationWindow(title: "Congregation", windowChrome: .custom, width: Metric.wi
                            width: Metric.size360 - 2 * Metric.space12, height: Metric.size160, accessibilityName: "Agent response") {},
             },
         },
-        Popover(id: "status-notice", width: Metric.size420, height: Metric.size98, padding: Metric.space12, focus: false, clip: true, surfaceColor: Color.surfaceSolid, accessibilityName: "Canvas error") {
+        Popover(id: "status-notice", width: Metric.size360, height: Metric.size98, focus: false, closeOnEscape: false, closeOnPressOutside: false, motionEnabled: false, accessibilityName: "Error notification") {
             HStack(spacing: Metric.space8, alignment: .center) {
-                Label(text: vm.status, flex: 1) {},
-                LabelButton(text: "×", tone: .borderless, height: Metric.size22, horizontalPadding: Metric.space4, accessibilityName: "Dismiss message", onClick: vm.close_notice) {},
+                VStack(spacing: Metric.space4, flex: 1, alignment: .stretch) {
+                    Label(text: "Error", style: .body) {},
+                    Label(id: "notification-message", text: vm.notification_message, style: .caption) {},
+                },
+                IconButton(id: "dismiss-notification", iconName: "generalclose", tone: .borderless, accessibilityName: "Dismiss notification", onClick: vm.close_notice) {},
             },
         },
         Popover(id: "text-popup", width: Metric.size320, height: Metric.size118, padding: Metric.space12, surfaceColor: Color.surfaceSolid, cornerRadius: Metric.radius8) {

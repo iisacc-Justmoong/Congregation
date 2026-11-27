@@ -6,17 +6,15 @@
 
 이 문서의 아래 조사 본문은 **구현 전 스냅샷**이다. 당시의 “현재”·경로·설치본·실패 결과는 이행 전 상태를 뜻한다. 현재 실행 소스는 `App/`이며 아래 G01–G09에 대해 다음을 구현했다. 확정된 검사 결과와 플랫폼 경계는 [NATIVE_VERIFICATION.md](NATIVE_VERIFICATION.md)를 따른다.
 
-| 부족 영역 | 현재 구현 |
-| --- | --- |
-| G01 | iiSharedCanvas Native의 Qt 없는 문서·SQL 저장·편집·타일 렌더링·정규 IISC와 설치 소비자 |
-| G02 | 위젯 트리 안의 타일 캔버스, 유한·무한 좌표, 스트로크·레이어·도형·텍스트·변환·실행 취소 |
-| G03 | 압력·장치·기울기·회전·시간·버튼·보조키·포커스 취소, 뷰포트와 문서 변경 분리 |
-| G04 | 직접 선언형 LVUI, Core Observable 바인딩, 스코프 소유 백엔드·목록·계층·색상 선택 모델 |
-| G05 | 비트맵·PSD·ORA, RGB ICC·방향·해상도, 프로필 썸네일·네이티브 텍스트와 PDF 스마트 오브젝트 |
-| G06 | 네이티브 메뉴·단축키·대화상자·클립보드·드롭·보조창·다중행/보안 입력과 IME 경계 |
-| G07 | Cocoa/Metal 실제 실행, 강제 Vulkan 실제 실행과 효과 픽셀 검사, Win32/D3D11·Linux X11/Vulkan 소스 |
-| G08 | Workspace 내부 설치 키트, 최소 macOS 12.0, ABI 검사·키트 해시·상대 의존성 번들·로컬 서명 |
-| G09 | Qt 탐색을 끈 실제 제품 검사, 설치·재배치 소비자, Metal/Vulkan 편집 흐름·번들 재배치 실행·활성 빌드/워크플로의 Qt 획득 차단 |
+- 부족 영역: G01; 현재 구현: iiSharedCanvas Native의 Qt 없는 문서·SQL 저장·편집·타일 렌더링·정규 IISC와 설치 소비자
+- 부족 영역: G02; 현재 구현: 위젯 트리 안의 타일 캔버스, 유한·무한 좌표, 스트로크·레이어·도형·텍스트·변환·실행 취소
+- 부족 영역: G03; 현재 구현: 압력·장치·기울기·회전·시간·버튼·보조키·포커스 취소, 뷰포트와 문서 변경 분리
+- 부족 영역: G04; 현재 구현: 직접 선언형 LVUI, Core Observable 바인딩, 스코프 소유 백엔드·목록·계층·색상 선택 모델
+- 부족 영역: G05; 현재 구현: 비트맵·PSD·ORA, RGB ICC·방향·해상도, 프로필 썸네일·네이티브 텍스트와 PDF 스마트 오브젝트
+- 부족 영역: G06; 현재 구현: 네이티브 메뉴·단축키·대화상자·클립보드·드롭·보조창·다중행/보안 입력과 IME 경계
+- 부족 영역: G07; 현재 구현: Cocoa/Metal 실제 실행, 강제 Vulkan 실제 실행과 효과 픽셀 검사, Win32/D3D11·Linux X11/Vulkan 소스
+- 부족 영역: G08; 현재 구현: Workspace 내부 설치 키트, 최소 macOS 12.0, ABI 검사·키트 해시·상대 의존성 번들·로컬 서명
+- 부족 영역: G09; 현재 구현: Qt 탐색을 끈 실제 제품 검사, 설치·재배치 소비자, Metal/Vulkan 편집 흐름·번들 재배치 실행·활성 빌드/워크플로의 Qt 획득 차단
 
 Windows·Linux의 실제 실행 검증은 사용자의 “소스 코드 구현만 하고 넘어가라” 지시로 이번 범위에서 제외했다. 물리 펜·구형 macOS 실기기·실운영 외부 서비스의 검증은 자동 입력과 현재 Mac의 결과로 대체하지 않는다. LVRS 전체 선언의 완전한 동등성이나 Linux OS 접근성의 완성도까지 완료했다고 주장하지 않는다.
 
@@ -38,32 +36,28 @@ Windows·Linux의 실제 실행 검증은 사용자의 “소스 코드 구현�
 
 ## 현재 상태를 확인한 증거
 
-| 관측 대상 | 결과 | 의미 |
-| --- | --- | --- |
-| `src/Engine` 직접 Qt include | 0개 파일 | 분리된 앱 엔진에는 Qt 헤더가 없다. SDK의 전이 의존성과 전체 제품의 Qt 부재까지 증명하지는 않는다. |
-| `src`의 직접 Qt include | C++/헤더 37개 파일 | 호스트·QObject 어댑터·영상/화상 처리·입력이 남아 있다. |
-| 앱 선언 | `Q_PROPERTY` 74개, `Q_INVOKABLE` 60개 | QML과 C++ 사이의 계약을 표준 값·명시적 메서드·관측으로 이행해야 한다. 상속한 SharedCanvas/LVRS 멤버는 이 수에 포함하지 않았다. |
-| QML | 9개 파일, 8,676행, 함수 선언 349개 | 화면 구조뿐 아니라 편집·선택·변환·입력 로직도 QML 안에 있다. 함수 수는 정규식으로 센 선언 수이며 복잡도나 작업 기간의 추정값은 아니다. |
-| Congregation 실행 파일 | Qt 프레임워크 11종을 직접 링크 | `QGuiApplication`/`QQmlApplicationEngine` 진입점 및 Qt Quick 화면이 실제 바이너리에 남아 있다. |
-| 기존 앱 번들 | `Qt*.framework` 디렉터리 25개 | 직접 링크 이외의 QML·플러그인 런타임도 포함한다. 이 숫자는 디렉터리 수이며 모두 실행 중 로드되었다는 뜻은 아니다. |
-| Congregation이 인스턴스화하는 LVRS 타입 | 22종 중 `partial` 17종, `pending` 5종 | 기본 구현이 있는 타입도 앱이 쓰는 속성·이벤트·동적 모델의 동등성을 보장하지 않는다. |
-| LVUI AOT의 실제 도구 실행 | Label 생성 성공, Hierarchy·`var`·일반 C++ 속성 바인딩 거부 | 선언 인식, C++ 생성 지원, 실제 제품의 동작 지원은 서로 다른 범위이다. |
+- 관측 대상: `src/Engine` 직접 Qt include; 결과: 0개 파일; 의미: 분리된 앱 엔진에는 Qt 헤더가 없다. SDK의 전이 의존성과 전체 제품의 Qt 부재까지 증명하지는 않는다.
+- 관측 대상: `src`의 직접 Qt include; 결과: C++/헤더 37개 파일; 의미: 호스트·QObject 어댑터·영상/화상 처리·입력이 남아 있다.
+- 관측 대상: 앱 선언; 결과: `Q_PROPERTY` 74개, `Q_INVOKABLE` 60개; 의미: QML과 C++ 사이의 계약을 표준 값·명시적 메서드·관측으로 이행해야 한다. 상속한 SharedCanvas/LVRS 멤버는 이 수에 포함하지 않았다.
+- 관측 대상: QML; 결과: 9개 파일, 8,676행, 함수 선언 349개; 의미: 화면 구조뿐 아니라 편집·선택·변환·입력 로직도 QML 안에 있다. 함수 수는 정규식으로 센 선언 수이며 복잡도나 작업 기간의 추정값은 아니다.
+- 관측 대상: Congregation 실행 파일; 결과: Qt 프레임워크 11종을 직접 링크; 의미: `QGuiApplication`/`QQmlApplicationEngine` 진입점 및 Qt Quick 화면이 실제 바이너리에 남아 있다.
+- 관측 대상: 기존 앱 번들; 결과: `Qt*.framework` 디렉터리 25개; 의미: 직접 링크 이외의 QML·플러그인 런타임도 포함한다. 이 숫자는 디렉터리 수이며 모두 실행 중 로드되었다는 뜻은 아니다.
+- 관측 대상: Congregation이 인스턴스화하는 LVRS 타입; 결과: 22종 중 `partial` 17종, `pending` 5종; 의미: 기본 구현이 있는 타입도 앱이 쓰는 속성·이벤트·동적 모델의 동등성을 보장하지 않는다.
+- 관측 대상: LVUI AOT의 실제 도구 실행; 결과: Label 생성 성공, Hierarchy·`var`·일반 C++ 속성 바인딩 거부; 의미: 선언 인식, C++ 생성 지원, 실제 제품의 동작 지원은 서로 다른 범위이다.
 
 인벤토리는 [inventory.json](../build/qt-independence-audit/inventory.json), AOT 입력과 오류는 [aot-probes.json](../build/qt-independence-audit/aot-probes.json)에 있다. QML 타입 집계는 소스 문법에 대한 정적 조사이며 전체 화면을 실제로 조작한 결과가 아니다.
 
 ## 이미 존재하여 재사용할 영역
 
-| 영역 | 현재 제공자 | Congregation에서 남은 일 |
-| --- | --- | --- |
-| 앱 수명·작업·타이머·프로세스·객체 간 호출 | iiSDKCore Runtime, Application, EventLoop, HostLoop, TaskScope, QueryPort | `QtEngineHost`를 iiGUI의 Core 루프 연결로 바꾸고 기존 엔진의 소유 관계를 유지한다. 별도 실행기나 전역 이벤트 버스를 추가할 이유가 없다. |
-| TCP/UDP/HTTP/TLS·협업 메시지 | iiNetwork, 엔진의 CanvasSession/NearbyDiscovery | 네이티브 서비스의 결과를 Qt-free 화면에 연결한다. TLS 라이브러리 배치는 별도의 실제 차단 사항이다. |
-| 계정·보안 저장소·인증서·업데이트 | iiAccountManager/Native, iiLicenseManager/Native, iiUpdateManager/Native | QObject 어댑터·오류 표현·창 수명을 대체하고 새 설치 패키지를 제품에 선택한다. 외부 서비스의 실운영 성공은 이번 조사 범위가 아니다. |
-| 파일·임시/캐시·원자적 저장·기존 잠금·SQLite | iiFileProvider Native/CoreIO/Compatibility | SharedCanvas가 참조하는 기존 Qt 제공자와 파일 구현을 네이티브 계약으로 이행한다. |
-| JSON·XML·표준 값 | iiJson, iiXml Native, Core Value 및 기존 엔진 코덱 | SharedCanvas와 잔여 어댑터의 Qt 사용을 옮긴다. 새 JSON/XML 엔진이 필요한 상황이 아니다. |
-| 브러시·압력·보정·래스터 편집·레이어 합성·이력 | iiPaintEngine | 네이티브 입력과 문서/화면 어댑터를 연결한다. `StrokePoint`에는 이미 압력·시간·기울기·회전 등이 있다. 실제 OS 이벤트가 이를 공급하는 경계가 부족하다. |
-| 색상 모델·선택기 | iiColorManager, iiGUI/LVRS ColorPicker | 앱의 QML HSL 삼각형·팔레트·브러시 상태와 연결하고 현재 동작을 회귀 검사한다. 범용 ICC 변환 구현이 있다는 뜻은 아니다. |
-| PNG/JPEG 메모리 코덱 | iiImageCodec | 파일 제공자와 결합해 사용한다. Qt의 모든 이미지 플러그인과 메타데이터 처리까지 대체하지는 않는다. |
-| 네이티브 창·GPU·텍스트·이미지·팝업·기본 위젯 | iiGUI, LVRS native, LVUI AOT | 현재 제품의 화면과 입력을 연결한다. 기본 창·버튼·텍스트·이미지·팝업 전체를 새로 만들 필요는 없다. |
+- 영역: 앱 수명·작업·타이머·프로세스·객체 간 호출; 현재 제공자: iiSDKCore Runtime, Application, EventLoop, HostLoop, TaskScope, QueryPort; Congregation에서 남은 일: `QtEngineHost`를 iiGUI의 Core 루프 연결로 바꾸고 기존 엔진의 소유 관계를 유지한다. 별도 실행기나 전역 이벤트 버스를 추가할 이유가 없다.
+- 영역: TCP/UDP/HTTP/TLS·협업 메시지; 현재 제공자: iiNetwork, 엔진의 CanvasSession/NearbyDiscovery; Congregation에서 남은 일: 네이티브 서비스의 결과를 Qt-free 화면에 연결한다. TLS 라이브러리 배치는 별도의 실제 차단 사항이다.
+- 영역: 계정·보안 저장소·인증서·업데이트; 현재 제공자: iiAccountManager/Native, iiLicenseManager/Native, iiUpdateManager/Native; Congregation에서 남은 일: QObject 어댑터·오류 표현·창 수명을 대체하고 새 설치 패키지를 제품에 선택한다. 외부 서비스의 실운영 성공은 이번 조사 범위가 아니다.
+- 영역: 파일·임시/캐시·원자적 저장·기존 잠금·SQLite; 현재 제공자: iiFileProvider Native/CoreIO/Compatibility; Congregation에서 남은 일: SharedCanvas가 참조하는 기존 Qt 제공자와 파일 구현을 네이티브 계약으로 이행한다.
+- 영역: JSON·XML·표준 값; 현재 제공자: iiJson, iiXml Native, Core Value 및 기존 엔진 코덱; Congregation에서 남은 일: SharedCanvas와 잔여 어댑터의 Qt 사용을 옮긴다. 새 JSON/XML 엔진이 필요한 상황이 아니다.
+- 영역: 브러시·압력·보정·래스터 편집·레이어 합성·이력; 현재 제공자: iiPaintEngine; Congregation에서 남은 일: 네이티브 입력과 문서/화면 어댑터를 연결한다. `StrokePoint`에는 이미 압력·시간·기울기·회전 등이 있다. 실제 OS 이벤트가 이를 공급하는 경계가 부족하다.
+- 영역: 색상 모델·선택기; 현재 제공자: iiColorManager, iiGUI/LVRS ColorPicker; Congregation에서 남은 일: 앱의 QML HSL 삼각형·팔레트·브러시 상태와 연결하고 현재 동작을 회귀 검사한다. 범용 ICC 변환 구현이 있다는 뜻은 아니다.
+- 영역: PNG/JPEG 메모리 코덱; 현재 제공자: iiImageCodec; Congregation에서 남은 일: 파일 제공자와 결합해 사용한다. Qt의 모든 이미지 플러그인과 메타데이터 처리까지 대체하지는 않는다.
+- 영역: 네이티브 창·GPU·텍스트·이미지·팝업·기본 위젯; 현재 제공자: iiGUI, LVRS native, LVUI AOT; Congregation에서 남은 일: 현재 제품의 화면과 입력을 연결한다. 기본 창·버튼·텍스트·이미지·팝업 전체를 새로 만들 필요는 없다.
 
 ## 부족 영역과 책임
 
@@ -186,16 +180,14 @@ iiGUI의 현재 Vulkan 경로도 외부 `iiDecision/build/dependencies/MoltenVK`
 
 이번 작업에서 작성·갱신한 것은 이 조사 문서, `build/qt-independence-audit/`의 조사 자료와 기존 CTest 실행 로그이다. 제품/SDK 구현·기본 설치본·실행 중인 앱은 바꾸지 않았다. 제품이나 SDK의 전체 빌드를 이번 조사에서 새로 수행한 것은 아니다.
 
-| 검사 | 이번 결과 | 범위 |
-| --- | --- | --- |
-| 현재 소스·CMake·설치 헤더/Config·기존 Mach-O 조사 | 완료 | `inventory.json`, `source-evidence.json` |
-| AOT Label | C++ 생성 성공 | 기존 `lvui-compile` 도구 실행. 최종 C++ 앱 컴파일 결과는 아님. |
-| AOT Hierarchy | 예상 미지원 진단 | 현재 제품이 사용하는 타입. |
-| AOT `var`/일반 C++ 속성 | 예상 미지원 진단 | 일반 반응형 경계. 명시적 C++ 갱신과 특화 모델 관측은 존재한다. |
-| 기존 native 테스트 2개 재실행 | 0/2, 모두 로더에서 중단 | OpenSSL 누락. 테스트 본문의 기능 회귀 여부는 판정할 수 없음. |
-| 같은 native 테스트의 환경 변수 정리 후 실행 | 0/2, 같은 오류 | `native-artifact-clean-result.json`, XML, 로그. |
-| 과거 Congregation GUI 22/22·native 2/2 로그 | 존재 확인 | 2026-10-20의 기록. 현재 성공으로 재사용하지 않음. |
-| iiGUI/LVUI의 최근 성공 JUnit | 존재 확인 | 조사 시 iiGUI 159개, LVUI 32개 성공 기록. 이번 조사에서 전체 재실행한 결과가 아님. |
+- 검사: 현재 소스·CMake·설치 헤더/Config·기존 Mach-O 조사; 이번 결과: 완료; 범위: `inventory.json`, `source-evidence.json`
+- 검사: AOT Label; 이번 결과: C++ 생성 성공; 범위: 기존 `lvui-compile` 도구 실행. 최종 C++ 앱 컴파일 결과는 아님.
+- 검사: AOT Hierarchy; 이번 결과: 예상 미지원 진단; 범위: 현재 제품이 사용하는 타입.
+- 검사: AOT `var`/일반 C++ 속성; 이번 결과: 예상 미지원 진단; 범위: 일반 반응형 경계. 명시적 C++ 갱신과 특화 모델 관측은 존재한다.
+- 검사: 기존 native 테스트 2개 재실행; 이번 결과: 0/2, 모두 로더에서 중단; 범위: OpenSSL 누락. 테스트 본문의 기능 회귀 여부는 판정할 수 없음.
+- 검사: 같은 native 테스트의 환경 변수 정리 후 실행; 이번 결과: 0/2, 같은 오류; 범위: `native-artifact-clean-result.json`, XML, 로그.
+- 검사: 과거 Congregation GUI 22/22·native 2/2 로그; 이번 결과: 존재 확인; 범위: 2026-10-20의 기록. 현재 성공으로 재사용하지 않음.
+- 검사: iiGUI/LVUI의 최근 성공 JUnit; 이번 결과: 존재 확인; 범위: 조사 시 iiGUI 159개, LVUI 32개 성공 기록. 이번 조사에서 전체 재실행한 결과가 아님.
 
 과거 native source proof의 46개 경로 중 27개만 해시가 그대로이며 6개는 변경, 13개는 원래 경로에 없다. 일부는 디렉터리 재구성 결과이다. 이를 소스 손실로 단정하지 않지만, 과거의 통과 로그가 현재 SDK 조합을 그대로 보증한다는 해석은 성립하지 않는다.
 

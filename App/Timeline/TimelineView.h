@@ -29,6 +29,7 @@ class TimelineView final : public std::enable_shared_from_this<TimelineView>
         bool visible = true;
         std::vector<int> keys;
         bool audio = false;
+        bool has_mask = false;
         std::optional<LayerPreviewKey> preview_key;
         std::shared_ptr<const ii::gui::RasterImage> preview;
         // Occupied cells are independent of pixel opacity and playhead position.
@@ -50,6 +51,8 @@ class TimelineView final : public std::enable_shared_from_this<TimelineView>
     std::string selected_;
     ii::gui::Widget ruler_, body_, scroll_, play_, rename_, playhead_;
     std::vector<ii::gui::Widget> row_slots_;
+    // Each retained row owns a real LVUI button for its optional raster mask.
+    std::vector<ii::gui::Widget> row_masks_;
     std::vector<std::size_t> slot_rows_;
     std::optional<owned_widgets::InputHandle> time_, rename_field_;
     std::string rename_text_, rename_key_, drag_layer_;

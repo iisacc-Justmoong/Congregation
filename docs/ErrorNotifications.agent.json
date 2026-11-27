@@ -1,0 +1,8 @@
+{
+  "feature": "error_notifications",
+  "presentation": {"host": "main_window", "position": "top_right", "component": "LVUI Popover"},
+  "behavior": {"order": "FIFO", "dismiss": "advance_only", "retain_duplicate_occurrences": true, "retain_status_and_document": true, "queue_before_view_ready": true},
+  "classification": "Only explicitly reported errors; success and progress statuses do not enqueue.",
+  "sources": ["document operations", "image download and decoding", "profile", "file chooser", "update failures", "explicit collaboration session errors", "storage startup failures", "explicit canvas crop, selection, mask, clone, brush, and import operation failures"],
+  "limits": "Fatal errors before a window exists and secondary-window reporting depend on their originating paths. Undifferentiated status messages are not treated as errors."
+}

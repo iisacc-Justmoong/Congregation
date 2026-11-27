@@ -6,8 +6,8 @@
 ## 기준과 검증 범위
 
 2026-10-23 작업의 기준은 `Product/.Deprecated/Vincent`의 `3aeab4b` 소스와
-`docs/marketing/vincent-windows-editor.png`이다. 현재 저장소의
-`docs/marketing/congregation-windows-editor.png`는 같은 화면을 보존한다.
+`docs/Marketing/vincent-windows-editor.png`이다. 현재 저장소의
+`docs/Marketing/congregation-windows-editor.png`는 같은 화면을 보존한다.
 원본 편집기 화면은 픽셀 배치의 기준이며, 팝업·환경설정·새 캔버스·활성화 화면은
 보존된 QML의 구성과 상호작용을 기준으로 복원했다. 제품명은 Congregation이다.
 
@@ -30,37 +30,33 @@ SHA-256은 `4d4b7d55802873f8e6e369a95e8e52ab6247a7d4bfc35cf4271bfde6e5216a40`이
 전체 구성을 비교했다. 도구 막대와 레이어 목록의 확대 비교도 별도로 확인했다.
 Metal과 강제 Vulkan에서 각각 실제 네이티브 창의 GPU 출력을 캡처했다.
 
-| 산출물 | 경로 |
-| --- | --- |
-| 원본 클라이언트 | `build/vincent-ui/reference-client.png` |
-| 전체 원본/Metal 비교 | `build/vincent-ui/comparison.png` |
-| 도구 막대 비교 | `build/vincent-ui/toolbar-comparison.png` |
-| 레이어 목록 비교 | `build/vincent-ui/hierarchy-comparison.png` |
-| Metal 편집기 | `build/vincent-ui/metal-editor.png` |
-| Vulkan 편집기 | `build/vincent-ui/vulkan-editor.png` |
-| 원본 해상도 캡처 9장과 배치 값 | `build/vincent-ui/metal/`, `build/vincent-ui/vulkan/` |
-| 환경설정 세 탭 | `build/vincent-ui/metal-preferences.png`, `build/vincent-ui/vulkan-preferences.png` |
-| 팝업 확대 | `build/vincent-ui/{metal,vulkan}-{brush,color,shapes}-detail.png` |
-| 구조화된 검증 결과 | `build/vincent-ui-verification.json` |
+- 산출물: 원본 클라이언트; 경로: `build/vincent-ui/reference-client.png`
+- 산출물: 전체 원본/Metal 비교; 경로: `build/vincent-ui/comparison.png`
+- 산출물: 도구 막대 비교; 경로: `build/vincent-ui/toolbar-comparison.png`
+- 산출물: 레이어 목록 비교; 경로: `build/vincent-ui/hierarchy-comparison.png`
+- 산출물: Metal 편집기; 경로: `build/vincent-ui/metal-editor.png`
+- 산출물: Vulkan 편집기; 경로: `build/vincent-ui/vulkan-editor.png`
+- 산출물: 원본 해상도 캡처 9장과 배치 값; 경로: `build/vincent-ui/metal/`, `build/vincent-ui/vulkan/`
+- 산출물: 환경설정 세 탭; 경로: `build/vincent-ui/metal-preferences.png`, `build/vincent-ui/vulkan-preferences.png`
+- 산출물: 팝업 확대; 경로: `build/vincent-ui/{metal,vulkan}-{brush,color,shapes}-detail.png`
+- 산출물: 구조화된 검증 결과; 경로: `build/vincent-ui-verification.json`
 
 ## 확인한 배치와 외형
 
-| 항목 | 원본 기준과 구현 |
-| --- | --- |
-| 도구 막대 | 높이 40px, 16px 아이콘, 18px 버튼, 원본 순서·그룹 간격 |
-| 레이어 | 폭 260px, 행 높이 20px, 글자 11px, 사각 선택 영역 |
-| 캔버스 표시 영역 | x=260, y=40, 1140×818 |
-| 원본 그림 배치 | 캔버스 내부 x=103, y=97.666667, 배율 934/1536 |
-| 도구 막대 색 | sRGB `#1f1f1f` |
-| 레이어 영역 색 | sRGB `#242625` |
-| 선택 행 색 | sRGB `#24324d` |
-| 작업 공간 색 | sRGB `#141414` |
-| 브러시 크기 | 폭 160px 슬라이더, 지름 12px 손잡이, 4px 트랙 |
-| 브러시 설정 | 340×574, 7개 설정·압력 토글·세 점 곡선, 12px 슬라이더 배치 |
-| 색상 선택 | 320×320 팝업 내부의 280px 색상환·삼각형 |
-| 환경설정 | 480×360, General/Profile/Members 탭 |
-| 새 캔버스 | 420×280, 크기 입력·무한 캔버스·취소·생성 |
-| 활성화 | 편집 창 중앙의 540×340 카드, 계정·키 입력 |
+- 항목: 도구 막대; 원본 기준과 구현: 높이 40px, 16px 아이콘, 18px 버튼, 원본 순서·그룹 간격
+- 항목: 레이어; 원본 기준과 구현: 폭 260px, 행 높이 20px, 글자 11px, 사각 선택 영역
+- 항목: 캔버스 표시 영역; 원본 기준과 구현: x=260, y=40, 1140×818
+- 항목: 원본 그림 배치; 원본 기준과 구현: 캔버스 내부 x=103, y=97.666667, 배율 934/1536
+- 항목: 도구 막대 색; 원본 기준과 구현: sRGB `#1f1f1f`
+- 항목: 레이어 영역 색; 원본 기준과 구현: sRGB `#242625`
+- 항목: 선택 행 색; 원본 기준과 구현: sRGB `#24324d`
+- 항목: 작업 공간 색; 원본 기준과 구현: sRGB `#141414`
+- 항목: 브러시 크기; 원본 기준과 구현: 폭 160px 슬라이더, 지름 12px 손잡이, 4px 트랙
+- 항목: 브러시 설정; 원본 기준과 구현: 340×574, 7개 설정·압력 토글·세 점 곡선, 12px 슬라이더 배치
+- 항목: 색상 선택; 원본 기준과 구현: 320×320 팝업 내부의 280px 색상환·삼각형
+- 항목: 환경설정; 원본 기준과 구현: 480×360, General/Profile/Members 탭
+- 항목: 새 캔버스; 원본 기준과 구현: 420×280, 크기 입력·무한 캔버스·취소·생성
+- 항목: 활성화; 원본 기준과 구현: 편집 창 중앙의 540×340 카드, 계정·키 입력
 
 Metal과 Vulkan의 정규화 이미지에서 도구 막대 `(800,20)`, 레이어 `(100,200)`,
 선택 행 `(200,70)`, 작업 공간 `(280,55)`을 읽어 위의 네 가지 색을 확인했다.

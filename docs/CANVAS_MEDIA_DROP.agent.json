@@ -1,0 +1,165 @@
+{
+  "format": "iisacc.agent-document",
+  "schema_version": 1,
+  "document_id": "urn:iisacc:document:776cc04bff0a782f12999a3a525f36a8c1bc9f47c5ad21ea09356b976e6b7688",
+  "project": {
+    "id": "urn:iisacc:project:Product%2FCongregation",
+    "name": "Congregation",
+    "root": "Product/Congregation",
+    "kind": "application"
+  },
+  "source": {
+    "path": "docs/CANVAS_MEDIA_DROP.md",
+    "sha256": "261b40e5f68430d5493792ec1be1061520cb1305a974549bd2238e662277290f",
+    "bytes": 3344,
+    "line_count": 15,
+    "encoding": "utf-8",
+    "language": "ko"
+  },
+  "document": {
+    "title": "외부 미디어를 캔버스에 놓기",
+    "role": "guide",
+    "authority": "markdown_source"
+  },
+  "blocks": [
+    {
+      "id": "b000001",
+      "kind": "heading",
+      "start_line": 1,
+      "end_line": 1,
+      "raw": "# 외부 미디어를 캔버스에 놓기\n",
+      "level": 1,
+      "title": "외부 미디어를 캔버스에 놓기"
+    },
+    {
+      "id": "b000002",
+      "kind": "blank",
+      "start_line": 2,
+      "end_line": 2,
+      "raw": "\n"
+    },
+    {
+      "id": "b000003",
+      "kind": "heading",
+      "start_line": 3,
+      "end_line": 3,
+      "raw": "## 동작 명세\n",
+      "level": 2,
+      "title": "동작 명세"
+    },
+    {
+      "id": "b000004",
+      "kind": "blank",
+      "start_line": 4,
+      "end_line": 4,
+      "raw": "\n"
+    },
+    {
+      "id": "b000005",
+      "kind": "paragraph",
+      "start_line": 5,
+      "end_line": 5,
+      "raw": "파일 관리자에서 전달한 로컬 이미지와 비디오 파일을 캔버스 위에 놓으면 각 파일을 독립 레이어로 추가한다. 파일 이름을 레이어 이름으로 사용하고, 포인터가 가리킨 문서 좌표와 캔버스에 배치한다. 여러 파일은 전달된 순서대로 처리하며 각 추가는 독립적으로 실행 취소·다시 실행할 수 있다. 같은 드롭에 파일과 이미지 미리보기가 함께 들어 있으면 파일만 처리해 중복을 방지한다. 파일이 없는 이미지 바이트 드롭은 기존처럼 이미지 레이어가 된다.\n"
+    },
+    {
+      "id": "b000006",
+      "kind": "blank",
+      "start_line": 6,
+      "end_line": 6,
+      "raw": "\n"
+    },
+    {
+      "id": "b000007",
+      "kind": "paragraph",
+      "start_line": 7,
+      "end_line": 7,
+      "raw": "이미지는 iiSharedCanvas의 비트맵 디코더가 지원하는 PNG, JPEG, BMP, GIF, TGA, PSD, WebP, TIFF를 사용한다. GIF와 PSD는 첫 이미지의 평면 결과를 가져온다. HEIC 등 디코더가 지원하지 않는 형식은 오류로 보고한다.\n"
+    },
+    {
+      "id": "b000008",
+      "kind": "blank",
+      "start_line": 8,
+      "end_line": 8,
+      "raw": "\n"
+    },
+    {
+      "id": "b000009",
+      "kind": "paragraph",
+      "start_line": 9,
+      "end_line": 9,
+      "raw": "지원하지 않거나 손상된 파일은 오류를 알리고 문서를 변경하지 않는다. 유효한 다른 파일의 가져오기는 계속한다. 보이는 페인트 레이어가 없는 캔버스에도 파일을 놓을 수 있다. 퀵 마스크 편집 중이거나 캔버스 밖과 캔버스 사이의 빈 공간에 놓으면 가져오지 않는다. 비디오는 프레임과 타이밍을 문서에 보존하는 비디오 레이어이며 타임라인의 현재 위치에서 시작한다. 작업 영역은 기존보다 짧아지지 않고 영상의 길이를 수용하도록 확장된다.\n"
+    },
+    {
+      "id": "b000010",
+      "kind": "blank",
+      "start_line": 10,
+      "end_line": 10,
+      "raw": "\n"
+    },
+    {
+      "id": "b000011",
+      "kind": "paragraph",
+      "start_line": 11,
+      "end_line": 11,
+      "raw": "비디오는 iiVisualCodec과 iiSharedCanvas의 교체 가능한 디코더 계약을 조합한다. MP4/M4V/MOV, Matroska/WebM, AVI 확장자를 사용하며 실제 지원 코덱은 링크된 비디오 백엔드에 따른다. 일정하지 않은 프레임 간격은 원본의 표시 시점을 기준으로 명목 프레임 속도에서 다시 샘플링한다. 타임스탬프가 불확실한 영상, 비정사각 픽셀, 지원하지 않는 표시 행렬과 입체·공간 영상은 잘못 표시하지 않도록 거부한다. 90도 단위의 지원되는 표시 회전은 픽셀에 반영한다. 오디오를 가져오지 않는 경우 사용자에게 알린다.\n"
+    },
+    {
+      "id": "b000012",
+      "kind": "blank",
+      "start_line": 12,
+      "end_line": 12,
+      "raw": "\n"
+    },
+    {
+      "id": "b000013",
+      "kind": "paragraph",
+      "start_line": 13,
+      "end_line": 13,
+      "raw": "기본 제한은 압축 파일 256 MiB, 디코딩 프레임 전체 512 MiB, 최대 4,096프레임이며 문서의 실행 취소 예산도 적용된다. 디코딩은 현재 동기적으로 수행하므로 큰 파일을 가져오는 동안 입력이 지연될 수 있다. 데스크톱 빌드는 `CONGREGATION_VIDEO_IMPORT`를 기본 활성화하고 iiVisualCodec 0.4.2 Video 구성요소와 해당 FFmpeg 키트가 필요하다. macOS 앱에는 FFmpeg와 OpenH264의 라이선스 고지를 함께 포함한다. iPadOS의 기존 키트는 Video 구성요소가 없어 기본 비활성화하며, 비활성 빌드에서는 영상 드롭에 오류를 표시한다.\n"
+    },
+    {
+      "id": "b000014",
+      "kind": "blank",
+      "start_line": 14,
+      "end_line": 14,
+      "raw": "\n"
+    },
+    {
+      "id": "b000015",
+      "kind": "paragraph",
+      "start_line": 15,
+      "end_line": 15,
+      "raw": "macOS와 Windows 및 Linux X11의 파일 드롭은 iiGUI의 네이티브 입력을 사용하고, Linux Wayland는 iiGUI의 URI 목록 수신 경로를 사용한다. macOS 파일 드롭은 파일 URL에 동반된 이미지·텍스트 미리보기를 읽지 않는다. 자동 테스트는 합성 입력, 코덱·문서 왕복과 가져온 비디오의 프레임별 합성을 검사한다. 실제 파일 관리자 조작이나 다른 운영체제 실행을 검증했다는 뜻은 아니다.\n"
+    }
+  ],
+  "outline": [
+    {
+      "block_id": "b000001",
+      "parent_id": null,
+      "level": 1,
+      "title": "외부 미디어를 캔버스에 놓기",
+      "anchor": "외부-미디어를-캔버스에-놓기",
+      "start_line": 1
+    },
+    {
+      "block_id": "b000003",
+      "parent_id": "b000001",
+      "level": 2,
+      "title": "동작 명세",
+      "anchor": "동작-명세",
+      "start_line": 3
+    }
+  ],
+  "indexes": {
+    "directive_candidates": [],
+    "commands": [],
+    "links": [],
+    "tables": []
+  },
+  "provenance": {
+    "generator": "codex",
+    "version": "1.0.0",
+    "profile": "lossless-blocks-v1",
+    "derived": true
+  }
+}

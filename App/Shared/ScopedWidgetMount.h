@@ -29,8 +29,11 @@ inline ii::core::Result<void> open_scoped_popup_for(ii::gui::Widget root, ii::gu
 inline ii::core::Result<void> open_new_layer_popup(ii::gui::Widget root, ii::gui::Widget popup,
                                                     ii::gui::Widget anchor)
 {
+    // Opening creates the menu's transient items, so measure only afterwards.
+    if (auto opened = open_scoped_popup_for(root, popup, anchor, 0, 0); !opened) return opened;
     auto menu = popup.snapshot();
     if (!menu) return std::unexpected(menu.error());
+    if (!menu->opened) return {};
     return open_scoped_popup_for(root, popup, anchor, 0, -menu->bounds.height);
 }
 

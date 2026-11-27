@@ -146,6 +146,21 @@ int main() {
     good(tree->input({.kind=ii::gui::WidgetInputKind::pointer_up,.x=image_bounds.x+image_bounds.width/2,
         .y=image_bounds.y+image_bounds.height/2,.timestamp=1.1}));
     require(avatar_requests==1,"The profile Avatar did not open its menu on pointer release");
+    auto avatar_menu=widget(tree,"/avatar-menu");
+    good(avatar_menu.open_at(image_bounds.x,image_bounds.y));
+    auto menu_nodes=take(tree->snapshots());
+    const auto avatar_item=std::ranges::find_if(menu_nodes,[](const auto& node){
+        return node.text=="Select profile image…"&&node.visible;
+    });
+    require(avatar_item!=menu_nodes.end(),"The avatar context menu did not create its items");
+    auto retired_avatar_item=take(tree->find(avatar_item->id));
+    good(avatar_menu.close_popup());
+    require(!retired_avatar_item.snapshot(),"The closed avatar menu retained its active items");
+    good(avatar_menu.open_at(image_bounds.x,image_bounds.y));
+    menu_nodes=take(tree->snapshots());
+    require(std::ranges::any_of(menu_nodes,[](const auto& node){return node.text=="Select profile image…"&&node.visible;}),
+            "The avatar menu did not create new items when reopened");
+    good(avatar_menu.close_popup());
     good(clear.activate());
     require(scope->backend_0.display_name.get().empty(),"The profile input clear action did not update the view model");
     good(members_tab.activate());

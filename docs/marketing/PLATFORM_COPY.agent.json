@@ -9,7 +9,7 @@
     "kind": "application"
   },
   "source": {
-    "path": "docs/marketing/PLATFORM_COPY.md",
+    "path": "docs/Marketing/PLATFORM_COPY.md",
     "sha256": "54b661aed16a80b06b26952464b2b894b23f30ca8ad9a2b5388df79728aa368a",
     "bytes": 8733,
     "line_count": 100,

@@ -7,7 +7,7 @@ Windows와 Linux에서는 `Ctrl`을 기본 명령 키로 표기한다. `Option`�
 
 ## 공통 동작
 
-- 다른 도구군을 사용 중이라면 문자 키로 아래 표의 첫 번째 도구를 선택한다.
+- 다른 도구군을 사용 중이라면 문자 키로 아래 목록의 첫 번째 도구를 선택한다.
 - 같은 도구군의 단축키를 다시 누를 때마다 표의 다음 도구로 이동한다. 마지막
   도구 다음에는 첫 번째 도구로 돌아간다. 마우스 등으로 고른 도구도 순환의
   기준이 된다. 사용할 수 없는 도구는 안내를 표시하며 다음 전환을 막지 않는다.
@@ -74,37 +74,33 @@ Tool 패널의 기존 설정 저장 기능을 사용한다.
 Paint의 주요 문자 할당을 우선하고, 두 제품의 기본값이 충돌하거나 대응 도구가
 없는 경우 Congregation의 나머지 키를 사용한다.
 
-| 키 | 도구 순서 |
-| --- | --- |
-| `V` | Move |
-| `M` | Rectangular Marquee → Elliptical Marquee |
-| `L` | Lasso → Polygonal Lasso → Magnetic Lasso |
-| `W` | Magic Wand |
-| `C` | Crop → Perspective Crop |
-| `I` | Eyedropper |
-| `B` | Brush → Pencil → Mixer Brush → Dry Brush → Bristle Brush |
-| `E` | Eraser |
-| `G` | Gradient → Paint Bucket |
-| `K` | Smudge → Blur → Sharpen |
-| `S` | Clone Stamp → Pattern Stamp |
-| `J` | Spot Healing Brush → Healing Brush |
-| `O` | Dodge → Burn → Sponge |
-| `Y` | Liquify → Warp |
-| `P` | Pen → Curvature Pen → Add Anchor Point → Delete Anchor Point |
-| `A` | Direct Selection |
-| `U` | Rectangle → Ellipse → Polygon |
-| `T` | Area Text → Path Text |
-| `H` | Hand |
-| `R` | Rotate View |
-| `Z` | Zoom |
-| `Q` | Quick Mask 켜기/적용 |
+- 키: `V`; 도구 순서: Move
+- 키: `M`; 도구 순서: Rectangular Marquee → Elliptical Marquee
+- 키: `L`; 도구 순서: Lasso → Polygonal Lasso → Magnetic Lasso
+- 키: `W`; 도구 순서: Magic Wand
+- 키: `C`; 도구 순서: Crop → Perspective Crop
+- 키: `I`; 도구 순서: Eyedropper
+- 키: `B`; 도구 순서: Brush → Pencil → Airbrush → Mixer Brush → Dry Brush → Bristle Brush
+- 키: `E`; 도구 순서: Eraser
+- 키: `G`; 도구 순서: Gradient → Paint Bucket
+- 키: `K`; 도구 순서: Smudge → Blur → Sharpen
+- 키: `S`; 도구 순서: Clone Stamp → Pattern Stamp
+- 키: `J`; 도구 순서: Spot Healing Brush → Healing Brush
+- 키: `O`; 도구 순서: Dodge → Burn → Sponge
+- 키: `Y`; 도구 순서: Liquify → Warp
+- 키: `P`; 도구 순서: Pen → Curvature Pen → Add Anchor Point → Delete Anchor Point
+- 키: `A`; 도구 순서: Direct Selection
+- 키: `U`; 도구 순서: Rectangle → Ellipse → Polygon
+- 키: `T`; 도구 순서: Area Text → Path Text
+- 키: `H`; 도구 순서: Hand
+- 키: `R`; 도구 순서: Rotate View
+- 키: `Z`; 도구 순서: Zoom
+- 키: `Q`; 도구 순서: Quick Mask 켜기/적용
 
 ## 도구 모음의 공통 기능
 
-| 키 | 동작 |
-| --- | --- |
-| `Command/Ctrl + R` | Rulers 표시 전환 |
-| `Command/Ctrl + Shift + R` | 수직 Symmetry Painting 켜기/끄기 |
+- 키: `Command/Ctrl + R`; 동작: Rulers 표시 전환
+- 키: `Command/Ctrl + Shift + R`; 동작: 수직 Symmetry Painting 켜기/끄기
 
 환경설정은 기존 앱 메뉴의 `Command/Ctrl + ,`를 사용한다. 파일·편집 메뉴의
 New, Open, Save, Undo/Redo, Copy/Paste 및 선택 명령은 기존 명령 키를 유지한다.

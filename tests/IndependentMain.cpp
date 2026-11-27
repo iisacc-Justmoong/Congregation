@@ -111,6 +111,187 @@ void custom_titlebar() {
         good(widget(tree,name).activate());
         require(invoked==expected,"A titlebar window control dispatched the wrong action");
     }
+    scope->backend_0.global_menu.replace({
+        {.id="file",.title="File",.children={{.id="open",.title="Open",.triggered=[&]{invoked=congregation::ui::Action::open;}}}},
+        {.id="edit",.title="Edit",.children={{.id="undo",.title="Undo",.enabled=false}}}
+    });
+    scope->backend_0.global_menu_visible.set(true);
+    scope->backend_0.global_menu.on_open=[&](const std::string&) {
+        const auto buttons=take(tree->snapshots());
+        const auto found=std::ranges::find_if(buttons,[](const auto& node) {
+            return node.id.ends_with("/global-menu-button") && node.text=="File" && node.visible;
+        });
+        require(found!=buttons.end(),"The File button is missing from the global menu");
+        good(widget(tree,"/global-application-menu-popup").open_for(take(tree->find(found->id)),0,found->bounds.height));
+    };
+    (void)take(tree->drawing_snapshot({1999,1080}));
+    auto titleNodes=take(tree->snapshots());
+    auto fileButton=std::ranges::find_if(titleNodes,[](const auto& node) {
+        return node.id.ends_with("/global-menu-button") && node.text=="File" && node.visible;
+    });
+    require(fileButton!=titleNodes.end() && fileButton->bounds.x>=desktop.x+desktop.width && fileButton->bounds.x<agent.x,
+            "The global menu is not to the left of the titlebar account controls");
+    auto fileControl=take(tree->find(fileButton->id));
+    good(tree->input({.kind=WidgetInputKind::pointer_down,.x=fileButton->bounds.x+5,.y=fileButton->bounds.y+5,.buttons=1}));
+    good(tree->input({.kind=WidgetInputKind::pointer_up,.x=fileButton->bounds.x+5,.y=fileButton->bounds.y+5}));
+    require(take(widget(tree,"/global-application-menu-popup").snapshot()).opened &&
+            scope->backend_0.global_menu_rows.get().size()==1,
+            "The File button did not open its current menu rows");
+    require(take(fileControl.interaction()).pressed && !take(fileControl.interaction()).focus_visible,
+            "The open global menu must keep its button pressed without pointer focus decoration");
+    good(widget(tree,"/global-application-menu-popup").close_popup());
+    require(!take(fileControl.interaction()).pressed,"The global menu button stayed pressed after the menu closed");
+    int keep_open_clicks=0;
+    scope->backend_0.global_menu.replace({{.id="file",.title="File",.children={
+        {.id="first",.title="First submenu",.children={
+            {.id="first-leaf",.title="First leaf"},
+            {.id="deep",.title="Deep submenu",.children={{.id="deep-leaf",.title="Deep leaf"}}}
+        }},
+        {.id="second",.title="Second submenu",.children={{.id="second-leaf",.title="Second leaf"}}},
+        {.id="keep",.title="Keep open",.triggered=[&]{++keep_open_clicks;}}
+    }}});
+    scope->backend_0.global_menu_heads.get()[0]->children[2]->keep_open=true;
+    (void)take(tree->drawing_snapshot({1999,1080}));
+    titleNodes=take(tree->snapshots());
+    fileButton=std::ranges::find_if(titleNodes,[](const auto& node) {
+        return node.id.ends_with("/global-menu-button") && node.text=="File" && node.visible;
+    });
+    require(fileButton!=titleNodes.end(),"The File button disappeared before the submenu test");
+    good(take(tree->find(fileButton->id)).activate());
+    const auto visible_item=[&](std::string_view label) {
+        auto nodes=take(tree->snapshots());
+        return std::ranges::find_if(nodes,[&](const auto& node){return node.text==label&&node.visible;})!=nodes.end();
+    };
+    auto current=take(tree->snapshots());
+    auto first=std::ranges::find_if(current,[](const auto& node){return node.text=="First submenu"&&node.visible;});
+    require(first!=current.end(),"The first submenu item was not visible");
+    const auto retired_first_item=take(tree->find(first->id));
+    good(tree->input({.kind=WidgetInputKind::pointer_down,.x=first->visual_bounds.x+4,.y=first->visual_bounds.y+4,.buttons=1}));
+    good(tree->input({.kind=WidgetInputKind::pointer_up,.x=first->visual_bounds.x+4,.y=first->visual_bounds.y+4}));
+    if (!visible_item("First leaf")) {
+        std::string details="Activating the first submenu did not show its contents; active="+
+            std::to_string(scope->backend_0.global_menu_heads.get()[0]->children[0]->submenu_content.active.get());
+        for (const auto& node:take(tree->snapshots())) if ((node.kind==WidgetKind::popover&&node.opened)||node.text=="First leaf")
+            details+=" ["+node.id+" visible="+std::to_string(node.visible)+" opened="+std::to_string(node.opened)+"]";
+        throw std::runtime_error(details);
+    }
+    current=take(tree->snapshots());
+    const auto first_leaf=std::ranges::find_if(current,[](const auto& node){return node.text=="First leaf"&&node.visible;});
+    require(first_leaf!=current.end(),"The first submenu's active content was not found");
+    const auto retired_first_leaf=take(tree->find(first_leaf->id));
+    const auto deep=std::ranges::find_if(current,[](const auto& node){return node.text=="Deep submenu"&&node.visible;});
+    require(deep!=current.end(),"The nested submenu item was not visible");
+    good(tree->input({.kind=WidgetInputKind::pointer_down,.x=deep->visual_bounds.x+4,.y=deep->visual_bounds.y+4,.buttons=1}));
+    good(tree->input({.kind=WidgetInputKind::pointer_up,.x=deep->visual_bounds.x+4,.y=deep->visual_bounds.y+4}));
+    if (!visible_item("Deep leaf")) {
+        std::string details="The nested submenu did not create its contents";
+        if (auto failures=scope->binding_failures())
+            for (const auto& failure:*failures) details+=" ["+failure.failure.error.message+"]";
+        throw std::runtime_error(details);
+    }
+    current=take(tree->snapshots());
+    const auto deep_leaf=std::ranges::find_if(current,[](const auto& node){return node.text=="Deep leaf"&&node.visible;});
+    require(deep_leaf!=current.end(),"The nested submenu's content was not found");
+    const auto retired_deep_leaf=take(tree->find(deep_leaf->id));
+    auto second=std::ranges::find_if(current,[](const auto& node){return node.text=="Second submenu"&&node.visible;});
+    require(second!=current.end(),"The second submenu item was not visible");
+    good(tree->input({.kind=WidgetInputKind::pointer_down,.x=second->visual_bounds.x+4,.y=second->visual_bounds.y+4,.device=PointerDevice::touch,.buttons=1}));
+    good(tree->input({.kind=WidgetInputKind::pointer_up,.x=second->visual_bounds.x+4,.y=second->visual_bounds.y+4,.device=PointerDevice::touch}));
+    require(!visible_item("First leaf")&&visible_item("Second leaf"),
+            "Activating a sibling left the previous submenu visible");
+    require(!retired_first_leaf.snapshot()&&!retired_deep_leaf.snapshot(),
+            "Switching submenus retained the first submenu's active content or descendants");
+    current=take(tree->snapshots());
+    const auto keep=std::ranges::find_if(current,[](const auto& node){return node.text=="Keep open"&&node.visible;});
+    require(keep!=current.end(),"The keep-open menu item was not visible");
+    good(take(tree->find(keep->id)).activate());
+    require(!visible_item("Second leaf")&&keep_open_clicks==1&&
+            take(widget(tree,"/global-application-menu-popup").snapshot()).opened,
+            "A keep-open action retained its sibling submenu or closed its parent");
+    current=take(tree->snapshots());
+    const auto hover_first=std::ranges::find_if(current,[](const auto& node){return node.text=="First submenu"&&node.visible;});
+    require(hover_first!=current.end(),"The first submenu item disappeared before hover navigation");
+    good(tree->input({.kind=WidgetInputKind::pointer_move,.x=hover_first->visual_bounds.x+4,.y=hover_first->visual_bounds.y+4}));
+    require(visible_item("First leaf"),"Hovering a submenu did not create its contents");
+    current=take(tree->snapshots());
+    const auto hover_leaf=std::ranges::find_if(current,[](const auto& node){return node.text=="First leaf"&&node.visible;});
+    const auto hover_second=std::ranges::find_if(current,[](const auto& node){return node.text=="Second submenu"&&node.visible;});
+    require(hover_leaf!=current.end()&&hover_second!=current.end(),"Hover navigation lost its menu items");
+    const auto retired_hover_leaf=take(tree->find(hover_leaf->id));
+    good(tree->input({.kind=WidgetInputKind::pointer_move,.x=hover_second->visual_bounds.x+4,.y=hover_second->visual_bounds.y+4}));
+    require(!retired_hover_leaf.snapshot()&&visible_item("Second leaf"),
+            "Hovering a sibling did not replace and retire the previous submenu");
+    good(widget(tree,"/global-application-menu-popup").close_popup());
+    require(!retired_first_item.snapshot(),"Closing a global menu retained its active items");
+    scope->backend_0.global_menu.set_capacity(4);
+    scope->backend_0.global_menu.replace({{.id="file",.title="File",.children={
+        {.id="one",.title="One"},{.id="two",.title="Two"},{.id="three",.title="Three"},
+        {.id="four",.title="Four"},{.id="five",.title="Five"}
+    }}});
+    (void)take(tree->drawing_snapshot({1999,1080}));
+    titleNodes=take(tree->snapshots());
+    fileButton=std::ranges::find_if(titleNodes,[](const auto& node) {
+        return node.id.ends_with("/global-menu-button") && node.text=="File" && node.visible;
+    });
+    require(fileButton!=titleNodes.end(),"The File button was lost when its menu was replaced");
+    good(take(tree->find(fileButton->id)).activate());
+    (void)take(tree->drawing_snapshot({1999,1080}));
+    auto visibleRows=take(tree->snapshots());
+    const auto more=std::ranges::find_if(visibleRows,[](const auto& node) {return node.text=="More…" && node.visible;});
+    require(more!=visibleRows.end(),"A menu taller than its viewport omitted the next page");
+    good(take(tree->find(more->id)).activate());
+    require(take(widget(tree,"/global-application-menu-popup").snapshot()).opened &&
+            scope->backend_0.global_menu_rows.get()[1]->label=="Three",
+            "Menu pagination closed the popup or skipped entries");
+    good(widget(tree,"/global-application-menu-popup").close_popup());
+    scope->backend_0.global_menu_open=[&](const std::string&) {
+        auto button=widget(tree,"/global-menu-compact");
+        good(widget(tree,"/global-application-menu-popup").open_for(button,0,take(button.snapshot()).bounds.height));
+    };
+    scope->backend_0.global_menu_compact.set(true);
+    (void)take(tree->drawing_snapshot({1999,1080}));
+    good(widget(tree,"/global-menu-compact").activate());
+    require(scope->backend_0.global_menu_rows.get().size()==1 && scope->backend_0.global_menu_rows.get()[0]->label=="File",
+            "The compact global menu did not expose the same categories");
+    (void)take(tree->drawing_snapshot({1999,1080}));
+    visibleRows=take(tree->snapshots());
+    const auto compactFile=std::ranges::find_if(visibleRows,[](const auto& node) {
+        return node.kind==WidgetKind::action_surface && node.text=="File" && node.visible;
+    });
+    if (compactFile==visibleRows.end()) {
+        std::string available;
+        for (const auto& node:visibleRows) if (node.text=="File" || node.kind==WidgetKind::menu_item)
+            available+=" ["+node.id+":"+node.text+":"+(node.visible?"visible":"hidden")+"]";
+        throw std::runtime_error("The compact menu category was not visible:"+available);
+    }
+    good(take(tree->find(compactFile->id)).activate());
+    require(take(widget(tree,"/global-application-menu-popup").snapshot()).opened &&
+            scope->backend_0.global_menu_rows.get()[0]->label=="One",
+            "The compact category did not reveal its commands in the open menu");
+    good(widget(tree,"/global-application-menu-popup").close_popup());
+    scope->backend_0.global_menu_visible.set(false);
+    scope->backend_0.global_menu_compact.set(false);
+    std::optional<ii::gui::Widget> previous_context_item;
+    for (const auto& [popup_name,label]:{
+            std::pair{"/shape-menu","Rectangle bubble"},
+            std::pair{"/color-actions","Brush color…"},
+            std::pair{"/new-layer-menu","Raster layer"},
+            std::pair{"/layer-menu","Duplicate layer"}}) {
+        auto popup=widget(tree,popup_name);
+        good(popup.open_at(200,120));
+        if (previous_context_item)
+            require(!previous_context_item->snapshot(),"Replacing a context menu retained its active items");
+        (void)take(tree->drawing_snapshot({1999,1080}));
+        const auto nodes=take(tree->snapshots());
+        const auto found=std::ranges::find_if(nodes,[&](const auto& node){return node.text==label&&node.visible;});
+        require(found!=nodes.end(),"A context menu failed to create its active items");
+        previous_context_item=take(tree->find(found->id));
+    }
+    good(widget(tree,"/layer-menu").close_popup());
+    require(previous_context_item&&!previous_context_item->snapshot(),"Closing a context menu retained its active items");
+    good(widget(tree,"/shape-menu").open_at(200,120));
+    require(visible_item("Rectangle bubble"),"A retired context menu did not create new items when reopened");
+    good(widget(tree,"/shape-menu").close_popup());
     scope->backend_0.client_titlebar_controls.set(false);
     (void)take(tree->drawing_snapshot({1999,1080}));
     require(take(widget(tree,"/application-titlebar").snapshot()).visible &&
@@ -124,6 +305,17 @@ void custom_titlebar() {
     require(!take(widget(tree,"/application-titlebar").snapshot()).visible &&
             take(widget(tree,"/export").snapshot()).visible,
             "System-chrome hosts must retain their original toolbar actions");
+    scope->backend_0.notification_message.set("Document could not be opened");
+    auto notice=widget(tree,"/status-notice");
+    good(notice.open_at(1999-360-16,16));
+    (void)take(tree->drawing_snapshot({1999,1080}));
+    const auto noticeBounds=take(notice.snapshot()).bounds;
+    require(noticeBounds.x>1500 && noticeBounds.y<40 &&
+            take(take(notice.popup_content("notification-message")).snapshot()).text=="Document could not be opened",
+            "The upper-right error notification did not show its bound message");
+    good(take(notice.popup_content("dismiss-notification")).activate());
+    require(invoked==congregation::ui::Action::close_notice,"The notification close control did not dispatch dismissal");
+    good(notice.close_popup());
     good(host.clear_content());scope.reset();tree->close();
 }
 void animated_brush_popover() {

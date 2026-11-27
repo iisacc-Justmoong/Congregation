@@ -1,6 +1,6 @@
 # iPadOS 빌드와 연결 기기 실행
 
-Congregation의 iPad 소스는 도메인별 `App/`과 LVUI AOT 화면을 공유한다. Qt·QML·LVRS·브라우저·WebView를 사용하지 않는 구성을 목표로 하며 iiGUI의 UIKit 장면과 자체 Metal 표면이 창·입력·표시를 담당한다. iPadOS 18.0 이상, arm64 기기를 대상으로 한다. 독립 LVUI 이전 이후의 iPad 빌드와 기기 실행은 아직 검증하지 않았으며 아래 기기 결과는 당시 빌드의 기록이다.
+Congregation의 iPad 소스는 도메인별 `App/`과 LVUI AOT 화면을 공유한다. Qt·QML·LVRS·브라우저·WebView를 사용하지 않는 구성을 목표로 하며 iiGUI의 UIKit 장면과 자체 Metal 표면이 창·입력·표시를 담당한다. iPadOS 18.0 이상, arm64 기기를 대상으로 한다. 독립 LVUI 이전 이후의 빌드·개발 서명·iPad 덮어 설치는 2026-11-24에 확인했지만 앱 실행과 화면·문서 동작은 검사하지 않았다. 현재 소스 버전 0.1.1 / 빌드 3은 기존 기기 설치 버전 1.0.2 / 빌드 3보다 버전 번호가 낮다. 앱 데이터 컨테이너 경로는 바뀌었으나 설치 후 이전 날짜의 캔버스·설정 파일과 동일한 App Group 경로가 확인되었으며, 설치 전후 전체 파일 비교는 수행하지 않았다.
 
 보존된 에셋 라이브러리 소스의 로컬 장치 표시는 iPad에서 `Society · This iPad`를 사용하지만 현재 Main 화면에는 사이드바를 구성하지 않는다. 앱 컨테이너의 저장·임시 파일은 iiFileProvider가 운영체제 컨테이너를 기준으로 고정하며 보호된 시스템 상위를 읽기용으로 순회하지 않는다. 이 경계와 링크 거부는 SDK의 임시 파일 검사 및 실제 기기의 저장·재열기에서 확인한다.
 
@@ -22,16 +22,16 @@ iiNetwork는 기존 최상위 호스트 빌드를 보존하기 위해 별도 키
 SVG 의존성은 iiGUI의 `resources/dependencies/lunasvg` 소스에서 가져온다.
 Society가 없는 iPad의 로그인과 서버 라이선스 확인은 [웹 계정 계약](WEB_ACCOUNT.md)의
 iPad 경로를 따른다.
-네트워크와 제품이 사용하는 Core 값 기반 JSON 계약을 유지하기 위해 iPad 키트는
-현재 Mac 키트와 같은 iiJson 0.1.1 리비전 `1a428a4135bf1f3d55173dd0cb075a4b9850dc3a`를
-소스 저장소의 고정 리비전 스냅샷으로 준비한다. iiJson 최신 독립 값 API로의 전환은
-별도 모듈 이행이며 이 빌드에서 소스 저장소의 변경 사항을 덮어쓰지 않는다.
+네트워크와 제품의 독립 JSON 값 API를 맞추기 위해 iPad 키트는 현재
+`SDK/iiJson` 소스를 빌드한다. iiNetwork가 요구하는 iiJson 0.1.2 이상을
+사용하며 이전 0.1.1 스냅샷은 새 키트의 입력으로 사용하지 않는다.
+iiSharedCanvas는 iPad 앱이 요구하는 정적 라이브러리로 빌드한다.
 파일 제공자의 Core I/O는 별도 소비자 프로젝트로 빌드하고 이미지 코덱은
 `iiVisualCodec`의 iiImageCodec 호환 패키지를 사용한다.
 
 Xcode 27의 SDK stat cache 준비가 FSEvents 대기 상태에 머무른 환경에서는 `SDK_STAT_CACHE_ENABLE=NO`를 CMake의 컴파일러 식별과 앱 빌드에 동일하게 적용한다. 컴파일러·SDK·아키텍처 검사를 생략하지 않는다. 이 설정은 빌드 도구 호출에만 적용하며 시스템 Xcode 설정을 변경하지 않는다.
 
-개발 서명은 Xcode의 자동 프로비저닝과 `CONGREGATION_APPLE_TEAM`을 사용한다. 기본 팀은 `5U49ST9XZH`, 번들 ID는 `com.iisacc.congregation.painter`이다. 현재 소스의 버전은 1.0.2, 빌드는 3이다. 개발용 기기 설치 결과와 App Store 배포를 구분한다.
+개발 서명은 Xcode의 자동 프로비저닝과 `CONGREGATION_APPLE_TEAM`을 사용한다. 기본 팀은 `5U49ST9XZH`, 번들 ID는 `com.iisacc.congregation.painter`이다. 현재 소스의 버전은 0.1.1, 빌드는 3이다. 개발용 기기 설치 결과와 App Store 배포를 구분한다.
 
 ## 기기 진단
 

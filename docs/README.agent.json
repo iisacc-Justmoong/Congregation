@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/README.md",
-    "sha256": "a819b29ac491c7a7e8b2bd6a3b862ae5c0084d8e6fa1d29eae9a639e66aa6439",
-    "bytes": 5150,
-    "line_count": 62,
+    "sha256": "a8f10838213433209958705c572fdfde3d649c80549bc20916347d8bcfd1cb82",
+    "bytes": 6305,
+    "line_count": 64,
     "encoding": "utf-8",
     "language": "en"
   },
@@ -77,233 +77,297 @@
     },
     {
       "id": "b000008",
-      "kind": "table",
+      "kind": "list",
       "start_line": 8,
-      "end_line": 58,
-      "raw": "| Document | Agent JSON |\n| --- | --- |\n| [`AGENT.md`](../AGENT.md) | [JSON](entrypoints/AGENT.agent.json) |\n| [`AGENTS.md`](../AGENTS.md) | [JSON](entrypoints/AGENTS.agent.json) |\n| [`CONTRIBUTING.md`](../CONTRIBUTING.md) | [JSON](entrypoints/CONTRIBUTING.agent.json) |\n| [`Changelog.md`](../Changelog.md) | [JSON](entrypoints/Changelog.agent.json) |\n| [`README.md`](../README.md) | [JSON](entrypoints/README.agent.json) |\n| [`design-qa.md`](../design-qa.md) | [JSON](entrypoints/design-qa.agent.json) |\n| [`docs/APP_ENGINE.md`](APP_ENGINE.md) | [JSON](APP_ENGINE.agent.json) |\n| [`docs/APP_ICON.md`](APP_ICON.md) | [JSON](APP_ICON.agent.json) |\n| [`docs/BUILD.md`](BUILD.md) | [JSON](BUILD.agent.json) |\n| [`docs/CONTRIBUTING.md`](CONTRIBUTING.md) | [JSON](CONTRIBUTING.agent.json) |\n| [`docs/Changelog.md`](Changelog.md) | [JSON](Changelog.agent.json) |\n| [`docs/DocumentationPaths.md`](DocumentationPaths.md) | [JSON](DocumentationPaths.agent.json) |\n| [`docs/FIGMA_APPLICATION_WINDOW.md`](FIGMA_APPLICATION_WINDOW.md) | [JSON](FIGMA_APPLICATION_WINDOW.agent.json) |\n| [`docs/FIGMA_UI_VERIFICATION.md`](FIGMA_UI_VERIFICATION.md) | [JSON](FIGMA_UI_VERIFICATION.agent.json) |\n| [`docs/FILE_PROVIDER.md`](FILE_PROVIDER.md) | [JSON](FILE_PROVIDER.agent.json) |\n| [`docs/IPADOS.md`](IPADOS.md) | [JSON](IPADOS.agent.json) |\n| [`docs/IPADOS_BRUSH_PROFILE_2026-11-09.md`](IPADOS_BRUSH_PROFILE_2026-11-09.md) | [JSON](IPADOS_BRUSH_PROFILE_2026-11-09.agent.json) |\n| [`docs/IPADOS_INCREMENTAL_UPDATES_2026-11-08.md`](IPADOS_INCREMENTAL_UPDATES_2026-11-08.md) | [JSON](IPADOS_INCREMENTAL_UPDATES_2026-11-08.agent.json) |\n| [`docs/LVUI_VIEWMODELS.md`](LVUI_VIEWMODELS.md) | [JSON](LVUI_VIEWMODELS.agent.json) |\n| [`docs/LVUI_VIEW_MIGRATION.md`](LVUI_VIEW_MIGRATION.md) | [JSON](LVUI_VIEW_MIGRATION.agent.json) |\n| [`docs/MACOS_INSTALLER.md`](MACOS_INSTALLER.md) | [JSON](MACOS_INSTALLER.agent.json) |\n| [`docs/NATIVE_RUNTIME.md`](NATIVE_RUNTIME.md) | [JSON](NATIVE_RUNTIME.agent.json) |\n| [`docs/NATIVE_UI.md`](NATIVE_UI.md) | [JSON](NATIVE_UI.agent.json) |\n| [`docs/NATIVE_VERIFICATION.md`](NATIVE_VERIFICATION.md) | [JSON](NATIVE_VERIFICATION.agent.json) |\n| [`docs/NEW_CANVAS_WINDOW.md`](NEW_CANVAS_WINDOW.md) | [JSON](NEW_CANVAS_WINDOW.agent.json) |\n| [`docs/PAINTING_INCREMENTAL_RENDERING.md`](PAINTING_INCREMENTAL_RENDERING.md) | [JSON](PAINTING_INCREMENTAL_RENDERING.agent.json) |\n| [`docs/QT_INDEPENDENCE_AUDIT.md`](QT_INDEPENDENCE_AUDIT.md) | [JSON](QT_INDEPENDENCE_AUDIT.agent.json) |\n| [`docs/SDK_CAPABILITY_AUDIT_2026-10-26.md`](SDK_CAPABILITY_AUDIT_2026-10-26.md) | [JSON](SDK_CAPABILITY_AUDIT_2026-10-26.agent.json) |\n| [`docs/SDK_CAPABILITY_REVIEW_2026-10-27.md`](SDK_CAPABILITY_REVIEW_2026-10-27.md) | [JSON](SDK_CAPABILITY_REVIEW_2026-10-27.agent.json) |\n| [`docs/SDK_UPGRADE_PROGRESS.md`](SDK_UPGRADE_PROGRESS.md) | [JSON](SDK_UPGRADE_PROGRESS.agent.json) |\n| [`docs/SHARED_CANVAS.md`](SHARED_CANVAS.md) | [JSON](SHARED_CANVAS.agent.json) |\n| [`docs/SingleAppBuild.md`](SingleAppBuild.md) | [JSON](SingleAppBuild.agent.json) |\n| [`docs/TOOLBAR_FUNCTIONAL_SPEC_2026-10-30.md`](TOOLBAR_FUNCTIONAL_SPEC_2026-10-30.md) | [JSON](TOOLBAR_FUNCTIONAL_SPEC_2026-10-30.agent.json) |\n| [`docs/TOOL_SHORTCUTS.md`](TOOL_SHORTCUTS.md) | [JSON](TOOL_SHORTCUTS.agent.json) |\n| [`docs/UI_STYLE_TOKENS.md`](UI_STYLE_TOKENS.md) | [JSON](UI_STYLE_TOKENS.agent.json) |\n| [`docs/VINCENT_UI.md`](VINCENT_UI.md) | [JSON](VINCENT_UI.agent.json) |\n| [`docs/WEB_ACCOUNT.md`](WEB_ACCOUNT.md) | [JSON](WEB_ACCOUNT.agent.json) |\n| [`docs/WindowsValidation.md`](WindowsValidation.md) | [JSON](WindowsValidation.agent.json) |\n| [`docs/app_structure.md`](app_structure.md) | [JSON](app_structure.agent.json) |\n| [`docs/design-qa.md`](design-qa.md) | [JSON](design-qa.agent.json) |\n| [`docs/documentation-structure.md`](documentation-structure.md) | [JSON](documentation-structure.agent.json) |\n| [`docs/legacy/BUILD_QT.md`](legacy/BUILD_QT.md) | [JSON](legacy/BUILD_QT.agent.json) |\n| [`docs/legacy/app_structure.md`](legacy/app_structure.md) | [JSON](legacy/app_structure.agent.json) |\n| [`docs/legacy/automation/AUTOMATION.md`](legacy/automation/AUTOMATION.md) | [JSON](legacy/automation/AUTOMATION.agent.json) |\n| [`docs/marketing/PLATFORM_COPY.md`](marketing/PLATFORM_COPY.md) | [JSON](marketing/PLATFORM_COPY.agent.json) |\n| [`example/README.md`](../example/README.md) | [JSON](mirrors/example/README.agent.json) |\n| [`resources/AppStore/6.0/README.md`](../resources/AppStore/6.0/README.md) | [JSON](mirrors/resources/AppStore/6.0/README.agent.json) |\n| [`resources/figma/README.md`](../resources/figma/README.md) | [JSON](mirrors/resources/figma/README.agent.json) |\n| [`resources/icons/README.md`](../resources/icons/README.md) | [JSON](mirrors/resources/icons/README.agent.json) |\n",
-      "columns": [
-        "Document",
-        "Agent JSON"
-      ],
-      "rows": [
-        [
-          "[`AGENT.md`](../AGENT.md)",
-          "[JSON](entrypoints/AGENT.agent.json)"
-        ],
-        [
-          "[`AGENTS.md`](../AGENTS.md)",
-          "[JSON](entrypoints/AGENTS.agent.json)"
-        ],
-        [
-          "[`CONTRIBUTING.md`](../CONTRIBUTING.md)",
-          "[JSON](entrypoints/CONTRIBUTING.agent.json)"
-        ],
-        [
-          "[`Changelog.md`](../Changelog.md)",
-          "[JSON](entrypoints/Changelog.agent.json)"
-        ],
-        [
-          "[`README.md`](../README.md)",
-          "[JSON](entrypoints/README.agent.json)"
-        ],
-        [
-          "[`design-qa.md`](../design-qa.md)",
-          "[JSON](entrypoints/design-qa.agent.json)"
-        ],
-        [
-          "[`docs/APP_ENGINE.md`](APP_ENGINE.md)",
-          "[JSON](APP_ENGINE.agent.json)"
-        ],
-        [
-          "[`docs/APP_ICON.md`](APP_ICON.md)",
-          "[JSON](APP_ICON.agent.json)"
-        ],
-        [
-          "[`docs/BUILD.md`](BUILD.md)",
-          "[JSON](BUILD.agent.json)"
-        ],
-        [
-          "[`docs/CONTRIBUTING.md`](CONTRIBUTING.md)",
-          "[JSON](CONTRIBUTING.agent.json)"
-        ],
-        [
-          "[`docs/Changelog.md`](Changelog.md)",
-          "[JSON](Changelog.agent.json)"
-        ],
-        [
-          "[`docs/DocumentationPaths.md`](DocumentationPaths.md)",
-          "[JSON](DocumentationPaths.agent.json)"
-        ],
-        [
-          "[`docs/FIGMA_APPLICATION_WINDOW.md`](FIGMA_APPLICATION_WINDOW.md)",
-          "[JSON](FIGMA_APPLICATION_WINDOW.agent.json)"
-        ],
-        [
-          "[`docs/FIGMA_UI_VERIFICATION.md`](FIGMA_UI_VERIFICATION.md)",
-          "[JSON](FIGMA_UI_VERIFICATION.agent.json)"
-        ],
-        [
-          "[`docs/FILE_PROVIDER.md`](FILE_PROVIDER.md)",
-          "[JSON](FILE_PROVIDER.agent.json)"
-        ],
-        [
-          "[`docs/IPADOS.md`](IPADOS.md)",
-          "[JSON](IPADOS.agent.json)"
-        ],
-        [
-          "[`docs/IPADOS_BRUSH_PROFILE_2026-11-09.md`](IPADOS_BRUSH_PROFILE_2026-11-09.md)",
-          "[JSON](IPADOS_BRUSH_PROFILE_2026-11-09.agent.json)"
-        ],
-        [
-          "[`docs/IPADOS_INCREMENTAL_UPDATES_2026-11-08.md`](IPADOS_INCREMENTAL_UPDATES_2026-11-08.md)",
-          "[JSON](IPADOS_INCREMENTAL_UPDATES_2026-11-08.agent.json)"
-        ],
-        [
-          "[`docs/LVUI_VIEWMODELS.md`](LVUI_VIEWMODELS.md)",
-          "[JSON](LVUI_VIEWMODELS.agent.json)"
-        ],
-        [
-          "[`docs/LVUI_VIEW_MIGRATION.md`](LVUI_VIEW_MIGRATION.md)",
-          "[JSON](LVUI_VIEW_MIGRATION.agent.json)"
-        ],
-        [
-          "[`docs/MACOS_INSTALLER.md`](MACOS_INSTALLER.md)",
-          "[JSON](MACOS_INSTALLER.agent.json)"
-        ],
-        [
-          "[`docs/NATIVE_RUNTIME.md`](NATIVE_RUNTIME.md)",
-          "[JSON](NATIVE_RUNTIME.agent.json)"
-        ],
-        [
-          "[`docs/NATIVE_UI.md`](NATIVE_UI.md)",
-          "[JSON](NATIVE_UI.agent.json)"
-        ],
-        [
-          "[`docs/NATIVE_VERIFICATION.md`](NATIVE_VERIFICATION.md)",
-          "[JSON](NATIVE_VERIFICATION.agent.json)"
-        ],
-        [
-          "[`docs/NEW_CANVAS_WINDOW.md`](NEW_CANVAS_WINDOW.md)",
-          "[JSON](NEW_CANVAS_WINDOW.agent.json)"
-        ],
-        [
-          "[`docs/PAINTING_INCREMENTAL_RENDERING.md`](PAINTING_INCREMENTAL_RENDERING.md)",
-          "[JSON](PAINTING_INCREMENTAL_RENDERING.agent.json)"
-        ],
-        [
-          "[`docs/QT_INDEPENDENCE_AUDIT.md`](QT_INDEPENDENCE_AUDIT.md)",
-          "[JSON](QT_INDEPENDENCE_AUDIT.agent.json)"
-        ],
-        [
-          "[`docs/SDK_CAPABILITY_AUDIT_2026-10-26.md`](SDK_CAPABILITY_AUDIT_2026-10-26.md)",
-          "[JSON](SDK_CAPABILITY_AUDIT_2026-10-26.agent.json)"
-        ],
-        [
-          "[`docs/SDK_CAPABILITY_REVIEW_2026-10-27.md`](SDK_CAPABILITY_REVIEW_2026-10-27.md)",
-          "[JSON](SDK_CAPABILITY_REVIEW_2026-10-27.agent.json)"
-        ],
-        [
-          "[`docs/SDK_UPGRADE_PROGRESS.md`](SDK_UPGRADE_PROGRESS.md)",
-          "[JSON](SDK_UPGRADE_PROGRESS.agent.json)"
-        ],
-        [
-          "[`docs/SHARED_CANVAS.md`](SHARED_CANVAS.md)",
-          "[JSON](SHARED_CANVAS.agent.json)"
-        ],
-        [
-          "[`docs/SingleAppBuild.md`](SingleAppBuild.md)",
-          "[JSON](SingleAppBuild.agent.json)"
-        ],
-        [
-          "[`docs/TOOLBAR_FUNCTIONAL_SPEC_2026-10-30.md`](TOOLBAR_FUNCTIONAL_SPEC_2026-10-30.md)",
-          "[JSON](TOOLBAR_FUNCTIONAL_SPEC_2026-10-30.agent.json)"
-        ],
-        [
-          "[`docs/TOOL_SHORTCUTS.md`](TOOL_SHORTCUTS.md)",
-          "[JSON](TOOL_SHORTCUTS.agent.json)"
-        ],
-        [
-          "[`docs/UI_STYLE_TOKENS.md`](UI_STYLE_TOKENS.md)",
-          "[JSON](UI_STYLE_TOKENS.agent.json)"
-        ],
-        [
-          "[`docs/VINCENT_UI.md`](VINCENT_UI.md)",
-          "[JSON](VINCENT_UI.agent.json)"
-        ],
-        [
-          "[`docs/WEB_ACCOUNT.md`](WEB_ACCOUNT.md)",
-          "[JSON](WEB_ACCOUNT.agent.json)"
-        ],
-        [
-          "[`docs/WindowsValidation.md`](WindowsValidation.md)",
-          "[JSON](WindowsValidation.agent.json)"
-        ],
-        [
-          "[`docs/app_structure.md`](app_structure.md)",
-          "[JSON](app_structure.agent.json)"
-        ],
-        [
-          "[`docs/design-qa.md`](design-qa.md)",
-          "[JSON](design-qa.agent.json)"
-        ],
-        [
-          "[`docs/documentation-structure.md`](documentation-structure.md)",
-          "[JSON](documentation-structure.agent.json)"
-        ],
-        [
-          "[`docs/legacy/BUILD_QT.md`](legacy/BUILD_QT.md)",
-          "[JSON](legacy/BUILD_QT.agent.json)"
-        ],
-        [
-          "[`docs/legacy/app_structure.md`](legacy/app_structure.md)",
-          "[JSON](legacy/app_structure.agent.json)"
-        ],
-        [
-          "[`docs/legacy/automation/AUTOMATION.md`](legacy/automation/AUTOMATION.md)",
-          "[JSON](legacy/automation/AUTOMATION.agent.json)"
-        ],
-        [
-          "[`docs/marketing/PLATFORM_COPY.md`](marketing/PLATFORM_COPY.md)",
-          "[JSON](marketing/PLATFORM_COPY.agent.json)"
-        ],
-        [
-          "[`example/README.md`](../example/README.md)",
-          "[JSON](mirrors/example/README.agent.json)"
-        ],
-        [
-          "[`resources/AppStore/6.0/README.md`](../resources/AppStore/6.0/README.md)",
-          "[JSON](mirrors/resources/AppStore/6.0/README.agent.json)"
-        ],
-        [
-          "[`resources/figma/README.md`](../resources/figma/README.md)",
-          "[JSON](mirrors/resources/figma/README.agent.json)"
-        ],
-        [
-          "[`resources/icons/README.md`](../resources/icons/README.md)",
-          "[JSON](mirrors/resources/icons/README.agent.json)"
-        ]
+      "end_line": 57,
+      "raw": "- Document: [`AGENT.md`](../AGENT.md); Agent JSON: [JSON](Entrypoints/AGENT.agent.json)\n- Document: [`AGENTS.md`](../AGENTS.md); Agent JSON: [JSON](Entrypoints/AGENTS.agent.json)\n- Document: [`CONTRIBUTING.md`](../CONTRIBUTING.md); Agent JSON: [JSON](Entrypoints/CONTRIBUTING.agent.json)\n- Document: [`Changelog.md`](../Changelog.md); Agent JSON: [JSON](Entrypoints/Changelog.agent.json)\n- Document: [`README.md`](../README.md); Agent JSON: [JSON](Entrypoints/README.agent.json)\n- Document: [`design-qa.md`](../design-qa.md); Agent JSON: [JSON](Entrypoints/design-qa.agent.json)\n- Document: [`docs/APP_ENGINE.md`](APP_ENGINE.md); Agent JSON: [JSON](APP_ENGINE.agent.json)\n- Document: [`docs/APP_ICON.md`](APP_ICON.md); Agent JSON: [JSON](APP_ICON.agent.json)\n- Document: [`docs/BUILD.md`](BUILD.md); Agent JSON: [JSON](BUILD.agent.json)\n- Document: [`docs/CONTRIBUTING.md`](CONTRIBUTING.md); Agent JSON: [JSON](CONTRIBUTING.agent.json)\n- Document: [`docs/Changelog.md`](Changelog.md); Agent JSON: [JSON](Changelog.agent.json)\n- Document: [`docs/DocumentationPaths.md`](DocumentationPaths.md); Agent JSON: [JSON](DocumentationPaths.agent.json)\n- Document: [`docs/FIGMA_APPLICATION_WINDOW.md`](FIGMA_APPLICATION_WINDOW.md); Agent JSON: [JSON](FIGMA_APPLICATION_WINDOW.agent.json)\n- Document: [`docs/FIGMA_UI_VERIFICATION.md`](FIGMA_UI_VERIFICATION.md); Agent JSON: [JSON](FIGMA_UI_VERIFICATION.agent.json)\n- Document: [`docs/FILE_PROVIDER.md`](FILE_PROVIDER.md); Agent JSON: [JSON](FILE_PROVIDER.agent.json)\n- Document: [`docs/GLOBAL_MENU_SDK_ALLOCATION.md`](GLOBAL_MENU_SDK_ALLOCATION.md); Agent JSON: [JSON](GLOBAL_MENU_SDK_ALLOCATION.agent.json)\n- Document: [`docs/IPADOS.md`](IPADOS.md); Agent JSON: [JSON](IPADOS.agent.json)\n- Document: [`docs/IPADOS_BRUSH_PROFILE_2026-11-09.md`](IPADOS_BRUSH_PROFILE_2026-11-09.md); Agent JSON: [JSON](IPADOS_BRUSH_PROFILE_2026-11-09.agent.json)\n- Document: [`docs/IPADOS_INCREMENTAL_UPDATES_2026-11-08.md`](IPADOS_INCREMENTAL_UPDATES_2026-11-08.md); Agent JSON: [JSON](IPADOS_INCREMENTAL_UPDATES_2026-11-08.agent.json)\n- Document: [`docs/LVUI_VIEWMODELS.md`](LVUI_VIEWMODELS.md); Agent JSON: [JSON](LVUI_VIEWMODELS.agent.json)\n- Document: [`docs/LVUI_VIEW_MIGRATION.md`](LVUI_VIEW_MIGRATION.md); Agent JSON: [JSON](LVUI_VIEW_MIGRATION.agent.json)\n- Document: [`docs/MACOS_INSTALLER.md`](MACOS_INSTALLER.md); Agent JSON: [JSON](MACOS_INSTALLER.agent.json)\n- Document: [`docs/NATIVE_RUNTIME.md`](NATIVE_RUNTIME.md); Agent JSON: [JSON](NATIVE_RUNTIME.agent.json)\n- Document: [`docs/NATIVE_UI.md`](NATIVE_UI.md); Agent JSON: [JSON](NATIVE_UI.agent.json)\n- Document: [`docs/NATIVE_VERIFICATION.md`](NATIVE_VERIFICATION.md); Agent JSON: [JSON](NATIVE_VERIFICATION.agent.json)\n- Document: [`docs/NEW_CANVAS_WINDOW.md`](NEW_CANVAS_WINDOW.md); Agent JSON: [JSON](NEW_CANVAS_WINDOW.agent.json)\n- Document: [`docs/PAINTING_INCREMENTAL_RENDERING.md`](PAINTING_INCREMENTAL_RENDERING.md); Agent JSON: [JSON](PAINTING_INCREMENTAL_RENDERING.agent.json)\n- Document: [`docs/QT_INDEPENDENCE_AUDIT.md`](QT_INDEPENDENCE_AUDIT.md); Agent JSON: [JSON](QT_INDEPENDENCE_AUDIT.agent.json)\n- Document: [`docs/SDK_CAPABILITY_AUDIT_2026-10-26.md`](SDK_CAPABILITY_AUDIT_2026-10-26.md); Agent JSON: [JSON](SDK_CAPABILITY_AUDIT_2026-10-26.agent.json)\n- Document: [`docs/SDK_CAPABILITY_REVIEW_2026-10-27.md`](SDK_CAPABILITY_REVIEW_2026-10-27.md); Agent JSON: [JSON](SDK_CAPABILITY_REVIEW_2026-10-27.agent.json)\n- Document: [`docs/SDK_UPGRADE_PROGRESS.md`](SDK_UPGRADE_PROGRESS.md); Agent JSON: [JSON](SDK_UPGRADE_PROGRESS.agent.json)\n- Document: [`docs/SHARED_CANVAS.md`](SHARED_CANVAS.md); Agent JSON: [JSON](SHARED_CANVAS.agent.json)\n- Document: [`docs/SingleAppBuild.md`](SingleAppBuild.md); Agent JSON: [JSON](SingleAppBuild.agent.json)\n- Document: [`docs/TOOLBAR_FUNCTIONAL_SPEC_2026-10-30.md`](TOOLBAR_FUNCTIONAL_SPEC_2026-10-30.md); Agent JSON: [JSON](TOOLBAR_FUNCTIONAL_SPEC_2026-10-30.agent.json)\n- Document: [`docs/TOOL_SHORTCUTS.md`](TOOL_SHORTCUTS.md); Agent JSON: [JSON](TOOL_SHORTCUTS.agent.json)\n- Document: [`docs/UI_STYLE_TOKENS.md`](UI_STYLE_TOKENS.md); Agent JSON: [JSON](UI_STYLE_TOKENS.agent.json)\n- Document: [`docs/VINCENT_UI.md`](VINCENT_UI.md); Agent JSON: [JSON](VINCENT_UI.agent.json)\n- Document: [`docs/WEB_ACCOUNT.md`](WEB_ACCOUNT.md); Agent JSON: [JSON](WEB_ACCOUNT.agent.json)\n- Document: [`docs/WindowsValidation.md`](WindowsValidation.md); Agent JSON: [JSON](WindowsValidation.agent.json)\n- Document: [`docs/app_structure.md`](app_structure.md); Agent JSON: [JSON](app_structure.agent.json)\n- Document: [`docs/design-qa.md`](design-qa.md); Agent JSON: [JSON](design-qa.agent.json)\n- Document: [`docs/documentation-structure.md`](documentation-structure.md); Agent JSON: [JSON](documentation-structure.agent.json)\n- Document: [`docs/Legacy/BUILD_QT.md`](Legacy/BUILD_QT.md); Agent JSON: [JSON](Legacy/BUILD_QT.agent.json)\n- Document: [`docs/Legacy/app_structure.md`](Legacy/app_structure.md); Agent JSON: [JSON](Legacy/app_structure.agent.json)\n- Document: [`docs/Legacy/Automation/AUTOMATION.md`](Legacy/Automation/AUTOMATION.md); Agent JSON: [JSON](Legacy/Automation/AUTOMATION.agent.json)\n- Document: [`docs/Marketing/PLATFORM_COPY.md`](Marketing/PLATFORM_COPY.md); Agent JSON: [JSON](Marketing/PLATFORM_COPY.agent.json)\n- Document: [`example/README.md`](../example/README.md); Agent JSON: [JSON](Mirrors/Example/README.agent.json)\n- Document: [`resources/AppStore/6.0/README.md`](../resources/AppStore/6.0/README.md); Agent JSON: [JSON](Mirrors/Resources/AppStore/6.0/README.agent.json)\n- Document: [`resources/figma/README.md`](../resources/figma/README.md); Agent JSON: [JSON](Mirrors/Resources/Figma/README.agent.json)\n- Document: [`resources/icons/README.md`](../resources/icons/README.md); Agent JSON: [JSON](Mirrors/Resources/Icons/README.agent.json)\n",
+      "items": [
+        {
+          "marker": "-",
+          "text": "Document: [`AGENT.md`](../AGENT.md); Agent JSON: [JSON](Entrypoints/AGENT.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`AGENTS.md`](../AGENTS.md); Agent JSON: [JSON](Entrypoints/AGENTS.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`CONTRIBUTING.md`](../CONTRIBUTING.md); Agent JSON: [JSON](Entrypoints/CONTRIBUTING.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`Changelog.md`](../Changelog.md); Agent JSON: [JSON](Entrypoints/Changelog.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`README.md`](../README.md); Agent JSON: [JSON](Entrypoints/README.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`design-qa.md`](../design-qa.md); Agent JSON: [JSON](Entrypoints/design-qa.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`docs/APP_ENGINE.md`](APP_ENGINE.md); Agent JSON: [JSON](APP_ENGINE.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`docs/APP_ICON.md`](APP_ICON.md); Agent JSON: [JSON](APP_ICON.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`docs/BUILD.md`](BUILD.md); Agent JSON: [JSON](BUILD.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`docs/CONTRIBUTING.md`](CONTRIBUTING.md); Agent JSON: [JSON](CONTRIBUTING.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`docs/Changelog.md`](Changelog.md); Agent JSON: [JSON](Changelog.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`docs/DocumentationPaths.md`](DocumentationPaths.md); Agent JSON: [JSON](DocumentationPaths.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`docs/FIGMA_APPLICATION_WINDOW.md`](FIGMA_APPLICATION_WINDOW.md); Agent JSON: [JSON](FIGMA_APPLICATION_WINDOW.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`docs/FIGMA_UI_VERIFICATION.md`](FIGMA_UI_VERIFICATION.md); Agent JSON: [JSON](FIGMA_UI_VERIFICATION.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`docs/FILE_PROVIDER.md`](FILE_PROVIDER.md); Agent JSON: [JSON](FILE_PROVIDER.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`docs/GLOBAL_MENU_SDK_ALLOCATION.md`](GLOBAL_MENU_SDK_ALLOCATION.md); Agent JSON: [JSON](GLOBAL_MENU_SDK_ALLOCATION.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`docs/IPADOS.md`](IPADOS.md); Agent JSON: [JSON](IPADOS.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`docs/IPADOS_BRUSH_PROFILE_2026-11-09.md`](IPADOS_BRUSH_PROFILE_2026-11-09.md); Agent JSON: [JSON](IPADOS_BRUSH_PROFILE_2026-11-09.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`docs/IPADOS_INCREMENTAL_UPDATES_2026-11-08.md`](IPADOS_INCREMENTAL_UPDATES_2026-11-08.md); Agent JSON: [JSON](IPADOS_INCREMENTAL_UPDATES_2026-11-08.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`docs/LVUI_VIEWMODELS.md`](LVUI_VIEWMODELS.md); Agent JSON: [JSON](LVUI_VIEWMODELS.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`docs/LVUI_VIEW_MIGRATION.md`](LVUI_VIEW_MIGRATION.md); Agent JSON: [JSON](LVUI_VIEW_MIGRATION.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`docs/MACOS_INSTALLER.md`](MACOS_INSTALLER.md); Agent JSON: [JSON](MACOS_INSTALLER.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`docs/NATIVE_RUNTIME.md`](NATIVE_RUNTIME.md); Agent JSON: [JSON](NATIVE_RUNTIME.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`docs/NATIVE_UI.md`](NATIVE_UI.md); Agent JSON: [JSON](NATIVE_UI.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`docs/NATIVE_VERIFICATION.md`](NATIVE_VERIFICATION.md); Agent JSON: [JSON](NATIVE_VERIFICATION.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`docs/NEW_CANVAS_WINDOW.md`](NEW_CANVAS_WINDOW.md); Agent JSON: [JSON](NEW_CANVAS_WINDOW.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`docs/PAINTING_INCREMENTAL_RENDERING.md`](PAINTING_INCREMENTAL_RENDERING.md); Agent JSON: [JSON](PAINTING_INCREMENTAL_RENDERING.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`docs/QT_INDEPENDENCE_AUDIT.md`](QT_INDEPENDENCE_AUDIT.md); Agent JSON: [JSON](QT_INDEPENDENCE_AUDIT.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`docs/SDK_CAPABILITY_AUDIT_2026-10-26.md`](SDK_CAPABILITY_AUDIT_2026-10-26.md); Agent JSON: [JSON](SDK_CAPABILITY_AUDIT_2026-10-26.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`docs/SDK_CAPABILITY_REVIEW_2026-10-27.md`](SDK_CAPABILITY_REVIEW_2026-10-27.md); Agent JSON: [JSON](SDK_CAPABILITY_REVIEW_2026-10-27.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`docs/SDK_UPGRADE_PROGRESS.md`](SDK_UPGRADE_PROGRESS.md); Agent JSON: [JSON](SDK_UPGRADE_PROGRESS.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`docs/SHARED_CANVAS.md`](SHARED_CANVAS.md); Agent JSON: [JSON](SHARED_CANVAS.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`docs/SingleAppBuild.md`](SingleAppBuild.md); Agent JSON: [JSON](SingleAppBuild.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`docs/TOOLBAR_FUNCTIONAL_SPEC_2026-10-30.md`](TOOLBAR_FUNCTIONAL_SPEC_2026-10-30.md); Agent JSON: [JSON](TOOLBAR_FUNCTIONAL_SPEC_2026-10-30.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`docs/TOOL_SHORTCUTS.md`](TOOL_SHORTCUTS.md); Agent JSON: [JSON](TOOL_SHORTCUTS.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`docs/UI_STYLE_TOKENS.md`](UI_STYLE_TOKENS.md); Agent JSON: [JSON](UI_STYLE_TOKENS.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`docs/VINCENT_UI.md`](VINCENT_UI.md); Agent JSON: [JSON](VINCENT_UI.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`docs/WEB_ACCOUNT.md`](WEB_ACCOUNT.md); Agent JSON: [JSON](WEB_ACCOUNT.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`docs/WindowsValidation.md`](WindowsValidation.md); Agent JSON: [JSON](WindowsValidation.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`docs/app_structure.md`](app_structure.md); Agent JSON: [JSON](app_structure.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`docs/design-qa.md`](design-qa.md); Agent JSON: [JSON](design-qa.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`docs/documentation-structure.md`](documentation-structure.md); Agent JSON: [JSON](documentation-structure.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`docs/Legacy/BUILD_QT.md`](Legacy/BUILD_QT.md); Agent JSON: [JSON](Legacy/BUILD_QT.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`docs/Legacy/app_structure.md`](Legacy/app_structure.md); Agent JSON: [JSON](Legacy/app_structure.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`docs/Legacy/Automation/AUTOMATION.md`](Legacy/Automation/AUTOMATION.md); Agent JSON: [JSON](Legacy/Automation/AUTOMATION.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`docs/Marketing/PLATFORM_COPY.md`](Marketing/PLATFORM_COPY.md); Agent JSON: [JSON](Marketing/PLATFORM_COPY.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`example/README.md`](../example/README.md); Agent JSON: [JSON](Mirrors/Example/README.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`resources/AppStore/6.0/README.md`](../resources/AppStore/6.0/README.md); Agent JSON: [JSON](Mirrors/Resources/AppStore/6.0/README.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`resources/figma/README.md`](../resources/figma/README.md); Agent JSON: [JSON](Mirrors/Resources/Figma/README.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`resources/icons/README.md`](../resources/icons/README.md); Agent JSON: [JSON](Mirrors/Resources/Icons/README.agent.json)",
+          "checked": null
+        }
       ]
     },
     {
       "id": "b000009",
       "kind": "html",
-      "start_line": 59,
-      "end_line": 59,
+      "start_line": 58,
+      "end_line": 58,
       "raw": "<!-- workspace-docs:document-map:end -->\n"
     },
     {
       "id": "b000010",
       "kind": "blank",
-      "start_line": 60,
-      "end_line": 60,
+      "start_line": 59,
+      "end_line": 59,
       "raw": "\n"
     },
     {
       "id": "b000011",
       "kind": "paragraph",
-      "start_line": 61,
-      "end_line": 62,
+      "start_line": 60,
+      "end_line": 61,
       "raw": "For canvas creation and multi-canvas editing, see [the human guide](MULTI_CANVAS.md)\nand its [agent document](MULTI_CANVAS.agent.json).\n"
+    },
+    {
+      "id": "b000012",
+      "kind": "blank",
+      "start_line": 62,
+      "end_line": 62,
+      "raw": "\n"
+    },
+    {
+      "id": "b000013",
+      "kind": "paragraph",
+      "start_line": 63,
+      "end_line": 64,
+      "raw": "For layer masks and clipping, see [the human guide](MASK_WORKFLOW.md)\nand its [agent document](MASK_WORKFLOW.agent.json).\n"
     }
   ],
   "outline": [
@@ -333,909 +397,731 @@
         "label": "`AGENT.md`",
         "target": "../AGENT.md",
         "kind": "relative",
-        "line": 10
+        "line": 8
       },
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "entrypoints/AGENT.agent.json",
+        "target": "Entrypoints/AGENT.agent.json",
         "kind": "relative",
-        "line": 10
+        "line": 8
       },
       {
         "block_id": "b000008",
         "label": "`AGENTS.md`",
         "target": "../AGENTS.md",
         "kind": "relative",
-        "line": 11
+        "line": 9
       },
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "entrypoints/AGENTS.agent.json",
+        "target": "Entrypoints/AGENTS.agent.json",
         "kind": "relative",
-        "line": 11
+        "line": 9
       },
       {
         "block_id": "b000008",
         "label": "`CONTRIBUTING.md`",
         "target": "../CONTRIBUTING.md",
         "kind": "relative",
-        "line": 12
+        "line": 10
       },
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "entrypoints/CONTRIBUTING.agent.json",
+        "target": "Entrypoints/CONTRIBUTING.agent.json",
         "kind": "relative",
-        "line": 12
+        "line": 10
       },
       {
         "block_id": "b000008",
         "label": "`Changelog.md`",
         "target": "../Changelog.md",
         "kind": "relative",
-        "line": 13
+        "line": 11
       },
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "entrypoints/Changelog.agent.json",
+        "target": "Entrypoints/Changelog.agent.json",
         "kind": "relative",
-        "line": 13
+        "line": 11
       },
       {
         "block_id": "b000008",
         "label": "`README.md`",
         "target": "../README.md",
         "kind": "relative",
-        "line": 14
+        "line": 12
       },
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "entrypoints/README.agent.json",
+        "target": "Entrypoints/README.agent.json",
         "kind": "relative",
-        "line": 14
+        "line": 12
       },
       {
         "block_id": "b000008",
         "label": "`design-qa.md`",
         "target": "../design-qa.md",
         "kind": "relative",
-        "line": 15
+        "line": 13
       },
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "entrypoints/design-qa.agent.json",
+        "target": "Entrypoints/design-qa.agent.json",
         "kind": "relative",
-        "line": 15
+        "line": 13
       },
       {
         "block_id": "b000008",
         "label": "`docs/APP_ENGINE.md`",
         "target": "APP_ENGINE.md",
         "kind": "relative",
-        "line": 16
+        "line": 14
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "APP_ENGINE.agent.json",
         "kind": "relative",
-        "line": 16
+        "line": 14
       },
       {
         "block_id": "b000008",
         "label": "`docs/APP_ICON.md`",
         "target": "APP_ICON.md",
         "kind": "relative",
-        "line": 17
+        "line": 15
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "APP_ICON.agent.json",
         "kind": "relative",
-        "line": 17
+        "line": 15
       },
       {
         "block_id": "b000008",
         "label": "`docs/BUILD.md`",
         "target": "BUILD.md",
         "kind": "relative",
-        "line": 18
+        "line": 16
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "BUILD.agent.json",
         "kind": "relative",
-        "line": 18
+        "line": 16
       },
       {
         "block_id": "b000008",
         "label": "`docs/CONTRIBUTING.md`",
         "target": "CONTRIBUTING.md",
         "kind": "relative",
-        "line": 19
+        "line": 17
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "CONTRIBUTING.agent.json",
         "kind": "relative",
-        "line": 19
+        "line": 17
       },
       {
         "block_id": "b000008",
         "label": "`docs/Changelog.md`",
         "target": "Changelog.md",
         "kind": "relative",
-        "line": 20
+        "line": 18
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "Changelog.agent.json",
         "kind": "relative",
-        "line": 20
+        "line": 18
       },
       {
         "block_id": "b000008",
         "label": "`docs/DocumentationPaths.md`",
         "target": "DocumentationPaths.md",
         "kind": "relative",
-        "line": 21
+        "line": 19
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "DocumentationPaths.agent.json",
         "kind": "relative",
-        "line": 21
+        "line": 19
       },
       {
         "block_id": "b000008",
         "label": "`docs/FIGMA_APPLICATION_WINDOW.md`",
         "target": "FIGMA_APPLICATION_WINDOW.md",
         "kind": "relative",
-        "line": 22
+        "line": 20
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "FIGMA_APPLICATION_WINDOW.agent.json",
         "kind": "relative",
-        "line": 22
+        "line": 20
       },
       {
         "block_id": "b000008",
         "label": "`docs/FIGMA_UI_VERIFICATION.md`",
         "target": "FIGMA_UI_VERIFICATION.md",
         "kind": "relative",
-        "line": 23
+        "line": 21
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "FIGMA_UI_VERIFICATION.agent.json",
         "kind": "relative",
-        "line": 23
+        "line": 21
       },
       {
         "block_id": "b000008",
         "label": "`docs/FILE_PROVIDER.md`",
         "target": "FILE_PROVIDER.md",
         "kind": "relative",
-        "line": 24
+        "line": 22
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "FILE_PROVIDER.agent.json",
         "kind": "relative",
-        "line": 24
+        "line": 22
+      },
+      {
+        "block_id": "b000008",
+        "label": "`docs/GLOBAL_MENU_SDK_ALLOCATION.md`",
+        "target": "GLOBAL_MENU_SDK_ALLOCATION.md",
+        "kind": "relative",
+        "line": 23
+      },
+      {
+        "block_id": "b000008",
+        "label": "JSON",
+        "target": "GLOBAL_MENU_SDK_ALLOCATION.agent.json",
+        "kind": "relative",
+        "line": 23
       },
       {
         "block_id": "b000008",
         "label": "`docs/IPADOS.md`",
         "target": "IPADOS.md",
         "kind": "relative",
-        "line": 25
+        "line": 24
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "IPADOS.agent.json",
         "kind": "relative",
-        "line": 25
+        "line": 24
       },
       {
         "block_id": "b000008",
         "label": "`docs/IPADOS_BRUSH_PROFILE_2026-11-09.md`",
         "target": "IPADOS_BRUSH_PROFILE_2026-11-09.md",
         "kind": "relative",
-        "line": 26
+        "line": 25
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "IPADOS_BRUSH_PROFILE_2026-11-09.agent.json",
         "kind": "relative",
-        "line": 26
+        "line": 25
       },
       {
         "block_id": "b000008",
         "label": "`docs/IPADOS_INCREMENTAL_UPDATES_2026-11-08.md`",
         "target": "IPADOS_INCREMENTAL_UPDATES_2026-11-08.md",
         "kind": "relative",
-        "line": 27
+        "line": 26
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "IPADOS_INCREMENTAL_UPDATES_2026-11-08.agent.json",
         "kind": "relative",
-        "line": 27
+        "line": 26
       },
       {
         "block_id": "b000008",
         "label": "`docs/LVUI_VIEWMODELS.md`",
         "target": "LVUI_VIEWMODELS.md",
         "kind": "relative",
-        "line": 28
+        "line": 27
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "LVUI_VIEWMODELS.agent.json",
         "kind": "relative",
-        "line": 28
+        "line": 27
       },
       {
         "block_id": "b000008",
         "label": "`docs/LVUI_VIEW_MIGRATION.md`",
         "target": "LVUI_VIEW_MIGRATION.md",
         "kind": "relative",
-        "line": 29
+        "line": 28
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "LVUI_VIEW_MIGRATION.agent.json",
         "kind": "relative",
-        "line": 29
+        "line": 28
       },
       {
         "block_id": "b000008",
         "label": "`docs/MACOS_INSTALLER.md`",
         "target": "MACOS_INSTALLER.md",
         "kind": "relative",
-        "line": 30
+        "line": 29
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "MACOS_INSTALLER.agent.json",
         "kind": "relative",
-        "line": 30
+        "line": 29
       },
       {
         "block_id": "b000008",
         "label": "`docs/NATIVE_RUNTIME.md`",
         "target": "NATIVE_RUNTIME.md",
         "kind": "relative",
-        "line": 31
+        "line": 30
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "NATIVE_RUNTIME.agent.json",
         "kind": "relative",
-        "line": 31
+        "line": 30
       },
       {
         "block_id": "b000008",
         "label": "`docs/NATIVE_UI.md`",
         "target": "NATIVE_UI.md",
         "kind": "relative",
-        "line": 32
+        "line": 31
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "NATIVE_UI.agent.json",
         "kind": "relative",
-        "line": 32
+        "line": 31
       },
       {
         "block_id": "b000008",
         "label": "`docs/NATIVE_VERIFICATION.md`",
         "target": "NATIVE_VERIFICATION.md",
         "kind": "relative",
-        "line": 33
+        "line": 32
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "NATIVE_VERIFICATION.agent.json",
         "kind": "relative",
-        "line": 33
+        "line": 32
       },
       {
         "block_id": "b000008",
         "label": "`docs/NEW_CANVAS_WINDOW.md`",
         "target": "NEW_CANVAS_WINDOW.md",
         "kind": "relative",
-        "line": 34
+        "line": 33
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "NEW_CANVAS_WINDOW.agent.json",
         "kind": "relative",
-        "line": 34
+        "line": 33
       },
       {
         "block_id": "b000008",
         "label": "`docs/PAINTING_INCREMENTAL_RENDERING.md`",
         "target": "PAINTING_INCREMENTAL_RENDERING.md",
         "kind": "relative",
-        "line": 35
+        "line": 34
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "PAINTING_INCREMENTAL_RENDERING.agent.json",
         "kind": "relative",
-        "line": 35
+        "line": 34
       },
       {
         "block_id": "b000008",
         "label": "`docs/QT_INDEPENDENCE_AUDIT.md`",
         "target": "QT_INDEPENDENCE_AUDIT.md",
         "kind": "relative",
-        "line": 36
+        "line": 35
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "QT_INDEPENDENCE_AUDIT.agent.json",
         "kind": "relative",
-        "line": 36
+        "line": 35
       },
       {
         "block_id": "b000008",
         "label": "`docs/SDK_CAPABILITY_AUDIT_2026-10-26.md`",
         "target": "SDK_CAPABILITY_AUDIT_2026-10-26.md",
         "kind": "relative",
-        "line": 37
+        "line": 36
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "SDK_CAPABILITY_AUDIT_2026-10-26.agent.json",
         "kind": "relative",
-        "line": 37
+        "line": 36
       },
       {
         "block_id": "b000008",
         "label": "`docs/SDK_CAPABILITY_REVIEW_2026-10-27.md`",
         "target": "SDK_CAPABILITY_REVIEW_2026-10-27.md",
         "kind": "relative",
-        "line": 38
+        "line": 37
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "SDK_CAPABILITY_REVIEW_2026-10-27.agent.json",
         "kind": "relative",
-        "line": 38
+        "line": 37
       },
       {
         "block_id": "b000008",
         "label": "`docs/SDK_UPGRADE_PROGRESS.md`",
         "target": "SDK_UPGRADE_PROGRESS.md",
         "kind": "relative",
-        "line": 39
+        "line": 38
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "SDK_UPGRADE_PROGRESS.agent.json",
         "kind": "relative",
-        "line": 39
+        "line": 38
       },
       {
         "block_id": "b000008",
         "label": "`docs/SHARED_CANVAS.md`",
         "target": "SHARED_CANVAS.md",
         "kind": "relative",
-        "line": 40
+        "line": 39
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "SHARED_CANVAS.agent.json",
         "kind": "relative",
-        "line": 40
+        "line": 39
       },
       {
         "block_id": "b000008",
         "label": "`docs/SingleAppBuild.md`",
         "target": "SingleAppBuild.md",
         "kind": "relative",
-        "line": 41
+        "line": 40
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "SingleAppBuild.agent.json",
         "kind": "relative",
-        "line": 41
+        "line": 40
       },
       {
         "block_id": "b000008",
         "label": "`docs/TOOLBAR_FUNCTIONAL_SPEC_2026-10-30.md`",
         "target": "TOOLBAR_FUNCTIONAL_SPEC_2026-10-30.md",
         "kind": "relative",
-        "line": 42
+        "line": 41
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "TOOLBAR_FUNCTIONAL_SPEC_2026-10-30.agent.json",
         "kind": "relative",
-        "line": 42
+        "line": 41
       },
       {
         "block_id": "b000008",
         "label": "`docs/TOOL_SHORTCUTS.md`",
         "target": "TOOL_SHORTCUTS.md",
         "kind": "relative",
-        "line": 43
+        "line": 42
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "TOOL_SHORTCUTS.agent.json",
         "kind": "relative",
-        "line": 43
+        "line": 42
       },
       {
         "block_id": "b000008",
         "label": "`docs/UI_STYLE_TOKENS.md`",
         "target": "UI_STYLE_TOKENS.md",
         "kind": "relative",
-        "line": 44
+        "line": 43
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "UI_STYLE_TOKENS.agent.json",
         "kind": "relative",
-        "line": 44
+        "line": 43
       },
       {
         "block_id": "b000008",
         "label": "`docs/VINCENT_UI.md`",
         "target": "VINCENT_UI.md",
         "kind": "relative",
-        "line": 45
+        "line": 44
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "VINCENT_UI.agent.json",
         "kind": "relative",
-        "line": 45
+        "line": 44
       },
       {
         "block_id": "b000008",
         "label": "`docs/WEB_ACCOUNT.md`",
         "target": "WEB_ACCOUNT.md",
         "kind": "relative",
-        "line": 46
+        "line": 45
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "WEB_ACCOUNT.agent.json",
         "kind": "relative",
-        "line": 46
+        "line": 45
       },
       {
         "block_id": "b000008",
         "label": "`docs/WindowsValidation.md`",
         "target": "WindowsValidation.md",
         "kind": "relative",
-        "line": 47
+        "line": 46
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "WindowsValidation.agent.json",
         "kind": "relative",
-        "line": 47
+        "line": 46
       },
       {
         "block_id": "b000008",
         "label": "`docs/app_structure.md`",
         "target": "app_structure.md",
         "kind": "relative",
-        "line": 48
+        "line": 47
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "app_structure.agent.json",
         "kind": "relative",
-        "line": 48
+        "line": 47
       },
       {
         "block_id": "b000008",
         "label": "`docs/design-qa.md`",
         "target": "design-qa.md",
         "kind": "relative",
-        "line": 49
+        "line": 48
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "design-qa.agent.json",
         "kind": "relative",
-        "line": 49
+        "line": 48
       },
       {
         "block_id": "b000008",
         "label": "`docs/documentation-structure.md`",
         "target": "documentation-structure.md",
         "kind": "relative",
-        "line": 50
+        "line": 49
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "documentation-structure.agent.json",
         "kind": "relative",
+        "line": 49
+      },
+      {
+        "block_id": "b000008",
+        "label": "`docs/Legacy/BUILD_QT.md`",
+        "target": "Legacy/BUILD_QT.md",
+        "kind": "relative",
         "line": 50
       },
       {
         "block_id": "b000008",
-        "label": "`docs/legacy/BUILD_QT.md`",
-        "target": "legacy/BUILD_QT.md",
+        "label": "JSON",
+        "target": "Legacy/BUILD_QT.agent.json",
+        "kind": "relative",
+        "line": 50
+      },
+      {
+        "block_id": "b000008",
+        "label": "`docs/Legacy/app_structure.md`",
+        "target": "Legacy/app_structure.md",
         "kind": "relative",
         "line": 51
       },
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "legacy/BUILD_QT.agent.json",
+        "target": "Legacy/app_structure.agent.json",
         "kind": "relative",
         "line": 51
       },
       {
         "block_id": "b000008",
-        "label": "`docs/legacy/app_structure.md`",
-        "target": "legacy/app_structure.md",
+        "label": "`docs/Legacy/Automation/AUTOMATION.md`",
+        "target": "Legacy/Automation/AUTOMATION.md",
         "kind": "relative",
         "line": 52
       },
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "legacy/app_structure.agent.json",
+        "target": "Legacy/Automation/AUTOMATION.agent.json",
         "kind": "relative",
         "line": 52
       },
       {
         "block_id": "b000008",
-        "label": "`docs/legacy/automation/AUTOMATION.md`",
-        "target": "legacy/automation/AUTOMATION.md",
+        "label": "`docs/Marketing/PLATFORM_COPY.md`",
+        "target": "Marketing/PLATFORM_COPY.md",
         "kind": "relative",
         "line": 53
       },
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "legacy/automation/AUTOMATION.agent.json",
+        "target": "Marketing/PLATFORM_COPY.agent.json",
         "kind": "relative",
         "line": 53
-      },
-      {
-        "block_id": "b000008",
-        "label": "`docs/marketing/PLATFORM_COPY.md`",
-        "target": "marketing/PLATFORM_COPY.md",
-        "kind": "relative",
-        "line": 54
-      },
-      {
-        "block_id": "b000008",
-        "label": "JSON",
-        "target": "marketing/PLATFORM_COPY.agent.json",
-        "kind": "relative",
-        "line": 54
       },
       {
         "block_id": "b000008",
         "label": "`example/README.md`",
         "target": "../example/README.md",
         "kind": "relative",
-        "line": 55
+        "line": 54
       },
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "mirrors/example/README.agent.json",
+        "target": "Mirrors/Example/README.agent.json",
         "kind": "relative",
-        "line": 55
+        "line": 54
       },
       {
         "block_id": "b000008",
         "label": "`resources/AppStore/6.0/README.md`",
         "target": "../resources/AppStore/6.0/README.md",
         "kind": "relative",
-        "line": 56
+        "line": 55
       },
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "mirrors/resources/AppStore/6.0/README.agent.json",
+        "target": "Mirrors/Resources/AppStore/6.0/README.agent.json",
         "kind": "relative",
-        "line": 56
+        "line": 55
       },
       {
         "block_id": "b000008",
         "label": "`resources/figma/README.md`",
         "target": "../resources/figma/README.md",
         "kind": "relative",
-        "line": 57
+        "line": 56
       },
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "mirrors/resources/figma/README.agent.json",
+        "target": "Mirrors/Resources/Figma/README.agent.json",
         "kind": "relative",
-        "line": 57
+        "line": 56
       },
       {
         "block_id": "b000008",
         "label": "`resources/icons/README.md`",
         "target": "../resources/icons/README.md",
         "kind": "relative",
-        "line": 58
+        "line": 57
       },
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "mirrors/resources/icons/README.agent.json",
+        "target": "Mirrors/Resources/Icons/README.agent.json",
         "kind": "relative",
-        "line": 58
+        "line": 57
       },
       {
         "block_id": "b000011",
         "label": "the human guide",
         "target": "MULTI_CANVAS.md",
         "kind": "relative",
-        "line": 61
+        "line": 60
       },
       {
         "block_id": "b000011",
         "label": "agent document",
         "target": "MULTI_CANVAS.agent.json",
         "kind": "relative",
-        "line": 62
+        "line": 61
+      },
+      {
+        "block_id": "b000013",
+        "label": "the human guide",
+        "target": "MASK_WORKFLOW.md",
+        "kind": "relative",
+        "line": 63
+      },
+      {
+        "block_id": "b000013",
+        "label": "agent document",
+        "target": "MASK_WORKFLOW.agent.json",
+        "kind": "relative",
+        "line": 64
       }
     ],
-    "tables": [
-      {
-        "block_id": "b000008",
-        "columns": [
-          "Document",
-          "Agent JSON"
-        ],
-        "rows": [
-          [
-            "[`AGENT.md`](../AGENT.md)",
-            "[JSON](entrypoints/AGENT.agent.json)"
-          ],
-          [
-            "[`AGENTS.md`](../AGENTS.md)",
-            "[JSON](entrypoints/AGENTS.agent.json)"
-          ],
-          [
-            "[`CONTRIBUTING.md`](../CONTRIBUTING.md)",
-            "[JSON](entrypoints/CONTRIBUTING.agent.json)"
-          ],
-          [
-            "[`Changelog.md`](../Changelog.md)",
-            "[JSON](entrypoints/Changelog.agent.json)"
-          ],
-          [
-            "[`README.md`](../README.md)",
-            "[JSON](entrypoints/README.agent.json)"
-          ],
-          [
-            "[`design-qa.md`](../design-qa.md)",
-            "[JSON](entrypoints/design-qa.agent.json)"
-          ],
-          [
-            "[`docs/APP_ENGINE.md`](APP_ENGINE.md)",
-            "[JSON](APP_ENGINE.agent.json)"
-          ],
-          [
-            "[`docs/APP_ICON.md`](APP_ICON.md)",
-            "[JSON](APP_ICON.agent.json)"
-          ],
-          [
-            "[`docs/BUILD.md`](BUILD.md)",
-            "[JSON](BUILD.agent.json)"
-          ],
-          [
-            "[`docs/CONTRIBUTING.md`](CONTRIBUTING.md)",
-            "[JSON](CONTRIBUTING.agent.json)"
-          ],
-          [
-            "[`docs/Changelog.md`](Changelog.md)",
-            "[JSON](Changelog.agent.json)"
-          ],
-          [
-            "[`docs/DocumentationPaths.md`](DocumentationPaths.md)",
-            "[JSON](DocumentationPaths.agent.json)"
-          ],
-          [
-            "[`docs/FIGMA_APPLICATION_WINDOW.md`](FIGMA_APPLICATION_WINDOW.md)",
-            "[JSON](FIGMA_APPLICATION_WINDOW.agent.json)"
-          ],
-          [
-            "[`docs/FIGMA_UI_VERIFICATION.md`](FIGMA_UI_VERIFICATION.md)",
-            "[JSON](FIGMA_UI_VERIFICATION.agent.json)"
-          ],
-          [
-            "[`docs/FILE_PROVIDER.md`](FILE_PROVIDER.md)",
-            "[JSON](FILE_PROVIDER.agent.json)"
-          ],
-          [
-            "[`docs/IPADOS.md`](IPADOS.md)",
-            "[JSON](IPADOS.agent.json)"
-          ],
-          [
-            "[`docs/IPADOS_BRUSH_PROFILE_2026-11-09.md`](IPADOS_BRUSH_PROFILE_2026-11-09.md)",
-            "[JSON](IPADOS_BRUSH_PROFILE_2026-11-09.agent.json)"
-          ],
-          [
-            "[`docs/IPADOS_INCREMENTAL_UPDATES_2026-11-08.md`](IPADOS_INCREMENTAL_UPDATES_2026-11-08.md)",
-            "[JSON](IPADOS_INCREMENTAL_UPDATES_2026-11-08.agent.json)"
-          ],
-          [
-            "[`docs/LVUI_VIEWMODELS.md`](LVUI_VIEWMODELS.md)",
-            "[JSON](LVUI_VIEWMODELS.agent.json)"
-          ],
-          [
-            "[`docs/LVUI_VIEW_MIGRATION.md`](LVUI_VIEW_MIGRATION.md)",
-            "[JSON](LVUI_VIEW_MIGRATION.agent.json)"
-          ],
-          [
-            "[`docs/MACOS_INSTALLER.md`](MACOS_INSTALLER.md)",
-            "[JSON](MACOS_INSTALLER.agent.json)"
-          ],
-          [
-            "[`docs/NATIVE_RUNTIME.md`](NATIVE_RUNTIME.md)",
-            "[JSON](NATIVE_RUNTIME.agent.json)"
-          ],
-          [
-            "[`docs/NATIVE_UI.md`](NATIVE_UI.md)",
-            "[JSON](NATIVE_UI.agent.json)"
-          ],
-          [
-            "[`docs/NATIVE_VERIFICATION.md`](NATIVE_VERIFICATION.md)",
-            "[JSON](NATIVE_VERIFICATION.agent.json)"
-          ],
-          [
-            "[`docs/NEW_CANVAS_WINDOW.md`](NEW_CANVAS_WINDOW.md)",
-            "[JSON](NEW_CANVAS_WINDOW.agent.json)"
-          ],
-          [
-            "[`docs/PAINTING_INCREMENTAL_RENDERING.md`](PAINTING_INCREMENTAL_RENDERING.md)",
-            "[JSON](PAINTING_INCREMENTAL_RENDERING.agent.json)"
-          ],
-          [
-            "[`docs/QT_INDEPENDENCE_AUDIT.md`](QT_INDEPENDENCE_AUDIT.md)",
-            "[JSON](QT_INDEPENDENCE_AUDIT.agent.json)"
-          ],
-          [
-            "[`docs/SDK_CAPABILITY_AUDIT_2026-10-26.md`](SDK_CAPABILITY_AUDIT_2026-10-26.md)",
-            "[JSON](SDK_CAPABILITY_AUDIT_2026-10-26.agent.json)"
-          ],
-          [
-            "[`docs/SDK_CAPABILITY_REVIEW_2026-10-27.md`](SDK_CAPABILITY_REVIEW_2026-10-27.md)",
-            "[JSON](SDK_CAPABILITY_REVIEW_2026-10-27.agent.json)"
-          ],
-          [
-            "[`docs/SDK_UPGRADE_PROGRESS.md`](SDK_UPGRADE_PROGRESS.md)",
-            "[JSON](SDK_UPGRADE_PROGRESS.agent.json)"
-          ],
-          [
-            "[`docs/SHARED_CANVAS.md`](SHARED_CANVAS.md)",
-            "[JSON](SHARED_CANVAS.agent.json)"
-          ],
-          [
-            "[`docs/SingleAppBuild.md`](SingleAppBuild.md)",
-            "[JSON](SingleAppBuild.agent.json)"
-          ],
-          [
-            "[`docs/TOOLBAR_FUNCTIONAL_SPEC_2026-10-30.md`](TOOLBAR_FUNCTIONAL_SPEC_2026-10-30.md)",
-            "[JSON](TOOLBAR_FUNCTIONAL_SPEC_2026-10-30.agent.json)"
-          ],
-          [
-            "[`docs/TOOL_SHORTCUTS.md`](TOOL_SHORTCUTS.md)",
-            "[JSON](TOOL_SHORTCUTS.agent.json)"
-          ],
-          [
-            "[`docs/UI_STYLE_TOKENS.md`](UI_STYLE_TOKENS.md)",
-            "[JSON](UI_STYLE_TOKENS.agent.json)"
-          ],
-          [
-            "[`docs/VINCENT_UI.md`](VINCENT_UI.md)",
-            "[JSON](VINCENT_UI.agent.json)"
-          ],
-          [
-            "[`docs/WEB_ACCOUNT.md`](WEB_ACCOUNT.md)",
-            "[JSON](WEB_ACCOUNT.agent.json)"
-          ],
-          [
-            "[`docs/WindowsValidation.md`](WindowsValidation.md)",
-            "[JSON](WindowsValidation.agent.json)"
-          ],
-          [
-            "[`docs/app_structure.md`](app_structure.md)",
-            "[JSON](app_structure.agent.json)"
-          ],
-          [
-            "[`docs/design-qa.md`](design-qa.md)",
-            "[JSON](design-qa.agent.json)"
-          ],
-          [
-            "[`docs/documentation-structure.md`](documentation-structure.md)",
-            "[JSON](documentation-structure.agent.json)"
-          ],
-          [
-            "[`docs/legacy/BUILD_QT.md`](legacy/BUILD_QT.md)",
-            "[JSON](legacy/BUILD_QT.agent.json)"
-          ],
-          [
-            "[`docs/legacy/app_structure.md`](legacy/app_structure.md)",
-            "[JSON](legacy/app_structure.agent.json)"
-          ],
-          [
-            "[`docs/legacy/automation/AUTOMATION.md`](legacy/automation/AUTOMATION.md)",
-            "[JSON](legacy/automation/AUTOMATION.agent.json)"
-          ],
-          [
-            "[`docs/marketing/PLATFORM_COPY.md`](marketing/PLATFORM_COPY.md)",
-            "[JSON](marketing/PLATFORM_COPY.agent.json)"
-          ],
-          [
-            "[`example/README.md`](../example/README.md)",
-            "[JSON](mirrors/example/README.agent.json)"
-          ],
-          [
-            "[`resources/AppStore/6.0/README.md`](../resources/AppStore/6.0/README.md)",
-            "[JSON](mirrors/resources/AppStore/6.0/README.agent.json)"
-          ],
-          [
-            "[`resources/figma/README.md`](../resources/figma/README.md)",
-            "[JSON](mirrors/resources/figma/README.agent.json)"
-          ],
-          [
-            "[`resources/icons/README.md`](../resources/icons/README.md)",
-            "[JSON](mirrors/resources/icons/README.agent.json)"
-          ]
-        ]
-      }
-    ]
+    "tables": []
   },
   "provenance": {
     "generator": "workspace-docs",

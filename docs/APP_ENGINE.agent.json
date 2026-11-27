@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/APP_ENGINE.md",
-    "sha256": "cdac8de6e79cd808820b4d009a723a7936fa1705b5af438ae2b8789785cc64fb",
-    "bytes": 6451,
-    "line_count": 49,
+    "sha256": "8b8b6768cbc9ac80701ca9ed5adfdab2d40dc5c4fba4d5329c00e86780c8fa46",
+    "bytes": 6558,
+    "line_count": 47,
     "encoding": "utf-8",
     "language": "ko"
   },
@@ -70,79 +70,84 @@
     },
     {
       "id": "b000007",
-      "kind": "table",
       "start_line": 7,
-      "end_line": 17,
-      "raw": "| 소유자 | 책임 |\n| --- | --- |\n| `ApplicationEngine` | 소유 또는 차용한 Core EventLoop, TaskScope, 시작·종료와 제품 서비스 수명 |\n| `CanvasDocument`, `Palette` | 타입이 있는 QueryPort, 브러시·압력·도구·팔레트 상태 |\n| `CanvasSession`, `NearbyDiscovery` | TCP 협업, 정규 문서·기준 리비전, 멤버·초대와 LAN 탐색 |\n| `Preferences`, `RecentCanvas` | 설정 이행·원자적 저장, 복구 경로 검증과 이전 컨테이너 해석 |\n| `LicenseService` | 라이선스 검증 정책, 보안 저장소 복원·삭제·재시도 |\n| `EditorBackend` | LVUI 스코프가 소유하는 Core Observable 값, UI 명령과 목록·색상 모델 |\n| `Artwork` | 제품 도구와 실행 취소 정책, SharedCanvas 문서 명령 |\n| `CanvasView` | 문서 좌표와 화면 좌표, 보이는 타일·입력·선택 표시 |\n| `State` | 주 창·보조창, 메뉴·대화상자와 서비스 결과 연결 |\n",
-      "columns": [
-        "소유자",
-        "책임"
-      ],
-      "rows": [
-        [
-          "`ApplicationEngine`",
-          "소유 또는 차용한 Core EventLoop, TaskScope, 시작·종료와 제품 서비스 수명"
-        ],
-        [
-          "`CanvasDocument`, `Palette`",
-          "타입이 있는 QueryPort, 브러시·압력·도구·팔레트 상태"
-        ],
-        [
-          "`CanvasSession`, `NearbyDiscovery`",
-          "TCP 협업, 정규 문서·기준 리비전, 멤버·초대와 LAN 탐색"
-        ],
-        [
-          "`Preferences`, `RecentCanvas`",
-          "설정 이행·원자적 저장, 복구 경로 검증과 이전 컨테이너 해석"
-        ],
-        [
-          "`LicenseService`",
-          "라이선스 검증 정책, 보안 저장소 복원·삭제·재시도"
-        ],
-        [
-          "`EditorBackend`",
-          "LVUI 스코프가 소유하는 Core Observable 값, UI 명령과 목록·색상 모델"
-        ],
-        [
-          "`Artwork`",
-          "제품 도구와 실행 취소 정책, SharedCanvas 문서 명령"
-        ],
-        [
-          "`CanvasView`",
-          "문서 좌표와 화면 좌표, 보이는 타일·입력·선택 표시"
-        ],
-        [
-          "`State`",
-          "주 창·보조창, 메뉴·대화상자와 서비스 결과 연결"
-        ]
+      "end_line": 15,
+      "raw": "- 소유자: `ApplicationEngine`; 책임: 소유 또는 차용한 Core EventLoop, TaskScope, 시작·종료와 제품 서비스 수명\n- 소유자: `CanvasDocument`, `Palette`; 책임: 타입이 있는 QueryPort, 브러시·압력·도구·팔레트 상태\n- 소유자: `CanvasSession`, `NearbyDiscovery`; 책임: TCP 협업, 정규 문서·기준 리비전, 멤버·초대와 LAN 탐색\n- 소유자: `Preferences`, `RecentCanvas`; 책임: 설정 이행·원자적 저장, 복구 경로 검증과 이전 컨테이너 해석\n- 소유자: `LicenseService`; 책임: 라이선스 검증 정책, 보안 저장소 복원·삭제·재시도\n- 소유자: `EditorBackend`; 책임: LVUI 스코프가 소유하는 Core Observable 값, UI 명령과 목록·색상 모델\n- 소유자: `Artwork`; 책임: 제품 도구와 실행 취소 정책, SharedCanvas 문서 명령\n- 소유자: `CanvasView`; 책임: 문서 좌표와 화면 좌표, 보이는 타일·입력·선택 표시\n- 소유자: `State`; 책임: 주 창·보조창, 메뉴·대화상자와 서비스 결과 연결\n",
+      "kind": "list",
+      "items": [
+        {
+          "marker": "-",
+          "text": "소유자: `ApplicationEngine`; 책임: 소유 또는 차용한 Core EventLoop, TaskScope, 시작·종료와 제품 서비스 수명",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "소유자: `CanvasDocument`, `Palette`; 책임: 타입이 있는 QueryPort, 브러시·압력·도구·팔레트 상태",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "소유자: `CanvasSession`, `NearbyDiscovery`; 책임: TCP 협업, 정규 문서·기준 리비전, 멤버·초대와 LAN 탐색",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "소유자: `Preferences`, `RecentCanvas`; 책임: 설정 이행·원자적 저장, 복구 경로 검증과 이전 컨테이너 해석",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "소유자: `LicenseService`; 책임: 라이선스 검증 정책, 보안 저장소 복원·삭제·재시도",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "소유자: `EditorBackend`; 책임: LVUI 스코프가 소유하는 Core Observable 값, UI 명령과 목록·색상 모델",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "소유자: `Artwork`; 책임: 제품 도구와 실행 취소 정책, SharedCanvas 문서 명령",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "소유자: `CanvasView`; 책임: 문서 좌표와 화면 좌표, 보이는 타일·입력·선택 표시",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "소유자: `State`; 책임: 주 창·보조창, 메뉴·대화상자와 서비스 결과 연결",
+          "checked": null
+        }
       ]
     },
     {
       "id": "b000008",
+      "kind": "blank",
+      "start_line": 16,
+      "end_line": 16,
+      "raw": "\n"
+    },
+    {
+      "id": "b000009",
+      "kind": "paragraph",
+      "start_line": 17,
+      "end_line": 17,
+      "raw": "Core를 하위 기반으로 사용하며 Core에서 앱·GUI·문서를 참조하지 않는다. 문서의 파일·SQLite 소유자는 iiFileProvider이고 픽셀·레이어·변환·합성·파일 형식 소유자는 iiSharedCanvas Native이다. 이미지 코덱과 ICC 변환은 iiImageCodec에 둔다. 계정·라이선스·서명된 업데이트·보안 저장소는 각 Native SDK를 사용한다.\n"
+    },
+    {
+      "id": "b000010",
       "kind": "blank",
       "start_line": 18,
       "end_line": 18,
       "raw": "\n"
     },
     {
-      "id": "b000009",
-      "kind": "paragraph",
-      "start_line": 19,
-      "end_line": 19,
-      "raw": "Core를 하위 기반으로 사용하며 Core에서 앱·GUI·문서를 참조하지 않는다. 문서의 파일·SQLite 소유자는 iiFileProvider이고 픽셀·레이어·변환·합성·파일 형식 소유자는 iiSharedCanvas Native이다. 이미지 코덱과 ICC 변환은 iiImageCodec에 둔다. 계정·라이선스·서명된 업데이트·보안 저장소는 각 Native SDK를 사용한다.\n"
-    },
-    {
-      "id": "b000010",
-      "kind": "blank",
-      "start_line": 20,
-      "end_line": 20,
-      "raw": "\n"
-    },
-    {
       "id": "b000011",
       "kind": "heading",
-      "start_line": 21,
-      "end_line": 21,
+      "start_line": 19,
+      "end_line": 19,
       "raw": "## 실행과 해제\n",
       "level": 2,
       "title": "실행과 해제"
@@ -150,57 +155,57 @@
     {
       "id": "b000012",
       "kind": "blank",
-      "start_line": 22,
-      "end_line": 22,
+      "start_line": 20,
+      "end_line": 20,
       "raw": "\n"
     },
     {
       "id": "b000013",
       "kind": "paragraph",
-      "start_line": 23,
-      "end_line": 23,
+      "start_line": 21,
+      "end_line": 21,
       "raw": "GUI 실행은 Core Application의 이벤트 루프를 엔진에 차용한다. 차용한 엔진을 종료할 때에는 자기 TaskScope만 닫고 공유 루프는 유지한다. 엔진 단독 생성자는 자신의 루프를 소유하며 함께 닫는다. 주 창·환경설정·새 캔버스 보조창은 하나의 Core 루프를 공유한다. 보조창 표시 콜백은 비동기적으로 도착하므로 `show()` 직후 마운트가 완료되었다고 가정하지 않는다.\n"
     },
     {
       "id": "b000014",
+      "kind": "blank",
+      "start_line": 22,
+      "end_line": 22,
+      "raw": "\n"
+    },
+    {
+      "id": "b000015",
+      "kind": "paragraph",
+      "start_line": 23,
+      "end_line": 23,
+      "raw": "HTTP·TCP·UDP·예약 작업은 Core 수명과 네이티브 iiNetwork에 연결한다. 서비스 결과는 약한 소유 참조와 작업 취소를 거쳐 전달하며 이미 해제된 뷰를 갱신하지 않는다. 파일 선택은 운영체제의 비동기 대화상자를 사용한다. 웹 이미지 가져오기는 HTTP(S), 16 MiB·15초·리디렉션 3회로 제한하며 대상 문서가 바뀌면 결과를 적용하지 않는다.\n"
+    },
+    {
+      "id": "b000016",
       "kind": "blank",
       "start_line": 24,
       "end_line": 24,
       "raw": "\n"
     },
     {
-      "id": "b000015",
+      "id": "b000017",
       "kind": "paragraph",
       "start_line": 25,
       "end_line": 25,
-      "raw": "HTTP·TCP·UDP·예약 작업은 Core 수명과 네이티브 iiNetwork에 연결한다. 서비스 결과는 약한 소유 참조와 작업 취소를 거쳐 전달하며 이미 해제된 뷰를 갱신하지 않는다. 파일 선택은 운영체제의 비동기 대화상자를 사용한다. 웹 이미지 가져오기는 HTTP(S), 16 MiB·15초·리디렉션 3회로 제한하며 대상 문서가 바뀌면 결과를 적용하지 않는다.\n"
+      "raw": "LVUI는 중첩된 View와 바인딩 선언을 빌드 시 C++23으로 생성한다. 백엔드를 구성한 뒤 위젯을 생성하여 같은 목록·색상 모델을 주입한다. `vm.method`는 지연 콜백 참조이고 `vm.method()`는 호출이다. Core Observable과 위젯 BindingScope가 변경 통지와 구독 해제를 담당한다.\n"
     },
     {
-      "id": "b000016",
+      "id": "b000018",
       "kind": "blank",
       "start_line": 26,
       "end_line": 26,
       "raw": "\n"
     },
     {
-      "id": "b000017",
-      "kind": "paragraph",
-      "start_line": 27,
-      "end_line": 27,
-      "raw": "LVUI는 중첩된 View와 바인딩 선언을 빌드 시 C++23으로 생성한다. 백엔드를 구성한 뒤 위젯을 생성하여 같은 목록·색상 모델을 주입한다. `vm.method`는 지연 콜백 참조이고 `vm.method()`는 호출이다. Core Observable과 위젯 BindingScope가 변경 통지와 구독 해제를 담당한다.\n"
-    },
-    {
-      "id": "b000018",
-      "kind": "blank",
-      "start_line": 28,
-      "end_line": 28,
-      "raw": "\n"
-    },
-    {
       "id": "b000019",
       "kind": "heading",
-      "start_line": 29,
-      "end_line": 29,
+      "start_line": 27,
+      "end_line": 27,
       "raw": "## 문서와 편집\n",
       "level": 2,
       "title": "문서와 편집"
@@ -208,71 +213,71 @@
     {
       "id": "b000020",
       "kind": "blank",
-      "start_line": 30,
-      "end_line": 30,
+      "start_line": 28,
+      "end_line": 28,
       "raw": "\n"
     },
     {
       "id": "b000021",
       "kind": "paragraph",
-      "start_line": 31,
-      "end_line": 31,
+      "start_line": 29,
+      "end_line": 29,
       "raw": "완성된 스트로크 하나는 문서 변경 하나이다. 미리보기 중 취소·포커스 상실·잘못된 브러시는 이전 픽셀과 캔버스 범위를 복원한다. Congregation은 유한 캔버스를 사용한다. 화면 이동·확대·레이어 선택·한 픽셀 조회·브러시 설정은 문서 리비전·dirty·저장을 바꾸지 않는다.\n"
     },
     {
       "id": "b000022",
+      "kind": "blank",
+      "start_line": 30,
+      "end_line": 30,
+      "raw": "\n"
+    },
+    {
+      "id": "b000023",
+      "kind": "paragraph",
+      "start_line": 31,
+      "end_line": 31,
+      "raw": "저장 파일은 이식 가능한 정규 `.iisc`이며 작업 복구용 SQLite는 앱의 관리 디렉터리에 별도로 둔다. 복구본을 열어도 내부 파일을 사용자의 저장 대상 경로로 설정하지 않는다. 이전 `.vrc`는 확인 가능한 개별 레이어·도형·텍스트를 이행하며 알 수 없는 개체·잘못된 식별자·누락 데이터는 원본 변경 없이 거부한다.\n"
+    },
+    {
+      "id": "b000024",
       "kind": "blank",
       "start_line": 32,
       "end_line": 32,
       "raw": "\n"
     },
     {
-      "id": "b000023",
+      "id": "b000025",
       "kind": "paragraph",
       "start_line": 33,
       "end_line": 33,
-      "raw": "저장 파일은 이식 가능한 정규 `.iisc`이며 작업 복구용 SQLite는 앱의 관리 디렉터리에 별도로 둔다. 복구본을 열어도 내부 파일을 사용자의 저장 대상 경로로 설정하지 않는다. 이전 `.vrc`는 확인 가능한 개별 레이어·도형·텍스트를 이행하며 알 수 없는 개체·잘못된 식별자·누락 데이터는 원본 변경 없이 거부한다.\n"
+      "raw": "협업 프로토콜 2는 참가자마다 초기 연결에서 한 번만 정규 IISC 체크포인트를 읽는다. 새 참가자가 도착하면 호스트의 작업 파일에 확정된 리비전에서 초기본을 얻는다. 연결이 수립된 참가자에게는 `CanvasSession`이 오름차순 리비전과 정확한 편집 이벤트를 전달한다. 프로필·초대·참가자 알림은 문서 리비전을 바꾸지 않는다.\n"
     },
     {
-      "id": "b000024",
+      "id": "b000026",
       "kind": "blank",
       "start_line": 34,
       "end_line": 34,
       "raw": "\n"
     },
     {
-      "id": "b000025",
+      "id": "b000027",
       "kind": "paragraph",
       "start_line": 35,
       "end_line": 35,
-      "raw": "협업 프로토콜 2는 참가자마다 초기 연결에서 한 번만 정규 IISC 체크포인트를 읽는다. 새 참가자가 도착하면 호스트의 작업 파일에 확정된 리비전에서 초기본을 얻는다. 연결이 수립된 참가자에게는 `CanvasSession`이 오름차순 리비전과 정확한 편집 이벤트를 전달한다. 프로필·초대·참가자 알림은 문서 리비전을 바꾸지 않는다.\n"
+      "raw": "빌드와 실행 증거는 [BUILD.md](BUILD.md), [NATIVE_VERIFICATION.md](NATIVE_VERIFICATION.md)에 있다. 세부 제품 계약은 [NATIVE_RUNTIME.md](NATIVE_RUNTIME.md)에 있다.\n"
     },
     {
-      "id": "b000026",
+      "id": "b000028",
       "kind": "blank",
       "start_line": 36,
       "end_line": 36,
       "raw": "\n"
     },
     {
-      "id": "b000027",
-      "kind": "paragraph",
-      "start_line": 37,
-      "end_line": 37,
-      "raw": "빌드와 실행 증거는 [BUILD.md](BUILD.md), [NATIVE_VERIFICATION.md](NATIVE_VERIFICATION.md)에 있다. 세부 제품 계약은 [NATIVE_RUNTIME.md](NATIVE_RUNTIME.md)에 있다.\n"
-    },
-    {
-      "id": "b000028",
-      "kind": "blank",
-      "start_line": 38,
-      "end_line": 38,
-      "raw": "\n"
-    },
-    {
       "id": "b000029",
       "kind": "heading",
-      "start_line": 39,
-      "end_line": 39,
+      "start_line": 37,
+      "end_line": 37,
       "raw": "### 런타임의 문서 변경\n",
       "level": 3,
       "title": "런타임의 문서 변경"
@@ -280,43 +285,43 @@
     {
       "id": "b000030",
       "kind": "blank",
-      "start_line": 40,
-      "end_line": 40,
+      "start_line": 38,
+      "end_line": 38,
       "raw": "\n"
     },
     {
       "id": "b000031",
       "kind": "paragraph",
-      "start_line": 41,
-      "end_line": 41,
+      "start_line": 39,
+      "end_line": 39,
       "raw": "iiSharedCanvas Native 0.35.41의 편집 이벤트에는 바뀐 레이어 레코드와 배치, 프레임 소유 키, 자산, 아트보드·오디오·타이밍, 64×64 래스터 타일과 청크 생성·삭제를 기록한다. 새 미디어에는 해당 자산을 포함한다. Undo/Redo 스택은 영역 저널 또는 순방향·역방향 이벤트를 사용한다. 수신 측은 작업 파일 쓰기에 성공한 후 이벤트와 리비전을 확정한다. 같은 문서 영역의 편집은 수신자의 레이어 선택과 선택 마스크를 유지한다. 캔버스 범위가 바뀌어 맞지 않게 된 선택 마스크는 이력에 보관한다.\n"
     },
     {
       "id": "b000032",
+      "kind": "blank",
+      "start_line": 40,
+      "end_line": 40,
+      "raw": "\n"
+    },
+    {
+      "id": "b000033",
+      "kind": "paragraph",
+      "start_line": 41,
+      "end_line": 41,
+      "raw": "캔버스는 변경 전후의 레이어 위치·참조·클리핑을 반영해 영향을 받는 프레임과 타일을 무효화한다. 타임라인은 해당 레이어의 프리뷰와 행을 갱신하며 유지되는 프리뷰를 다시 렌더링하지 않는다. 목록, 타이밍 및 캔버스 크기 바인딩은 해당 속성이 바뀌었을 때 통지한다. 문서 초기화에는 새 캔버스, 다른 파일 열기, 협업 합류가 포함된다.\n"
+    },
+    {
+      "id": "b000034",
       "kind": "blank",
       "start_line": 42,
       "end_line": 42,
       "raw": "\n"
     },
     {
-      "id": "b000033",
-      "kind": "paragraph",
-      "start_line": 43,
-      "end_line": 43,
-      "raw": "캔버스는 변경 전후의 레이어 위치·참조·클리핑을 반영해 영향을 받는 프레임과 타일을 무효화한다. 타임라인은 해당 레이어의 프리뷰와 행을 갱신하며 유지되는 프리뷰를 다시 렌더링하지 않는다. 목록, 타이밍 및 캔버스 크기 바인딩은 해당 속성이 바뀌었을 때 통지한다. 문서 초기화에는 새 캔버스, 다른 파일 열기, 협업 합류가 포함된다.\n"
-    },
-    {
-      "id": "b000034",
-      "kind": "blank",
-      "start_line": 44,
-      "end_line": 44,
-      "raw": "\n"
-    },
-    {
       "id": "b000035",
       "kind": "heading",
-      "start_line": 45,
-      "end_line": 45,
+      "start_line": 43,
+      "end_line": 43,
       "raw": "### 협업 전송과 실패 복구\n",
       "level": 3,
       "title": "협업 전송과 실패 복구"
@@ -324,29 +329,29 @@
     {
       "id": "b000036",
       "kind": "blank",
-      "start_line": 46,
-      "end_line": 46,
+      "start_line": 44,
+      "end_line": 44,
       "raw": "\n"
     },
     {
       "id": "b000037",
       "kind": "paragraph",
-      "start_line": 47,
-      "end_line": 47,
+      "start_line": 45,
+      "end_line": 45,
       "raw": "초기본 뒤의 모든 이벤트는 참가자별 송신 대기열에서 순서대로 처리한다. 참가자는 초기본 적용이 완료된 뒤부터 편집을 제출할 수 있다. 클라이언트의 다음 편집은 현재 편집에 대한 호스트의 정확한 확인을 기다린다. 송신·재시도 예산을 넘기거나 동일 기준 리비전에서 경쟁하는 편집이 발생하면 해당 연결에 오류를 알리고 로컬 복구 파일을 유지한다. 저장이 거부되거나 실패하면 문서·선택·Undo/Redo 위치와 협업 리비전을 보존한다.\n"
     },
     {
       "id": "b000038",
       "kind": "blank",
-      "start_line": 48,
-      "end_line": 48,
+      "start_line": 46,
+      "end_line": 46,
       "raw": "\n"
     },
     {
       "id": "b000039",
       "kind": "paragraph",
-      "start_line": 49,
-      "end_line": 49,
+      "start_line": 47,
+      "end_line": 47,
       "raw": "자동 검사는 로컬 TCP에서 초기 동기화, 런타임 변경 순서, 호스트 및 게스트 편집과 이력, 프로필 갱신, 늦은 합류, 잘린 이벤트와 저장 실패 복구를 다룬다.\n"
     }
   ],
@@ -373,7 +378,7 @@
       "level": 2,
       "title": "실행과 해제",
       "anchor": "실행과-해제",
-      "start_line": 21
+      "start_line": 19
     },
     {
       "block_id": "b000019",
@@ -381,7 +386,7 @@
       "level": 2,
       "title": "문서와 편집",
       "anchor": "문서와-편집",
-      "start_line": 29
+      "start_line": 27
     },
     {
       "block_id": "b000029",
@@ -389,7 +394,7 @@
       "level": 3,
       "title": "런타임의 문서 변경",
       "anchor": "런타임의-문서-변경",
-      "start_line": 39
+      "start_line": 37
     },
     {
       "block_id": "b000035",
@@ -397,35 +402,35 @@
       "level": 3,
       "title": "협업 전송과 실패 복구",
       "anchor": "협업-전송과-실패-복구",
-      "start_line": 45
+      "start_line": 43
     }
   ],
   "indexes": {
     "directive_candidates": [
       {
         "block_id": "b000009",
-        "line": 19,
+        "line": 17,
         "text": "Core를 하위 기반으로 사용하며 Core에서 앱·GUI·문서를 참조하지 않는다. 문서의 파일·SQLite 소유자는 iiFileProvider이고 픽셀·레이어·변환·합성·파일 형식 소유자는 iiSharedCanvas Native이다. 이미지 코덱과 ICC 변환은 iiImageCodec에 둔다. 계정·라이선스·서명된 업데이트·보안 저장소는 각 Native SDK를 사용한다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000013",
-        "line": 23,
+        "line": 21,
         "text": "GUI 실행은 Core Application의 이벤트 루프를 엔진에 차용한다. 차용한 엔진을 종료할 때에는 자기 TaskScope만 닫고 공유 루프는 유지한다. 엔진 단독 생성자는 자신의 루프를 소유하며 함께 닫는다. 주 창·환경설정·새 캔버스 보조창은 하나의 Core 루프를 공유한다. 보조창 표시 콜백은 비동기적으로 도착하므로 `show()` 직후 마운트가 완료되었다고 가정하지 않는다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000015",
-        "line": 25,
+        "line": 23,
         "text": "HTTP·TCP·UDP·예약 작업은 Core 수명과 네이티브 iiNetwork에 연결한다. 서비스 결과는 약한 소유 참조와 작업 취소를 거쳐 전달하며 이미 해제된 뷰를 갱신하지 않는다. 파일 선택은 운영체제의 비동기 대화상자를 사용한다. 웹 이미지 가져오기는 HTTP(S), 16 MiB·15초·리디렉션 3회로 제한하며 대상 문서가 바뀌면 결과를 적용하지 않는다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000023",
-        "line": 33,
+        "line": 31,
         "text": "저장 파일은 이식 가능한 정규 `.iisc`이며 작업 복구용 SQLite는 앱의 관리 디렉터리에 별도로 둔다. 복구본을 열어도 내부 파일을 사용자의 저장 대상 경로로 설정하지 않는다. 이전 `.vrc`는 확인 가능한 개별 레이어·도형·텍스트를 이행하며 알 수 없는 개체·잘못된 식별자·누락 데이터는 원본 변경 없이 거부한다.",
         "basis": "lexical_match",
         "context": "paragraph"
@@ -441,53 +446,7 @@
         "line": 3
       }
     ],
-    "tables": [
-      {
-        "block_id": "b000007",
-        "columns": [
-          "소유자",
-          "책임"
-        ],
-        "rows": [
-          [
-            "`ApplicationEngine`",
-            "소유 또는 차용한 Core EventLoop, TaskScope, 시작·종료와 제품 서비스 수명"
-          ],
-          [
-            "`CanvasDocument`, `Palette`",
-            "타입이 있는 QueryPort, 브러시·압력·도구·팔레트 상태"
-          ],
-          [
-            "`CanvasSession`, `NearbyDiscovery`",
-            "TCP 협업, 정규 문서·기준 리비전, 멤버·초대와 LAN 탐색"
-          ],
-          [
-            "`Preferences`, `RecentCanvas`",
-            "설정 이행·원자적 저장, 복구 경로 검증과 이전 컨테이너 해석"
-          ],
-          [
-            "`LicenseService`",
-            "라이선스 검증 정책, 보안 저장소 복원·삭제·재시도"
-          ],
-          [
-            "`EditorBackend`",
-            "LVUI 스코프가 소유하는 Core Observable 값, UI 명령과 목록·색상 모델"
-          ],
-          [
-            "`Artwork`",
-            "제품 도구와 실행 취소 정책, SharedCanvas 문서 명령"
-          ],
-          [
-            "`CanvasView`",
-            "문서 좌표와 화면 좌표, 보이는 타일·입력·선택 표시"
-          ],
-          [
-            "`State`",
-            "주 창·보조창, 메뉴·대화상자와 서비스 결과 연결"
-          ]
-        ]
-      }
-    ]
+    "tables": []
   },
   "provenance": {
     "generator": "codex",

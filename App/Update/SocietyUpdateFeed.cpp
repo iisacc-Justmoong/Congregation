@@ -21,7 +21,7 @@ SocietyUpdateFeed::SocietyUpdateFeed(ii::runtime::EventLoop& loop, std::string d
 SocietyUpdateFeed::~SocietyUpdateFeed() { state_->alive = false; ++state_->generation; }
 void SocietyUpdateFeed::cancel() noexcept { ++state_->generation; }
 void SocietyUpdateFeed::request(std::string product, std::string platform, std::string action,
-                                std::string version, std::string id, Completion done) {
+                                std::string version, std::string base, std::string id, Completion done) {
     auto state=state_;
     const auto revision=++state->generation;
     if(product!="congregation" || state->device.size()!=64 || !state->socket.is_absolute()) {
@@ -31,6 +31,7 @@ void SocietyUpdateFeed::request(std::string product, std::string platform, std::
         {"appId",Value("com.iisacc.congregation.painter")},{"deviceId",Value(state->device)},
         {"requestId",Value(id)},{"platformKey",Value(platform)},{"action",Value(action)}};
     input.emplace(action=="check" ? "currentVersion" : "version",Value(version));
+    if(!base.empty()) { input.emplace("deltaFrom",Value(base)); input.emplace("deltaFormat",Value("iiudlt1")); }
     auto body=json(Value(std::move(input))); auto path=state->socket; auto sender=state->sender;
     std::weak_ptr<SocietyUpdateFeed::State> weak=state;
     auto completion=std::make_shared<Completion>(std::move(done));
@@ -53,9 +54,13 @@ void SocietyUpdateFeed::request(std::string product, std::string platform, std::
     } catch(const std::exception&) { (*completion)(std::nullopt,"Society update service unavailable"); }
 }
 void SocietyUpdateFeed::check(std::string product,std::string platform,std::string current,Completion done) {
-    request(std::move(product),std::move(platform),"check",std::move(current),uuid(),std::move(done));
+    request(std::move(product),std::move(platform),"check",std::move(current),{},uuid(),std::move(done));
 }
 void SocietyUpdateFeed::grant(std::string product,std::string platform,std::string version,std::string id,Completion done) {
-    request(std::move(product),std::move(platform),"grant",std::move(version),std::move(id),std::move(done));
+    request(std::move(product),std::move(platform),"grant",std::move(version),{},std::move(id),std::move(done));
+}
+void SocietyUpdateFeed::grantIncremental(std::string product,std::string platform,std::string version,
+                                         std::string base,std::string id,Completion done) {
+    request(std::move(product),std::move(platform),"grant",std::move(version),std::move(base),std::move(id),std::move(done));
 }
 }

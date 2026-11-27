@@ -4,17 +4,15 @@ Congregation의 실행 소스는 도메인별 `App/`에 있으며 [소스 구조
 
 ## 소유 관계
 
-| 소유자 | 책임 |
-| --- | --- |
-| `ApplicationEngine` | 소유 또는 차용한 Core EventLoop, TaskScope, 시작·종료와 제품 서비스 수명 |
-| `CanvasDocument`, `Palette` | 타입이 있는 QueryPort, 브러시·압력·도구·팔레트 상태 |
-| `CanvasSession`, `NearbyDiscovery` | TCP 협업, 정규 문서·기준 리비전, 멤버·초대와 LAN 탐색 |
-| `Preferences`, `RecentCanvas` | 설정 이행·원자적 저장, 복구 경로 검증과 이전 컨테이너 해석 |
-| `LicenseService` | 라이선스 검증 정책, 보안 저장소 복원·삭제·재시도 |
-| `EditorBackend` | LVUI 스코프가 소유하는 Core Observable 값, UI 명령과 목록·색상 모델 |
-| `Artwork` | 제품 도구와 실행 취소 정책, SharedCanvas 문서 명령 |
-| `CanvasView` | 문서 좌표와 화면 좌표, 보이는 타일·입력·선택 표시 |
-| `State` | 주 창·보조창, 메뉴·대화상자와 서비스 결과 연결 |
+- 소유자: `ApplicationEngine`; 책임: 소유 또는 차용한 Core EventLoop, TaskScope, 시작·종료와 제품 서비스 수명
+- 소유자: `CanvasDocument`, `Palette`; 책임: 타입이 있는 QueryPort, 브러시·압력·도구·팔레트 상태
+- 소유자: `CanvasSession`, `NearbyDiscovery`; 책임: TCP 협업, 정규 문서·기준 리비전, 멤버·초대와 LAN 탐색
+- 소유자: `Preferences`, `RecentCanvas`; 책임: 설정 이행·원자적 저장, 복구 경로 검증과 이전 컨테이너 해석
+- 소유자: `LicenseService`; 책임: 라이선스 검증 정책, 보안 저장소 복원·삭제·재시도
+- 소유자: `EditorBackend`; 책임: LVUI 스코프가 소유하는 Core Observable 값, UI 명령과 목록·색상 모델
+- 소유자: `Artwork`; 책임: 제품 도구와 실행 취소 정책, SharedCanvas 문서 명령
+- 소유자: `CanvasView`; 책임: 문서 좌표와 화면 좌표, 보이는 타일·입력·선택 표시
+- 소유자: `State`; 책임: 주 창·보조창, 메뉴·대화상자와 서비스 결과 연결
 
 Core를 하위 기반으로 사용하며 Core에서 앱·GUI·문서를 참조하지 않는다. 문서의 파일·SQLite 소유자는 iiFileProvider이고 픽셀·레이어·변환·합성·파일 형식 소유자는 iiSharedCanvas Native이다. 이미지 코덱과 ICC 변환은 iiImageCodec에 둔다. 계정·라이선스·서명된 업데이트·보안 저장소는 각 Native SDK를 사용한다.
 

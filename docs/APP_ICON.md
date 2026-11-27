@@ -24,14 +24,12 @@ macOS에서는 ICNS도 앱의 링크 의존성으로 등록한다. 아이콘만 
 
 ## 플랫폼 연결
 
-| 대상 | 리소스와 연결 |
-| --- | --- |
-| 공통 PNG | `resources/AppIcon/Congregation.png`, 1024×1024 불투명 RGB8 |
-| macOS 앱 | `resources/Appicon.icns`를 번들의 `Contents/Resources/Appicon.icns`에 복사하고 `CFBundleIconFile`로 지정 |
-| macOS 자산 카탈로그 | `packaging/macos/Congregation.xcassets/AppIcon.appiconset`의 1×/2× 10개 슬롯과 1024px 마스터 |
-| Windows 실행 파일 | `cmake/AppIcon.cmake`가 ICO를 참조하는 RC를 구성하고 현재 앱 타깃에 포함 |
-| Windows ICO | `resources/Appicon.ico`, 16/24/32/48/64/128/256px의 불투명 RGBA PNG 7개 |
-| Linux 빌드 리소스 | `resources/AppIcon/Congregation.png`를 실행 파일 옆 `resources/`로 복사. 시스템 아이콘 테마에 설치하는 작업은 별도 패키징 단계 |
+- 대상: 공통 PNG; 리소스와 연결: `resources/AppIcon/Congregation.png`, 1024×1024 불투명 RGB8
+- 대상: macOS 앱; 리소스와 연결: `resources/Appicon.icns`를 번들의 `Contents/Resources/Appicon.icns`에 복사하고 `CFBundleIconFile`로 지정
+- 대상: macOS 자산 카탈로그; 리소스와 연결: `packaging/macos/Congregation.xcassets/AppIcon.appiconset`의 1×/2× 10개 슬롯과 1024px 마스터
+- 대상: Windows 실행 파일; 리소스와 연결: `cmake/AppIcon.cmake`가 ICO를 참조하는 RC를 구성하고 현재 앱 타깃에 포함
+- 대상: Windows ICO; 리소스와 연결: `resources/Appicon.ico`, 16/24/32/48/64/128/256px의 불투명 RGBA PNG 7개
+- 대상: Linux 빌드 리소스; 리소스와 연결: `resources/AppIcon/Congregation.png`를 실행 파일 옆 `resources/`로 복사. 시스템 아이콘 테마에 설치하는 작업은 별도 패키징 단계
 
 `resources/AppIcon/manifest.json`은 편집 입력과 파생 파일의 해시를 기록한다. `tests/test_app_icon.py`는 PNG 형식·크기·불투명성, SVG의 벡터 및 정사각 배경, 실제 Illustrator 파일, 자산 카탈로그의 모든 슬롯, ICNS의 1024px 마스터, ICO의 모든 이미지, 해시 일치와 macOS 빌드 번들의 실제 아이콘을 검사한다.
 

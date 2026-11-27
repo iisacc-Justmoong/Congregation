@@ -14,6 +14,7 @@
 #include "Document/SelectedContent.h"
 #include "Timeline/TimelineModel.h"
 #include "Workspace/InspectorSegments.h"
+#include "Workspace/GlobalApplicationMenu.h"
 #include <Agent/WorkspaceAgentClient.h>
 
 namespace congregation::ui
@@ -63,6 +64,10 @@ enum class Action
     open_new_layer_menu,
     duplicate_layer,
     delete_layer,
+    create_layer_mask,
+    create_clipping_mask,
+    toggle_clipping_mask,
+    delete_timeline_target,
     brush,
     eraser,
     line,
@@ -128,6 +133,22 @@ class EditorBackend
     std::function<ii::core::Result<void>()> titlebar_drag;
     std::function<void(std::string)> agent_submit;
     std::function<void()> agent_present, agent_dismiss;
+    // Open the selected global menu at its titlebar control.
+    std::function<void(const std::string&)> global_menu_open;
+    GlobalApplicationMenu global_menu;
+    ii::core::Observable<std::vector<GlobalApplicationMenu::Entry>>& global_menu_heads = global_menu.heads;
+    ii::core::Observable<std::vector<GlobalApplicationMenu::Entry>>& global_menu_rows = global_menu.rows;
+    ii::core::Observable<std::vector<GlobalApplicationMenu::Entry>>& global_menu_active_rows = global_menu.active_rows;
+    ii::core::Observable<bool> global_menu_visible{false}, global_menu_compact{false};
+    // Each menu owns its transient item generation independently in this window.
+    MenuContentLifetime shape_menu_content, color_actions_content,
+        new_layer_menu_content, layer_menu_content, avatar_menu_content;
+    // Mount the selected category only for the opened popup generation.
+    void global_menu_opened() { global_menu.opened(); }
+    // Retire nested menu content before releasing the top-level item generation.
+    void global_menu_closed() { global_menu.closed(); }
+    // On compact windows, expose the same categories through a single button.
+    void open_compact_global_menu() { global_menu.show_all(); if (global_menu_open) global_menu_open({}); }
     void set_parameter(native::ToolParameter, double);
     void set_parameter_normalized(native::ToolParameter, double);
     void step_parameter(native::ToolParameter, int);
@@ -181,7 +202,7 @@ class EditorBackend
     void choose_tool_rulers() { select_tool("rulers"); }
     void choose_preset();
     void save_parameters() { send(Action::save_tool_settings); }
-    ii::core::Observable<std::string> status{"Ready"}, title{"Untitled"}, tool{"Brush"},
+    ii::core::Observable<std::string> status{"Ready"}, notification_message{""}, title{"Untitled"}, tool{"Brush"},
         zoom{"100%"}, account_status{"Open Society to check your Congregation license."}, text_value{"Text"}, session_address{""},
         display_name{"Guest"}, update_status{""}, account_email{"Not connected"}, agent_prompt{""}, agent_status{"Society workspace"}, agent_response{""},
         account_title{"Connect to Society"}, account_description{"Sign in to Society to verify your Congregation license."},
@@ -192,7 +213,7 @@ class EditorBackend
         start_recent{false}, discover{true}, pressure_enabled{true}, agent_busy{false},
         layer_controls{false}, chrome_visible{true}, custom_titlebar_visible{false}, native_titlebar_controls{false}, client_titlebar_controls{false}, general_visible{true}, profile_visible{false}, members_visible{false},
         start_new{true}, can_invite{false}, wand_contiguous{true}, wand_current_layer{false}, clone_aligned{true}, clone_current_layer{true},
-        fill_contiguous{true}, fill_current_layer{false}, fill_target_current{false}, fill_preserve_alpha{false}, fill_antialias{false}, quick_mask_mode{false}, selection_antialias{true}, crop_destructive{false}, polygon_center{false}, polygon_fill{true}, polygon_outline{false};
+        fill_contiguous{true}, fill_current_layer{false}, fill_target_current{false}, fill_preserve_alpha{false}, fill_antialias{false}, quick_mask_mode{false}, layer_mask_editing{false}, selection_antialias{true}, crop_destructive{false}, polygon_center{false}, polygon_fill{true}, polygon_outline{false};
     ii::core::Observable<double> brush_size{64}, opacity{1}, flow{.9}, hardness{.85}, spacing{.12},
         spacing_pixels{0}, stabilizer{.18}, pressure_min{0}, pressure_mid{.5}, pressure_max{1}, wand_tolerance{0}, fill_tolerance{0}, selection_feather{0}, magnetic_radius{12}, polygon_rotation{0}, polygon_stroke_width{1}, polygon_opacity{1};
     ii::core::Observable<double> brush_size_limit{native::ToolSettings::spec(native::ToolParameter::size).maximum};
@@ -221,6 +242,8 @@ class EditorBackend
     void activate_member(std::size_t, const lvui::ListEntry& value) { select_member(value.key); }
     std::function<void(Action)> perform;
     std::function<void(std::string)> selected, member_selected;
+    // Request selection of a specific layer's mask through the product model.
+    std::function<void(std::string)> mask_selected;
     std::function<void(std::string, std::string)> renamed;
     std::function<void(std::string, std::string, std::string)> moved;
     std::function<void(std::string, bool)> checked;
@@ -322,6 +345,12 @@ class EditorBackend
     void add_layer() { send(Action::add_layer); }
     void duplicate_layer() { send(Action::duplicate_layer); }
     void delete_layer() { send(Action::delete_layer); }
+    // Route mask creation and selection through the document owner.
+    void create_layer_mask() { send(Action::create_layer_mask); }
+    // Toggle clipping for the selected layer from the timeline button.
+    void toggle_clipping_mask() { send(Action::toggle_clipping_mask); }
+    // Delete the selected mask or layer according to the active edit target.
+    void delete_timeline_target() { send(Action::delete_timeline_target); }
     void brush() { send(Action::brush); }
     void eraser() { send(Action::eraser); }
     void line() { send(Action::line); }
@@ -377,6 +406,11 @@ class EditorBackend
     void select_layer(std::string key)
     {
         invoke(selected, std::move(key));
+    }
+    // The row's mask button selects the mask while retaining its owner layer.
+    void select_layer_mask(std::string key)
+    {
+        invoke(mask_selected, std::move(key));
     }
     void rename_layer(std::string key, std::string text)
     {

@@ -1,0 +1,122 @@
+{
+  "format": "iisacc.agent-document",
+  "schema_version": 1,
+  "document_id": "urn:iisacc:document:f5d7b89e0e682046c43c4b9ba740958e7a49fc6c9cc9505a246dcdb1eef1c95f",
+  "project": {
+    "id": "urn:iisacc:project:Product%2FCongregation",
+    "name": "Congregation",
+    "root": "Product/Congregation",
+    "kind": "application"
+  },
+  "source": {
+    "path": "docs/BetaAppIcons.md",
+    "sha256": "9d72f379cbd85a143769806e1256c252643d33c5a3f2ade263013190fa204826",
+    "bytes": 1352,
+    "line_count": 22,
+    "encoding": "utf-8",
+    "language": "ko"
+  },
+  "document": {
+    "title": "Congregation 베타 앱 아이콘",
+    "role": "guide",
+    "authority": "markdown_source"
+  },
+  "blocks": [
+    {
+      "id": "b000001",
+      "kind": "heading",
+      "start_line": 1,
+      "end_line": 1,
+      "raw": "# Congregation 베타 앱 아이콘\n",
+      "level": 1,
+      "title": "Congregation 베타 앱 아이콘"
+    },
+    {
+      "id": "b000002",
+      "kind": "blank",
+      "start_line": 2,
+      "end_line": 2,
+      "raw": "\n"
+    },
+    {
+      "id": "b000003",
+      "kind": "paragraph",
+      "start_line": 3,
+      "end_line": 6,
+      "raw": "베타 아이콘은 정식 아이콘을 대체하지 않는 별도 빌드 입력이다. 원본 시안은\n`resources/AppIcon/Beta/Congregation-beta-concept.png`, 플랫폼별 결과는\n`resources/AppIcon/Beta/generated/`에 둔다. 시안은 기존 아이콘을 바탕으로\n이미지 생성 도구가 다시 그린 것이므로 원본 벡터와 선·비율이 완전히 같지는 않다.\n"
+    },
+    {
+      "id": "b000004",
+      "kind": "blank",
+      "start_line": 7,
+      "end_line": 7,
+      "raw": "\n"
+    },
+    {
+      "id": "b000005",
+      "kind": "paragraph",
+      "start_line": 8,
+      "end_line": 10,
+      "raw": "선택 디렉터리에는 `common/Congregation.png`, `macos/Appicon.icns`,\n`windows/Appicon.ico`와 원본·결과 SHA-256을 기록한 `manifest.json`이 필요하다.\n베타 구성의 예시는 다음과 같다.\n"
+    },
+    {
+      "id": "b000006",
+      "kind": "blank",
+      "start_line": 11,
+      "end_line": 11,
+      "raw": "\n"
+    },
+    {
+      "id": "b000007",
+      "kind": "fenced_code",
+      "start_line": 12,
+      "end_line": 16,
+      "raw": "```sh\ncmake -S . -B build -DCONGREGATION_APP_ICON_VARIANT_DIRECTORY=\"$PWD/resources/AppIcon/Beta/generated\"\ncmake --build build --config Release --target Congregation\nctest --test-dir build -C Release -R 'Congregation.(app_icon|beta_app_icon)' --output-on-failure\n```\n",
+      "language": "sh",
+      "code": "cmake -S . -B build -DCONGREGATION_APP_ICON_VARIANT_DIRECTORY=\"$PWD/resources/AppIcon/Beta/generated\"\ncmake --build build --config Release --target Congregation\nctest --test-dir build -C Release -R 'Congregation.(app_icon|beta_app_icon)' --output-on-failure\n",
+      "closed": true
+    },
+    {
+      "id": "b000008",
+      "kind": "blank",
+      "start_line": 17,
+      "end_line": 17,
+      "raw": "\n"
+    },
+    {
+      "id": "b000009",
+      "kind": "paragraph",
+      "start_line": 18,
+      "end_line": 22,
+      "raw": "`CONGREGATION_APP_ICON_VARIANT_DIRECTORY`를 지정하지 않은 새 구성은 기존 정식\n아이콘을 사용한다. 기존 캐시에서 정식 아이콘으로 돌아가려면 구성할 때\n`-U CONGREGATION_APP_ICON_VARIANT_DIRECTORY`를 사용한다. 선택한 세트는\nmacOS 번들과 Windows 실행 파일 리소스에 적용된다. 패키지 서명, Apple 공증,\nMicrosoft Store 제출은 아이콘 선택과 별도로 검증한다.\n"
+    }
+  ],
+  "outline": [
+    {
+      "block_id": "b000001",
+      "parent_id": null,
+      "level": 1,
+      "title": "Congregation 베타 앱 아이콘",
+      "anchor": "congregation-베타-앱-아이콘",
+      "start_line": 1
+    }
+  ],
+  "indexes": {
+    "directive_candidates": [],
+    "commands": [
+      {
+        "block_id": "b000007",
+        "language": "sh",
+        "code": "cmake -S . -B build -DCONGREGATION_APP_ICON_VARIANT_DIRECTORY=\"$PWD/resources/AppIcon/Beta/generated\"\ncmake --build build --config Release --target Congregation\nctest --test-dir build -C Release -R 'Congregation.(app_icon|beta_app_icon)' --output-on-failure\n"
+      }
+    ],
+    "links": [],
+    "tables": []
+  },
+  "provenance": {
+    "generator": "workspace-docs",
+    "version": "1.0.0",
+    "profile": "lossless-blocks-v1",
+    "derived": true
+  }
+}

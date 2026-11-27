@@ -6,6 +6,7 @@
 #include "CanvasToolBindings.h"
 #include "ChildWindowGeneration.h"
 #include "Workspace/EditorBackend.h"
+#include "Workspace/ErrorNotificationQueue.h"
 #include "Workspace/ToolPreferences.h"
 #include "Shared/EditorLayout.h"
 #include "Shared/ScopeExit.h"
@@ -26,6 +27,7 @@
 #include <Collaboration/CanvasCollaboration.h>
 #include <Collaboration/NearbyDiscovery.h>
 #include <Agent/WorkspaceAgentClient.h>
+#include <Agent/MaskAgent.h>
 #include <iiGUI>
 #include <iiVisualCodec>
 #include <iiUpdateManager>
@@ -201,6 +203,7 @@ struct State final : std::enable_shared_from_this<State>
     ii::core::ObservableSubscription ruler_visibility_subscription;
     ui::EditorBackend* main = nullptr;
     ui::EditorBackend* secondary = nullptr;
+    ui::ErrorNotificationQueue error_notifications;
     AsyncLicenseService license;
     std::unique_ptr<SocietyUpdateFeed> update_feed;
     iisacc::updates::native::UpdateManager updater;
@@ -209,7 +212,7 @@ struct State final : std::enable_shared_from_this<State>
     NearbyDiscovery discovery;
     CanvasSession session;
     std::unique_ptr<CanvasCollaboration> collaboration;
-    ii::runtime::TaskToken deadline, notice_deadline, airbrush_timer, startup_retry, first_presentation_fallback;
+    ii::runtime::TaskToken deadline, airbrush_timer, startup_retry, first_presentation_fallback;
     std::uint64_t airbrush_timer_generation = 0;
     std::shared_ptr<ToolSettings> tool_settings = std::make_shared<ToolSettings>();
     std::shared_ptr<TimelineModel> timeline_model = std::make_shared<TimelineModel>();
@@ -273,19 +276,19 @@ struct State final : std::enable_shared_from_this<State>
             }
             startup_pending=false;
             storage_error=pixels.error().message;
-            status(storage_error);
+            report_error(storage_error);
             return;
         }
         const auto definition=startup_canvas_definition(*pixels);
         if (!definition) {
-            startup_pending=false;storage_error=definition.error();status(storage_error);return;
+            startup_pending=false;storage_error=definition.error();report_error(storage_error);return;
         }
         const auto files=society_files();
         if (!files) {
-            startup_pending=false;storage_error=files.error();status(storage_error);return;
+            startup_pending=false;storage_error=files.error();report_error(storage_error);return;
         }
         if (!artwork.create_in_society(*definition,*files)) {
-            startup_pending=false;storage_error=artwork.error();status(storage_error);return;
+            startup_pending=false;storage_error=artwork.error();report_error(storage_error);return;
         }
         startup_pending=false;
         placeholder=false;
@@ -352,7 +355,7 @@ struct State final : std::enable_shared_from_this<State>
                             if(local)state->mobile_files=*local;
                         }
                         state->finish_document_startup();
-                        if(!state->storage_error.empty() && state->mobile_files)state->status(state->storage_error);
+                        if(!state->storage_error.empty() && state->mobile_files)state->report_error(state->storage_error);
                     }
                 });
             });
@@ -389,7 +392,7 @@ struct State final : std::enable_shared_from_this<State>
             }
         });
         if (scheduled) airbrush_timer = scheduled.token;
-        else status("Airbrush preview timer is unavailable");
+        else report_error("Airbrush preview timer is unavailable");
     }
     void synchronize_license()
     {
@@ -455,23 +458,34 @@ struct State final : std::enable_shared_from_this<State>
         if (secondary)
             secondary->status.set(std::move(value));
     }
+    // Project the current error into the main view once its widget tree is ready.
+    void present_error(bool reposition = false)
+    {
+        if (closed || !main || !view || error_notifications.empty()) return;
+        auto mount = view->widgets();
+        auto root = mount.find("root");
+        auto notice = mount.find("status-notice");
+        if (!root || !notice) return;
+        auto root_state = root->snapshot();
+        auto notice_state = notice->snapshot();
+        if (!root_state || !notice_state || root_state->bounds.width <= 0) return;
+        main->notification_message.set(std::string(error_notifications.current()));
+        if (notice_state->opened && !reposition) return;
+        (void)notice->open_at(std::max(0.0, double(root_state->bounds.width) - Metric::size360 - Metric::space16),
+                              Metric::space16);
+    }
+    // Keep existing status reporting and separately queue only explicit errors.
+    void report_error(std::string message)
+    {
+        if (message.empty()) return;
+        status(message);
+        error_notifications.push(std::move(message));
+        present_error();
+    }
     void result(bool ok, std::string success = {})
     {
         if (!ok) {
-            status(artwork.error().empty() ? "The operation could not be completed" : artwork.error());
-            if(view&&host) {
-                auto mount=view->widgets();auto anchor=mount.find("canvas");auto notice=mount.find("status-notice");
-                if (anchor && notice)
-                {
-                    good(open_scoped_popup_for(take(mount.find("root")), *notice, *anchor,
-                        Metric::space16,
-                        std::max(0.f, take(anchor->snapshot()).bounds.height - Metric::size108)));
-                    (void)notice_deadline.cancel();
-                    const auto weak=weak_from_this();
-                    auto scheduled=host->executor().after(std::chrono::seconds(5),[weak]{if(auto p=weak.lock())if(auto widget=p->view->widgets().find("status-notice"))(void)widget->close_popup();});
-                    if(scheduled)notice_deadline=scheduled.token;
-                }
-            }
+            report_error(artwork.error().empty() ? "The operation could not be completed" : artwork.error());
         }
         else if (!success.empty())
             status(std::move(success));
@@ -562,6 +576,8 @@ struct State final : std::enable_shared_from_this<State>
     bool applying_document_timing = false;
     void changed(const DocumentChange& change)
     {
+        if (main) main->layer_mask_editing.set(artwork.layer_mask_selected());
+        if (secondary) secondary->layer_mask_editing.set(artwork.layer_mask_selected());
         if (change.kind == DocumentChangeKind::reset) ++selection_document_generation;
         publish_selection(&change);
         if (collaboration) collaboration->local_change(change);
@@ -660,10 +676,22 @@ struct State final : std::enable_shared_from_this<State>
         backend.display_name.set(preferences.profile_name);
         backend.profile_avatar.set(avatar);
         if (!auxiliary) {
-            const auto chrome=ii::gui::window_chrome_presentation(ii::gui::host_capabilities().backend);
+            const auto platform=ii::gui::host_capabilities().backend;
+            const auto chrome=ii::gui::window_chrome_presentation(platform);
             backend.custom_titlebar_visible.set(chrome.titlebar);
             backend.native_titlebar_controls.set(chrome.native_controls);
             backend.client_titlebar_controls.set(chrome.client_controls);
+            backend.global_menu_visible.set(platform==ii::gui::HostBackend::win32 ||
+                                            platform==ii::gui::HostBackend::uikit ||
+                                            platform==ii::gui::HostBackend::android);
+            const auto menu_owner=weak_from_this();
+            backend.global_menu.replace(application_menu([menu_owner](Action action) {
+                if (auto p=menu_owner.lock()) p->act(action);
+            }));
+            backend.global_menu_open=[menu_owner](const std::string& id) {
+                if (auto p=menu_owner.lock()) p->open_global_menu(id);
+            };
+            backend.global_menu.on_open=backend.global_menu_open;
         }
         backend.account_email.set(license.signed_in ? license.email : "Not connected");
 #if defined(__APPLE__) && TARGET_OS_IOS
@@ -771,7 +799,17 @@ struct State final : std::enable_shared_from_this<State>
         backend.selected = [weak](std::string key)
         {
             if (auto p = weak.lock())
-                p->result(p->artwork.select(std::move(key)));
+            {
+                const bool was_mask = p->artwork.layer_mask_selected();
+                p->result(p->artwork.select(std::move(key)), was_mask ? "Layer content selected" : "");
+            }
+        };
+        backend.mask_selected = [weak](std::string key)
+        {
+            if (auto p = weak.lock()) {
+                if (p->canvas.quick_mask_active()) { p->status("Apply or cancel quick mask before selecting a layer mask"); return; }
+                p->result(p->artwork.select_layer_mask(std::move(key)), "Layer mask selected for painting");
+            }
         };
         backend.renamed = [weak](std::string key, std::string name)
         {
@@ -928,7 +966,7 @@ struct State final : std::enable_shared_from_this<State>
                                    {
                                        if (!selected)
                                        {
-                                           p->status(selected.error().message);
+                                           p->report_error(selected.error().message);
                                            return;
                                        }
                                        if (selected->canceled || selected->paths.empty())
@@ -1177,7 +1215,7 @@ struct State final : std::enable_shared_from_this<State>
                             return;
                         if (!response.ok())
                         {
-                            p->status(response.error.empty() ? "The image download failed"
+                            p->report_error(response.error.empty() ? "The image download failed"
                                                              : response.error);
                             return;
                         }
@@ -1186,18 +1224,18 @@ struct State final : std::enable_shared_from_this<State>
                              response.body.size()});
                         if (!decoded.ok())
                         {
-                            p->status(decoded.result.message);
+                            p->report_error(decoded.result.message);
                             return;
                         }
                         if (!p->artwork.select_canvas_at(point, p->timeline_model->state.get().frame)) {
-                            p->status(p->artwork.error());
+                            p->report_error(p->artwork.error());
                             return;
                         }
                         p->result(p->artwork.import_pixels(std::move(decoded.asset.pixels),
                                                            "Dropped web image", point.x, point.y));
                     }
                 }))
-            status("The image download could not start");
+            report_error("The image download could not start");
     }
     void publish_avatar()
     {
@@ -1211,25 +1249,25 @@ struct State final : std::enable_shared_from_this<State>
             ii::image::decode({reinterpret_cast<const std::uint8_t*>(bytes.data()), bytes.size()});
         if (!decoded)
         {
-            status(decoded.error().message);
+            report_error(decoded.error().message);
             return;
         }
         auto circle = ii::image::thumbnail(decoded->view(), 256, true);
         if (!circle)
         {
-            status(circle.error().message);
+            report_error(circle.error().message);
             return;
         }
         auto converted = ii::image::to_srgb(*circle);
         if (!converted)
         {
-            status(converted.error().message);
+            report_error(converted.error().message);
             return;
         }
         auto png = ii::image::encode_png(circle->view());
         if (!png)
         {
-            status(png.error().message);
+            report_error(png.error().message);
             return;
         }
         iiFileProvider::native::writeCompatible(
@@ -1349,13 +1387,17 @@ struct State final : std::enable_shared_from_this<State>
         {
             if (auto p = weak.lock()) {
                 try { p->changed(change); }
-                catch (const std::exception& error) { p->status(error.what()); }
+                catch (const std::exception& error) { p->report_error(error.what()); }
             }
         };
         canvas.status = [weak](std::string message)
         {
             if (auto p = weak.lock())
                 p->status(std::move(message));
+        };
+        canvas.error = [weak](std::string message)
+        {
+            if (auto p = weak.lock()) p->report_error(std::move(message));
         };
         canvas.quick_mask_changed = [weak](bool active) { if (auto p=weak.lock(); p && p->main) p->main->quick_mask_mode.set(active); };
         // Pointer shortcuts and panel controls edit the same active brush settings.
@@ -1396,6 +1438,8 @@ struct State final : std::enable_shared_from_this<State>
                 }
             });
         canvas.attach(take(mounted.find("canvas")), take(mounted.find("canvas-paint-layers")));
+        if (auto window=host->snapshot()) update_global_menu_size(window->size);
+        present_error();
         refresh();
         good(take(view->widgets().find("root"))
                  .set_input_handler(
@@ -1419,19 +1463,19 @@ struct State final : std::enable_shared_from_this<State>
                 }
                 catch (const std::exception& error)
                 {
-                    status(error.what());
+                    report_error(error.what());
                 }
         }
         license.open_society_action = [weak] {
             if(auto p=weak.lock()) {
                 auto opened=ii::gui::open_external_url("society://");
-                if(!opened) p->status("Could not open Society. Open it on this device and try again.");
+                if(!opened) p->report_error("Could not open Society. Open it on this device and try again.");
             }
         };
         license.open_browser_action = [weak](std::string url) {
             if(auto p=weak.lock()) {
                 auto opened=ii::gui::open_external_url(url);
-                if(!opened) { p->license.cancel(); p->status("The sign-in page could not be opened."); }
+                if(!opened) { p->license.cancel(); p->report_error("The sign-in page could not be opened."); }
             }
         };
         license.changed = [weak](LicenseService::Notice) { if(auto p=weak.lock()) p->synchronize_license(); };
@@ -1458,13 +1502,17 @@ struct State final : std::enable_shared_from_this<State>
         };
         updater.checkFailed = [weak](auto, std::string message)
         {
-            if (auto p = weak.lock())
-                p->update_status(std::move(message));
+            if (auto p = weak.lock()) {
+                p->update_status(message);
+                p->report_error(std::move(message));
+            }
         };
         updater.updateFailed = [weak](auto, std::string message)
         {
-            if (auto p = weak.lock())
-                p->update_status(std::move(message));
+            if (auto p = weak.lock()) {
+                p->update_status(message);
+                p->report_error(std::move(message));
+            }
         };
         updater.installerLaunched = [weak](std::string)
         {
@@ -1475,6 +1523,7 @@ struct State final : std::enable_shared_from_this<State>
         {
             if (auto p = weak.lock()) {
                 p->participants();
+                if (notice==CanvasSession::Notice::error && !p->session.error.empty()) p->report_error(p->session.error);
                 if (p->collaboration) p->collaboration->session_changed(notice);
             }
         };
@@ -1649,7 +1698,7 @@ struct State final : std::enable_shared_from_this<State>
             return;
 #endif
             const auto files = society_files();
-            if (!files) { status(files.error()); return; }
+            if (!files) { report_error(files.error()); return; }
             selected_root = files->root();
             options.initial_directory = path_text(selected_root);
         }
@@ -1676,7 +1725,7 @@ struct State final : std::enable_shared_from_this<State>
                                   {
                                       if (!result)
                                       {
-                                          p->status(result.error().message);
+                                          p->report_error(result.error().message);
                                           return;
                                       }
                                       if (result->canceled || result->paths.empty())
@@ -1698,7 +1747,7 @@ struct State final : std::enable_shared_from_this<State>
                                               return;
                                           }
                                           const auto destination = files->destination(path);
-                                          if (!destination) { p->status(destination.error()); return; }
+                                          if (!destination) { p->report_error(destination.error()); return; }
                                           p->result(p->artwork.has_society_temporary()
                                                         ? p->artwork.save_in_society(*destination)
                                                         : p->artwork.save(*destination), "Canvas saved");
@@ -1714,7 +1763,7 @@ struct State final : std::enable_shared_from_this<State>
                                   }
                               });
         if (!result)
-            status(result.error().message);
+            report_error(result.error().message);
     }
     // Dispatch tool shortcuts through the same settings and selection paths
     // as the panel. Input that only ends a numeric sequence stays unhandled.
@@ -1795,12 +1844,46 @@ struct State final : std::enable_shared_from_this<State>
         }
         return false;
     }
+    // Keep the compact representation usable when the titlebar becomes narrow.
+    void update_global_menu_size(ii::gui::Size size)
+    {
+        if (!main) return;
+        main->global_menu_compact.set(size.width < Metric::windowMinimumWidth);
+        const auto available=std::max(0.0,size.height-Metric::space40-2*Metric::space16);
+        main->global_menu.set_capacity(std::size_t(available/(Metric::size24+Metric::space2)));
+    }
+    // Open the same menu tree below the selected titlebar control.
+    void open_global_menu(const std::string& id)
+    {
+        if (!main || !view || closed) return;
+        auto mount=view->widgets();
+        auto popup=mount.find("global-application-menu-popup");
+        auto root=mount.find("root");
+        if (!popup || !root) return;
+        ii::core::Result<ii::gui::Widget> anchor=mount.find("global-menu-compact");
+        if (!id.empty()) {
+            const auto& heads=main->global_menu_heads.get();
+            const auto found=std::ranges::find_if(heads,[&](const auto& head){return head->id==id;});
+            if (found==heads.end()) return;
+            auto snapshots=mount.snapshot();
+            if (!snapshots) return;
+            for (const auto& node:*snapshots)
+                if (node.id.ends_with("/global-menu-button") && node.text==(*found)->label && node.visible) {
+                    anchor=mount.find(node.id);break;
+                }
+        }
+        if (!anchor) return;
+        auto position=anchor->snapshot();
+        if (!position || !position->visible) return;
+        (void)open_scoped_popup_for(*root,*popup,*anchor,0,position->bounds.height);
+    }
     void install_menu()
     {
         auto weak = weak_from_this();
-        good(host->set_app_menu(application_menu([weak](Action action) {
+        auto installed=host->set_app_menu(application_menu([weak](Action action) {
             if (auto p = weak.lock()) p->act(action);
-        })));
+        }));
+        if (!installed && installed.error().code!=ii::core::ErrorCode::unsupported) good(std::move(installed));
     }
     void act(Action action)
     {
@@ -1825,10 +1908,10 @@ struct State final : std::enable_shared_from_this<State>
         }
         if(action==Action::window_close || action==Action::window_minimize || action==Action::window_toggle_maximize) {
             auto window=host;
-            if(!window){status("Window is unavailable");return;}
+            if(!window){report_error("Window is unavailable");return;}
             auto outcome=action==Action::window_close ? window->request_close() :
                 window->window_action(action==Action::window_minimize ? ii::gui::WindowAction::minimize : ii::gui::WindowAction::toggle_maximize);
-            if(!outcome)status(outcome.error().message);
+            if(!outcome)report_error(outcome.error().message);
             return;
         }
         if (action == Action::preferences)
@@ -1903,7 +1986,7 @@ struct State final : std::enable_shared_from_this<State>
             if (const auto saved=save_tool_preferences(); saved)
                 status("Tool settings saved");
             else
-                status("Could not save tool settings: " + saved.error());
+                report_error("Could not save tool settings: " + saved.error());
             break;
         case Action::choose_texture:
         {
@@ -1926,7 +2009,7 @@ struct State final : std::enable_shared_from_this<State>
                         p->main->parameters->set_texture(path_text(path.filename()), image.width, image.height, std::move(mask));
                         p->apply_brush(*p->main);
                         p->status("Brush texture loaded");
-                    } catch (const std::exception& error) { p->status(error.what()); }
+                    } catch (const std::exception& error) { p->report_error(error.what()); }
                 }
             }));
             break;
@@ -1942,8 +2025,10 @@ struct State final : std::enable_shared_from_this<State>
             break;
         }
         case Action::close_notice:
-            (void)notice_deadline.cancel();
-            good(take(view->widgets().find("status-notice")).close_popup());break;
+            if (auto notice = view->widgets().find("status-notice")) (void)notice->close_popup();
+            error_notifications.dismiss();
+            present_error();
+            break;
         case Action::toggle_layer_visibility:
             for(const auto& layer:artwork.document().layers)if(layerProperties(layer).id==artwork.selected()) {
                 const auto key=artwork.selected();const bool visible=layerProperties(layer).visible;
@@ -2047,7 +2132,7 @@ struct State final : std::enable_shared_from_this<State>
                                          {
                                              if (!chosen)
                                              {
-                                                 p->status(chosen.error().message);
+                                                 p->report_error(chosen.error().message);
                                                  return;
                                              }
                                              if (chosen->canceled || chosen->paths.empty())
@@ -2086,7 +2171,7 @@ struct State final : std::enable_shared_from_this<State>
                 choose(false, true);
             else {
                 const auto files = society_files();
-                if (!files) status(files.error());
+                if (!files) report_error(files.error());
                 else if (!files->destination(artwork.source())) choose(false, true);
                 else result(artwork.has_society_temporary()
                                 ? artwork.save_in_society(artwork.source())
@@ -2135,6 +2220,20 @@ struct State final : std::enable_shared_from_this<State>
             break;
         case Action::delete_layer:
             result(artwork.remove_layer());
+            break;
+        case Action::create_layer_mask:
+            result(artwork.create_layer_mask(static_cast<iiSharedCanvas::FrameIndex>(timeline_model->frame())),
+                   "Layer mask selected for painting");
+            break;
+        case Action::create_clipping_mask:
+            result(artwork.set_clipping_mask(true), "Clipping mask applied");
+            break;
+        case Action::toggle_clipping_mask:
+            result(artwork.toggle_clipping_mask(), "Clipping mask updated");
+            break;
+        case Action::delete_timeline_target:
+            if (artwork.layer_mask_selected()) result(artwork.remove_layer_mask(), "Layer mask removed");
+            else result(artwork.remove_layer());
             break;
         case Action::brush:
             main->option_tab.set(0);
@@ -2199,13 +2298,13 @@ struct State final : std::enable_shared_from_this<State>
             auto rendered = renderFrame(artwork.document(), 0);
             if (!rendered.ok())
             {
-                status(rendered.message);
+                report_error(rendered.message);
                 break;
             }
             auto png = encodeBitmap(rendered.pixels);
             if (!png.ok())
             {
-                status(png.result.message);
+                report_error(png.result.message);
                 break;
             }
             good(ii::gui::write_clipboard(
@@ -2225,7 +2324,7 @@ struct State final : std::enable_shared_from_this<State>
                                                  origin.y));
                 }
                 else
-                    status(decoded.result.message);
+                    report_error(decoded.result.message);
             }
             for (const auto& path : content.files)
                 result(artwork.import_image(native_path(path)));
@@ -2247,8 +2346,8 @@ struct State final : std::enable_shared_from_this<State>
                 session.set_invitations(true);
                 if (session.initialize(artwork.snapshot()))
                     status("Canvas sharing is active on port " + std::to_string(session.port()));
-                else
-                    status(session.error.empty() ? "The canvas could not be shared." : session.error);
+                else if (session.error.empty())
+                    report_error("The canvas could not be shared.");
             }
             else
                 status(session.error);
@@ -2888,6 +2987,24 @@ struct State final : std::enable_shared_from_this<State>
 ii::core::Result<void> ii::runtime::configure_application(Application& app)
 {
     using namespace congregation::native;
+    if (app.arguments().size() > 1 && app.arguments()[1] == "--mask-agent") {
+        auto root = std::filesystem::temp_directory_path();
+        if (app.arguments().size() == 4 && app.arguments()[2] == "--mask-agent-root")
+            root = native_path(app.arguments()[3]);
+        else if (app.arguments().size() != 2)
+            return core::fail(core::ErrorCode::invalid_argument, "Usage: Congregation --mask-agent [--mask-agent-root directory]");
+        if (!std::filesystem::is_directory(root))
+            return core::fail(core::ErrorCode::invalid_argument, "Mask agent temporary root must be an existing directory");
+        return app.set_driver({
+            .run = [root](const ApplicationStart& start) -> core::Result<void> {
+                if (auto started = start(); !started) return started;
+                if (!serve_mask_agent(std::cin, std::cout, root))
+                    return core::fail(core::ErrorCode::failed, "Mask agent stream failed");
+                return {};
+            },
+            .request_close = []() -> core::Result<void> { return {}; }
+        });
+    }
     bool test = false, device_evidence = false;
     std::filesystem::path directory, initial_file, reference_image;
     ii::gui::Renderer renderer = ii::gui::Renderer::automatic;
@@ -2958,7 +3075,7 @@ ii::core::Result<void> ii::runtime::configure_application(Application& app)
                                      if (auto p = weak.lock())
                                          p->start();
                                  },
-                                 .resized = [weak](ii::gui::Size size) { if(auto p=weak.lock();p&&p->view) if(auto root=p->view->widgets().find("root"))good(root->set_extent(size)); },
+                                 .resized = [weak](ii::gui::Size size) { if(auto p=weak.lock();p&&p->view) { if(auto root=p->view->widgets().find("root"))good(root->set_extent(size)); p->update_global_menu_size(size); p->present_error(true); } },
                                  .close_requested =
                                      []
                                  {

@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/design-qa.md",
-    "sha256": "59f738154816770dd481378aa9fb3f7e59b26d6c1d39043d538e7ad36acf79d2",
-    "bytes": 7359,
-    "line_count": 107,
+    "sha256": "3fc579e4f4c71ccb5869e8aaa88aa05e9b5c406f9e0c94b0e7d6c31351ee9a16",
+    "bytes": 7851,
+    "line_count": 103,
     "encoding": "utf-8",
     "language": "ko"
   },
@@ -73,7 +73,7 @@
       "kind": "paragraph",
       "start_line": 8,
       "end_line": 12,
-      "raw": "2026-10-23 작업의 기준은 `Product/.Deprecated/Vincent`의 `3aeab4b` 소스와\n`docs/marketing/vincent-windows-editor.png`이다. 현재 저장소의\n`docs/marketing/congregation-windows-editor.png`는 같은 화면을 보존한다.\n원본 편집기 화면은 픽셀 배치의 기준이며, 팝업·환경설정·새 캔버스·활성화 화면은\n보존된 QML의 구성과 상호작용을 기준으로 복원했다. 제품명은 Congregation이다.\n"
+      "raw": "2026-10-23 작업의 기준은 `Product/.Deprecated/Vincent`의 `3aeab4b` 소스와\n`docs/Marketing/vincent-windows-editor.png`이다. 현재 저장소의\n`docs/Marketing/congregation-windows-editor.png`는 같은 화면을 보존한다.\n원본 편집기 화면은 픽셀 배치의 기준이며, 팝업·환경설정·새 캔버스·활성화 화면은\n보존된 QML의 구성과 상호작용을 기준으로 복원했다. 제품명은 Congregation이다.\n"
     },
     {
       "id": "b000008",
@@ -156,69 +156,75 @@
     },
     {
       "id": "b000019",
-      "kind": "table",
       "start_line": 33,
-      "end_line": 44,
-      "raw": "| 산출물 | 경로 |\n| --- | --- |\n| 원본 클라이언트 | `build/vincent-ui/reference-client.png` |\n| 전체 원본/Metal 비교 | `build/vincent-ui/comparison.png` |\n| 도구 막대 비교 | `build/vincent-ui/toolbar-comparison.png` |\n| 레이어 목록 비교 | `build/vincent-ui/hierarchy-comparison.png` |\n| Metal 편집기 | `build/vincent-ui/metal-editor.png` |\n| Vulkan 편집기 | `build/vincent-ui/vulkan-editor.png` |\n| 원본 해상도 캡처 9장과 배치 값 | `build/vincent-ui/metal/`, `build/vincent-ui/vulkan/` |\n| 환경설정 세 탭 | `build/vincent-ui/metal-preferences.png`, `build/vincent-ui/vulkan-preferences.png` |\n| 팝업 확대 | `build/vincent-ui/{metal,vulkan}-{brush,color,shapes}-detail.png` |\n| 구조화된 검증 결과 | `build/vincent-ui-verification.json` |\n",
-      "columns": [
-        "산출물",
-        "경로"
-      ],
-      "rows": [
-        [
-          "원본 클라이언트",
-          "`build/vincent-ui/reference-client.png`"
-        ],
-        [
-          "전체 원본/Metal 비교",
-          "`build/vincent-ui/comparison.png`"
-        ],
-        [
-          "도구 막대 비교",
-          "`build/vincent-ui/toolbar-comparison.png`"
-        ],
-        [
-          "레이어 목록 비교",
-          "`build/vincent-ui/hierarchy-comparison.png`"
-        ],
-        [
-          "Metal 편집기",
-          "`build/vincent-ui/metal-editor.png`"
-        ],
-        [
-          "Vulkan 편집기",
-          "`build/vincent-ui/vulkan-editor.png`"
-        ],
-        [
-          "원본 해상도 캡처 9장과 배치 값",
-          "`build/vincent-ui/metal/`, `build/vincent-ui/vulkan/`"
-        ],
-        [
-          "환경설정 세 탭",
-          "`build/vincent-ui/metal-preferences.png`, `build/vincent-ui/vulkan-preferences.png`"
-        ],
-        [
-          "팝업 확대",
-          "`build/vincent-ui/{metal,vulkan}-{brush,color,shapes}-detail.png`"
-        ],
-        [
-          "구조화된 검증 결과",
-          "`build/vincent-ui-verification.json`"
-        ]
+      "end_line": 42,
+      "raw": "- 산출물: 원본 클라이언트; 경로: `build/vincent-ui/reference-client.png`\n- 산출물: 전체 원본/Metal 비교; 경로: `build/vincent-ui/comparison.png`\n- 산출물: 도구 막대 비교; 경로: `build/vincent-ui/toolbar-comparison.png`\n- 산출물: 레이어 목록 비교; 경로: `build/vincent-ui/hierarchy-comparison.png`\n- 산출물: Metal 편집기; 경로: `build/vincent-ui/metal-editor.png`\n- 산출물: Vulkan 편집기; 경로: `build/vincent-ui/vulkan-editor.png`\n- 산출물: 원본 해상도 캡처 9장과 배치 값; 경로: `build/vincent-ui/metal/`, `build/vincent-ui/vulkan/`\n- 산출물: 환경설정 세 탭; 경로: `build/vincent-ui/metal-preferences.png`, `build/vincent-ui/vulkan-preferences.png`\n- 산출물: 팝업 확대; 경로: `build/vincent-ui/{metal,vulkan}-{brush,color,shapes}-detail.png`\n- 산출물: 구조화된 검증 결과; 경로: `build/vincent-ui-verification.json`\n",
+      "kind": "list",
+      "items": [
+        {
+          "marker": "-",
+          "text": "산출물: 원본 클라이언트; 경로: `build/vincent-ui/reference-client.png`",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "산출물: 전체 원본/Metal 비교; 경로: `build/vincent-ui/comparison.png`",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "산출물: 도구 막대 비교; 경로: `build/vincent-ui/toolbar-comparison.png`",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "산출물: 레이어 목록 비교; 경로: `build/vincent-ui/hierarchy-comparison.png`",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "산출물: Metal 편집기; 경로: `build/vincent-ui/metal-editor.png`",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "산출물: Vulkan 편집기; 경로: `build/vincent-ui/vulkan-editor.png`",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "산출물: 원본 해상도 캡처 9장과 배치 값; 경로: `build/vincent-ui/metal/`, `build/vincent-ui/vulkan/`",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "산출물: 환경설정 세 탭; 경로: `build/vincent-ui/metal-preferences.png`, `build/vincent-ui/vulkan-preferences.png`",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "산출물: 팝업 확대; 경로: `build/vincent-ui/{metal,vulkan}-{brush,color,shapes}-detail.png`",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "산출물: 구조화된 검증 결과; 경로: `build/vincent-ui-verification.json`",
+          "checked": null
+        }
       ]
     },
     {
       "id": "b000020",
       "kind": "blank",
-      "start_line": 45,
-      "end_line": 45,
+      "start_line": 43,
+      "end_line": 43,
       "raw": "\n"
     },
     {
       "id": "b000021",
       "kind": "heading",
-      "start_line": 46,
-      "end_line": 46,
+      "start_line": 44,
+      "end_line": 44,
       "raw": "## 확인한 배치와 외형\n",
       "level": 2,
       "title": "확인한 배치와 외형"
@@ -226,119 +232,129 @@
     {
       "id": "b000022",
       "kind": "blank",
-      "start_line": 47,
-      "end_line": 47,
+      "start_line": 45,
+      "end_line": 45,
       "raw": "\n"
     },
     {
       "id": "b000023",
-      "kind": "table",
-      "start_line": 48,
-      "end_line": 63,
-      "raw": "| 항목 | 원본 기준과 구현 |\n| --- | --- |\n| 도구 막대 | 높이 40px, 16px 아이콘, 18px 버튼, 원본 순서·그룹 간격 |\n| 레이어 | 폭 260px, 행 높이 20px, 글자 11px, 사각 선택 영역 |\n| 캔버스 표시 영역 | x=260, y=40, 1140×818 |\n| 원본 그림 배치 | 캔버스 내부 x=103, y=97.666667, 배율 934/1536 |\n| 도구 막대 색 | sRGB `#1f1f1f` |\n| 레이어 영역 색 | sRGB `#242625` |\n| 선택 행 색 | sRGB `#24324d` |\n| 작업 공간 색 | sRGB `#141414` |\n| 브러시 크기 | 폭 160px 슬라이더, 지름 12px 손잡이, 4px 트랙 |\n| 브러시 설정 | 340×574, 7개 설정·압력 토글·세 점 곡선, 12px 슬라이더 배치 |\n| 색상 선택 | 320×320 팝업 내부의 280px 색상환·삼각형 |\n| 환경설정 | 480×360, General/Profile/Members 탭 |\n| 새 캔버스 | 420×280, 크기 입력·무한 캔버스·취소·생성 |\n| 활성화 | 편집 창 중앙의 540×340 카드, 계정·키 입력 |\n",
-      "columns": [
-        "항목",
-        "원본 기준과 구현"
-      ],
-      "rows": [
-        [
-          "도구 막대",
-          "높이 40px, 16px 아이콘, 18px 버튼, 원본 순서·그룹 간격"
-        ],
-        [
-          "레이어",
-          "폭 260px, 행 높이 20px, 글자 11px, 사각 선택 영역"
-        ],
-        [
-          "캔버스 표시 영역",
-          "x=260, y=40, 1140×818"
-        ],
-        [
-          "원본 그림 배치",
-          "캔버스 내부 x=103, y=97.666667, 배율 934/1536"
-        ],
-        [
-          "도구 막대 색",
-          "sRGB `#1f1f1f`"
-        ],
-        [
-          "레이어 영역 색",
-          "sRGB `#242625`"
-        ],
-        [
-          "선택 행 색",
-          "sRGB `#24324d`"
-        ],
-        [
-          "작업 공간 색",
-          "sRGB `#141414`"
-        ],
-        [
-          "브러시 크기",
-          "폭 160px 슬라이더, 지름 12px 손잡이, 4px 트랙"
-        ],
-        [
-          "브러시 설정",
-          "340×574, 7개 설정·압력 토글·세 점 곡선, 12px 슬라이더 배치"
-        ],
-        [
-          "색상 선택",
-          "320×320 팝업 내부의 280px 색상환·삼각형"
-        ],
-        [
-          "환경설정",
-          "480×360, General/Profile/Members 탭"
-        ],
-        [
-          "새 캔버스",
-          "420×280, 크기 입력·무한 캔버스·취소·생성"
-        ],
-        [
-          "활성화",
-          "편집 창 중앙의 540×340 카드, 계정·키 입력"
-        ]
+      "start_line": 46,
+      "end_line": 59,
+      "raw": "- 항목: 도구 막대; 원본 기준과 구현: 높이 40px, 16px 아이콘, 18px 버튼, 원본 순서·그룹 간격\n- 항목: 레이어; 원본 기준과 구현: 폭 260px, 행 높이 20px, 글자 11px, 사각 선택 영역\n- 항목: 캔버스 표시 영역; 원본 기준과 구현: x=260, y=40, 1140×818\n- 항목: 원본 그림 배치; 원본 기준과 구현: 캔버스 내부 x=103, y=97.666667, 배율 934/1536\n- 항목: 도구 막대 색; 원본 기준과 구현: sRGB `#1f1f1f`\n- 항목: 레이어 영역 색; 원본 기준과 구현: sRGB `#242625`\n- 항목: 선택 행 색; 원본 기준과 구현: sRGB `#24324d`\n- 항목: 작업 공간 색; 원본 기준과 구현: sRGB `#141414`\n- 항목: 브러시 크기; 원본 기준과 구현: 폭 160px 슬라이더, 지름 12px 손잡이, 4px 트랙\n- 항목: 브러시 설정; 원본 기준과 구현: 340×574, 7개 설정·압력 토글·세 점 곡선, 12px 슬라이더 배치\n- 항목: 색상 선택; 원본 기준과 구현: 320×320 팝업 내부의 280px 색상환·삼각형\n- 항목: 환경설정; 원본 기준과 구현: 480×360, General/Profile/Members 탭\n- 항목: 새 캔버스; 원본 기준과 구현: 420×280, 크기 입력·무한 캔버스·취소·생성\n- 항목: 활성화; 원본 기준과 구현: 편집 창 중앙의 540×340 카드, 계정·키 입력\n",
+      "kind": "list",
+      "items": [
+        {
+          "marker": "-",
+          "text": "항목: 도구 막대; 원본 기준과 구현: 높이 40px, 16px 아이콘, 18px 버튼, 원본 순서·그룹 간격",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "항목: 레이어; 원본 기준과 구현: 폭 260px, 행 높이 20px, 글자 11px, 사각 선택 영역",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "항목: 캔버스 표시 영역; 원본 기준과 구현: x=260, y=40, 1140×818",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "항목: 원본 그림 배치; 원본 기준과 구현: 캔버스 내부 x=103, y=97.666667, 배율 934/1536",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "항목: 도구 막대 색; 원본 기준과 구현: sRGB `#1f1f1f`",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "항목: 레이어 영역 색; 원본 기준과 구현: sRGB `#242625`",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "항목: 선택 행 색; 원본 기준과 구현: sRGB `#24324d`",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "항목: 작업 공간 색; 원본 기준과 구현: sRGB `#141414`",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "항목: 브러시 크기; 원본 기준과 구현: 폭 160px 슬라이더, 지름 12px 손잡이, 4px 트랙",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "항목: 브러시 설정; 원본 기준과 구현: 340×574, 7개 설정·압력 토글·세 점 곡선, 12px 슬라이더 배치",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "항목: 색상 선택; 원본 기준과 구현: 320×320 팝업 내부의 280px 색상환·삼각형",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "항목: 환경설정; 원본 기준과 구현: 480×360, General/Profile/Members 탭",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "항목: 새 캔버스; 원본 기준과 구현: 420×280, 크기 입력·무한 캔버스·취소·생성",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "항목: 활성화; 원본 기준과 구현: 편집 창 중앙의 540×340 카드, 계정·키 입력",
+          "checked": null
+        }
       ]
     },
     {
       "id": "b000024",
       "kind": "blank",
-      "start_line": 64,
-      "end_line": 64,
+      "start_line": 60,
+      "end_line": 60,
       "raw": "\n"
     },
     {
       "id": "b000025",
       "kind": "paragraph",
-      "start_line": 65,
-      "end_line": 68,
+      "start_line": 61,
+      "end_line": 64,
       "raw": "Metal과 Vulkan의 정규화 이미지에서 도구 막대 `(800,20)`, 레이어 `(100,200)`,\n선택 행 `(200,70)`, 작업 공간 `(280,55)`을 읽어 위의 네 가지 색을 확인했다.\n화면 맞춤은 원본의 가로 9%, 상단 12%·하단 10%, 최소 24px 여백을 사용한다.\n작은 문서를 자동 확대하지 않는다.\n"
     },
     {
       "id": "b000026",
+      "kind": "blank",
+      "start_line": 65,
+      "end_line": 65,
+      "raw": "\n"
+    },
+    {
+      "id": "b000027",
+      "kind": "paragraph",
+      "start_line": 66,
+      "end_line": 68,
+      "raw": "15개 표준 SVG는 LVRS `29399482`에서, 손/이동 아이콘 두 개는 Vincent에서 보존했다.\n지우개의 금색과 도형의 회색을 원본 화면에 맞췄다. 실행 파일에 벡터를 포함하여\n이후 SDK의 아이콘 변경이 복원 화면에 영향을 주지 않게 했다.\n"
+    },
+    {
+      "id": "b000028",
       "kind": "blank",
       "start_line": 69,
       "end_line": 69,
       "raw": "\n"
     },
     {
-      "id": "b000027",
-      "kind": "paragraph",
-      "start_line": 70,
-      "end_line": 72,
-      "raw": "15개 표준 SVG는 LVRS `29399482`에서, 손/이동 아이콘 두 개는 Vincent에서 보존했다.\n지우개의 금색과 도형의 회색을 원본 화면에 맞췄다. 실행 파일에 벡터를 포함하여\n이후 SDK의 아이콘 변경이 복원 화면에 영향을 주지 않게 했다.\n"
-    },
-    {
-      "id": "b000028",
-      "kind": "blank",
-      "start_line": 73,
-      "end_line": 73,
-      "raw": "\n"
-    },
-    {
       "id": "b000029",
       "kind": "heading",
-      "start_line": 74,
-      "end_line": 74,
+      "start_line": 70,
+      "end_line": 70,
       "raw": "## 검토와 수정 기록\n",
       "level": 2,
       "title": "검토와 수정 기록"
@@ -346,15 +362,15 @@
     {
       "id": "b000030",
       "kind": "blank",
-      "start_line": 75,
-      "end_line": 75,
+      "start_line": 71,
+      "end_line": 71,
       "raw": "\n"
     },
     {
       "id": "b000031",
       "kind": "list",
-      "start_line": 76,
-      "end_line": 83,
+      "start_line": 72,
+      "end_line": 79,
       "raw": "1. 임시 큰 제목·설명·오른쪽 패널·상시 상태 줄을 제거하고 원본의 도구 막대/레이어/캔버스 구성을 복원했다.\n2. 기본 컨테이너 간격과 버튼 텍스트가 원본 폭을 바꾸는 문제를 수정했다. 이름은 접근성 속성으로 제공한다.\n3. 원본 벡터와 색을 고정하고 선택 행·패널·원형 현재색 버튼을 조정했다.\n4. 초기/숨김 팝업의 0 크기 그리기를 보호했다. 환경설정 창을 전체 높이 360px로 채웠다.\n5. 슬라이더의 그림과 실제 배치 높이를 함께 줄여 브러시 팝업의 하단 그래프가 잘리지 않게 했다.\n6. 창 좌표를 캔버스/그래프의 로컬 좌표로 변환했다. 실제 펜 픽셀과 압력 조절점을 검사했다.\n7. 레이어 추가·삭제는 하단 포인터 진입 때 표시하고 오류는 잠깐의 메시지로 제공한다.\n8. 평면 문맥 메뉴의 `key` 자리표시자·하위 메뉴 화살표를 숨겨 도형 이름을 한 행에 표시한다.\n",
       "items": [
         {
@@ -402,29 +418,29 @@
     {
       "id": "b000032",
       "kind": "blank",
-      "start_line": 84,
-      "end_line": 84,
+      "start_line": 80,
+      "end_line": 80,
       "raw": "\n"
     },
     {
       "id": "b000033",
       "kind": "paragraph",
-      "start_line": 85,
-      "end_line": 87,
+      "start_line": 81,
+      "end_line": 83,
       "raw": "초기 화면은 `build/vincent-ui/initial-comparison.png`와 `*-initial.png`에 보존했다.\n최종 편집기와 브러시·색상·도형·환경설정 세 탭·새 캔버스·활성화의 총 9개 상태를\n렌더러별로 확인했다. 화면 검토와 실제 입력/문서 불변식 검사는 별도로 수행한다.\n"
     },
     {
       "id": "b000034",
       "kind": "blank",
-      "start_line": 88,
-      "end_line": 88,
+      "start_line": 84,
+      "end_line": 84,
       "raw": "\n"
     },
     {
       "id": "b000035",
       "kind": "heading",
-      "start_line": 89,
-      "end_line": 89,
+      "start_line": 85,
+      "end_line": 85,
       "raw": "## 남은 차이와 최종 판정\n",
       "level": 2,
       "title": "남은 차이와 최종 판정"
@@ -432,43 +448,43 @@
     {
       "id": "b000036",
       "kind": "blank",
-      "start_line": 90,
-      "end_line": 90,
+      "start_line": 86,
+      "end_line": 86,
       "raw": "\n"
     },
     {
       "id": "b000037",
       "kind": "paragraph",
-      "start_line": 91,
-      "end_line": 94,
+      "start_line": 87,
+      "end_line": 90,
       "raw": "Windows 원본과 macOS 네이티브 텍스트의 글꼴 래스터화·안티앨리어싱에는 차이가 있다.\n원본 PNG의 그림에는 압축·축소 흔적이 있으므로 현재 문서의 원본 픽셀을 흐리게 만들지 않았다.\n운영체제 제목·메뉴 막대는 해당 플랫폼의 네이티브 장식을 따른다. 전체 이미지의\n픽셀 단위 동일성이나 Windows/Linux의 실제 실행 검증을 주장하지 않는다.\n"
     },
     {
       "id": "b000038",
       "kind": "blank",
-      "start_line": 95,
-      "end_line": 95,
+      "start_line": 91,
+      "end_line": 91,
       "raw": "\n"
     },
     {
       "id": "b000039",
       "kind": "paragraph",
-      "start_line": 96,
-      "end_line": 100,
+      "start_line": 92,
+      "end_line": 96,
       "raw": "최종 판정은 **통과**이다. 같은 입력 이미지에서 원본/구현 전체 화면과 도구 막대·레이어\n비교를 확인했으며, 마지막 Metal/Vulkan 도형 메뉴에서 자리표시자·화살표 제거와\n긴 이름의 한 행 표시를 확인했다. 최종 팝업과 환경설정·새 캔버스·활성화도 열어\n잘림·겹침을 확인했다. 확인한 복원 범위에 미해결 P0/P1/P2 시각 문제는 없다.\n위에 명시한 플랫폼 글꼴·창 장식과 원본 그림 압축 차이는 남아 있다.\n"
     },
     {
       "id": "b000040",
       "kind": "blank",
-      "start_line": 101,
-      "end_line": 101,
+      "start_line": 97,
+      "end_line": 97,
       "raw": "\n"
     },
     {
       "id": "b000041",
       "kind": "paragraph",
-      "start_line": 102,
-      "end_line": 107,
+      "start_line": 98,
+      "end_line": 103,
       "raw": "최종 빌드 후 제품 검사 11/11이 단일 일괄 실행에서 통과했다.\n`build/vincent-ui-final-tests.log`에 151.56초의 실행 기록을 보존한다.\niiGUI 관련 검사 21/21, LVUI 40/40, LVRS 관련 검사 9/9도 통과했다.\n앱을 별도 경로로 옮긴 후 두 렌더러를 실행하고 정식 위치로 복원하는 검사도 포함된다.\n확정 결과와 로그 연결은 `docs/NATIVE_VERIFICATION.md` 및\n`build/vincent-ui-verification.json`을 따른다.\n"
     }
   ],
@@ -503,7 +519,7 @@
       "level": 2,
       "title": "확인한 배치와 외형",
       "anchor": "확인한-배치와-외형",
-      "start_line": 46
+      "start_line": 44
     },
     {
       "block_id": "b000029",
@@ -511,7 +527,7 @@
       "level": 2,
       "title": "검토와 수정 기록",
       "anchor": "검토와-수정-기록",
-      "start_line": 74
+      "start_line": 70
     },
     {
       "block_id": "b000035",
@@ -519,7 +535,7 @@
       "level": 2,
       "title": "남은 차이와 최종 판정",
       "anchor": "남은-차이와-최종-판정",
-      "start_line": 89
+      "start_line": 85
     }
   ],
   "indexes": {
@@ -547,14 +563,14 @@
       },
       {
         "block_id": "b000025",
-        "line": 68,
+        "line": 64,
         "text": "작은 문서를 자동 확대하지 않는다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000037",
-        "line": 94,
+        "line": 90,
         "text": "픽셀 단위 동일성이나 Windows/Linux의 실제 실행 검증을 주장하지 않는다.",
         "basis": "lexical_match",
         "context": "paragraph"
@@ -570,122 +586,7 @@
         "line": 4
       }
     ],
-    "tables": [
-      {
-        "block_id": "b000019",
-        "columns": [
-          "산출물",
-          "경로"
-        ],
-        "rows": [
-          [
-            "원본 클라이언트",
-            "`build/vincent-ui/reference-client.png`"
-          ],
-          [
-            "전체 원본/Metal 비교",
-            "`build/vincent-ui/comparison.png`"
-          ],
-          [
-            "도구 막대 비교",
-            "`build/vincent-ui/toolbar-comparison.png`"
-          ],
-          [
-            "레이어 목록 비교",
-            "`build/vincent-ui/hierarchy-comparison.png`"
-          ],
-          [
-            "Metal 편집기",
-            "`build/vincent-ui/metal-editor.png`"
-          ],
-          [
-            "Vulkan 편집기",
-            "`build/vincent-ui/vulkan-editor.png`"
-          ],
-          [
-            "원본 해상도 캡처 9장과 배치 값",
-            "`build/vincent-ui/metal/`, `build/vincent-ui/vulkan/`"
-          ],
-          [
-            "환경설정 세 탭",
-            "`build/vincent-ui/metal-preferences.png`, `build/vincent-ui/vulkan-preferences.png`"
-          ],
-          [
-            "팝업 확대",
-            "`build/vincent-ui/{metal,vulkan}-{brush,color,shapes}-detail.png`"
-          ],
-          [
-            "구조화된 검증 결과",
-            "`build/vincent-ui-verification.json`"
-          ]
-        ]
-      },
-      {
-        "block_id": "b000023",
-        "columns": [
-          "항목",
-          "원본 기준과 구현"
-        ],
-        "rows": [
-          [
-            "도구 막대",
-            "높이 40px, 16px 아이콘, 18px 버튼, 원본 순서·그룹 간격"
-          ],
-          [
-            "레이어",
-            "폭 260px, 행 높이 20px, 글자 11px, 사각 선택 영역"
-          ],
-          [
-            "캔버스 표시 영역",
-            "x=260, y=40, 1140×818"
-          ],
-          [
-            "원본 그림 배치",
-            "캔버스 내부 x=103, y=97.666667, 배율 934/1536"
-          ],
-          [
-            "도구 막대 색",
-            "sRGB `#1f1f1f`"
-          ],
-          [
-            "레이어 영역 색",
-            "sRGB `#242625`"
-          ],
-          [
-            "선택 행 색",
-            "sRGB `#24324d`"
-          ],
-          [
-            "작업 공간 색",
-            "sRGB `#141414`"
-          ],
-          [
-            "브러시 크기",
-            "폭 160px 슬라이더, 지름 12px 손잡이, 4px 트랙"
-          ],
-          [
-            "브러시 설정",
-            "340×574, 7개 설정·압력 토글·세 점 곡선, 12px 슬라이더 배치"
-          ],
-          [
-            "색상 선택",
-            "320×320 팝업 내부의 280px 색상환·삼각형"
-          ],
-          [
-            "환경설정",
-            "480×360, General/Profile/Members 탭"
-          ],
-          [
-            "새 캔버스",
-            "420×280, 크기 입력·무한 캔버스·취소·생성"
-          ],
-          [
-            "활성화",
-            "편집 창 중앙의 540×340 카드, 계정·키 입력"
-          ]
-        ]
-      }
-    ]
+    "tables": []
   },
   "provenance": {
     "generator": "workspace-docs",

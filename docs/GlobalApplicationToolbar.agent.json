@@ -1,0 +1,28 @@
+{
+  "feature": "global_application_toolbar",
+  "platforms": [
+    "Windows",
+    "iPadOS",
+    "Android tablet"
+  ],
+  "placement": "left side of the top title bar, before account and notifications",
+  "source_of_truth": "App/Application/AppMenu.h application_menu",
+  "compact": "A Menu button exposes the same categories on narrow windows.",
+  "overflow": "Previous and More entries paginate menus that exceed the available window height.",
+  "macOS": "Retain the system application menu.",
+  "figma": {
+    "windows": "620:26185",
+    "tablet": "620:26271",
+    "compact": "620:26319"
+  },
+  "verification_limit": "Platform mouse, touch and accessibility require device verification.",
+  "menu_lifetime": {
+    "active_chain_per_window": 1,
+    "new_root": "Close the previous menu chain before constructing the replacement.",
+    "sibling_submenu": "Retire the previous sibling and descendants while retaining their parent.",
+    "resource_lifetime": "Create menu item content on opening and retire it on closing; old widget handles become invalid.",
+    "preferences": "The Preferences avatar menu uses the same activation lifetime.",
+    "placement": "Measure newly created menu items before positioning the new-layer menu above its anchor."
+  },
+  "source_sha256": "0041b9146c58bbc008cb06e7e6064f1eaeda449575e3d8e9953a90aea8dfcefa"
+}

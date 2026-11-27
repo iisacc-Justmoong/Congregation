@@ -424,8 +424,8 @@ int main(int argc, char** argv) {
     auto shape_menu = widget(tree, "/shape-menu");
     good(shape_menu.open_at(500, 150));
     validate_scene(tree, {1999, 1080}, "shape-menu");
-    auto ellipse = widget(tree, "/ellipse", "/shape-menu/content");
-    const auto ellipse_bounds = take(ellipse.snapshot()).bounds;
+    auto ellipse = widget(tree, "/ellipse");
+    const auto ellipse_bounds = take(ellipse.snapshot()).visual_bounds;
     const auto ellipse_x = ellipse_bounds.x + ellipse_bounds.width / 2;
     const auto ellipse_y = ellipse_bounds.y + ellipse_bounds.height / 2;
     good(tree->input({.kind = ii::gui::WidgetInputKind::pointer_move, .x = ellipse_x, .y = ellipse_y}));

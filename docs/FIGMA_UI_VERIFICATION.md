@@ -23,22 +23,20 @@ arm64 macOS 그래픽 세션에서 최종 빌드와 단일 CTest 일괄 실행�
 
 ## 실행 검사
 
-| 검사 | 결과와 확인 범위 |
-|---|---|
-| native_build_surface | 활성 빌드 진입점의 Qt 획득·배포 경로 없음 |
-| native_build_surface_contract | Qt 유입 거부와 이행 기록 구분 |
-| engine | Core 앱 엔진·수명·비동기 계약 |
-| services | 기존 네이티브 제품 서비스 |
-| artwork | 브러시·취소·실행 취소·파일 입출력·리비전·레이어 불투명도·혼합·타이밍·행 순서·아핀 변형 |
-| tool_settings | 22개 값·로그 축·증감·유효 범위·설정 왕복·엔진 상태 연결·시간 눈금 |
-| editor_layout | 캔버스 맞춤·확대 금지·좌표·sRGB |
-| native_installer_contract | 기존 패키징 도구의 회귀 계약; 새 PKG 생성 증거는 아님 |
-| native_window_contract | 1999×1080·패널 폭·32px 슬라이더·증감·세그먼트·스크롤·Saved 필터·투명도·최소 창·위젯 세대 퇴역 |
-| standalone_native | Metal에서 기존 펜·텍스트·레이어·저장·열기·팝업·단축키 회귀 검사 |
-| figma_ui_native | Metal에서 새 Main 배치·드래그·전체 Tool 스크롤·우측 탭·시간·레이트·재생·이름 변경·레이어 이동 |
-| standalone_vulkan | Vulkan/MoltenVK에서 기존 편집 기능 회귀 검사 |
-| figma_ui_vulkan | Vulkan/MoltenVK에서 같은 새 Main 화면·입력·레이어·재생 검사 |
-| bundle_relocation | 번들을 다른 경로로 이동하고 빈 작업 폴더에서 두 렌더러 실행·로드 이미지 감사·정식 경로 복원 |
+- 검사: native_build_surface; 결과와 확인 범위: 활성 빌드 진입점의 Qt 획득·배포 경로 없음
+- 검사: native_build_surface_contract; 결과와 확인 범위: Qt 유입 거부와 이행 기록 구분
+- 검사: engine; 결과와 확인 범위: Core 앱 엔진·수명·비동기 계약
+- 검사: services; 결과와 확인 범위: 기존 네이티브 제품 서비스
+- 검사: artwork; 결과와 확인 범위: 브러시·취소·실행 취소·파일 입출력·리비전·레이어 불투명도·혼합·타이밍·행 순서·아핀 변형
+- 검사: tool_settings; 결과와 확인 범위: 22개 값·로그 축·증감·유효 범위·설정 왕복·엔진 상태 연결·시간 눈금
+- 검사: editor_layout; 결과와 확인 범위: 캔버스 맞춤·확대 금지·좌표·sRGB
+- 검사: native_installer_contract; 결과와 확인 범위: 기존 패키징 도구의 회귀 계약; 새 PKG 생성 증거는 아님
+- 검사: native_window_contract; 결과와 확인 범위: 1999×1080·패널 폭·32px 슬라이더·증감·세그먼트·스크롤·Saved 필터·투명도·최소 창·위젯 세대 퇴역
+- 검사: standalone_native; 결과와 확인 범위: Metal에서 기존 펜·텍스트·레이어·저장·열기·팝업·단축키 회귀 검사
+- 검사: figma_ui_native; 결과와 확인 범위: Metal에서 새 Main 배치·드래그·전체 Tool 스크롤·우측 탭·시간·레이트·재생·이름 변경·레이어 이동
+- 검사: standalone_vulkan; 결과와 확인 범위: Vulkan/MoltenVK에서 기존 편집 기능 회귀 검사
+- 검사: figma_ui_vulkan; 결과와 확인 범위: Vulkan/MoltenVK에서 같은 새 Main 화면·입력·레이어·재생 검사
+- 검사: bundle_relocation; 결과와 확인 범위: 번들을 다른 경로로 이동하고 빈 작업 폴더에서 두 렌더러 실행·로드 이미지 감사·정식 경로 복원
 
 문서 편집을 수반하지 않는 도구 설정·탭·스크롤·스크러빙·재생은 저장 데이터와 문서 리비전을 바꾸지 않는다. 프레임 레이트를 손잡이의 Alt 드래그로 바꾸면 한 번의 문서 편집을 기록한다. 레이어 이름·순서 변경도 실제 문서에 적용한 뒤 실행 취소로 원복함을 확인했다.
 

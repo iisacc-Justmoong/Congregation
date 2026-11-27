@@ -10,7 +10,7 @@
   },
   "source": {
     "path": "docs/VINCENT_UI.md",
-    "sha256": "895d53aaf555a27d8caa1bbf05a36305483d0cea8e9152ff1d4a83e0c9fa5a60",
+    "sha256": "49c487d24af556f79be936bdf1afec884cae936a1c05ceae20177f04f3b378fb",
     "bytes": 6173,
     "line_count": 37,
     "encoding": "utf-8",
@@ -57,7 +57,7 @@
       "kind": "paragraph",
       "start_line": 5,
       "end_line": 5,
-      "raw": "기준은 Product/.Deprecated/Vincent의 3aeab4b 소스와 docs/marketing/vincent-windows-editor.png이다. Congregation의 docs/marketing/congregation-windows-editor.png도 같은 원본 화면을 보존한다. 제품명과 네이티브 런타임은 Congregation을 유지한다. Windows 제목·메뉴 막대는 플랫폼 영역으로 구분하고 앱 클라이언트 영역의 구성을 재현한다.\n"
+      "raw": "기준은 Product/.Deprecated/Vincent의 3aeab4b 소스와 docs/Marketing/vincent-windows-editor.png이다. Congregation의 docs/Marketing/congregation-windows-editor.png도 같은 원본 화면을 보존한다. 제품명과 네이티브 런타임은 Congregation을 유지한다. Windows 제목·메뉴 막대는 플랫폼 영역으로 구분하고 앱 클라이언트 영역의 구성을 재현한다.\n"
     },
     {
       "id": "b000006",
@@ -113,7 +113,7 @@
       "kind": "paragraph",
       "start_line": 13,
       "end_line": 13,
-      "raw": "`--self-test build/native-tests --ui-reference docs/marketing/congregation-sample-artwork.png`는 격리된 설정·문서로 동일한 그림을 로드하고 편집기, 브러시, 색상, 도형, 환경설정 세 탭, 새 캔버스와 라이선스 화면을 캡처한다. 실제 사용자 저장 파일이나 자격 증명을 사용하지 않는다. CTest의 editor_layout, vincent_ui_native, vincent_ui_vulkan과 기존 standalone/relocation 검사를 실행한다. 최종 시각 비교 결과는 저장소 루트 design-qa.md에 기록한다.\n"
+      "raw": "`--self-test build/native-tests --ui-reference docs/Marketing/congregation-sample-artwork.png`는 격리된 설정·문서로 동일한 그림을 로드하고 편집기, 브러시, 색상, 도형, 환경설정 세 탭, 새 캔버스와 라이선스 화면을 캡처한다. 실제 사용자 저장 파일이나 자격 증명을 사용하지 않는다. CTest의 editor_layout, vincent_ui_native, vincent_ui_vulkan과 기존 standalone/relocation 검사를 실행한다. 최종 시각 비교 결과는 저장소 루트 design-qa.md에 기록한다.\n"
     },
     {
       "id": "b000014",
@@ -326,7 +326,7 @@
       {
         "block_id": "b000013",
         "line": 13,
-        "text": "`--self-test build/native-tests --ui-reference docs/marketing/congregation-sample-artwork.png`는 격리된 설정·문서로 동일한 그림을 로드하고 편집기, 브러시, 색상, 도형, 환경설정 세 탭, 새 캔버스와 라이선스 화면을 캡처한다. 실제 사용자 저장 파일이나 자격 증명을 사용하지 않는다. CTest의 editor_layout, vincent_ui_native, vincent_ui_vulkan과 기존 standalone/relocation 검사를 실행한다. 최종 시각 비교 결과는 저장소 루트 design-qa.md에 기록한다.",
+        "text": "`--self-test build/native-tests --ui-reference docs/Marketing/congregation-sample-artwork.png`는 격리된 설정·문서로 동일한 그림을 로드하고 편집기, 브러시, 색상, 도형, 환경설정 세 탭, 새 캔버스와 라이선스 화면을 캡처한다. 실제 사용자 저장 파일이나 자격 증명을 사용하지 않는다. CTest의 editor_layout, vincent_ui_native, vincent_ui_vulkan과 기존 standalone/relocation 검사를 실행한다. 최종 시각 비교 결과는 저장소 루트 design-qa.md에 기록한다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },

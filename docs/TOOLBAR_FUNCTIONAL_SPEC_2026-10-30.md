@@ -12,11 +12,9 @@
 
 도구 버튼은 [WorkspaceView.cpp](../App/Native/WorkspaceView.cpp) `tools()`의 47개 슬롯이다. 전경색 버튼과 스포이트가 같은 아이콘을 사용하므로 실제 도구 식별자는 46개다. [Application.cpp](../App/Native/Application.cpp) `select_native_tool()` 기준 28개는 미지원 상태 메시지만 출력한다. 나머지 18개는 액션에 연결되거나 눈금자를 토글하지만, 이 숫자가 18개 도구의 완성·실행 성공을 뜻하지는 않는다. 전경색 버튼은 색상 팝업이며 스포이트와 별개다.
 
-| 분류 | 도구 | 현재 소스상 동작 |
-| --- | --- | --- |
-| 미지원 28개 | 사각·타원 선택, 올가미·다각형·자석 올가미, 마술봉, 자르기·원근 자르기, 그라디언트, 복제·패턴 스탬프, 복구·스팟 복구, 흐림·선명, 닷지·번·스펀지, 유동화·워프, 펜·곡률 펜, 앵커 추가·삭제, 다각형, 패스 텍스트, 회전 보기, 퀵 마스크 | 클릭 시 `not available ... yet` 상태 표시; 선택 또는 편집 구현 없음. |
-| 연결됐으나 의미가 불완전 | Move, Direct Select, Pencil, Dry Brush, Airbrush, Mixer Brush, Bristle Brush, Smudge, Paint Bucket, Rectangle, Ellipse, Area Text, Color Picker | 아래 항목 참조. |
-| 기본 경로가 존재 | Brush, Eraser, Hand, Zoom, Rulers | 마우스·펜 입력, 화면 이동·확대, 눈금자 토글 경로가 존재한다. 브러시와 지우개는 문서·레이어·예산 제한의 영향을 받으며 실제 전체 워크플로는 미검증이다. |
+- 분류: 미지원 28개; 도구: 사각·타원 선택, 올가미·다각형·자석 올가미, 마술봉, 자르기·원근 자르기, 그라디언트, 복제·패턴 스탬프, 복구·스팟 복구, 흐림·선명, 닷지·번·스펀지, 유동화·워프, 펜·곡률 펜, 앵커 추가·삭제, 다각형, 패스 텍스트, 회전 보기, 퀵 마스크; 현재 소스상 동작: 클릭 시 `not available ... yet` 상태 표시; 선택 또는 편집 구현 없음.
+- 분류: 연결됐으나 의미가 불완전; 도구: Move, Direct Select, Pencil, Dry Brush, Airbrush, Mixer Brush, Bristle Brush, Smudge, Paint Bucket, Rectangle, Ellipse, Area Text, Color Picker; 현재 소스상 동작: 아래 항목 참조.
+- 분류: 기본 경로가 존재; 도구: Brush, Eraser, Hand, Zoom, Rulers; 현재 소스상 동작: 마우스·펜 입력, 화면 이동·확대, 눈금자 토글 경로가 존재한다. 브러시와 지우개는 문서·레이어·예산 제한의 영향을 받으며 실제 전체 워크플로는 미검증이다.
 
 ## 연결된 도구의 구체적인 한계
 
@@ -97,7 +95,7 @@
 
 ### 선택 마스크 연결의 후속 구현
 
-위 표는 최초 조사 시점의 상태다. 사각형·타원 드래그와 자유 올가미는 iiSharedCanvas Native
+위 목록은 최초 조사 시점의 상태다. 사각형·타원 드래그와 자유 올가미는 iiSharedCanvas Native
 0.35.15의 마스크를 사용하며 Shift는 더하기, Alt는 빼기, 두 키는 교차다.
 Select 메뉴의 Deselect와 Inverse 및 각각의 단축키는 선택 이력에 기록된다.
 자유 올가미는 최대 4,096개 입력점의 닫힌 경로를 짝수·홀수 규칙으로 채우며

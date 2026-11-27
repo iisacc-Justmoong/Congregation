@@ -2,7 +2,7 @@
 
 현재 네이티브 실행 소스와 `build/Congregation.app`을 사용한다. 이전 `dist/`의 Qt 앱은
 패키징 입력으로 사용하지 않는다. 결과는 `build/Congregation.pkg`이며 설치 경로는
-`/Applications/Congregation.app`이다. 현재 소스의 제품 버전은 1.0.2, 번들 빌드 번호는
+`/Applications/Congregation.app`이다. 현재 소스의 제품 버전은 0.1.1, 번들 빌드 번호는
 3이다. Xcode의 Release 구성도 같은 정식 `build/Congregation.app`에 출력하므로,
 설치기가 이전 구성의 앱을 실수로 선택하지 않는다.
 

@@ -16,7 +16,18 @@ NS = "{http://www.w3.org/2000/svg}"
 
 
 def digest(path):
+    """Return the SHA-256 of one source or generated icon asset."""
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+def configured_macos_icon():
+    """Resolve the icon selected in the canonical build's CMake cache."""
+    cache = ROOT / "build/CMakeCache.txt"
+    if cache.is_file():
+        prefix = "CONGREGATION_APP_ICON_VARIANT_DIRECTORY:PATH="
+        for line in cache.read_text().splitlines():
+            if line.startswith(prefix) and line[len(prefix):]:
+                return Path(line[len(prefix):]) / "macos/Appicon.icns"
+    return ROOT / "resources/Appicon.icns"
 
 
 def png_header(data):
@@ -125,7 +136,7 @@ class AppIconTests(unittest.TestCase):
             info = plistlib.load(stream)
         self.assertEqual(info["CFBundleIconFile"], "Appicon.icns")
         self.assertEqual(digest(bundle / "Resources" / info["CFBundleIconFile"]),
-                         digest(ROOT / "resources/Appicon.icns"))
+                         digest(configured_macos_icon()))
 
 
 if __name__ == "__main__":

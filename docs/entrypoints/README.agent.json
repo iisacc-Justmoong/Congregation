@@ -10,14 +10,14 @@
   },
   "source": {
     "path": "README.md",
-    "sha256": "8f177a1b65c81982da2e82b4cf8b93298bacd1f0192539d6f62c0e08f89f6f47",
+    "sha256": "74d62ff0b2758548678bec7c1546d349f766c09b97ac6c335511664e52b0db03",
     "bytes": 8418,
     "line_count": 77,
     "encoding": "utf-8",
     "language": "en"
   },
   "document": {
-    "title": "Congregation 1.0.2",
+    "title": "Congregation 0.1.1",
     "role": "overview",
     "authority": "markdown_source"
   },
@@ -27,9 +27,9 @@
       "kind": "heading",
       "start_line": 1,
       "end_line": 1,
-      "raw": "# Congregation 1.0.2\n",
+      "raw": "# Congregation 0.1.1\n",
       "level": 1,
-      "title": "Congregation 1.0.2"
+      "title": "Congregation 0.1.1"
     },
     {
       "id": "b000002",
@@ -474,7 +474,7 @@
       "kind": "paragraph",
       "start_line": 68,
       "end_line": 68,
-      "raw": "The current source declares version 1.0.2 and bundle build 3. A successful local build does not establish Windows/Linux runtime compatibility, physical-tablet validation, execution on an older macOS machine, or production account/update-server behavior.\n"
+      "raw": "The current source declares version 0.1.1 and bundle build 3. A successful local build does not establish Windows/Linux runtime compatibility, physical-tablet validation, execution on an older macOS machine, or production account/update-server behavior.\n"
     },
     {
       "id": "b000058",
@@ -548,8 +548,8 @@
       "block_id": "b000001",
       "parent_id": null,
       "level": 1,
-      "title": "Congregation 1.0.2",
-      "anchor": "congregation-102",
+      "title": "Congregation 0.1.1",
+      "anchor": "congregation-011",
       "start_line": 1
     },
     {

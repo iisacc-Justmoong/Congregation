@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/TOOL_SHORTCUTS.md",
-    "sha256": "93fa578350b5f7e4c5291e677d301b4b2ae80e9e92d29b988b336161350fb8f9",
-    "bytes": 7933,
-    "line_count": 129,
+    "sha256": "45f032a0d405d47b015fd67856ab73286dafe3ba3bb48c846c359a24c60b77b4",
+    "bytes": 8274,
+    "line_count": 125,
     "encoding": "utf-8",
     "language": "ko"
   },
@@ -73,11 +73,11 @@
       "kind": "list",
       "start_line": 10,
       "end_line": 19,
-      "raw": "- 다른 도구군을 사용 중이라면 문자 키로 아래 표의 첫 번째 도구를 선택한다.\n- 같은 도구군의 단축키를 다시 누를 때마다 표의 다음 도구로 이동한다. 마지막\n  도구 다음에는 첫 번째 도구로 돌아간다. 마우스 등으로 고른 도구도 순환의\n  기준이 된다. 사용할 수 없는 도구는 안내를 표시하며 다음 전환을 막지 않는다.\n- `Shift`나 `Option/Alt`를 누른 문자 키는 도구군을 전환하지 않는다.\n- `Command/Ctrl + 위쪽 화살표`와 `Command/Ctrl + 아래쪽 화살표`는 브러시\n  크기를 각각 1px씩 정밀하게 증감한다. 크기는 설정의 허용 범위에 묶인다.\n- 텍스트를 입력하는 동안에는 이 단축키가 도구나 브러시 설정을 바꾸지 않는다.\n- 키보드 도구 단축키는 `Command/Ctrl`과 `Option/Alt`를 함께 누른 키 입력을\n  다른 명령에 넘긴다.\n",
+      "raw": "- 다른 도구군을 사용 중이라면 문자 키로 아래 목록의 첫 번째 도구를 선택한다.\n- 같은 도구군의 단축키를 다시 누를 때마다 표의 다음 도구로 이동한다. 마지막\n  도구 다음에는 첫 번째 도구로 돌아간다. 마우스 등으로 고른 도구도 순환의\n  기준이 된다. 사용할 수 없는 도구는 안내를 표시하며 다음 전환을 막지 않는다.\n- `Shift`나 `Option/Alt`를 누른 문자 키는 도구군을 전환하지 않는다.\n- `Command/Ctrl + 위쪽 화살표`와 `Command/Ctrl + 아래쪽 화살표`는 브러시\n  크기를 각각 1px씩 정밀하게 증감한다. 크기는 설정의 허용 범위에 묶인다.\n- 텍스트를 입력하는 동안에는 이 단축키가 도구나 브러시 설정을 바꾸지 않는다.\n- 키보드 도구 단축키는 `Command/Ctrl`과 `Option/Alt`를 함께 누른 키 입력을\n  다른 명령에 넘긴다.\n",
       "items": [
         {
           "marker": "-",
-          "text": "다른 도구군을 사용 중이라면 문자 키로 아래 표의 첫 번째 도구를 선택한다.",
+          "text": "다른 도구군을 사용 중이라면 문자 키로 아래 목록의 첫 번째 도구를 선택한다.",
           "checked": null
         },
         {
@@ -330,117 +330,135 @@
     },
     {
       "id": "b000037",
-      "kind": "table",
       "start_line": 77,
-      "end_line": 100,
-      "raw": "| 키 | 도구 순서 |\n| --- | --- |\n| `V` | Move |\n| `M` | Rectangular Marquee → Elliptical Marquee |\n| `L` | Lasso → Polygonal Lasso → Magnetic Lasso |\n| `W` | Magic Wand |\n| `C` | Crop → Perspective Crop |\n| `I` | Eyedropper |\n| `B` | Brush → Pencil → Mixer Brush → Dry Brush → Bristle Brush |\n| `E` | Eraser |\n| `G` | Gradient → Paint Bucket |\n| `K` | Smudge → Blur → Sharpen |\n| `S` | Clone Stamp → Pattern Stamp |\n| `J` | Spot Healing Brush → Healing Brush |\n| `O` | Dodge → Burn → Sponge |\n| `Y` | Liquify → Warp |\n| `P` | Pen → Curvature Pen → Add Anchor Point → Delete Anchor Point |\n| `A` | Direct Selection |\n| `U` | Rectangle → Ellipse → Polygon |\n| `T` | Area Text → Path Text |\n| `H` | Hand |\n| `R` | Rotate View |\n| `Z` | Zoom |\n| `Q` | Quick Mask 켜기/적용 |\n",
-      "columns": [
-        "키",
-        "도구 순서"
-      ],
-      "rows": [
-        [
-          "`V`",
-          "Move"
-        ],
-        [
-          "`M`",
-          "Rectangular Marquee → Elliptical Marquee"
-        ],
-        [
-          "`L`",
-          "Lasso → Polygonal Lasso → Magnetic Lasso"
-        ],
-        [
-          "`W`",
-          "Magic Wand"
-        ],
-        [
-          "`C`",
-          "Crop → Perspective Crop"
-        ],
-        [
-          "`I`",
-          "Eyedropper"
-        ],
-        [
-          "`B`",
-          "Brush → Pencil → Airbrush → Mixer Brush → Dry Brush → Bristle Brush"
-        ],
-        [
-          "`E`",
-          "Eraser"
-        ],
-        [
-          "`G`",
-          "Gradient → Paint Bucket"
-        ],
-        [
-          "`K`",
-          "Smudge → Blur → Sharpen"
-        ],
-        [
-          "`S`",
-          "Clone Stamp → Pattern Stamp"
-        ],
-        [
-          "`J`",
-          "Spot Healing Brush → Healing Brush"
-        ],
-        [
-          "`O`",
-          "Dodge → Burn → Sponge"
-        ],
-        [
-          "`Y`",
-          "Liquify → Warp"
-        ],
-        [
-          "`P`",
-          "Pen → Curvature Pen → Add Anchor Point → Delete Anchor Point"
-        ],
-        [
-          "`A`",
-          "Direct Selection"
-        ],
-        [
-          "`U`",
-          "Rectangle → Ellipse → Polygon"
-        ],
-        [
-          "`T`",
-          "Area Text → Path Text"
-        ],
-        [
-          "`H`",
-          "Hand"
-        ],
-        [
-          "`R`",
-          "Rotate View"
-        ],
-        [
-          "`Z`",
-          "Zoom"
-        ],
-        [
-          "`Q`",
-          "Quick Mask 켜기/적용"
-        ]
+      "end_line": 98,
+      "raw": "- 키: `V`; 도구 순서: Move\n- 키: `M`; 도구 순서: Rectangular Marquee → Elliptical Marquee\n- 키: `L`; 도구 순서: Lasso → Polygonal Lasso → Magnetic Lasso\n- 키: `W`; 도구 순서: Magic Wand\n- 키: `C`; 도구 순서: Crop → Perspective Crop\n- 키: `I`; 도구 순서: Eyedropper\n- 키: `B`; 도구 순서: Brush → Pencil → Airbrush → Mixer Brush → Dry Brush → Bristle Brush\n- 키: `E`; 도구 순서: Eraser\n- 키: `G`; 도구 순서: Gradient → Paint Bucket\n- 키: `K`; 도구 순서: Smudge → Blur → Sharpen\n- 키: `S`; 도구 순서: Clone Stamp → Pattern Stamp\n- 키: `J`; 도구 순서: Spot Healing Brush → Healing Brush\n- 키: `O`; 도구 순서: Dodge → Burn → Sponge\n- 키: `Y`; 도구 순서: Liquify → Warp\n- 키: `P`; 도구 순서: Pen → Curvature Pen → Add Anchor Point → Delete Anchor Point\n- 키: `A`; 도구 순서: Direct Selection\n- 키: `U`; 도구 순서: Rectangle → Ellipse → Polygon\n- 키: `T`; 도구 순서: Area Text → Path Text\n- 키: `H`; 도구 순서: Hand\n- 키: `R`; 도구 순서: Rotate View\n- 키: `Z`; 도구 순서: Zoom\n- 키: `Q`; 도구 순서: Quick Mask 켜기/적용\n",
+      "kind": "list",
+      "items": [
+        {
+          "marker": "-",
+          "text": "키: `V`; 도구 순서: Move",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "키: `M`; 도구 순서: Rectangular Marquee → Elliptical Marquee",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "키: `L`; 도구 순서: Lasso → Polygonal Lasso → Magnetic Lasso",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "키: `W`; 도구 순서: Magic Wand",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "키: `C`; 도구 순서: Crop → Perspective Crop",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "키: `I`; 도구 순서: Eyedropper",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "키: `B`; 도구 순서: Brush → Pencil → Airbrush → Mixer Brush → Dry Brush → Bristle Brush",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "키: `E`; 도구 순서: Eraser",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "키: `G`; 도구 순서: Gradient → Paint Bucket",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "키: `K`; 도구 순서: Smudge → Blur → Sharpen",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "키: `S`; 도구 순서: Clone Stamp → Pattern Stamp",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "키: `J`; 도구 순서: Spot Healing Brush → Healing Brush",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "키: `O`; 도구 순서: Dodge → Burn → Sponge",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "키: `Y`; 도구 순서: Liquify → Warp",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "키: `P`; 도구 순서: Pen → Curvature Pen → Add Anchor Point → Delete Anchor Point",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "키: `A`; 도구 순서: Direct Selection",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "키: `U`; 도구 순서: Rectangle → Ellipse → Polygon",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "키: `T`; 도구 순서: Area Text → Path Text",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "키: `H`; 도구 순서: Hand",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "키: `R`; 도구 순서: Rotate View",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "키: `Z`; 도구 순서: Zoom",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "키: `Q`; 도구 순서: Quick Mask 켜기/적용",
+          "checked": null
+        }
       ]
     },
     {
       "id": "b000038",
       "kind": "blank",
-      "start_line": 101,
-      "end_line": 101,
+      "start_line": 99,
+      "end_line": 99,
       "raw": "\n"
     },
     {
       "id": "b000039",
       "kind": "heading",
-      "start_line": 102,
-      "end_line": 102,
+      "start_line": 100,
+      "end_line": 100,
       "raw": "## 도구 모음의 공통 기능\n",
       "level": 2,
       "title": "도구 모음의 공통 기능"
@@ -448,57 +466,55 @@
     {
       "id": "b000040",
       "kind": "blank",
-      "start_line": 103,
-      "end_line": 103,
+      "start_line": 101,
+      "end_line": 101,
       "raw": "\n"
     },
     {
       "id": "b000041",
-      "kind": "table",
-      "start_line": 104,
-      "end_line": 107,
-      "raw": "| 키 | 동작 |\n| --- | --- |\n| `Command/Ctrl + R` | Rulers 표시 전환 |\n| `Command/Ctrl + Shift + R` | 수직 Symmetry Painting 켜기/끄기 |\n",
-      "columns": [
-        "키",
-        "동작"
-      ],
-      "rows": [
-        [
-          "`Command/Ctrl + R`",
-          "Rulers 표시 전환"
-        ],
-        [
-          "`Command/Ctrl + Shift + R`",
-          "수직 Symmetry Painting 켜기/끄기"
-        ]
+      "start_line": 102,
+      "end_line": 103,
+      "raw": "- 키: `Command/Ctrl + R`; 동작: Rulers 표시 전환\n- 키: `Command/Ctrl + Shift + R`; 동작: 수직 Symmetry Painting 켜기/끄기\n",
+      "kind": "list",
+      "items": [
+        {
+          "marker": "-",
+          "text": "키: `Command/Ctrl + R`; 동작: Rulers 표시 전환",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "키: `Command/Ctrl + Shift + R`; 동작: 수직 Symmetry Painting 켜기/끄기",
+          "checked": null
+        }
       ]
     },
     {
       "id": "b000042",
       "kind": "blank",
-      "start_line": 108,
-      "end_line": 108,
+      "start_line": 104,
+      "end_line": 104,
       "raw": "\n"
     },
     {
       "id": "b000043",
       "kind": "paragraph",
-      "start_line": 109,
-      "end_line": 110,
+      "start_line": 105,
+      "end_line": 106,
       "raw": "환경설정은 기존 앱 메뉴의 `Command/Ctrl + ,`를 사용한다. 파일·편집 메뉴의\nNew, Open, Save, Undo/Redo, Copy/Paste 및 선택 명령은 기존 명령 키를 유지한다.\n"
     },
     {
       "id": "b000044",
       "kind": "blank",
-      "start_line": 111,
-      "end_line": 111,
+      "start_line": 107,
+      "end_line": 107,
       "raw": "\n"
     },
     {
       "id": "b000045",
       "kind": "heading",
-      "start_line": 112,
-      "end_line": 112,
+      "start_line": 108,
+      "end_line": 108,
       "raw": "## 현재 구현 범위\n",
       "level": 2,
       "title": "현재 구현 범위"
@@ -506,43 +522,43 @@
     {
       "id": "b000046",
       "kind": "blank",
-      "start_line": 113,
-      "end_line": 113,
+      "start_line": 109,
+      "end_line": 109,
       "raw": "\n"
     },
     {
       "id": "b000047",
       "kind": "paragraph",
-      "start_line": 114,
-      "end_line": 118,
+      "start_line": 110,
+      "end_line": 114,
       "raw": "단축키는 편집기의 기존 도구 선택 및 공통 기능으로 연결한다. 현재 편집기가\n지원하지 않는 Pattern Stamp, Spot Healing Brush, Healing Brush, Blur,\nSharpen, Dodge, Burn, Sponge, Liquify, Warp, Pen, Curvature Pen, Add/Delete\nAnchor Point, Path Text, Rotate View는 선택을 가장하지 않고 사용할 수 없다는\n안내를 표시한다. 도구 기능 구현 여부는 단축키 할당과 별개다.\n"
     },
     {
       "id": "b000048",
       "kind": "blank",
-      "start_line": 119,
-      "end_line": 119,
+      "start_line": 115,
+      "end_line": 115,
       "raw": "\n"
     },
     {
       "id": "b000049",
       "kind": "paragraph",
-      "start_line": 120,
-      "end_line": 123,
+      "start_line": 116,
+      "end_line": 119,
       "raw": "실제 플랫폼의 키 전달과 앱 설치 상태는 이 문서만으로 보장하지 않는다. iiGUI의\niPadOS 호스트에는 텍스트 편집 중이 아닐 때 외장 키보드의 문자 키를 전달하는\n소스 수정이 포함되어 있다. 수정된 SDK를 링크한 iPad 앱과 실제 키보드·입력기\n동작은 별도로 빌드하고 기기에서 확인해야 한다.\n"
     },
     {
       "id": "b000050",
       "kind": "blank",
-      "start_line": 124,
-      "end_line": 124,
+      "start_line": 120,
+      "end_line": 120,
       "raw": "\n"
     },
     {
       "id": "b000051",
       "kind": "heading",
-      "start_line": 125,
-      "end_line": 125,
+      "start_line": 121,
+      "end_line": 121,
       "raw": "## 참고\n",
       "level": 2,
       "title": "참고"
@@ -550,15 +566,15 @@
     {
       "id": "b000052",
       "kind": "blank",
-      "start_line": 126,
-      "end_line": 126,
+      "start_line": 122,
+      "end_line": 122,
       "raw": "\n"
     },
     {
       "id": "b000053",
       "kind": "list",
-      "start_line": 127,
-      "end_line": 129,
+      "start_line": 123,
+      "end_line": 125,
       "raw": "- [Adobe Photoshop 도구 단축키](https://helpx.adobe.com/content/dam/help/en/photoshop/using/default-keyboard-shortcuts/photoshop-keyboard-shortcuts.pdf)\n- [Clip Studio Paint 도구 단축키](https://help.clip-studio.com/en-us/manual_en/780_shortcuts/Tool_Shortcuts.htm)\n- [Clip Studio Paint 조작 중 보조 키](https://help.clip-studio.com/en-us/manual_en/780_shortcuts/Shortcuts_usable_during_operation.htm)\n",
       "items": [
         {
@@ -626,7 +642,7 @@
       "level": 2,
       "title": "도구 모음의 공통 기능",
       "anchor": "도구-모음의-공통-기능",
-      "start_line": 102
+      "start_line": 100
     },
     {
       "block_id": "b000045",
@@ -634,7 +650,7 @@
       "level": 2,
       "title": "현재 구현 범위",
       "anchor": "현재-구현-범위",
-      "start_line": 112
+      "start_line": 108
     },
     {
       "block_id": "b000051",
@@ -642,7 +658,7 @@
       "level": 2,
       "title": "참고",
       "anchor": "참고",
-      "start_line": 125
+      "start_line": 121
     }
   ],
   "indexes": {
@@ -656,14 +672,14 @@
       },
       {
         "block_id": "b000049",
-        "line": 120,
+        "line": 116,
         "text": "실제 플랫폼의 키 전달과 앱 설치 상태는 이 문서만으로 보장하지 않는다. iiGUI의",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000049",
-        "line": 123,
+        "line": 119,
         "text": "동작은 별도로 빌드하고 기기에서 확인해야 한다.",
         "basis": "lexical_match",
         "context": "paragraph"
@@ -704,139 +720,24 @@
         "label": "Adobe Photoshop 도구 단축키",
         "target": "https://helpx.adobe.com/content/dam/help/en/photoshop/using/default-keyboard-shortcuts/photoshop-keyboard-shortcuts.pdf",
         "kind": "external",
-        "line": 127
+        "line": 123
       },
       {
         "block_id": "b000053",
         "label": "Clip Studio Paint 도구 단축키",
         "target": "https://help.clip-studio.com/en-us/manual_en/780_shortcuts/Tool_Shortcuts.htm",
         "kind": "external",
-        "line": 128
+        "line": 124
       },
       {
         "block_id": "b000053",
         "label": "Clip Studio Paint 조작 중 보조 키",
         "target": "https://help.clip-studio.com/en-us/manual_en/780_shortcuts/Shortcuts_usable_during_operation.htm",
         "kind": "external",
-        "line": 129
+        "line": 125
       }
     ],
-    "tables": [
-      {
-        "block_id": "b000037",
-        "columns": [
-          "키",
-          "도구 순서"
-        ],
-        "rows": [
-          [
-            "`V`",
-            "Move"
-          ],
-          [
-            "`M`",
-            "Rectangular Marquee → Elliptical Marquee"
-          ],
-          [
-            "`L`",
-            "Lasso → Polygonal Lasso → Magnetic Lasso"
-          ],
-          [
-            "`W`",
-            "Magic Wand"
-          ],
-          [
-            "`C`",
-            "Crop → Perspective Crop"
-          ],
-          [
-            "`I`",
-            "Eyedropper"
-          ],
-          [
-            "`B`",
-            "Brush → Pencil → Airbrush → Mixer Brush → Dry Brush → Bristle Brush"
-          ],
-          [
-            "`E`",
-            "Eraser"
-          ],
-          [
-            "`G`",
-            "Gradient → Paint Bucket"
-          ],
-          [
-            "`K`",
-            "Smudge → Blur → Sharpen"
-          ],
-          [
-            "`S`",
-            "Clone Stamp → Pattern Stamp"
-          ],
-          [
-            "`J`",
-            "Spot Healing Brush → Healing Brush"
-          ],
-          [
-            "`O`",
-            "Dodge → Burn → Sponge"
-          ],
-          [
-            "`Y`",
-            "Liquify → Warp"
-          ],
-          [
-            "`P`",
-            "Pen → Curvature Pen → Add Anchor Point → Delete Anchor Point"
-          ],
-          [
-            "`A`",
-            "Direct Selection"
-          ],
-          [
-            "`U`",
-            "Rectangle → Ellipse → Polygon"
-          ],
-          [
-            "`T`",
-            "Area Text → Path Text"
-          ],
-          [
-            "`H`",
-            "Hand"
-          ],
-          [
-            "`R`",
-            "Rotate View"
-          ],
-          [
-            "`Z`",
-            "Zoom"
-          ],
-          [
-            "`Q`",
-            "Quick Mask 켜기/적용"
-          ]
-        ]
-      },
-      {
-        "block_id": "b000041",
-        "columns": [
-          "키",
-          "동작"
-        ],
-        "rows": [
-          [
-            "`Command/Ctrl + R`",
-            "Rulers 표시 전환"
-          ],
-          [
-            "`Command/Ctrl + Shift + R`",
-            "수직 Symmetry Painting 켜기/끄기"
-          ]
-        ]
-      }
-    ]
+    "tables": []
   },
   "provenance": {
     "generator": "workspace-docs",

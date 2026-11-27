@@ -9,7 +9,7 @@
     "kind": "application"
   },
   "source": {
-    "path": "docs/legacy/app_structure.md",
+    "path": "docs/Legacy/app_structure.md",
     "sha256": "9bf9b410938db2fe7ca506ccc35c5ecf61f79f1256842a2d6a82e421c2ae2e6b",
     "bytes": 89333,
     "line_count": 341,

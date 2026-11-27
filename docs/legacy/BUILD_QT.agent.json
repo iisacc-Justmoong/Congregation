@@ -9,7 +9,7 @@
     "kind": "application"
   },
   "source": {
-    "path": "docs/legacy/BUILD_QT.md",
+    "path": "docs/Legacy/BUILD_QT.md",
     "sha256": "e21330de12beaa40f15d13b77936966abb79c38355cb4beaec25dceb71a39bef",
     "bytes": 83263,
     "line_count": 599,

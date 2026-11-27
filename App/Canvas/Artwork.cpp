@@ -4,6 +4,9 @@
 #include <Render/Compositor.h>
 #include "Shapes.h"
 #include "Document/LegacyCanvas.h"
+#if CONGREGATION_VIDEO_IMPORT
+#include "VideoDecoder.h"
+#endif
 #include <Shared/Data.h>
 #include <iiFileProvider>
 #include <algorithm>
@@ -190,6 +193,17 @@ std::optional<DocumentPoint> localPoint(DocumentPoint point, const AffineTransfo
     if (!std::isfinite(result.x) || !std::isfinite(result.y))
         return {};
     return result;
+}
+
+// Compose a mask's local transform after its owning layer's sampled transform.
+AffineTransform compose_mask_transform(const AffineTransform& layer, const AffineTransform& mask) noexcept
+{
+    return {layer.m11*mask.m11 + layer.m21*mask.m12,
+            layer.m12*mask.m11 + layer.m22*mask.m12,
+            layer.m11*mask.m21 + layer.m21*mask.m22,
+            layer.m12*mask.m21 + layer.m22*mask.m22,
+            layer.m11*mask.translationX + layer.m21*mask.translationY + layer.translationX,
+            layer.m12*mask.translationX + layer.m22*mask.translationY + layer.translationY};
 }
 
 std::optional<CanvasRegion> assetBoundsForCanvas(CanvasRegion canvas, const AffineTransform& transform)
@@ -508,6 +522,7 @@ bool Artwork::replace(Document document)
     source_.clear();
     creation_.reset();
     selected_ = draft_.layers.empty() ? "" : layerProperties(draft_.layers.back()).id;
+    mask_edit_layer_.clear();
     undo_.clear();
     redo_.clear();
     history_bytes_ = 0;
@@ -714,8 +729,17 @@ bool Artwork::bind()
     raster_.unbind();
     chunks_.unbind();
     auto* current = layer(draft_, selected_);
-    if (!current)
+    if (!current) {
+        mask_edit_layer_.clear();
         return false;
+    }
+    if (mask_edit_layer_ != selected_) mask_edit_layer_.clear();
+    if (!mask_edit_layer_.empty()) {
+        const auto& mask = layerProperties(*current).appearance.rasterMask;
+        if (mask && findRasterAsset(draft_, mask->assetId))
+            return raster_.bind(draft_, mask->assetId);
+        mask_edit_layer_.clear();
+    }
     auto* source = staticLayerSource(*current);
     if (!source)
         return false;
@@ -836,9 +860,36 @@ bool Artwork::select(std::string key)
         cancel();
     if (!layer(draft_, key) && !findAudioTrack(draft_, key))
         return fail("Layer no longer exists");
-    const bool different = selected_ != key;
+    const bool different = selected_ != key || !mask_edit_layer_.empty();
     selected_ = std::move(key);
+    mask_edit_layer_.clear();
     bind();
+    if (different) notify_selection();
+    return true;
+}
+
+// A mask target belongs to the selected layer and is only session state.
+bool Artwork::layer_mask_selected() const noexcept
+{
+    if (mask_edit_layer_.empty() || mask_edit_layer_ != selected_) return false;
+    const auto* item = layer(draft_, selected_);
+    return item && layerProperties(*item).appearance.rasterMask.has_value();
+}
+
+// Select the owning layer's raster mask without changing document contents.
+bool Artwork::select_layer_mask(std::string key)
+{
+    if (stroke_active()) cancel();
+    const auto* item = layer(draft_, key);
+    if (!item || layerRole(*item) != LayerRole::Artwork)
+        return fail("Select an artwork layer with a raster mask");
+    const auto& mask = layerProperties(*item).appearance.rasterMask;
+    if (!mask || !findRasterAsset(draft_, mask->assetId)) return fail("The layer has no raster mask");
+    const bool different = selected_ != key || mask_edit_layer_ != key;
+    selected_ = key;
+    mask_edit_layer_ = std::move(key);
+    if (!bind()) { mask_edit_layer_.clear(); return fail("Cannot bind the layer mask"); }
+    error_.clear();
     if (different) notify_selection();
     return true;
 }
@@ -855,6 +906,12 @@ bool Artwork::select_canvas_at(Point point, FrameIndex frame)
         }
     }
     if (!target) return fail("Choose a point inside a canvas");
+    if (layer_mask_selected()) {
+        const auto* current = layer(draft_, selected_);
+        const auto& board = current ? layerProperties(*current).artboardId : std::optional<std::string>{};
+        if (board && *board == target->id && sampleLayerAt(draft_, *current, frame).visible) return true;
+        return fail("The active mask belongs to a different canvas");
+    }
     const auto editable = [&](const iiSharedCanvas::Layer& item) {
         const auto& p = layerProperties(item);
         return p.artboardId && *p.artboardId == target->id &&
@@ -1413,20 +1470,116 @@ bool Artwork::remove_layer()
         {
             auto* current = layer(draft_, key);
             const auto* source = current ? staticLayerSource(*current) : nullptr;
-            const auto asset = source ? source->assetId : std::string{};
+            std::vector<std::string> assets;
+            if (source) assets.push_back(source->assetId);
+            if (current) {
+                const auto& appearance = layerProperties(*current).appearance;
+                // Masks can be shared with other layers or other mask slots.
+                for (const auto* mask : {&appearance.rasterMask, &appearance.vectorMask, &appearance.filterMask})
+                    if (*mask) assets.push_back((*mask)->assetId);
+                for (const auto& entry : appearance.maskStack) assets.push_back(entry.mask.assetId);
+            }
             if (!editor.removeLayer(key).ok())
                 return false;
-            if (!asset.empty())
-            {
-                // Frame content and masks may share the asset even when no
-                // remaining layer has a matching static source.
-                if (assetReferences(draft_, asset).empty() && !editor.removeAsset(asset).ok())
+            std::ranges::sort(assets);
+            assets.erase(std::unique(assets.begin(), assets.end()), assets.end());
+            for (const auto& asset : assets) {
+                if (findAsset(draft_, asset) && assetReferences(draft_, asset).empty() &&
+                    !editor.removeAsset(asset).ok())
                     return false;
             }
             selected_ = draft_.layers.empty() ? "" : layerProperties(draft_.layers.back()).id;
             return true;
         });
 }
+
+// Initialize mask coverage from the canvas selection in the layer's coordinates.
+bool Artwork::create_layer_mask(FrameIndex frame)
+{
+    if (stroke_active()) return fail("Finish the current stroke before creating a mask");
+    const auto* item = layer(draft_, selected_);
+    if (!item || layerRole(*item) != LayerRole::Artwork)
+        return fail("Select an artwork layer before creating a mask");
+    if (layerProperties(*item).appearance.rasterMask) return select_layer_mask(selected_);
+    if (frame >= draft_.timeline.frameCount) return fail("The current frame is outside the document timeline");
+
+    const auto sampled = sampleLayerAt(draft_, *item, frame);
+    const auto bounds = assetBoundsForCanvas(active_canvas_region(), sampled.transform);
+    if (!bounds) return fail("Cannot map the canvas to the selected layer");
+    const auto count = std::uint64_t(bounds->extent.width) * std::uint64_t(bounds->extent.height);
+    if (count > history_budget_ / sizeof(std::uint32_t))
+        return fail("Layer mask exceeds the working or undo budget");
+    try {
+        auto pixels = makeRasterLayer(bounds->extent.width, bounds->extent.height, 0xffffffffU);
+        if (selection_) {
+            for (int y = 0; y < pixels.height; ++y) for (int x = 0; x < pixels.width; ++x) {
+                const double lx = bounds->origin.x + x + .5, ly = bounds->origin.y + y + .5;
+                const double wx = sampled.transform.m11*lx + sampled.transform.m21*ly + sampled.transform.translationX;
+                const double wy = sampled.transform.m12*lx + sampled.transform.m22*ly + sampled.transform.translationY;
+                const auto value = std::uint32_t(selection_coverage(wx, wy));
+                pixels.pixels[std::size_t(y)*pixels.width+x] = 0xff000000U | (value<<16) | (value<<8) | value;
+            }
+        }
+        const auto key = selected_, asset = uuid();
+        auto appearance = layerProperties(*item).appearance;
+        iiSharedCanvas::LayerMask value;
+        value.assetId = asset;
+        value.outsideCoverage = selection_ ? 0 : 1;
+        value.transform.translationX = bounds->origin.x;
+        value.transform.translationY = bounds->origin.y;
+        appearance.rasterMask = std::move(value);
+        if (!edit([&](DocumentEditor& editor) {
+                return editor.insertRasterAsset(asset, std::move(pixels)).ok() &&
+                       editor.setLayerAppearance(key, std::move(appearance)).ok();
+            }, {DocumentChangeKind::properties, key})) return false;
+        return select_layer_mask(key);
+    } catch (const std::bad_alloc&) {
+        return fail("Insufficient memory to create a layer mask");
+    }
+}
+
+// Remove the mask reference and discard its asset only when it is unshared.
+bool Artwork::remove_layer_mask()
+{
+    if (stroke_active()) return fail("Finish the current stroke before removing a mask");
+    const auto* item = layer(draft_, selected_);
+    if (!item || !layerProperties(*item).appearance.rasterMask)
+        return fail("The selected layer has no raster mask");
+    const auto key = selected_;
+    auto appearance = layerProperties(*item).appearance;
+    const auto asset = appearance.rasterMask->assetId;
+    appearance.rasterMask.reset();
+    return edit([&](DocumentEditor& editor) {
+        if (!editor.setLayerAppearance(key, std::move(appearance)).ok()) return false;
+        return !assetReferences(draft_, asset).empty() || editor.removeAsset(asset).ok();
+    }, {DocumentChangeKind::properties, key});
+}
+
+// Toggle clipping against the base validated by the document editor.
+bool Artwork::toggle_clipping_mask()
+{
+    const auto* item = layer(draft_, selected_);
+    if (!item || layerRole(*item) != LayerRole::Artwork)
+        return fail("Select an artwork layer before changing clipping");
+    return set_clipping_mask(!layerProperties(*item).appearance.clippedToBelow);
+}
+
+// Set clipping idempotently and publish the same undoable document change as the UI.
+bool Artwork::set_clipping_mask(bool enabled)
+{
+    if (stroke_active()) return fail("Finish the current stroke before changing clipping");
+    const auto* item = layer(draft_, selected_);
+    if (!item || layerRole(*item) != LayerRole::Artwork)
+        return fail("Select an artwork layer before changing clipping");
+    const auto key = selected_;
+    auto appearance = layerProperties(*item).appearance;
+    if (appearance.clippedToBelow == enabled) { error_.clear(); return true; }
+    appearance.clippedToBelow = enabled;
+    return edit([&](DocumentEditor& editor) {
+        return editor.setLayerAppearance(key, std::move(appearance)).ok();
+    }, {DocumentChangeKind::properties, key});
+}
+
 bool Artwork::rename(std::string key, std::string name)
 {
     if (const auto* track = findAudioTrack(draft_, key)) {
@@ -1543,10 +1696,12 @@ bool Artwork::transform(LayerTransform command)
     }
     return transform(next);
 }
-bool Artwork::import_pixels(RasterLayer pixels, std::string name, double x, double y)
+bool Artwork::import_pixels(RasterLayer pixels, std::string name, double x, double y,
+                            std::optional<std::string> target_artboard)
 {
     const auto asset = uuid(), key = uuid();
-    const auto* board = layer_artboard(draft_, selected_);
+    const auto* board = target_artboard ? findArtboard(draft_, *target_artboard) : layer_artboard(draft_, selected_);
+    if (target_artboard && !board) return fail("The destination canvas is unavailable");
     return edit(
         [&](DocumentEditor& e)
         {
@@ -1583,12 +1738,109 @@ bool Artwork::import_image(const std::filesystem::path& path)
     const auto origin = active_canvas_origin();
     return import_image(path, origin.x, origin.y);
 }
-bool Artwork::import_image(const std::filesystem::path& path, double x, double y)
+bool Artwork::import_image(const std::filesystem::path& path, double x, double y,
+                           std::optional<std::string> target_artboard)
 {
     auto decoded = importBitmap(path_text(path));
     if (!decoded.ok())
         return fail(decoded.result.message);
-    return import_pixels(std::move(decoded.asset.pixels), path_text(path.filename()), x, y);
+    return import_pixels(std::move(decoded.asset.pixels), path_text(path.filename()), x, y,
+                         std::move(target_artboard));
+}
+
+// Resolve a visible artboard, or the finite/infinite root canvas, independently
+// of the selected layer's visibility and editability.
+bool Artwork::import_canvas_at(Point point, std::optional<std::string>& target_artboard)
+{
+    target_artboard.reset();
+    if (!std::isfinite(point.x) || !std::isfinite(point.y)) return fail("Choose a point inside a canvas");
+    if (!draft_.artboards.empty()) {
+        for (auto it = draft_.artboards.rbegin(); it != draft_.artboards.rend(); ++it) {
+            const auto& region = it->region;
+            if (it->visible && point.x >= region.origin.x && point.y >= region.origin.y &&
+                point.x < double(region.origin.x) + region.extent.width &&
+                point.y < double(region.origin.y) + region.extent.height) {
+                target_artboard = it->id;
+                return true;
+            }
+        }
+        return fail("Choose a point inside a canvas");
+    }
+    if (draft_.canvasMode == CanvasMode::Infinite) return true;
+    const auto region = canvasRegion(draft_);
+    if (point.x < region.origin.x || point.y < region.origin.y ||
+        point.x >= double(region.origin.x) + region.extent.width ||
+        point.y >= double(region.origin.y) + region.extent.height)
+        return fail("Choose a point inside a canvas");
+    return true;
+}
+
+// Decode one local file before publishing its complete, undoable layer edit.
+bool Artwork::import_media(const std::filesystem::path& path, double x, double y,
+                           FrameIndex frame, std::string* warning,
+                           std::optional<std::string> target_artboard)
+{
+    if (warning) warning->clear();
+    auto extension = path_text(path.extension());
+    std::ranges::transform(extension, extension.begin(), [](unsigned char c) {
+        return char(c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c);
+    });
+    const bool video = extension == ".mp4" || extension == ".m4v" || extension == ".mov" ||
+                       extension == ".mkv" || extension == ".webm" || extension == ".avi";
+    if (!video) return import_image(path, x, y, std::move(target_artboard));
+#if CONGREGATION_VIDEO_IMPORT
+    if (stroke_active()) return fail("Finish the current stroke before importing video");
+    if (frame >= draft_.timeline.frameCount) return fail("The video start frame is outside the timeline");
+    try {
+        VideoDecodeRequest request;
+        const auto bytes = iiFileProvider::native::File::read(path, request.limits.maxInputBytes);
+        const auto asset_id = uuid(), layer_id = uuid();
+        VideoDecoder decoder;
+        auto decoded = decodeVideoAsset(
+            {reinterpret_cast<const std::uint8_t*>(bytes.data()), bytes.size()}, decoder, asset_id, request);
+        if (!decoded.ok()) return fail(decoded.result.message);
+        const auto& rate = decoded.asset.frameRate;
+        const auto& timeline = draft_.timeline.frameRate;
+        const long double duration = std::ceil(
+            static_cast<long double>(decoded.asset.frames.size()) * timeline.numerator * rate.denominator /
+            (static_cast<long double>(timeline.denominator) * rate.numerator));
+        const auto available = std::numeric_limits<FrameIndex>::max() - frame;
+        if (!std::isfinite(duration) || duration < 1 || duration > available)
+            return fail("Video duration exceeds the document timeline");
+        const auto end = frame + static_cast<FrameIndex>(duration);
+        const auto* board = target_artboard ? findArtboard(draft_, *target_artboard) : layer_artboard(draft_, selected_);
+        if (target_artboard && !board) return fail("The destination canvas is unavailable");
+        LayerProperties properties{layer_id, path_text(path.filename())};
+        properties.transform.translationX = x;
+        properties.transform.translationY = y;
+        properties.frameRange = LayerFrameRange{frame, end - 1};
+        if (board) {
+            properties.artboardId = board->id;
+            properties.transform.translationX -= board->region.origin.x;
+            properties.transform.translationY -= board->region.origin.y;
+        }
+        const auto count = draft_.timeline.frameCount;
+        const bool imported = edit([&](DocumentEditor& editor) {
+            if (end > count && !editor.setFrameCount(end).ok()) return false;
+            if (!editor.insertVideoAsset(std::move(decoded.asset)).ok()) return false;
+            if (!editor.insertLayer(VideoLayer{std::move(properties), StaticSource{asset_id}}).ok()) return false;
+            selected_ = layer_id;
+            return true;
+        }, {DocumentChangeKind::structure});
+        if (imported && warning) {
+            for (const auto& message : decoded.result.warnings) {
+                if (!warning->empty()) *warning += "; ";
+                *warning += message;
+            }
+        }
+        return imported;
+    } catch (const std::exception& exception) {
+        return fail(std::string("Cannot import video: ") + exception.what());
+    }
+#else
+    (void)x; (void)y; (void)frame;
+    return fail("Video import is unavailable in this build");
+#endif
 }
 bool Artwork::grow(DocumentPoint point, double radius)
 {
@@ -2189,9 +2441,14 @@ std::optional<StrokeDamage> Artwork::take_stroke_damage() noexcept
     if (bounds.width <= 0 || bounds.height <= 0) return std::nullopt;
     // Smooth sampling reads adjacent source pixels; transform their expanded
     // rectangle instead of assuming that a layer is translated or unscaled.
-    const double left = double(bounds.origin.x) - 1, top = double(bounds.origin.y) - 1;
-    const double right = double(bounds.origin.x) + bounds.width + 1;
-    const double bottom = double(bounds.origin.y) + bounds.height + 1;
+    double padding = 1;
+    if (layer_mask_selected()) {
+        const auto* item = layer(draft_, selected_);
+        if (item) padding += std::ceil(layerProperties(*item).appearance.rasterMask->featherRadius * 3);
+    }
+    const double left = double(bounds.origin.x) - padding, top = double(bounds.origin.y) - padding;
+    const double right = double(bounds.origin.x) + bounds.width + padding;
+    const double bottom = double(bounds.origin.y) + bounds.height + padding;
     const auto& t = stroke_transform_;
     const auto map = [&](double x, double y) {
         return Point{t.m11*x + t.m21*y + t.translationX,
@@ -2343,6 +2600,25 @@ bool Artwork::begin_input(StrokePoint sample, BitmapBrush brush, FrameIndex fram
     if (!sampled.visible) return fail("The selected layer is not visible on this frame");
     // Keep the exact displayed transform stable for every point in the stroke.
     stroke_transform_ = sampled.transform;
+    const bool mask_target = layer_mask_selected();
+    if (mask_target) {
+        const auto& properties = layerProperties(*selected);
+        const auto& mask = *properties.appearance.rasterMask;
+        stroke_transform_ = mask.linkedToLayer ? compose_mask_transform(sampled.transform, mask.transform) : mask.transform;
+        if (!mask.linkedToLayer && properties.artboardId) {
+            const auto* board = findArtboard(draft_, *properties.artboardId);
+            if (!board) return fail("The mask's canvas no longer exists");
+            stroke_transform_.translationX += board->region.origin.x;
+            stroke_transform_.translationY += board->region.origin.y;
+        }
+        // Erasing a mask restores visibility instead of erasing layer content.
+        if (brush.eraser) {
+            brush.eraser = false;
+            brush.argb = 0xffffffffU;
+            if (brush.engineState) brush.engineState->rasterizer.blendMode = RasterBlendMode::SourceOver;
+        }
+        stroke_sample_all_layers_ = false;
+    }
     const auto converted = localPoint(point, stroke_transform_);
     if (!converted) return fail("Cannot paint through a degenerate layer transform");
     point = *converted;
@@ -2376,6 +2652,54 @@ bool Artwork::begin_input(StrokePoint sample, BitmapBrush brush, FrameIndex fram
         (selection_->tiled && selection_->tiled->domain() != CanvasRegion{canvasOrigin(draft_),draft_.extent})))
         return fail("Selection no longer matches the canvas");
     try {
+        if (mask_target) {
+            // Detach shared masks and normalize alpha masks inside the stroke;
+            // undo must restore both the old reference and its original channel.
+            auto appearance = layerProperties(*selected).appearance;
+            const auto prior_id = appearance.rasterMask->assetId;
+            const auto* original = findRasterAsset(draft_, prior_id);
+            if (!original) return rollback("The layer mask asset is unavailable");
+            const bool shared = assetReferences(draft_, prior_id).size() > 1;
+            const bool alpha_channel = appearance.rasterMask->channel == MaskChannel::Alpha;
+            const bool detach = shared || alpha_channel;
+            if (detach) {
+                if (original->pixels.pixels.size() > history_budget_ / sizeof(std::uint32_t))
+                    return rollback("Mask editing exceeds the undo budget");
+                auto pixels = original->pixels;
+                if (alpha_channel) {
+                    // Opaque gray with the old alpha value has identical mask
+                    // coverage while allowing the ordinary color brush to edit it.
+                    for (auto& pixel : pixels.pixels) {
+                        const auto value = pixel >> 24;
+                        pixel = 0xff000000U | (value << 16) | (value << 8) | value;
+                    }
+                    appearance.rasterMask->channel = MaskChannel::Luminance;
+                }
+                const auto replacement = uuid();
+                DocumentEditor editor(draft_);
+                if (!editor.insertRasterAsset(replacement, pixels).ok()) return rollback(editor.lastResult().message);
+                appearance.rasterMask->assetId = replacement;
+                if (!editor.setLayerAppearance(selected_, std::move(appearance)).ok()) return rollback(editor.lastResult().message);
+                if (assetReferences(draft_, prior_id).empty() && !editor.removeAsset(prior_id).ok())
+                    return rollback(editor.lastResult().message);
+                stroke_original_ = std::move(pixels);
+                stroke_frame_copy_ = true;
+            }
+            if (!bind()) return rollback("Cannot bind the layer mask");
+            constexpr auto minimum_tile_history = std::size_t(BitmapPreviewTileSide) * BitmapPreviewTileSide *
+                                                  2 * sizeof(std::uint32_t);
+            stroke_raster_history_ = !detach && history_budget_ >= minimum_tile_history;
+            if (selection_ && stroke_raster_history_) {
+                const auto columns = (std::size_t(raster_.width()) + BitmapPreviewTileSide - 1) / BitmapPreviewTileSide;
+                const auto rows = (std::size_t(raster_.height()) + BitmapPreviewTileSide - 1) / BitmapPreviewTileSide;
+                if (rows && columns > stroke_tiles_.max_size() / rows)
+                    return rollback("Stroke tile index exceeds the supported size");
+                stroke_tiles_.assign(columns * rows, 0);
+                stroke_tile_columns_ = columns;
+            } else if (selection_ && !stroke_original_) {
+                stroke_original_ = *raster_.pixels();
+            }
+        } else {
         const auto* resolved = resolveAssetAt(draft_, *selected, frame);
         const auto* bitmap = resolved ? std::get_if<RasterAsset>(resolved) : nullptr;
         const auto* chunked = resolved ? std::get_if<ChunkedRasterAsset>(resolved) : nullptr;
@@ -2478,8 +2802,9 @@ bool Artwork::begin_input(StrokePoint sample, BitmapBrush brush, FrameIndex fram
                 }
             }
         }
+        }
     } catch (const std::bad_alloc&) { return rollback("Insufficient memory for stroke snapshot"); }
-    if (!stroke_asset_region_ && !stroke_compact_ && !grow(point, std::ceil(brush.size / 2) + 2))
+    if (!mask_target && !stroke_asset_region_ && !stroke_compact_ && !grow(point, std::ceil(brush.size / 2) + 2))
         return rollback(error_);
     if (stroke_compact_ && draft_.canvasMode == CanvasMode::Infinite && !selection_ &&
         !stroke_asset_region_ && chunks_.isBound() && !chunks_.setStrokeCanvasGrowth(true))
@@ -2618,7 +2943,7 @@ bool Artwork::extend_input(StrokePoint sample, StrokeInputSample* profile)
     if (!converted)
         return reject_stroke("Cannot paint through a degenerate layer transform");
     point = *converted;
-    if (!stroke_asset_region_ && !stroke_compact_ && !grow(point,
+    if (!layer_mask_selected() && !stroke_asset_region_ && !stroke_compact_ && !grow(point,
               std::ceil(chunks_.isBound() ? chunks_.brush().size / 2 : raster_.brush().size / 2) +
                   2))
         return reject_stroke(error_);
@@ -2650,7 +2975,7 @@ bool Artwork::end_input(StrokePoint sample, StrokeInputSample* profile)
         return fail("Cannot paint through a degenerate layer transform");
     }
     point = *converted;
-    if (!stroke_asset_region_ && !stroke_compact_ && !grow(point,
+    if (!layer_mask_selected() && !stroke_asset_region_ && !stroke_compact_ && !grow(point,
               std::ceil(chunks_.isBound() ? chunks_.brush().size / 2 : raster_.brush().size / 2) +
                   2))
     {
@@ -2801,7 +3126,9 @@ bool Artwork::end_input(StrokePoint sample, StrokeInputSample* profile)
         }
     }
     stroke_original_.reset(); stroke_original_chunks_.reset(); stroke_asset_region_.reset(); stroke_compact_ = false;
-    return commit(std::move(stroke_selection_), std::nullopt, pixel_change(selected_, stroke_reference_frame_));
+    auto change = pixel_change(selected_, stroke_reference_frame_);
+    if (layer_mask_selected() && raster_.isBound()) change.asset = raster_.boundAssetId();
+    return commit(std::move(stroke_selection_), std::nullopt, std::move(change));
 }
 bool Artwork::finish_masked_raster_stroke()
 {

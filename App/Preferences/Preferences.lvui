@@ -1,5 +1,10 @@
 import vm congregation.ui.EditorBackend
 
+let AvatarMenuItems(): [View] = [
+    MenuItem(keyVisible: false, showChevron: false, label: "Select profile image…", onClick: vm.choose_profile) {},
+    MenuItem(keyVisible: false, showChevron: false, label: "Delete profile image", onClick: vm.clear_profile) {},
+]
+
 Window(title: "Preferences", width: Metric.size480, height: Metric.size360, minimumWidth: Metric.size480, minimumHeight: Metric.size360) {
     VStack(id: "preferences-root", height: Metric.size360, spacing: Metric.space20, padding: Metric.space24, alignment: .stretch, flex: 1) {
         HStack(alignment: .center) {
@@ -70,9 +75,11 @@ Window(title: "Preferences", width: Metric.size480, height: Metric.size360, mini
                 PushButton(text: "Join", height: Metric.size28, onClick: vm.join_submit) {},
             },
         },
-        ContextMenu(id: "avatar-menu", targetId: "profile-image", itemWidth: Metric.size190) {
-            MenuItem(keyVisible: false, showChevron: false, label: "Select profile image…", onClick: vm.choose_profile) {},
-            MenuItem(keyVisible: false, showChevron: false, label: "Delete profile image", onClick: vm.clear_profile) {},
+        ContextMenu(id: "avatar-menu", targetId: "profile-image", itemWidth: Metric.size190,
+                    onOpened: vm.avatar_menu_content.opened, onClosed: vm.avatar_menu_content.closed) {
+          if (vm.avatar_menu_content.active) {
+            AvatarMenuItems()
+          }
         },
     },
 }

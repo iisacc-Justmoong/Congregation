@@ -17,9 +17,9 @@ inline std::vector<ii::gui::AppMenuItem> application_menu(std::function<void(ui:
     using ui::Action;
     using ii::gui::AppMenuItem;
     using ii::gui::AppShortcut;
-    auto item = [dispatch](std::string id, std::string title, Action action, std::string key = {}, bool shift = false) {
+    auto item = [dispatch](std::string id, std::string title, Action action, std::string key = {}, bool shift = false, bool alt = false) {
         ii::gui::AppMenuItem result{.id = std::move(id), .title = std::move(title)};
-        if (!key.empty()) result.shortcut = ii::gui::AppShortcut{.key = std::move(key), .shift = shift};
+        if (!key.empty()) result.shortcut = ii::gui::AppShortcut{.key = std::move(key), .alt = alt, .shift = shift};
         result.triggered = [dispatch, action] { if (dispatch) dispatch(action); };
         return result;
     };
@@ -213,7 +213,7 @@ inline std::vector<ii::gui::AppMenuItem> application_menu(std::function<void(ui:
             separator,
             pending_submenu("layer-mask", "Layer Mask"),
             pending_submenu("vector-mask", "Vector Mask"),
-            pending_command("create-clipping-mask", "Create Clipping Mask", AppShortcut{.key="g", .alt=true}),
+            item("create-clipping-mask", "Create Clipping Mask", Action::create_clipping_mask, "g", false, true),
             pending_command("mask-all-objects", "Mask All Objects"),
             separator,
             pending_submenu("video-layers", "Video Layers"),

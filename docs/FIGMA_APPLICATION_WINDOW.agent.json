@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/FIGMA_APPLICATION_WINDOW.md",
-    "sha256": "df5072101353ab6a848e5547461c6f5bc478388a7aad1093cde820d41b69d783",
-    "bytes": 16816,
-    "line_count": 162,
+    "sha256": "dad1f2b0e9a240ffd884186c9ee92c35d0b31752db899e94ce091a001752c321",
+    "bytes": 16928,
+    "line_count": 160,
     "encoding": "utf-8",
     "language": "ko"
   },
@@ -156,88 +156,83 @@
     },
     {
       "id": "b000019",
-      "kind": "table",
       "start_line": 60,
-      "end_line": 67,
-      "raw": "| 영역 | 기준 치수 | 내용 |\n|---|---|---|\n| 상단 | 28px | 열기·저장·실행 취소·변형·정렬·보기 명령 |\n| 왼쪽 도구 막대 | 54px | 창의 왼쪽 끝에 배치한 두 열 아이콘 도구 |\n| 중앙 | 가변 | 픽셀 눈금자, 캔버스, 확대·보기 상태 |\n| 하단 도크 | 296px | 레이어와 시간 눈금, 재생·스크러빙 |\n| 오른쪽 | 352px | Tool·Doc·View·More 세그먼트 |\n| 상태 표시줄 | 20px | 실제 문서·작업·시간 상태 |\n",
-      "columns": [
-        "영역",
-        "기준 치수",
-        "내용"
-      ],
-      "rows": [
-        [
-          "상단",
-          "28px",
-          "열기·저장·실행 취소·변형·정렬·보기 명령"
-        ],
-        [
-          "왼쪽 도구 막대",
-          "54px",
-          "창의 왼쪽 끝에 배치한 두 열 아이콘 도구"
-        ],
-        [
-          "중앙",
-          "가변",
-          "픽셀 눈금자, 캔버스, 확대·보기 상태"
-        ],
-        [
-          "하단 도크",
-          "296px",
-          "레이어와 시간 눈금, 재생·스크러빙"
-        ],
-        [
-          "오른쪽",
-          "352px",
-          "Tool·Doc·View·More 세그먼트"
-        ],
-        [
-          "상태 표시줄",
-          "20px",
-          "실제 문서·작업·시간 상태"
-        ]
+      "end_line": 65,
+      "raw": "- 영역: 상단; 기준 치수: 28px; 내용: 열기·저장·실행 취소·변형·정렬·보기 명령\n- 영역: 왼쪽 도구 막대; 기준 치수: 54px; 내용: 창의 왼쪽 끝에 배치한 두 열 아이콘 도구\n- 영역: 중앙; 기준 치수: 가변; 내용: 픽셀 눈금자, 캔버스, 확대·보기 상태\n- 영역: 하단 도크; 기준 치수: 296px; 내용: 레이어와 시간 눈금, 재생·스크러빙\n- 영역: 오른쪽; 기준 치수: 352px; 내용: Tool·Doc·View·More 세그먼트\n- 영역: 상태 표시줄; 기준 치수: 20px; 내용: 실제 문서·작업·시간 상태\n",
+      "kind": "list",
+      "items": [
+        {
+          "marker": "-",
+          "text": "영역: 상단; 기준 치수: 28px; 내용: 열기·저장·실행 취소·변형·정렬·보기 명령",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "영역: 왼쪽 도구 막대; 기준 치수: 54px; 내용: 창의 왼쪽 끝에 배치한 두 열 아이콘 도구",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "영역: 중앙; 기준 치수: 가변; 내용: 픽셀 눈금자, 캔버스, 확대·보기 상태",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "영역: 하단 도크; 기준 치수: 296px; 내용: 레이어와 시간 눈금, 재생·스크러빙",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "영역: 오른쪽; 기준 치수: 352px; 내용: Tool·Doc·View·More 세그먼트",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "영역: 상태 표시줄; 기준 치수: 20px; 내용: 실제 문서·작업·시간 상태",
+          "checked": null
+        }
       ]
     },
     {
       "id": "b000020",
+      "kind": "blank",
+      "start_line": 66,
+      "end_line": 66,
+      "raw": "\n"
+    },
+    {
+      "id": "b000021",
+      "kind": "paragraph",
+      "start_line": 67,
+      "end_line": 67,
+      "raw": "에셋 사이드바의 자리와 구분선은 남기지 않는다. 제거한 224px는 중앙 캔버스와 하단 타임라인에 배분한다. 기준 창에서 도구 막대는 x=0, 중앙 열은 x=54·너비 1593px, 캔버스는 세로 눈금자를 제외한 x=82·너비 1565px이다. 우측 상세 패널의 너비 352px와 타임라인 높이 296px는 유지한다.\n"
+    },
+    {
+      "id": "b000022",
       "kind": "blank",
       "start_line": 68,
       "end_line": 68,
       "raw": "\n"
     },
     {
-      "id": "b000021",
+      "id": "b000023",
       "kind": "paragraph",
       "start_line": 69,
       "end_line": 69,
-      "raw": "에셋 사이드바의 자리와 구분선은 남기지 않는다. 제거한 224px는 중앙 캔버스와 하단 타임라인에 배분한다. 기준 창에서 도구 막대는 x=0, 중앙 열은 x=54·너비 1593px, 캔버스는 세로 눈금자를 제외한 x=82·너비 1565px이다. 우측 상세 패널의 너비 352px와 타임라인 높이 296px는 유지한다.\n"
+      "raw": "창을 줄이거나 늘리면 중앙과 스크롤 뷰가 남는 공간을 사용한다. 오른쪽 Tool의 속성 본문을 스크롤하며 별도의 하단 동작 행은 표시하지 않는다. 값은 이름과 분리한 17px 표시, 이름은 13px, 범위는 11px이다. 각 항목의 슬라이더 높이는 32px이며 버튼은 LVRS의 22px 기준을 따른다.\n"
     },
     {
-      "id": "b000022",
+      "id": "b000024",
       "kind": "blank",
       "start_line": 70,
       "end_line": 70,
       "raw": "\n"
     },
     {
-      "id": "b000023",
-      "kind": "paragraph",
-      "start_line": 71,
-      "end_line": 71,
-      "raw": "창을 줄이거나 늘리면 중앙과 스크롤 뷰가 남는 공간을 사용한다. 오른쪽 Tool의 속성 본문을 스크롤하며 별도의 하단 동작 행은 표시하지 않는다. 값은 이름과 분리한 17px 표시, 이름은 13px, 범위는 11px이다. 각 항목의 슬라이더 높이는 32px이며 버튼은 LVRS의 22px 기준을 따른다.\n"
-    },
-    {
-      "id": "b000024",
-      "kind": "blank",
-      "start_line": 72,
-      "end_line": 72,
-      "raw": "\n"
-    },
-    {
       "id": "b000025",
       "kind": "heading",
-      "start_line": 73,
-      "end_line": 73,
+      "start_line": 71,
+      "end_line": 71,
       "raw": "## 패널 색과 경계선 합성\n",
       "level": 2,
       "title": "패널 색과 경계선 합성"
@@ -245,29 +240,29 @@
     {
       "id": "b000026",
       "kind": "blank",
-      "start_line": 74,
-      "end_line": 74,
+      "start_line": 72,
+      "end_line": 72,
       "raw": "\n"
     },
     {
       "id": "b000027",
       "kind": "paragraph",
-      "start_line": 75,
-      "end_line": 75,
+      "start_line": 73,
+      "end_line": 73,
       "raw": "창 배경은 LVUI의 `Panel/window`를 그대로 사용하며 악센트를 합성하지 않는다. 일반 패널은 투명하다. 외곽선은 Figma와 앱에서 `Panel/canvas`를 공유하고 두께는 1px이다. 타임라인 내부 선은 `Material/Surface/Dense/Edge`를 창 배경에 합성한다. 전용 Color picker 구분선은 `Panel/surfacePanel`이다. 플레이헤드와 선택 표시는 파랑 상태 토큰을 사용한다. 창 재질의 Dense 75와 Glass 25는 별도 밀도 선택으로 유지한다.\n"
     },
     {
       "id": "b000028",
       "kind": "blank",
-      "start_line": 76,
-      "end_line": 76,
+      "start_line": 74,
+      "end_line": 74,
       "raw": "\n"
     },
     {
       "id": "b000029",
       "kind": "heading",
-      "start_line": 77,
-      "end_line": 77,
+      "start_line": 75,
+      "end_line": 75,
       "raw": "## 도구 설정 모델\n",
       "level": 2,
       "title": "도구 설정 모델"
@@ -275,57 +270,57 @@
     {
       "id": "b000030",
       "kind": "blank",
-      "start_line": 78,
-      "end_line": 78,
+      "start_line": 76,
+      "end_line": 76,
       "raw": "\n"
     },
     {
       "id": "b000031",
       "kind": "paragraph",
-      "start_line": 79,
-      "end_line": 79,
+      "start_line": 77,
+      "end_line": 77,
       "raw": "`ToolSettings`의 단일 카탈로그가 22개 이름·단위·범위·기본값·증감 단위와 위젯 구성을 제공한다. 크기는 1..1024px의 로그 축을 사용한다. 버튼은 실제 값의 한 단위를 바꾸며, 슬라이더는 정규화 값과 실제 값을 변환한다. 비정상 수치는 거부하고 범위를 넘는 유한 값은 제한한다. 기존 Figma 표시값을 기본값으로 유지한다.\n"
     },
     {
       "id": "b000032",
+      "kind": "blank",
+      "start_line": 78,
+      "end_line": 78,
+      "raw": "\n"
+    },
+    {
+      "id": "b000033",
+      "kind": "paragraph",
+      "start_line": 79,
+      "end_line": 79,
+      "raw": "설정은 문서 리비전·저장 이력과 분리된다. 설정 저장 명령은 도구 설정을 앱 저장소에 원자적으로 저장한다. 불완전하거나 잘못된 설정을 읽으면 전체 적용을 거부한다.\n"
+    },
+    {
+      "id": "b000034",
       "kind": "blank",
       "start_line": 80,
       "end_line": 80,
       "raw": "\n"
     },
     {
-      "id": "b000033",
+      "id": "b000035",
       "kind": "paragraph",
       "start_line": 81,
       "end_line": 81,
-      "raw": "설정은 문서 리비전·저장 이력과 분리된다. 설정 저장 명령은 도구 설정을 앱 저장소에 원자적으로 저장한다. 불완전하거나 잘못된 설정을 읽으면 전체 적용을 거부한다.\n"
+      "raw": "크기·불투명도·흐름·경도·간격은 BitmapBrush로, 각도·둥글기·압력·기울기·속도·산포·안정화는 iiPaintEngine의 해당 상태로 전달한다. 혼합·물기·부하·희석과 모 수는 혼합/브리슬 도구의 조건부 설정이다. 이 값의 전달과 엔진의 모든 물리 효과 재현은 별도 검증 범위이다. End 값은 설정 모델에 보존되며 현재 스트로크 엔진에는 대응하는 후단 테이퍼 계약이 없다. Start·Taper strength는 도입 거리, Minimum size는 도입 최소 크기에 대응한다.\n"
     },
     {
-      "id": "b000034",
+      "id": "b000036",
       "kind": "blank",
       "start_line": 82,
       "end_line": 82,
       "raw": "\n"
     },
     {
-      "id": "b000035",
-      "kind": "paragraph",
-      "start_line": 83,
-      "end_line": 83,
-      "raw": "크기·불투명도·흐름·경도·간격은 BitmapBrush로, 각도·둥글기·압력·기울기·속도·산포·안정화는 iiPaintEngine의 해당 상태로 전달한다. 혼합·물기·부하·희석과 모 수는 혼합/브리슬 도구의 조건부 설정이다. 이 값의 전달과 엔진의 모든 물리 효과 재현은 별도 검증 범위이다. End 값은 설정 모델에 보존되며 현재 스트로크 엔진에는 대응하는 후단 테이퍼 계약이 없다. Start·Taper strength는 도입 거리, Minimum size는 도입 최소 크기에 대응한다.\n"
-    },
-    {
-      "id": "b000036",
-      "kind": "blank",
-      "start_line": 84,
-      "end_line": 84,
-      "raw": "\n"
-    },
-    {
       "id": "b000037",
       "kind": "heading",
-      "start_line": 85,
-      "end_line": 85,
+      "start_line": 83,
+      "end_line": 83,
       "raw": "## 타임라인과 문서 변경\n",
       "level": 2,
       "title": "타임라인과 문서 변경"
@@ -333,43 +328,43 @@
     {
       "id": "b000038",
       "kind": "blank",
-      "start_line": 86,
-      "end_line": 86,
+      "start_line": 84,
+      "end_line": 84,
       "raw": "\n"
     },
     {
       "id": "b000039",
       "kind": "paragraph",
-      "start_line": 87,
-      "end_line": 87,
+      "start_line": 85,
+      "end_line": 85,
       "raw": "화면의 위치는 `MM:SS.mmm`로 표시하며 눈금은 현재 프레임 간격을 나타낸다. 드래그와 좌우 방향키는 프레임 경계로 이동한다. 재생은 같은 Core 프레임 루프를 사용한다. 시간 이동·선택·스크롤·탭 변경은 문서를 수정하지 않는다. 손잡이에서 Alt를 누르고 세로로 드래그하면 프레임 레이트를 조절하고, 놓을 때 문서의 시간 설정을 갱신한다.\n"
     },
     {
       "id": "b000040",
+      "kind": "blank",
+      "start_line": 86,
+      "end_line": 86,
+      "raw": "\n"
+    },
+    {
+      "id": "b000041",
+      "kind": "paragraph",
+      "start_line": 87,
+      "end_line": 87,
+      "raw": "레이어 가시성·불투명도·혼합 모드·이름·순서 변경은 Artwork를 경유하는 실제 편집이다. 이름은 레이어 행에 포커스를 둔 상태에서 Enter로 편집하고, 순서는 이름 영역을 드래그하여 바꾼다. 좌우 반전과 90도 회전은 SDK의 아핀 행렬 관례에 맞춰 캔버스 중심에 합성한다. 메뉴와 도구를 표시했다는 사실을 모든 전문 페인팅·애니메이션 기능의 구현으로 간주하지 않는다. 현재 편집기에 연결되지 않은 도구는 문서를 바꾸지 않고 지원 범위를 알리며 기존 도구 선택을 유지한다. 그룹·마스크·클리핑·레이어 잠금·키프레임 편집·어니언 스킨은 이 화면에서 비활성 상태이다. 정렬·분배·워프 등 아직 구현되지 않은 상단 명령도 문서를 수정하지 않는다.\n"
+    },
+    {
+      "id": "b000042",
       "kind": "blank",
       "start_line": 88,
       "end_line": 88,
       "raw": "\n"
     },
     {
-      "id": "b000041",
-      "kind": "paragraph",
-      "start_line": 89,
-      "end_line": 89,
-      "raw": "레이어 가시성·불투명도·혼합 모드·이름·순서 변경은 Artwork를 경유하는 실제 편집이다. 이름은 레이어 행에 포커스를 둔 상태에서 Enter로 편집하고, 순서는 이름 영역을 드래그하여 바꾼다. 좌우 반전과 90도 회전은 SDK의 아핀 행렬 관례에 맞춰 캔버스 중심에 합성한다. 메뉴와 도구를 표시했다는 사실을 모든 전문 페인팅·애니메이션 기능의 구현으로 간주하지 않는다. 현재 편집기에 연결되지 않은 도구는 문서를 바꾸지 않고 지원 범위를 알리며 기존 도구 선택을 유지한다. 그룹·마스크·클리핑·레이어 잠금·키프레임 편집·어니언 스킨은 이 화면에서 비활성 상태이다. 정렬·분배·워프 등 아직 구현되지 않은 상단 명령도 문서를 수정하지 않는다.\n"
-    },
-    {
-      "id": "b000042",
-      "kind": "blank",
-      "start_line": 90,
-      "end_line": 90,
-      "raw": "\n"
-    },
-    {
       "id": "b000043",
       "kind": "heading",
-      "start_line": 91,
-      "end_line": 91,
+      "start_line": 89,
+      "end_line": 89,
       "raw": "## 에셋과 독립 실행\n",
       "level": 2,
       "title": "에셋과 독립 실행"
@@ -377,43 +372,43 @@
     {
       "id": "b000044",
       "kind": "blank",
-      "start_line": 92,
-      "end_line": 92,
+      "start_line": 90,
+      "end_line": 90,
       "raw": "\n"
     },
     {
       "id": "b000045",
       "kind": "paragraph",
-      "start_line": 93,
-      "end_line": 93,
+      "start_line": 91,
+      "end_line": 91,
       "raw": "두 PNG는 Figma의 개별 콘텐츠 이미지이다. 전체 화면 스크린샷은 코드나 배경으로 사용하지 않는다. 플레이헤드도 원본의 두 SVG 레이어와 알파 마스크를 그대로 합성한다. 아이콘은 LVUI에 이식된 같은 이름의 원본 자산을 사용한다. `palette-menu`는 원본 컴포넌트 이름인 `generalmoreVertical`, 이미지 표식은 `fileTypesimage`에 대응한다.\n"
     },
     {
       "id": "b000046",
+      "kind": "blank",
+      "start_line": 92,
+      "end_line": 92,
+      "raw": "\n"
+    },
+    {
+      "id": "b000047",
+      "kind": "paragraph",
+      "start_line": 93,
+      "end_line": 93,
+      "raw": "원본 자산은 `resources/figma`에 있고 번들의 `Contents/Resources/figma`에 복사한다. 실행 중 소스 체크아웃이나 임시 Figma 다운로드 URL을 사용하지 않는다. 다른 플랫폼은 실행 파일 옆 `resources`를 사용한다. 기존 `AssetLibraryView` 소스는 LVUI 카드·아이콘으로 이전하고 별도로 검사하지만 현재 창에 구성하지 않으며 활성 타깃에서도 제외한다. 라이브러리 경로 설정과 Society 연동 서비스는 별도 기능으로 유지한다. 사이드바 제거 과정에서 원본 에셋과 사용자 라이브러리 폴더는 수정하지 않는다.\n"
+    },
+    {
+      "id": "b000048",
       "kind": "blank",
       "start_line": 94,
       "end_line": 94,
       "raw": "\n"
     },
     {
-      "id": "b000047",
-      "kind": "paragraph",
-      "start_line": 95,
-      "end_line": 95,
-      "raw": "원본 자산은 `resources/figma`에 있고 번들의 `Contents/Resources/figma`에 복사한다. 실행 중 소스 체크아웃이나 임시 Figma 다운로드 URL을 사용하지 않는다. 다른 플랫폼은 실행 파일 옆 `resources`를 사용한다. 기존 `AssetLibraryView` 소스는 LVUI 카드·아이콘으로 이전하고 별도로 검사하지만 현재 창에 구성하지 않으며 활성 타깃에서도 제외한다. 라이브러리 경로 설정과 Society 연동 서비스는 별도 기능으로 유지한다. 사이드바 제거 과정에서 원본 에셋과 사용자 라이브러리 폴더는 수정하지 않는다.\n"
-    },
-    {
-      "id": "b000048",
-      "kind": "blank",
-      "start_line": 96,
-      "end_line": 96,
-      "raw": "\n"
-    },
-    {
       "id": "b000049",
       "kind": "heading",
-      "start_line": 97,
-      "end_line": 97,
+      "start_line": 95,
+      "end_line": 95,
       "raw": "## 검증\n",
       "level": 2,
       "title": "검증"
@@ -421,127 +416,127 @@
     {
       "id": "b000050",
       "kind": "blank",
-      "start_line": 98,
-      "end_line": 98,
+      "start_line": 96,
+      "end_line": 96,
       "raw": "\n"
     },
     {
       "id": "b000051",
       "kind": "paragraph",
-      "start_line": 99,
-      "end_line": 103,
+      "start_line": 97,
+      "end_line": 101,
       "raw": "2026-11-01에 Qt5·Qt6·LVRS 패키지 탐색을 끈 구성으로 macOS 앱 대상을 빌드했다.\n번들 안의 Mach-O 이미지 7개와 동적 의존성 70개에서 Qt·LVRS 링크를 찾지 못했고\n번들 그래프와 임시 서명을 검사했다. 이는 OS 창 실행, 렌더러별 화면 일치 또는\n서명·공증된 배포 결과를 뜻하지 않는다. 독립 LVUI 화면의 창 없는 검사는 각 화면의\n모델 연결과 위젯 상호작용을 검증한다.\n"
     },
     {
       "id": "b000052",
       "kind": "blank",
-      "start_line": 104,
-      "end_line": 104,
+      "start_line": 102,
+      "end_line": 102,
       "raw": "\n"
     },
     {
       "id": "b000053",
       "kind": "paragraph",
-      "start_line": 105,
-      "end_line": 110,
+      "start_line": 103,
+      "end_line": 108,
       "raw": "2026-11-02에는 단색 창 설정과 하위 트리 장면 API를 포함한 iiGUI를 반영해 앱 전체\n개발 빌드와 관련 헤드리스 검사 12건이 통과했다. 인증 전후와 1999×1080·1200×720 호스트에서 불투명 창 색상과\n효과 없는 그리기 명령을 확인했다. 개발 번들의 Mach-O 7개와 동적 의존성 항목\n70개에서 Qt·LVRS 링크를 찾지 못하고 로컬 임시 서명을 확인했다. 주 실행 파일의\nSHA-256은 `f73b3b658fbbec8fb67a4642dc48048d12a3f16e2919bcea6c973dc165fb5b67`이다.\n기존 빌드 캐시를 재사용했으며 GUI와 GPU를 실행한 결과는 아니다.\n"
     },
     {
       "id": "b000054",
       "kind": "blank",
-      "start_line": 111,
-      "end_line": 111,
+      "start_line": 109,
+      "end_line": 109,
       "raw": "\n"
     },
     {
       "id": "b000055",
       "kind": "paragraph",
-      "start_line": 112,
-      "end_line": 118,
+      "start_line": 110,
+      "end_line": 116,
       "raw": "이어지는 iiGUI 장면 그래프·Metal 소스 변경을 반영한 전체 개발 빌드와 관련\n헤드리스 검사 12건도 통과했다. 개발 번들의 Mach-O 7개와 동적 의존성 70개,\n주 실행 파일 공개 심볼 10,200개에서 Qt·LVRS 링크나 해당 공개 이름을 찾지 못했고\n로컬 임시 서명을 확인했다. 이 빌드의 주 실행 파일 SHA-256은\n`4cabb1800b37f1432869b770d38256927e22a9fdf8d714510c8da4627d76b595`이다.\n이 검사는 사용자에게 설치된 앱, 실제 창·GPU 픽셀 또는 숨겨진 정적 코드 전체의\n부재를 증명하지 않는다. 기존 빌드 캐시를 재사용했다.\n"
     },
     {
       "id": "b000056",
       "kind": "blank",
-      "start_line": 119,
-      "end_line": 119,
+      "start_line": 117,
+      "end_line": 117,
       "raw": "\n"
     },
     {
       "id": "b000057",
       "kind": "paragraph",
-      "start_line": 120,
-      "end_line": 126,
+      "start_line": 118,
+      "end_line": 124,
       "raw": "이후 Vulkan 장면 합성 및 자동 렌더러 선택 변경을 반영해 전체 개발 빌드와 관련\n헤드리스 검사 12건이 통과했다. 개발 번들의 Mach-O 7개, 동적 의존성 항목 70개와\n주 실행 파일의 공개 심볼 10,200개에서 Qt·LVRS 링크나 해당 공개 이름을 찾지\n못했으며 로컬 임시 서명을 확인했다. 주 실행 파일의 SHA-256은\n`6aa40ca6beca76741201f18d1f71e7ed44149ff925c36b183e2a7344c63d00f0`이다.\n기존 빌드 캐시를 재사용했으며 설치된 앱, 숨겨진 정적 코드 전체의 부재, 실제 창이나\nGPU 출력을 검증한 결과는 아니다.\n"
     },
     {
       "id": "b000058",
       "kind": "blank",
-      "start_line": 127,
-      "end_line": 127,
+      "start_line": 125,
+      "end_line": 125,
       "raw": "\n"
     },
     {
       "id": "b000059",
       "kind": "paragraph",
-      "start_line": 128,
-      "end_line": 135,
+      "start_line": 126,
+      "end_line": 133,
       "raw": "위젯의 자동 재질 소스 연결을 포함한 iiGUI·LVUI 스테이징으로 다시 빌드한\n개발 앱과 관련 헤드리스 검사 12건이 통과했다. 개발 번들의 Mach-O 7개,\n동적 의존성 항목 70개와 주 실행 파일 공개 심볼 10,200개에서 Qt·LVRS 링크나\n해당 공개 이름을 찾지 못했고 로컬 임시 서명을 검증했다. 주 실행 파일의\nSHA-256은 `c61ff5a44733ac85ab6e408e80b3287295a481a4dfad7096f35da41488cccdc2`이다.\n현재 제품 화면에서 새 재질 소스 입력을 직접 사용하는 곳은 찾지 못했으므로 이\n검사는 기존 화면의 회귀 검사다. 기존 빌드 캐시를 사용했으며 실제 창·GPU 출력,\n설치된 앱이나 숨겨진 정적 코드 전체의 부재를 검증하지 않았다.\n"
     },
     {
       "id": "b000060",
       "kind": "blank",
-      "start_line": 136,
-      "end_line": 136,
+      "start_line": 134,
+      "end_line": 134,
       "raw": "\n"
     },
     {
       "id": "b000061",
       "kind": "paragraph",
-      "start_line": 137,
-      "end_line": 145,
+      "start_line": 135,
+      "end_line": 143,
       "raw": "Direct3D 11의 장면 합성을 추가한 iiGUI 스테이징으로 개발 앱을 다시 빌드하고\n관련 헤드리스 검사 12건을 통과했다. 개발 번들의 Mach-O 7개, 동적 의존성 항목\n70개와 주 실행 파일 공개 심볼 10,200개에서 Qt·LVRS 이름을 찾지 못했으며 로컬\n임시 서명을 확인했다. 주 실행 파일 SHA-256은\n`c61ff5a44733ac85ab6e408e80b3287295a481a4dfad7096f35da41488cccdc2`이다.\n기존 빌드 캐시를 재사용했고 Xcode가 중복 실행 검색 경로를 경고했다. 이 결과는\n설치된 앱의 갱신, 숨겨진 정적 코드 전체의 부재, 실제 창·GPU 또는 Windows 실행을\n증명하지 않는다. Direct3D 소스의 교차 컴파일과 장면 검사는\n[iiGUI 장면 문서](../../../SDK/iiGUI/docs/SubtreeScenes.md)에 기록한다.\n"
     },
     {
       "id": "b000062",
+      "kind": "blank",
+      "start_line": 144,
+      "end_line": 144,
+      "raw": "\n"
+    },
+    {
+      "id": "b000063",
+      "kind": "paragraph",
+      "start_line": 145,
+      "end_line": 145,
+      "raw": "`Congregation.tool_settings`는 값 보존·로그 변환·증감·범위·설정 왕복·엔진 연결·시간 경계를 검사한다. `Congregation.editor_layout`은 캔버스 맞춤과 좌표를 검사한다. `Congregation.native_window_contract`와 `Congregation.native_window_colors_vulkan`은 기준 크기·최소 크기에서 사이드바가 없고 세로 도구 막대가 왼쪽 끝에 있는지, 도구 선택이 작동하는지, 캔버스와 타임라인이 빈 공간 없이 확장되는지 검사한다. `Congregation.figma_ui_native`와 `Congregation.figma_ui_vulkan`은 변경된 실제 창의 조작과 캡처를 검사한다. 기존 네이티브 편집 회귀 검사와 macOS 번들 재배치 검사를 함께 수행한다.\n"
+    },
+    {
+      "id": "b000064",
       "kind": "blank",
       "start_line": 146,
       "end_line": 146,
       "raw": "\n"
     },
     {
-      "id": "b000063",
+      "id": "b000065",
       "kind": "paragraph",
       "start_line": 147,
       "end_line": 147,
-      "raw": "`Congregation.tool_settings`는 값 보존·로그 변환·증감·범위·설정 왕복·엔진 연결·시간 경계를 검사한다. `Congregation.editor_layout`은 캔버스 맞춤과 좌표를 검사한다. `Congregation.native_window_contract`와 `Congregation.native_window_colors_vulkan`은 기준 크기·최소 크기에서 사이드바가 없고 세로 도구 막대가 왼쪽 끝에 있는지, 도구 선택이 작동하는지, 캔버스와 타임라인이 빈 공간 없이 확장되는지 검사한다. `Congregation.figma_ui_native`와 `Congregation.figma_ui_vulkan`은 변경된 실제 창의 조작과 캡처를 검사한다. 기존 네이티브 편집 회귀 검사와 macOS 번들 재배치 검사를 함께 수행한다.\n"
+      "raw": "실제 수행 결과와 화면은 FIGMA_UI_VERIFICATION.md에 기록한다. macOS의 결과로 Windows·Linux의 실행 성공을 주장하지 않는다.\n"
     },
     {
-      "id": "b000064",
+      "id": "b000066",
       "kind": "blank",
       "start_line": 148,
       "end_line": 148,
       "raw": "\n"
     },
     {
-      "id": "b000065",
-      "kind": "paragraph",
-      "start_line": 149,
-      "end_line": 149,
-      "raw": "실제 수행 결과와 화면은 FIGMA_UI_VERIFICATION.md에 기록한다. macOS의 결과로 Windows·Linux의 실행 성공을 주장하지 않는다.\n"
-    },
-    {
-      "id": "b000066",
-      "kind": "blank",
-      "start_line": 150,
-      "end_line": 150,
-      "raw": "\n"
-    },
-    {
       "id": "b000067",
       "kind": "heading",
-      "start_line": 151,
-      "end_line": 151,
+      "start_line": 149,
+      "end_line": 149,
       "raw": "## Color·Metric 전환\n",
       "level": 2,
       "title": "Color·Metric 전환"
@@ -549,29 +544,29 @@
     {
       "id": "b000068",
       "kind": "blank",
-      "start_line": 152,
-      "end_line": 152,
+      "start_line": 150,
+      "end_line": 150,
       "raw": "\n"
     },
     {
       "id": "b000069",
       "kind": "paragraph",
-      "start_line": 153,
-      "end_line": 153,
+      "start_line": 151,
+      "end_line": 151,
       "raw": "현재 화면은 [LVUI 공통 스타일](UI_STYLE_TOKENS.md)을 따른다. 제품별 배치 치수만 별도로 보존하며 색상은 LVUI 뷰와 네이티브 C++에서 같은 공유 토큰을 참조한다.\n"
     },
     {
       "id": "b000070",
       "kind": "blank",
-      "start_line": 154,
-      "end_line": 154,
+      "start_line": 152,
+      "end_line": 152,
       "raw": "\n"
     },
     {
       "id": "b000071",
       "kind": "heading",
-      "start_line": 155,
-      "end_line": 155,
+      "start_line": 153,
+      "end_line": 153,
       "raw": "## 환경설정 프로필의 콘텐츠 기준 크기\n",
       "level": 2,
       "title": "환경설정 프로필의 콘텐츠 기준 크기"
@@ -579,15 +574,15 @@
     {
       "id": "b000072",
       "kind": "blank",
-      "start_line": 156,
-      "end_line": 156,
+      "start_line": 154,
+      "end_line": 154,
       "raw": "\n"
     },
     {
       "id": "b000073",
       "kind": "paragraph",
-      "start_line": 157,
-      "end_line": 162,
+      "start_line": 155,
+      "end_line": 160,
       "raw": "Figma [Profile](https://www.figma.com/design/r4E0PNUdZuo6dEiMEitF2I/Congregation?node-id=268-2664)은\n시작점 정렬이며 공통 Large Avatar의 자연 크기는 64×64이다. 프로필 입력 리스너는\n공통 Avatar 자식의 크기를 따르고, 이름 입력은 원본처럼 432×22를 유지한다.\n프로필 사진 선택·삭제와 입력 영역의 클릭 전달은 기존 동작을 유지한다. 실제\n위젯 트리를 사용한 창 없는 검사에서 리스너의 64×64 크기와 영역 밖 클릭의 무시,\n사진 선택·삭제, 이름 입력 크기 및 프로필 메뉴 열기를 확인했다.\n"
     }
   ],
@@ -622,7 +617,7 @@
       "level": 2,
       "title": "패널 색과 경계선 합성",
       "anchor": "패널-색과-경계선-합성",
-      "start_line": 73
+      "start_line": 71
     },
     {
       "block_id": "b000029",
@@ -630,7 +625,7 @@
       "level": 2,
       "title": "도구 설정 모델",
       "anchor": "도구-설정-모델",
-      "start_line": 77
+      "start_line": 75
     },
     {
       "block_id": "b000037",
@@ -638,7 +633,7 @@
       "level": 2,
       "title": "타임라인과 문서 변경",
       "anchor": "타임라인과-문서-변경",
-      "start_line": 85
+      "start_line": 83
     },
     {
       "block_id": "b000043",
@@ -646,7 +641,7 @@
       "level": 2,
       "title": "에셋과 독립 실행",
       "anchor": "에셋과-독립-실행",
-      "start_line": 91
+      "start_line": 89
     },
     {
       "block_id": "b000049",
@@ -654,7 +649,7 @@
       "level": 2,
       "title": "검증",
       "anchor": "검증",
-      "start_line": 97
+      "start_line": 95
     },
     {
       "block_id": "b000067",
@@ -662,7 +657,7 @@
       "level": 2,
       "title": "Color·Metric 전환",
       "anchor": "colormetric-전환",
-      "start_line": 151
+      "start_line": 149
     },
     {
       "block_id": "b000071",
@@ -670,7 +665,7 @@
       "level": 2,
       "title": "환경설정 프로필의 콘텐츠 기준 크기",
       "anchor": "환경설정-프로필의-콘텐츠-기준-크기",
-      "start_line": 155
+      "start_line": 153
     }
   ],
   "indexes": {
@@ -712,63 +707,63 @@
       },
       {
         "block_id": "b000027",
-        "line": 75,
+        "line": 73,
         "text": "창 배경은 LVUI의 `Panel/window`를 그대로 사용하며 악센트를 합성하지 않는다. 일반 패널은 투명하다. 외곽선은 Figma와 앱에서 `Panel/canvas`를 공유하고 두께는 1px이다. 타임라인 내부 선은 `Material/Surface/Dense/Edge`를 창 배경에 합성한다. 전용 Color picker 구분선은 `Panel/surfacePanel`이다. 플레이헤드와 선택 표시는 파랑 상태 토큰을 사용한다. 창 재질의 Dense 75와 Glass 25는 별도 밀도 선택으로 유지한다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000039",
-        "line": 87,
+        "line": 85,
         "text": "화면의 위치는 `MM:SS.mmm`로 표시하며 눈금은 현재 프레임 간격을 나타낸다. 드래그와 좌우 방향키는 프레임 경계로 이동한다. 재생은 같은 Core 프레임 루프를 사용한다. 시간 이동·선택·스크롤·탭 변경은 문서를 수정하지 않는다. 손잡이에서 Alt를 누르고 세로로 드래그하면 프레임 레이트를 조절하고, 놓을 때 문서의 시간 설정을 갱신한다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000041",
-        "line": 89,
+        "line": 87,
         "text": "레이어 가시성·불투명도·혼합 모드·이름·순서 변경은 Artwork를 경유하는 실제 편집이다. 이름은 레이어 행에 포커스를 둔 상태에서 Enter로 편집하고, 순서는 이름 영역을 드래그하여 바꾼다. 좌우 반전과 90도 회전은 SDK의 아핀 행렬 관례에 맞춰 캔버스 중심에 합성한다. 메뉴와 도구를 표시했다는 사실을 모든 전문 페인팅·애니메이션 기능의 구현으로 간주하지 않는다. 현재 편집기에 연결되지 않은 도구는 문서를 바꾸지 않고 지원 범위를 알리며 기존 도구 선택을 유지한다. 그룹·마스크·클리핑·레이어 잠금·키프레임 편집·어니언 스킨은 이 화면에서 비활성 상태이다. 정렬·분배·워프 등 아직 구현되지 않은 상단 명령도 문서를 수정하지 않는다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000045",
-        "line": 93,
+        "line": 91,
         "text": "두 PNG는 Figma의 개별 콘텐츠 이미지이다. 전체 화면 스크린샷은 코드나 배경으로 사용하지 않는다. 플레이헤드도 원본의 두 SVG 레이어와 알파 마스크를 그대로 합성한다. 아이콘은 LVUI에 이식된 같은 이름의 원본 자산을 사용한다. `palette-menu`는 원본 컴포넌트 이름인 `generalmoreVertical`, 이미지 표식은 `fileTypesimage`에 대응한다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000047",
-        "line": 95,
+        "line": 93,
         "text": "원본 자산은 `resources/figma`에 있고 번들의 `Contents/Resources/figma`에 복사한다. 실행 중 소스 체크아웃이나 임시 Figma 다운로드 URL을 사용하지 않는다. 다른 플랫폼은 실행 파일 옆 `resources`를 사용한다. 기존 `AssetLibraryView` 소스는 LVUI 카드·아이콘으로 이전하고 별도로 검사하지만 현재 창에 구성하지 않으며 활성 타깃에서도 제외한다. 라이브러리 경로 설정과 Society 연동 서비스는 별도 기능으로 유지한다. 사이드바 제거 과정에서 원본 에셋과 사용자 라이브러리 폴더는 수정하지 않는다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000051",
-        "line": 102,
+        "line": 100,
         "text": "서명·공증된 배포 결과를 뜻하지 않는다. 독립 LVUI 화면의 창 없는 검사는 각 화면의",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000055",
-        "line": 118,
+        "line": 116,
         "text": "부재를 증명하지 않는다. 기존 빌드 캐시를 재사용했다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000061",
-        "line": 144,
+        "line": 142,
         "text": "증명하지 않는다. Direct3D 소스의 교차 컴파일과 장면 검사는",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000065",
-        "line": 149,
+        "line": 147,
         "text": "실제 수행 결과와 화면은 FIGMA_UI_VERIFICATION.md에 기록한다. macOS의 결과로 Windows·Linux의 실행 성공을 주장하지 않는다.",
         "basis": "lexical_match",
         "context": "paragraph"
@@ -781,65 +776,24 @@
         "label": "iiGUI 장면 문서",
         "target": "../../../SDK/iiGUI/docs/SubtreeScenes.md",
         "kind": "relative",
-        "line": 145
+        "line": 143
       },
       {
         "block_id": "b000069",
         "label": "LVUI 공통 스타일",
         "target": "UI_STYLE_TOKENS.md",
         "kind": "relative",
-        "line": 153
+        "line": 151
       },
       {
         "block_id": "b000073",
         "label": "Profile",
         "target": "https://www.figma.com/design/r4E0PNUdZuo6dEiMEitF2I/Congregation?node-id=268-2664",
         "kind": "external",
-        "line": 157
+        "line": 155
       }
     ],
-    "tables": [
-      {
-        "block_id": "b000019",
-        "columns": [
-          "영역",
-          "기준 치수",
-          "내용"
-        ],
-        "rows": [
-          [
-            "상단",
-            "28px",
-            "열기·저장·실행 취소·변형·정렬·보기 명령"
-          ],
-          [
-            "왼쪽 도구 막대",
-            "54px",
-            "창의 왼쪽 끝에 배치한 두 열 아이콘 도구"
-          ],
-          [
-            "중앙",
-            "가변",
-            "픽셀 눈금자, 캔버스, 확대·보기 상태"
-          ],
-          [
-            "하단 도크",
-            "296px",
-            "레이어와 시간 눈금, 재생·스크러빙"
-          ],
-          [
-            "오른쪽",
-            "352px",
-            "Tool·Doc·View·More 세그먼트"
-          ],
-          [
-            "상태 표시줄",
-            "20px",
-            "실제 문서·작업·시간 상태"
-          ]
-        ]
-      }
-    ]
+    "tables": []
   },
   "provenance": {
     "generator": "codex",

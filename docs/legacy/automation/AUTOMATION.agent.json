@@ -9,7 +9,7 @@
     "kind": "application"
   },
   "source": {
-    "path": "docs/legacy/automation/AUTOMATION.md",
+    "path": "docs/Legacy/Automation/AUTOMATION.md",
     "sha256": "12bede1870b43fde970796814a0387858cb6f1f6bc5f4168ceec8bba2e3886ba",
     "bytes": 640,
     "line_count": 5,

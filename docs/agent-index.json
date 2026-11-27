@@ -13,42 +13,42 @@
     {
       "document_id": "urn:iisacc:document:ef8c573667502a1b2d48319475d569fa41e27dd96fef8c96a0740a938208f3f5",
       "source": "AGENT.md",
-      "agent_json": "docs/entrypoints/AGENT.agent.json",
+      "agent_json": "docs/Entrypoints/AGENT.agent.json",
       "source_sha256": "faa4d36a55f5bfce75f45cd216864e167660250b558b97c1988e9f6788f1c0ac",
       "role": "instructions"
     },
     {
       "document_id": "urn:iisacc:document:c612acd92e1c28aed989f0bd23f72a31677729958b6d602bab7853f8edc772b3",
       "source": "AGENTS.md",
-      "agent_json": "docs/entrypoints/AGENTS.agent.json",
+      "agent_json": "docs/Entrypoints/AGENTS.agent.json",
       "source_sha256": "826aa4109dd5d4515b8ef7be1f56e318ea80fe241e66ddaed44d320befbefe2a",
       "role": "compatibility"
     },
     {
       "document_id": "urn:iisacc:document:d507978559a22338d6c982232a2ffb8791b4ac28ec773533afe0b0a1a9495464",
       "source": "CONTRIBUTING.md",
-      "agent_json": "docs/entrypoints/CONTRIBUTING.agent.json",
+      "agent_json": "docs/Entrypoints/CONTRIBUTING.agent.json",
       "source_sha256": "cd3be26e1e0839a7ad3d5faae6b43da721ce8be32d9378c50af45f393f77e526",
       "role": "compatibility"
     },
     {
       "document_id": "urn:iisacc:document:7f8a6d8246f4f992ec0519c0e523c92d0e066ac3d9d623a889c58df5cc8a2350",
       "source": "Changelog.md",
-      "agent_json": "docs/entrypoints/Changelog.agent.json",
+      "agent_json": "docs/Entrypoints/Changelog.agent.json",
       "source_sha256": "251b1d8f3fba021f3df95794e99c61eab92405dafb281532053f1d02154a4602",
       "role": "compatibility"
     },
     {
       "document_id": "urn:iisacc:document:6c378fe07f847e0922f26b171278b812de8a16ddf6d88c5f42bded4ec0c429e3",
       "source": "README.md",
-      "agent_json": "docs/entrypoints/README.agent.json",
-      "source_sha256": "8f177a1b65c81982da2e82b4cf8b93298bacd1f0192539d6f62c0e08f89f6f47",
+      "agent_json": "docs/Entrypoints/README.agent.json",
+      "source_sha256": "74d62ff0b2758548678bec7c1546d349f766c09b97ac6c335511664e52b0db03",
       "role": "overview"
     },
     {
       "document_id": "urn:iisacc:document:8490ab84b7e571acf15bf185cfe290ed3b55a7a4027f99784e703321e45a5107",
       "source": "design-qa.md",
-      "agent_json": "docs/entrypoints/design-qa.agent.json",
+      "agent_json": "docs/Entrypoints/design-qa.agent.json",
       "source_sha256": "65c0dc86f6c2165423090922b81cb3aa67bbe145e226751cc9bfaecc631761d6",
       "role": "compatibility"
     },
@@ -63,21 +63,21 @@
       "document_id": "urn:iisacc:document:f6103ff11923191bdfc5df8831c895e188cec1912e6baaa0ad658293764c474b",
       "source": "docs/APP_DOMAINS.md",
       "agent_json": "docs/APP_DOMAINS.agent.json",
-      "source_sha256": "b20b9560b7130cf7e8395ef03df83142103e4976fb8f451bd4d61e0305efe5f6",
+      "source_sha256": "25ea810b8c10e151c44b38d38e99d56244965eca4ac4aba74904c94adc536101",
       "role": "guide"
     },
     {
       "document_id": "urn:iisacc:document:267aaf687af3bcd1544b8bd091aa2e1570d29f90c8d57d2d2b5a309c0c4d6990",
       "source": "docs/APP_ENGINE.md",
       "agent_json": "docs/APP_ENGINE.agent.json",
-      "source_sha256": "cdac8de6e79cd808820b4d009a723a7936fa1705b5af438ae2b8789785cc64fb",
+      "source_sha256": "8b8b6768cbc9ac80701ca9ed5adfdab2d40dc5c4fba4d5329c00e86780c8fa46",
       "role": "guide"
     },
     {
       "document_id": "urn:iisacc:document:67531d8cc79d3abd78566aa991be636b3b42742bb6f2875fe7aa413de1a2d836",
       "source": "docs/APP_ICON.md",
       "agent_json": "docs/APP_ICON.agent.json",
-      "source_sha256": "8a51272d356d97c1c94972509cb20c37269216775176bfedb025cce41b1a1a94",
+      "source_sha256": "1a627534ee52c2f9ab54ac43db5b1711cddf2c7904360cc44363dd17862a1b73",
       "role": "guide"
     },
     {
@@ -105,7 +105,21 @@
       "document_id": "urn:iisacc:document:43fc32ce06aeba458e4548781623a6ad6eeaaf0ba821a109b4cb0ec01c40cf13",
       "source": "docs/BUILD.md",
       "agent_json": "docs/BUILD.agent.json",
-      "source_sha256": "73e9c10664e05d137dec5caccaee90b92561ca6deb08416a7595c87f3ce5172e",
+      "source_sha256": "6dd1b8d4847cc55be33f340c13ab5b8f67f64f1452f7da39c47de54684cbeb47",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:f5d7b89e0e682046c43c4b9ba740958e7a49fc6c9cc9505a246dcdb1eef1c95f",
+      "source": "docs/BetaAppIcons.md",
+      "agent_json": "docs/BetaAppIcons.agent.json",
+      "source_sha256": "9d72f379cbd85a143769806e1256c252643d33c5a3f2ade263013190fa204826",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:776cc04bff0a782f12999a3a525f36a8c1bc9f47c5ad21ea09356b976e6b7688",
+      "source": "docs/CANVAS_MEDIA_DROP.md",
+      "agent_json": "docs/CANVAS_MEDIA_DROP.agent.json",
+      "source_sha256": "261b40e5f68430d5493792ec1be1061520cb1305a974549bd2238e662277290f",
       "role": "guide"
     },
     {
@@ -133,7 +147,7 @@
       "document_id": "urn:iisacc:document:31bd58b16c6311ea2a68cc6ea6c8ec4192bb43215cbfdc502b209398400cd7d1",
       "source": "docs/FIGMA_APPLICATION_WINDOW.md",
       "agent_json": "docs/FIGMA_APPLICATION_WINDOW.agent.json",
-      "source_sha256": "df5072101353ab6a848e5547461c6f5bc478388a7aad1093cde820d41b69d783",
+      "source_sha256": "dad1f2b0e9a240ffd884186c9ee92c35d0b31752db899e94ce091a001752c321",
       "role": "guide"
     },
     {
@@ -147,7 +161,7 @@
       "document_id": "urn:iisacc:document:7e9f4ac1237ea452e3fb0cdd8c30537a13bba4c0dd8bef0301b35e6e44498790",
       "source": "docs/FIGMA_UI_VERIFICATION.md",
       "agent_json": "docs/FIGMA_UI_VERIFICATION.agent.json",
-      "source_sha256": "8c9085c06126b487d0d75873c5a8f4013ee3a47d5113e87120df77a536806d34",
+      "source_sha256": "47f9b3c518d920fae2423a071dcd5b50b52939caa48f3f530e43af36abe23a85",
       "role": "evidence"
     },
     {
@@ -155,6 +169,20 @@
       "source": "docs/FILE_PROVIDER.md",
       "agent_json": "docs/FILE_PROVIDER.agent.json",
       "source_sha256": "6aa3cd47670c034428cdf6dcc771de807c8701aa7d69d5a7cd56066e4bf84353",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:4cabbc6d38353d5d50e8d7fd366f770301dc04573728fd7116cba3270421d711",
+      "source": "docs/GLOBAL_MENU_SDK_ALLOCATION.md",
+      "agent_json": "docs/GLOBAL_MENU_SDK_ALLOCATION.agent.json",
+      "source_sha256": "c9bd952f5817fd7f0153fda2da6ce1f4bca3816e5a098a77c5d41de6604c9f13",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:634b27477bc1c0abc6d54ed4b16eb566ccbec76ad225394fc9958778c0e47d34",
+      "source": "docs/GlobalApplicationToolbar.md",
+      "agent_json": "docs/GlobalApplicationToolbar.indexed.agent.json",
+      "source_sha256": "0041b9146c58bbc008cb06e7e6064f1eaeda449575e3d8e9953a90aea8dfcefa",
       "role": "guide"
     },
     {
@@ -168,7 +196,7 @@
       "document_id": "urn:iisacc:document:c9df94e756f539f00eab4b8ca0c641bdfab7295a5089a046d1bed1b477c03d95",
       "source": "docs/IPADOS.md",
       "agent_json": "docs/IPADOS.agent.json",
-      "source_sha256": "9c3ca83fc5ef44a5e9e45b1046fa0dab411d5640236af5c1e09346e959937e0b",
+      "source_sha256": "4ec280c1daa50af41c3ee737a3cba51668f0897202cc282d7a22899096e7f6a1",
       "role": "guide"
     },
     {
@@ -217,7 +245,14 @@
       "document_id": "urn:iisacc:document:c01dec5c9ea2660845a497c9ae224ff13890deb9bb76239ebfcc09ea75acab3c",
       "source": "docs/MACOS_INSTALLER.md",
       "agent_json": "docs/MACOS_INSTALLER.agent.json",
-      "source_sha256": "14a5be36483c78fe805c2d48f319cef34597aa5da0a75d0777c7ff20e62062f0",
+      "source_sha256": "d8519d2f22c29bd515f777ed1f1df784dbb390d0944243fbc4f1e8dfeed0b03b",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:9764794cab9556b704371d0fa4ad1bb7cacb4409827e74a4d83331c456acee16",
+      "source": "docs/MASK_WORKFLOW.md",
+      "agent_json": "docs/MASK_WORKFLOW.agent.json",
+      "source_sha256": "375503faecc423bee6597771a26da83ac53e98b61bc45002b6289e3377943f9a",
       "role": "guide"
     },
     {
@@ -245,7 +280,7 @@
       "document_id": "urn:iisacc:document:6f99ddd07363bb2fdb2e7220c5a7bb21d26d51f287a1b448263f6335b01e7331",
       "source": "docs/NATIVE_VERIFICATION.md",
       "agent_json": "docs/NATIVE_VERIFICATION.agent.json",
-      "source_sha256": "e041cf8a8c7c85487620d737829a896b38c524a312a541b3a113603e3f27ecd3",
+      "source_sha256": "9a4a1cd7269fc19057da4fd1d2f658043916fe0f95e7c12be1a003f8b270bd94",
       "role": "evidence"
     },
     {
@@ -273,35 +308,35 @@
       "document_id": "urn:iisacc:document:ed0ce3d39a92bb71f6c8d71ec67e007f526343590a1dfd9020a2fdec6aaaa622",
       "source": "docs/QT_INDEPENDENCE_AUDIT.md",
       "agent_json": "docs/QT_INDEPENDENCE_AUDIT.agent.json",
-      "source_sha256": "05630a31cb4b0b75fbdb2ba5fc2d389938762f0b7bce6e909465982c7c283889",
+      "source_sha256": "e5adf20615bb55a720b28f0b74602977a2facb8504f812aa47f7776efaad5c59",
       "role": "evidence"
     },
     {
       "document_id": "urn:iisacc:document:49223109d0b9ad68cf14eb96d3dfab1be34e1d01a89486a4b4612688d2a98e60",
       "source": "docs/README.md",
       "agent_json": "docs/README.agent.json",
-      "source_sha256": "a819b29ac491c7a7e8b2bd6a3b862ae5c0084d8e6fa1d29eae9a639e66aa6439",
+      "source_sha256": "a8f10838213433209958705c572fdfde3d649c80549bc20916347d8bcfd1cb82",
       "role": "overview"
     },
     {
       "document_id": "urn:iisacc:document:ca7b44113c3f69aff412aad51bf31d1b50a250abfdb6c431e3e90aa5c3961996",
       "source": "docs/SDK_CAPABILITY_AUDIT_2026-10-26.md",
       "agent_json": "docs/SDK_CAPABILITY_AUDIT_2026-10-26.agent.json",
-      "source_sha256": "7e5837f481432505f897d344b0a4951ce3d61a901ac3bf25c4e638ea6980f300",
+      "source_sha256": "4b0472a6c2e4a46d882a05f7ce49e58126bec16cf784b0551d8fe0ea44bd55c6",
       "role": "evidence"
     },
     {
       "document_id": "urn:iisacc:document:ef99a6498aa906b0136c0926a052658431f25f1ae8c39238218dee7705b9c65e",
       "source": "docs/SDK_CAPABILITY_REVIEW_2026-10-27.md",
       "agent_json": "docs/SDK_CAPABILITY_REVIEW_2026-10-27.agent.json",
-      "source_sha256": "1e02e0c67e31549d88581ff427cff7b29b4a3d7ebf57b129276ff47a223a36ea",
+      "source_sha256": "84c765014938b2449adc10c682b8d9ea16597e66df26406dc760c5dc6f5b3e44",
       "role": "guide"
     },
     {
       "document_id": "urn:iisacc:document:30f695727b43d0eb102761b4ffa2979f70f939048aceaa64e96379cccc43791e",
       "source": "docs/SDK_UPGRADE_PROGRESS.md",
       "agent_json": "docs/SDK_UPGRADE_PROGRESS.agent.json",
-      "source_sha256": "5f4fa44a4628bb51c754a189ca4579399cbf2e11b460bbf0aecd9cfacf34b63d",
+      "source_sha256": "d3fccad3dbd4b85bb55eb291d7cba3d20a3306397b8e6700802a1d2e6109bcb6",
       "role": "guide"
     },
     {
@@ -336,7 +371,7 @@
       "document_id": "urn:iisacc:document:366c24869fbfb91b4c21d0cc499203de1b378ad3a011bb8ad5c5b7668843160e",
       "source": "docs/TOOLBAR_FUNCTIONAL_SPEC_2026-10-30.md",
       "agent_json": "docs/TOOLBAR_FUNCTIONAL_SPEC_2026-10-30.agent.json",
-      "source_sha256": "e0ac34c52b056a4819539133da0de24ca8ef82023a837de5053def31fc1c131e",
+      "source_sha256": "a008b3e561114c2175aa10090b21eb00a44cb006aa0ec1b3545338db4242ae92",
       "role": "guide"
     },
     {
@@ -357,7 +392,7 @@
       "document_id": "urn:iisacc:document:6b873b845cac5c8ed818fb98c5c9ff454540011714264783e9af96db56b19d04",
       "source": "docs/TOOL_SHORTCUTS.md",
       "agent_json": "docs/TOOL_SHORTCUTS.agent.json",
-      "source_sha256": "93fa578350b5f7e4c5291e677d301b4b2ae80e9e92d29b988b336161350fb8f9",
+      "source_sha256": "45f032a0d405d47b015fd67856ab73286dafe3ba3bb48c846c359a24c60b77b4",
       "role": "guide"
     },
     {
@@ -371,14 +406,14 @@
       "document_id": "urn:iisacc:document:8f1139b7810b750749360bc801ac03a1bfb8ebec9e88505250be1f5d463b1e4a",
       "source": "docs/VINCENT_UI.md",
       "agent_json": "docs/VINCENT_UI.agent.json",
-      "source_sha256": "895d53aaf555a27d8caa1bbf05a36305483d0cea8e9152ff1d4a83e0c9fa5a60",
+      "source_sha256": "49c487d24af556f79be936bdf1afec884cae936a1c05ceae20177f04f3b378fb",
       "role": "guide"
     },
     {
       "document_id": "urn:iisacc:document:2ff9781f3da3b4be0a515494cdb5a72141dd01ce6941a421d8268846101b080d",
       "source": "docs/WEB_ACCOUNT.md",
       "agent_json": "docs/WEB_ACCOUNT.agent.json",
-      "source_sha256": "b796148a9c5b8abc245b022cd0b886dfb13adde12a3ef111be219f6265f86849",
+      "source_sha256": "a5973ba9273951a8438f49f7f1c7a5d628fa372d7dc95e5c453abde29a0383c1",
       "role": "guide"
     },
     {
@@ -392,76 +427,76 @@
       "document_id": "urn:iisacc:document:2d8b546997d00802c7d090da732eac6ea32b4cac1aa9a02c5910ae94131ae936",
       "source": "docs/app_structure.md",
       "agent_json": "docs/app_structure.agent.json",
-      "source_sha256": "960cbaf17a77ca322e4e08a0d9cbf943d51c145a7af982fc5222dbf4971e5bc3",
+      "source_sha256": "5355b291d2d47c1b47018e5315816433d8e724a8ff237962f99442d8526c0fed",
       "role": "guide"
     },
     {
       "document_id": "urn:iisacc:document:570dfb8f4144f036f112a4b542075cd441a488b6e2c0cc51f4c719f65cbf852e",
       "source": "docs/design-qa.md",
       "agent_json": "docs/design-qa.agent.json",
-      "source_sha256": "59f738154816770dd481378aa9fb3f7e59b26d6c1d39043d538e7ad36acf79d2",
+      "source_sha256": "3fc579e4f4c71ccb5869e8aaa88aa05e9b5c406f9e0c94b0e7d6c31351ee9a16",
       "role": "reference"
     },
     {
       "document_id": "urn:iisacc:document:b8a3162a19e4aca07a7d169e1cf873caf58ea61c84bd304bb2529f27f913ff92",
       "source": "docs/documentation-structure.md",
       "agent_json": "docs/documentation-structure.agent.json",
-      "source_sha256": "cf2133125375f5abbd44e8bc39b7a612e2b048e4d6bca946a99b163f0cea4610",
+      "source_sha256": "f9783aae2d0f6443b20be9375c404a4cad6dbc079355a0f5122d232aa1cc8658",
       "role": "guide"
     },
     {
       "document_id": "urn:iisacc:document:8477a74ba4c6329010291c42388e3f17b981d886f539282aec48cb118440385f",
-      "source": "docs/legacy/BUILD_QT.md",
-      "agent_json": "docs/legacy/BUILD_QT.agent.json",
+      "source": "docs/Legacy/BUILD_QT.md",
+      "agent_json": "docs/Legacy/BUILD_QT.agent.json",
       "source_sha256": "e21330de12beaa40f15d13b77936966abb79c38355cb4beaec25dceb71a39bef",
       "role": "guide"
     },
     {
       "document_id": "urn:iisacc:document:d1287a9015b12872b6bab915e9c9490f9f0ab9909dcb72c670f10e04b6b33e8d",
-      "source": "docs/legacy/app_structure.md",
-      "agent_json": "docs/legacy/app_structure.agent.json",
+      "source": "docs/Legacy/app_structure.md",
+      "agent_json": "docs/Legacy/app_structure.agent.json",
       "source_sha256": "9bf9b410938db2fe7ca506ccc35c5ecf61f79f1256842a2d6a82e421c2ae2e6b",
       "role": "guide"
     },
     {
       "document_id": "urn:iisacc:document:aa3186dfa477902523688aec55352b9e600835cda12031e4feb2f4adbb861950",
-      "source": "docs/legacy/automation/AUTOMATION.md",
-      "agent_json": "docs/legacy/automation/AUTOMATION.agent.json",
+      "source": "docs/Legacy/Automation/AUTOMATION.md",
+      "agent_json": "docs/Legacy/Automation/AUTOMATION.agent.json",
       "source_sha256": "12bede1870b43fde970796814a0387858cb6f1f6bc5f4168ceec8bba2e3886ba",
       "role": "guide"
     },
     {
       "document_id": "urn:iisacc:document:77ba0d84ce774bccd2c772b29e2d6399d0c99337b161bb563576267ec77ee12e",
-      "source": "docs/marketing/PLATFORM_COPY.md",
-      "agent_json": "docs/marketing/PLATFORM_COPY.agent.json",
+      "source": "docs/Marketing/PLATFORM_COPY.md",
+      "agent_json": "docs/Marketing/PLATFORM_COPY.agent.json",
       "source_sha256": "54b661aed16a80b06b26952464b2b894b23f30ca8ad9a2b5388df79728aa368a",
       "role": "guide"
     },
     {
       "document_id": "urn:iisacc:document:414b41fb45e139c2817663f541a723322cdcc5ea71f0d28caf29c40cfcd5fc35",
       "source": "example/README.md",
-      "agent_json": "docs/mirrors/example/README.agent.json",
+      "agent_json": "docs/Mirrors/Example/README.agent.json",
       "source_sha256": "30ab7e4c0794c0c73c5815c3147c636a3061d821f616e8f5be8270eab121ef0d",
       "role": "overview"
     },
     {
       "document_id": "urn:iisacc:document:7f51f61829dc2513973601e67e871ba410c3669584335a9062e0c97e64cbe502",
       "source": "resources/AppStore/6.0/README.md",
-      "agent_json": "docs/mirrors/resources/AppStore/6.0/README.agent.json",
-      "source_sha256": "b45724498b5614f21e5b64d9d3c21459efb9193c75b684e92528c6493c0ceb4a",
+      "agent_json": "docs/Mirrors/Resources/AppStore/6.0/README.agent.json",
+      "source_sha256": "e3a3b56fdd7516a3ec81b26c50f3e02ae3e76c086e8b4f48d9888f15f1375abe",
       "role": "overview"
     },
     {
       "document_id": "urn:iisacc:document:da861bcf290f4e01484b2d9db65d2b096ea8dc9d4baec9f083c1d8e5457e37d7",
       "source": "resources/figma/README.md",
-      "agent_json": "docs/mirrors/resources/figma/README.agent.json",
+      "agent_json": "docs/Mirrors/Resources/Figma/README.agent.json",
       "source_sha256": "15e285132ddc54af49220f0495f53e2e177eda7b050a195100a4c91f1f35fb2e",
       "role": "overview"
     },
     {
       "document_id": "urn:iisacc:document:6054083ed60b5a2357b6c054da0314056874224e320818834a3486580b01402c",
       "source": "resources/icons/README.md",
-      "agent_json": "docs/mirrors/resources/icons/README.agent.json",
+      "agent_json": "docs/Mirrors/Resources/Icons/README.agent.json",
       "source_sha256": "8939298d88d176efb0ba876eac5b2a0dd934bc25a4c36d52ab7769fb0a3aa143",
       "role": "overview"
     }
@@ -474,7 +509,7 @@
     "source_authority": "markdown"
   },
   "provenance": {
-    "generator": "workspace-docs",
+    "generator": "codex",
     "version": "1.0.0",
     "profile": "lossless-blocks-v1",
     "derived": true

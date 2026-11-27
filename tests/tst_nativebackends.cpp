@@ -171,16 +171,22 @@ void society_update_feed(const std::filesystem::path& root)
     ii::runtime::EventLoop loop; SocietyUpdateFeed feed(loop,std::string(64,'a'),directory/"broker.sock");
     std::string error;
     std::thread server([&] {
-        pollfd descriptor{listener->native_handle(),POLLIN,0};
-        if(::poll(&descriptor,1,5000)<=0){error="no update request";return;}
-        auto peer=listener->accept();if(!peer){error="accept failed";return;}
-        auto bytes=peer->receive(std::chrono::seconds(3)); auto input=bytes?parse_json(*bytes):std::nullopt;
-        if(!input || text(field(*input,"operation"))!="update" || text(field(*input,"action"))!="check" ||
-           text(field(*input,"productId"))!="congregation" || text(field(*input,"currentVersion"))!="1.0.0" ||
-           !text(field(*input,"accessToken")).empty()) {error="bad update request";return;}
-        auto body=json(Value(Object{{"requestId",field(*input,"requestId")},
-            {"result",Value(Object{{"status",Value("release_unavailable")}})}}));
-        if(!peer->send(body,std::chrono::seconds(3)))error="send failed";
+        for (int index=0;index<2;++index) {
+            pollfd descriptor{listener->native_handle(),POLLIN,0};
+            if(::poll(&descriptor,1,5000)<=0){error="no update request";return;}
+            auto peer=listener->accept();if(!peer){error="accept failed";return;}
+            auto bytes=peer->receive(std::chrono::seconds(3)); auto input=bytes?parse_json(*bytes):std::nullopt;
+            if(!input || text(field(*input,"operation"))!="update" ||
+               text(field(*input,"productId"))!="congregation" || !text(field(*input,"accessToken")).empty() ||
+               (index==0 && (text(field(*input,"action"))!="check" || text(field(*input,"currentVersion"))!="1.0.0")) ||
+               (index==1 && (text(field(*input,"action"))!="grant" || text(field(*input,"version"))!="1.1.0" ||
+                 text(field(*input,"deltaFrom"))!="1.0.0" || text(field(*input,"deltaFormat"))!="iiudlt1"))) {
+                error="bad update request";return;
+            }
+            auto body=json(Value(Object{{"requestId",field(*input,"requestId")},
+                {"result",Value(Object{{"status",Value("release_unavailable")}})}}));
+            if(!peer->send(body,std::chrono::seconds(3))){error="send failed";return;}
+        }
     });
     bool done=false,valid=false;
     feed.check("congregation","macos-arm64","1.0.0",[&](auto result,auto){
@@ -188,8 +194,15 @@ void society_update_feed(const std::filesystem::path& root)
     });
     auto deadline=ii::runtime::Clock::now()+std::chrono::seconds(6);
     while(!done&&ii::runtime::Clock::now()<deadline){loop.poll();std::this_thread::sleep_for(std::chrono::milliseconds(1));}
+    if(!done||!valid) { server.join(); require(false,"Society update did not use the local channel"); }
+    done=false;valid=false;
+    feed.grantIncremental("congregation","macos-arm64","1.1.0","1.0.0",uuid(),[&](auto result,auto){
+        done=true;if(result){auto parsed=parse_json(*result);valid=parsed && text(field(*parsed,"status"))=="release_unavailable";}
+    });
+    deadline=ii::runtime::Clock::now()+std::chrono::seconds(6);
+    while(!done&&ii::runtime::Clock::now()<deadline){loop.poll();std::this_thread::sleep_for(std::chrono::milliseconds(1));}
     server.join();
-    require(error.empty()&&done&&valid,"Society update did not use the local channel");
+    require(error.empty()&&done&&valid,"Society update did not forward the incremental grant");
 #else
     (void)root;
 #endif
@@ -620,6 +633,18 @@ struct Provider final : iisacc::updates::native::UpdateCredentialProvider
     }
     void cancel() noexcept override { pending = {}; }
 };
+// Grant validation tests use an inert coordinator; their invalid packages must
+// never reach installation scheduling or a real platform installer.
+struct UpdateCoordinatorFixture final : iisacc::updates::native::InstallationCoordinator
+{
+    bool called = false;
+    iisacc::updates::native::ScheduleOutcome schedule(const iisacc::updates::native::VerifiedInstall&,
+                                                        std::string&) noexcept override
+    {
+        called = true;
+        return iisacc::updates::native::ScheduleOutcome::Rejected;
+    }
+};
 void updates()
 {
     using Manager = iisacc::updates::native::UpdateManager;
@@ -638,9 +663,11 @@ void updates()
                                 Value("https://iisacc.com/Store/Congregation/Download")}})}})}}));
     };
     Provider provider;
+    UpdateCoordinatorFixture coordinator;
     Manager update(loop, "congregation", "1.0", server.endpoint("manifest"),
                    server.endpoint("grant"));
     update.setCredentialProvider(&provider);
+    require(update.setInstallationCoordinator(&coordinator), "Fixture update coordinator rejected");
     require(provider.reads == 0 && server.requests == 0, "Updater construction performed work");
     require(update.checkForUpdates(), "Manual native check rejected");
     until(loop, [&] { return update.state() == Manager::State::UpdateAvailable; });
@@ -732,6 +759,7 @@ void updates()
     require(update.updateNow(),"Scoped update rejected");iisacc::updates::native::UpdateCredentials scoped;scoped.accessToken=std::string(128,'T');
     auto finish=std::move(provider.pending);finish(std::optional(std::move(scoped)),{});
     until(loop,[&]{return scoped_failure.has_value();});require(scoped_request&&*scoped_failure==Manager::UpdateError::GrantExpired,"Scoped grant bypassed validation");
+    require(!coordinator.called, "An invalid grant reached installation scheduling");
 }
 } // namespace
 int main(int argc, char** argv)

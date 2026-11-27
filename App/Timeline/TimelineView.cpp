@@ -169,13 +169,11 @@ ii::gui::Widget TimelineView::build(ii::gui::WidgetBuilder &raw, ii::gui::Widget
          .width = Metric::size36 + Metric::space4},
         [vm = vm_] { vm->open_new_layer_menu(); }));
     b.icon(transport, "duplicate-layer", "duplicate-layer", [vm = vm_] { vm->duplicate_layer(); });
-    for (const auto &[id, icon] : std::initializer_list<std::pair<const char *, const char *>>{
-             {"layer-groups", "group-layer"},
-             {"layer-mask", "layer-mask"},
-             {"clipping-mask", "clipping-mask"},
-             {"layer-lock", "lock"}})
-        b.icon(transport, id, icon);
-    b.icon(transport, "delete-layer", "delete", [vm = vm_] { vm->delete_layer(); });
+    b.icon(transport, "layer-groups", "group-layer");
+    b.icon(transport, "layer-mask", "layer-mask", [vm = vm_] { vm->create_layer_mask(); });
+    b.icon(transport, "clipping-mask", "clipping-mask", [vm = vm_] { vm->toggle_clipping_mask(); });
+    b.icon(transport, "layer-lock", "lock");
+    b.icon(transport, "delete-layer", "delete", [vm = vm_] { vm->delete_timeline_target(); });
     b.icon(transport, "link-layers", "link-layers");
     b.icon(transport, "timeline-snap", "snap");
     b.icon(transport, "layer-stack", "panel-layers-stack",
@@ -227,6 +225,17 @@ ii::gui::Widget TimelineView::build(ii::gui::WidgetBuilder &raw, ii::gui::Widget
         auto row = take(raw.absolute_stack(body_, "timeline/retained-row-" + std::to_string(i),
                                            {Metric::size1361, row_height}));
         good(row.set_visible(false));
+        auto mask = b.icon(row, "timeline/row-mask-" + std::to_string(i), "layer-mask",
+                           [weak, i] {
+                               if (auto s = weak.lock(); s && i < s->slot_rows_.size()) {
+                                   const auto index = s->slot_rows_[i];
+                                   if (index < s->rows_.size() && s->rows_[index].has_mask)
+                                       s->vm_->select_layer_mask(s->rows_[index].id);
+                               }
+                           });
+        good(mask.root().set_frame({Metric::size216, 0, float(row_height), float(row_height)}));
+        good(mask.root().set_visible(false));
+        row_masks_.push_back(mask.root());
         row_slots_.push_back(row);
     }
     playhead_ = take(raw.absolute_stack(body_, "timeline/body-playhead", {Metric::space2, Metric::timelineBodyHeight}));
@@ -252,6 +261,12 @@ ii::gui::Widget TimelineView::build(ii::gui::WidgetBuilder &raw, ii::gui::Widget
                                  const auto timing = std::pair{state.rate, state.duration};
                                  s->paint(!s->row_timing_ || *s->row_timing_ != timing);
                              }
+                             return {};
+                         }));
+    good(bindings_->bind(root, vm_->layer_mask_editing,
+                         [weak](Widget, const bool&) -> ii::core::Result<void>
+                         {
+                             if (auto s = weak.lock()) s->paint();
                              return {};
                          }));
     good(body_.set_frame_handler(
@@ -322,6 +337,7 @@ void TimelineView::update_layer(Row &row, const iiSharedCanvas::Document &doc, c
 {
     const auto &p = iiSharedCanvas::layerProperties(layer);
     row.id = p.id; row.name = p.name; row.opacity = p.opacity; row.visible = p.visible;
+    row.has_mask = p.appearance.rasterMask.has_value();
     row.mode = p.blendMode == RasterBlendMode::Multiply ? "Multiply" :
                p.blendMode == RasterBlendMode::Screen ? "Screen" : "Normal";
     const auto key = layer_preview_key(doc, layer, frame);
@@ -599,8 +615,13 @@ void TimelineView::paint_row(std::size_t i)
     slot_rows_[slot] = i;
     ii::gui::WidgetDrawing body;
     const auto &r = rows_[i];
-    if (r.id == selected_)
-        line(body, {Metric::space24, float(y), Metric::size190, Metric::size22}, Color::blueOverlay);
+    good(row_masks_[slot].set_visible(r.has_mask));
+    if (r.id == selected_) {
+        if (vm_->layer_mask_editing.get() && r.has_mask)
+            line(body, {Metric::size216, float(y), Metric::size22, Metric::size22}, Color::blueOverlay);
+        else
+            line(body, {Metric::space24, float(y), Metric::size190, Metric::size22}, Color::blueOverlay);
+    }
     image(body, {0, float(y + Metric::space2), lvui::design_icon_default_extent,
                  lvui::design_icon_default_extent}, r.visible ? "inspectionsEye" : "lock");
     const Rect preview_bounds{Metric::size32, float(y + Metric::space2),
@@ -613,9 +634,6 @@ void TimelineView::paint_row(std::size_t i)
     }
     text(body, {Metric::size52, float(y + body_text_inset), Metric::size160,
                 Metric::textBodyLineHeight}, r.name, Metric::textBody, Metric::weightMedium);
-    if (!r.audio)
-        image(body, {Metric::size216, float(y + Metric::space2), lvui::design_icon_default_extent,
-                     lvui::design_icon_default_extent}, "layer-mask");
     const auto control = editor::linear(Color::surfaceControl);
     body.panels.push_back({{Metric::size264, float(y + Metric::stroke1), Metric::size94, Metric::size20},
                            control, control, Metric::radius6});
@@ -711,6 +729,8 @@ ii::core::Result<bool> TimelineView::input(const ii::gui::WidgetInput &e, bool r
             const auto row = rows_[index];
             if (x < Metric::size22)
                 vm_->check_layer(row.id, !row.visible);
+            else if (row.has_mask && x >= Metric::size216 && x < Metric::size240)
+                vm_->select_layer_mask(row.id);
             else if (row.audio && x >= Metric::size264)
                 return true;
             else if (x >= Metric::size360)

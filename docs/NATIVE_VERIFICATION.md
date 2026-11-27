@@ -863,8 +863,8 @@ SHA-256은 `0bacb3c01980a2b8859ac60810b8472eb6b3e9cebe9821ad712c471065e3adfe`이
 
 ## 독립 LVUI 빌드 · 2026-11-01
 
-현재 소스는 LVRS와 Qt 패키지 탐색을 끄고 독립 LVUI·iiGUI와 나머지 iiSDK를
-조합한다. macOS arm64의 `build/Congregation.app`은 버전 1.0.2 / 빌드 3이며
+당시 소스는 LVRS와 Qt 패키지 탐색을 끄고 독립 LVUI·iiGUI와 나머지 iiSDK를
+조합했다. 당시 macOS arm64의 `build/Congregation.app`은 버전 1.0.2 / 빌드 3이며
 최소 macOS 12.0이다. `build/lvui-accent-final-all-build.log`의 앱과 모든 테스트
 대상 빌드가 통과했다. `build/native-bundle-dependencies.json`은 실행 파일과
 동적 라이브러리 7개, 동적 의존성 항목 70개 및 Qt·LVRS 의존성 없음을 기록한다.
@@ -913,28 +913,24 @@ Qt 독립화·UI 검증일은 2026-10-23이며 arm64 macOS 그래픽 세션에�
 
 `build/vincent-ui-final-build.log`의 최종 빌드가 완료됐으며, `build/vincent-ui-final-tests.log`의 단일 일괄 실행에서 제품 검사 **11/11**이 통과했다. 전체 시간은 151.56초이다. 원본 기준 배치와 팔레트, 실제 입력, 두 렌더러의 화면 캡처, 번들 재배치를 포함한다.
 
-| 검사 | 최종 결과 |
-| --- | --- |
-| Congregation.native_build_surface | 통과 |
-| Congregation.native_build_surface_contract | 통과 |
-| Congregation.engine | 통과 |
-| Congregation.services | 통과 |
-| Congregation.artwork | 통과 |
-| Congregation.editor_layout | 통과 · 맞춤 여백·배율·확대 금지·sRGB·압력 곡선 |
-| Congregation.standalone_native | 통과 · Metal 실제 편집·저장·팝업·단축키 |
-| Congregation.vincent_ui_native | 통과 · Metal 9개 화면·배치·압력 그래프 입력 |
-| Congregation.standalone_vulkan | 통과 · Vulkan 실제 편집·저장·팝업·단축키 |
-| Congregation.vincent_ui_vulkan | 통과 · Vulkan 9개 화면·배치·압력 그래프 입력 |
-| Congregation.bundle_relocation | 통과 · 이동한 앱에서 두 렌더러 실행·동적 로드 감사·원위치 복원 |
+- 검사: Congregation.native_build_surface; 최종 결과: 통과
+- 검사: Congregation.native_build_surface_contract; 최종 결과: 통과
+- 검사: Congregation.engine; 최종 결과: 통과
+- 검사: Congregation.services; 최종 결과: 통과
+- 검사: Congregation.artwork; 최종 결과: 통과
+- 검사: Congregation.editor_layout; 최종 결과: 통과 · 맞춤 여백·배율·확대 금지·sRGB·압력 곡선
+- 검사: Congregation.standalone_native; 최종 결과: 통과 · Metal 실제 편집·저장·팝업·단축키
+- 검사: Congregation.vincent_ui_native; 최종 결과: 통과 · Metal 9개 화면·배치·압력 그래프 입력
+- 검사: Congregation.standalone_vulkan; 최종 결과: 통과 · Vulkan 실제 편집·저장·팝업·단축키
+- 검사: Congregation.vincent_ui_vulkan; 최종 결과: 통과 · Vulkan 9개 화면·배치·압력 그래프 입력
+- 검사: Congregation.bundle_relocation; 최종 결과: 통과 · 이동한 앱에서 두 렌더러 실행·동적 로드 감사·원위치 복원
 
 이번 변경과 관련된 SDK 검사도 통과했다. 아래 수치는 전체 SDK의 완전한 기능 이식률을 뜻하지 않는다.
 
-| 모듈 | 결과 | 로그 |
-| --- | --- | --- |
-| iiGUI | 21/21 | `SDK/iiGUI/build/vincent-ui-slider-tests.log` |
-| LVUI | 40/40 | `SDK/LVUI/build/vincent-ui-source-final-tests.log` |
-| LVRS | 9/9 | `SDK/LVRS/build/congregation/vincent-ui-final-scope-tests.log` |
-| 설치 키트 | 777개 파일 일치 | `SDK/iiSDKBuilder/build/vincent-ui-kit-check.log` |
+- 모듈: iiGUI; 결과: 21/21; 로그: `SDK/iiGUI/build/vincent-ui-slider-tests.log`
+- 모듈: LVUI; 결과: 40/40; 로그: `SDK/LVUI/build/vincent-ui-source-final-tests.log`
+- 모듈: LVRS; 결과: 9/9; 로그: `SDK/LVRS/build/congregation/vincent-ui-final-scope-tests.log`
+- 모듈: 설치 키트; 결과: 777개 파일 일치; 로그: `SDK/iiSDKBuilder/build/vincent-ui-kit-check.log`
 
 iiGUI는 원형 색상 버튼·동적 아이콘·18px 버튼·12px 슬라이더와 입력/수명 계약을, LVUI는 해당 속성의 타입 검사와 AOT 생성을 검증했다. LVRS는 목록 모델·외형·가상화·숨김 AppCard 그리기·색상 버튼·ABI·소스 경계·선언 대응표를 검사했다. SDK 로그의 경로는 Workspace 기준이다.
 
@@ -946,16 +942,14 @@ iiGUI는 원형 색상 버튼·동적 아이콘·18px 버튼·12px 슬라이더�
 
 Qt 독립화 당시 제품 검사 8개 모두 통과했다. 엔진·서비스·편집·Metal·Vulkan은 `build/congregation-abi-rebuilt-tests.log`의 빌드에 대한 통과 기록이며, 경로 분류를 수정한 번들 재배치 검사는 `build/congregation-relocation-final-tests.log`에서 추가 통과했다. 재배치 실행에서 개발 SDK·Homebrew 로딩은 0건이며 정식 앱 경로의 복원을 확인했다. 이후 활성 빌드 진입점과 그 회귀 계약 검사 2개를 `build/congregation-build-surface-tests.log`에서 추가 통과했다.
 
-| 검사 | 결과 |
-| --- | --- |
-| Congregation.native_build_surface | 통과 · 활성 CMake·빌드 스크립트·워크플로의 Qt 획득·배포 차단 |
-| Congregation.native_build_surface_contract | 통과 · Qt 유입 거부·정상 비활성화·이행 기록 허용 |
-| Congregation.engine | 통과 |
-| Congregation.services | 통과 |
-| Congregation.artwork | 통과 |
-| Congregation.standalone_native | 통과 · Metal |
-| Congregation.standalone_vulkan | 통과 · Vulkan/MoltenVK |
-| Congregation.bundle_relocation | 통과 · 이동한 앱에서 두 렌더러 실행·동적 로드 감사·복원 |
+- 검사: Congregation.native_build_surface; 결과: 통과 · 활성 CMake·빌드 스크립트·워크플로의 Qt 획득·배포 차단
+- 검사: Congregation.native_build_surface_contract; 결과: 통과 · Qt 유입 거부·정상 비활성화·이행 기록 허용
+- 검사: Congregation.engine; 결과: 통과
+- 검사: Congregation.services; 결과: 통과
+- 검사: Congregation.artwork; 결과: 통과
+- 검사: Congregation.standalone_native; 결과: 통과 · Metal
+- 검사: Congregation.standalone_vulkan; 결과: 통과 · Vulkan/MoltenVK
+- 검사: Congregation.bundle_relocation; 결과: 통과 · 이동한 앱에서 두 렌더러 실행·동적 로드 감사·복원
 
 
 엔진·서비스·편집 검사 외에 실제 네이티브 창에서 새 캔버스 입력 검증·생성, 압력 스트로크와 취소, 화면 이동·확대·임시 확대, 레이어 추가·이름·선택·복제·삭제·가시성, 실행 취소·재실행, 이미지 드롭, 다중행 한글 텍스트, 실제 ColorPicker 팝업과 읽기 전용 스포이트, 정규 IISC 저장·재열기, PNG·PSD 내보내기, 비동기 환경설정 창, 프로필 이미지·브러시 설정을 실행한다. 순수 조회·화면 이동·선택은 문서 리비전을 바꾸지 않음을 확인한다.
@@ -964,18 +958,16 @@ Qt 독립화 당시 제품 검사 8개 모두 통과했다. 엔진·서비스·�
 
 ## Qt 독립화 단계의 선행 SDK 검사
 
-| 모듈 | 통과 기록 | 검증 범위 |
-| --- | --- | --- |
-| iiSDKCore | 58/58 | 작업 수명·관측 값·십진 변환·기반 경계 |
-| iiGUI | 176/176 | 네이티브 입력·IME·보안/다중행 입력·OS 서비스·보조창·GPU 효과·폴백 |
-| LVUI | 37/37 | HTML/인라인 구문·AOT·타입 바인딩·스코프 수명·목록·라우터 생성·예약어 조사 |
-| LVRS Native | 117/117, 재실행 포함 | 제품 위젯·모델·팝업·설치 ABI·선언 대응표와 병행 추가된 표·라우터 |
-| iiSharedCanvas Native | 20/20 | 문서·청크·타일·레이어·파일 형식·무한 영역의 읽기 불변식 |
-| iiImageCodec | 3/3 | 형식·방향·ICC·프로필 썸네일·알파 경계 |
-| iiNetwork | 32/32, 재실행 포함 | 네이티브 전송·HTTP/TLS·종료·OS 신뢰 저장소 |
-| 계정·라이선스·업데이트 Native | 각 1/1 | 정규화·GraphQL·서명/플랫폼·버전/대기 계약 |
-| iiSDKBuilder | 16/16, 재실행 포함 | JSON 숫자·명령·실제 SDK 빌드·리소스·설치 소비자·키트 고정 |
-| iiFileProvider | 37/38 | 로컬·SQL·Native·잠금·원자적 저장·CoreIO 통과; 작업 공간 전체 감사는 아래 별도 기록 |
+- 모듈: iiSDKCore; 통과 기록: 58/58; 검증 범위: 작업 수명·관측 값·십진 변환·기반 경계
+- 모듈: iiGUI; 통과 기록: 176/176; 검증 범위: 네이티브 입력·IME·보안/다중행 입력·OS 서비스·보조창·GPU 효과·폴백
+- 모듈: LVUI; 통과 기록: 37/37; 검증 범위: HTML/인라인 구문·AOT·타입 바인딩·스코프 수명·목록·라우터 생성·예약어 조사
+- 모듈: LVRS Native; 통과 기록: 117/117, 재실행 포함; 검증 범위: 제품 위젯·모델·팝업·설치 ABI·선언 대응표와 병행 추가된 표·라우터
+- 모듈: iiSharedCanvas Native; 통과 기록: 20/20; 검증 범위: 문서·청크·타일·레이어·파일 형식·무한 영역의 읽기 불변식
+- 모듈: iiImageCodec; 통과 기록: 3/3; 검증 범위: 형식·방향·ICC·프로필 썸네일·알파 경계
+- 모듈: iiNetwork; 통과 기록: 32/32, 재실행 포함; 검증 범위: 네이티브 전송·HTTP/TLS·종료·OS 신뢰 저장소
+- 모듈: 계정·라이선스·업데이트 Native; 통과 기록: 각 1/1; 검증 범위: 정규화·GraphQL·서명/플랫폼·버전/대기 계약
+- 모듈: iiSDKBuilder; 통과 기록: 16/16, 재실행 포함; 검증 범위: JSON 숫자·명령·실제 SDK 빌드·리소스·설치 소비자·키트 고정
+- 모듈: iiFileProvider; 통과 기록: 37/38; 검증 범위: 로컬·SQL·Native·잠금·원자적 저장·CoreIO 통과; 작업 공간 전체 감사는 아래 별도 기록
 
 일부 초기 실행은 제한 시간을 초과했으며 단독 재실행에서 통과했다. LVRS의 Sheet 모션 검사도 일괄 실행에서 한 번 실패하고 단독 재실행에서 통과했다. 단일 일괄 실행의 전 항목이 항상 성공했다고 표현하지 않는다. 최종 앱의 기능 검사와 SDK 모듈별 통과 기록을 구분한다.
 

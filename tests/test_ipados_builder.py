@@ -1,13 +1,11 @@
 """Preservation and incremental-build contracts without a device or signing secrets."""
 import hashlib
-import io
 import importlib.util
 import json
 import os
 from pathlib import Path
 import plistlib
 import tempfile
-import tarfile
 import unittest
 from unittest.mock import patch
 import zipfile
@@ -130,34 +128,6 @@ class IndependentUISDK(unittest.TestCase):
             info = plistlib.load(stream)
         self.assertEqual(info["CFBundleVersion"], "@CONGREGATION_BUNDLE_VERSION@")
 
-    def test_compatible_json_snapshot_rejects_modified_sources(self):
-        spec = importlib.util.spec_from_file_location("ipados_json_snapshot", ROOT / "tools/build_ipados_sdk.py")
-        sdk = importlib.util.module_from_spec(spec)
-        with patch("subprocess.check_output", return_value="/fixture/sdk\n"):
-            spec.loader.exec_module(sdk)
-        files = {name: ("fixture " + name).encode() for name in (
-            "CMakeLists.txt", "src/iiJson/Json.h", "src/iiJson/Json.cpp",
-            "cmake/iiJsonConfig.cmake.in", "tests/boundary.py")}
-        archive = io.BytesIO()
-        with tarfile.open(fileobj=archive, mode="w") as output:
-            for name, data in files.items():
-                info = tarfile.TarInfo(name)
-                info.size = len(data)
-                output.addfile(info, io.BytesIO(data))
-        def git(args, **kwargs):
-            if args[3] == "archive":
-                return archive.getvalue()
-            return files[args[4].split(":", 1)[1]]
-        with tempfile.TemporaryDirectory(dir=ROOT / "resources") as directory:
-            root = Path(directory)
-            with patch.multiple(sdk, SDK=root / "sdk", WORK=root / "build"), \
-                    patch.object(sdk.subprocess, "check_output", side_effect=git):
-                source = sdk.prepare_compatible_json()
-                self.assertEqual(sdk.prepare_compatible_json(), source)
-                (source / "src/iiJson/Json.cpp").write_text("changed")
-                with self.assertRaises(SystemExit):
-                    sdk.prepare_compatible_json()
-
     def test_ipados_graph_builds_independent_ui_dependencies_in_order(self):
         import sys
         spec = importlib.util.spec_from_file_location("ipados_sdk_graph", ROOT / "tools/build_ipados_sdk.py")
@@ -169,16 +139,16 @@ class IndependentUISDK(unittest.TestCase):
             with patch.multiple(sdk, SDK=root / "sdk", WORK=root / "work", PREFIX=root / "prefix"), \
                     patch.object(sdk, "cmake") as cmake, patch.object(sdk, "invalidate_generation") as invalidated, \
                     patch.object(sdk, "record_generation") as recorded, patch.object(sdk, "crypto"), \
-                    patch.object(sdk, "codecs"), patch.object(sdk, "prepare_compatible_json", return_value=root / "compatible/iiJson") as json_source, \
+                    patch.object(sdk, "codecs"), \
                     patch.object(sdk, "prepare_moltenvk", return_value=[]), \
                     patch.object(sys, "argv", ["build_ipados_sdk.py", "all"]):
                 sdk.main()
-            json_source.assert_called_once()
             self.assertEqual([call.args[1] for call in invalidated.call_args_list],
                              ['base', 'gui', 'network', 'canvas', 'files', 'network', 'canvas', 'gui'])
             self.assertEqual([call.args[2] for call in recorded.call_args_list],
                              ['files', 'network', 'canvas', 'gui'])
-            self.assertTrue(any(call.args[0] == root / "compatible/iiJson" for call in cmake.call_args_list))
+            self.assertTrue(any(call.args[0] == root / "sdk/iiJson" for call in cmake.call_args_list),
+                            "The iPad kit must use the current independent iiJson package")
             calls = [(call.args[0].name, call.args[2] if len(call.args) > 2 else []) for call in cmake.call_args_list]
             names = [name for name, _ in calls]
             self.assertNotIn("LVRS", names)
@@ -187,6 +157,7 @@ class IndependentUISDK(unittest.TestCase):
             self.assertIn("iiVisualCodec", names)
             self.assertNotIn("iiImageCodec", names)
             self.assertIn("-DIIVISUALCODEC_VIDEO=OFF", dict(calls)["iiVisualCodec"])
+            self.assertIn("-DIISHAREDCANVAS_BUILD_SHARED=OFF", dict(calls)["iiSharedCanvas"])
             self.assertNotIn("-DIIFILEPROVIDER_BUILD_CORE_IO=ON", dict(calls)["iiFileProvider"])
             self.assertTrue(any(call.args[0] == root / "sdk/iiFileProvider/example/CoreIO" for call in cmake.call_args_list))
             self.assertIn("-DLVUI_BUILD_COLOR_ADAPTER=ON", dict(calls)["LVUI"])

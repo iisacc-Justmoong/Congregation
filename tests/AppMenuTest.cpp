@@ -1,10 +1,12 @@
 #include <Application/AppMenu.h>
+#include <Workspace/GlobalApplicationMenu.h>
 #include <array>
 #include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <set>
 
 namespace {
 
@@ -156,7 +158,7 @@ constexpr ExpectedRow layer_rows[]{
     {.title="New Fill Layer", .child_title=unavailable},
     {.title="New Adjustment Layer", .child_title=unavailable}, {"Layer Content Options…"}, {},
     {.title="Layer Mask", .child_title=unavailable}, {.title="Vector Mask", .child_title=unavailable},
-    {.title="Create Clipping Mask", .key="g", .alt=true}, {"Mask All Objects"}, {},
+    {.title="Create Clipping Mask", .key="g", .alt=true, .action=Action::create_clipping_mask}, {"Mask All Objects"}, {},
     {.title="Video Layers", .child_title=unavailable}, {.title="Rasterize", .child_title=unavailable}, {},
     {"New Layer-Based Slice"}, {},
     {.title="Group Layers", .key="g"}, {.title="Ungroup Layers", .key="g", .shift=true},
@@ -267,4 +269,14 @@ int main()
     check_menu(menu[8], three_d_rows, invoked);
     if (menu.back().children[0].enabled)
         throw std::runtime_error("Unavailable commands must be disabled");
+    congregation::ui::GlobalApplicationMenu projection;
+    projection.replace(menu);
+    auto verifyKeys=[](const auto& self,const auto& rows) -> void {
+        std::set<std::string> keys;
+        for (const auto& row:rows) {
+            if (!keys.insert(row->id).second) throw std::runtime_error("A global menu contains duplicate row keys");
+            self(self,row->children);
+        }
+    };
+    verifyKeys(verifyKeys,projection.heads.get());
 }
