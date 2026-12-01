@@ -10,8 +10,8 @@
   },
   "source": {
     "path": "docs/BUILD.md",
-    "sha256": "6dd1b8d4847cc55be33f340c13ab5b8f67f64f1452f7da39c47de54684cbeb47",
-    "bytes": 17005,
+    "sha256": "1167ab75808f92545b249308555c853806e1847011c0468e6f1783177ccc626a",
+    "bytes": 16665,
     "line_count": 151,
     "encoding": "utf-8",
     "language": "ko"
@@ -251,9 +251,9 @@
     {
       "id": "b000032",
       "kind": "blank",
-      "raw": "\n",
       "start_line": 51,
-      "end_line": 51
+      "end_line": 51,
+      "raw": "\n"
     },
     {
       "id": "b000033",
@@ -534,11 +534,11 @@
       "raw": "\n"
     },
     {
-      "id": "b000065",
       "kind": "paragraph",
       "start_line": 99,
       "end_line": 99,
-      "raw": "`.github/workflows/native-build.yml`은 설치된 iiSDK 키트의 절대 경로와 운영체제별 자체 실행기 레이블을 받아 수동으로 빌드·검사한다. 그래픽 세션이 필요하며 Qt 설치·서명·배포는 호출하지 않는다. Windows·Linux의 실제 원격 실행은 이번 검증에 포함하지 않았다. 이전 Qt 기반 Windows 배포·대응 소스 워크플로는 `docs/Legacy/Automation/`에 원본으로 보존한다.\n"
+      "raw": "이전 Qt 기반 Windows 배포·대응 소스 워크플로는 `docs/Legacy/Automation/`에 원본으로 보존한다.\n",
+      "id": "b000065"
     },
     {
       "id": "b000066",
@@ -616,109 +616,123 @@
       "id": "b000076",
       "kind": "blank",
       "start_line": 127,
-      "end_line": 128,
-      "raw": "\n\n"
+      "end_line": 127,
+      "raw": "\n"
     },
     {
       "id": "b000077",
+      "kind": "blank",
+      "start_line": 128,
+      "end_line": 128,
+      "raw": "\n"
+    },
+    {
+      "id": "b000078",
       "kind": "paragraph",
       "start_line": 129,
       "end_line": 129,
       "raw": "웹 계정 변경부터 `build.sh`는 전역 CPATH·CPLUS_INCLUDE_PATH·CMAKE 경로와 dyld 라이브러리 덮어쓰기를 자식 빌드에서 제거한다. 선택한 키트의 새 헤더와 다른 설치본의 이전 라이브러리를 섞지 않기 위함이다. iPad 앱과 SDK 빌더도 같은 경로 오염을 제거한다. SDK를 직접 구성할 때도 이 환경 분리를 적용하고 macOS 배포 목표 12.0을 명시한다.\n"
     },
     {
-      "id": "b000078",
+      "id": "b000079",
       "kind": "blank",
       "start_line": 130,
       "end_line": 130,
       "raw": "\n"
     },
     {
-      "id": "b000079",
+      "id": "b000080",
       "kind": "paragraph",
       "start_line": 131,
       "end_line": 131,
       "raw": "앱 대상은 선택된 `iiUpdateManagerNative`와 `iiAccountManagerNative` 패키지의 헤더를 다른 SDK 키트에 중복된 이전 헤더보다 먼저 탐색한다. 따라서 해당 패키지의 라이브러리와 같은 버전의 API로 컴파일한다.\n"
     },
     {
-      "id": "b000080",
+      "id": "b000081",
       "kind": "blank",
       "start_line": 132,
       "end_line": 132,
       "raw": "\n"
     },
     {
-      "id": "b000081",
+      "id": "b000082",
       "kind": "paragraph",
       "start_line": 133,
       "end_line": 133,
       "raw": "강모 팁과 전체 획 테이퍼에는 iiPaintEngine의 `iiBrushTools` 패키지 0.1.2 이상이 필요하며, 현재 앱은 실시간 획 미리보기를 위해 iiSharedCanvas Native 0.35.38 이상을 요구한다. 선택한 iiSDK 키트에 BrushTools 구성요소와 일치하는 iiPaintEngine 라이브러리를 함께 설치한다. 개발 중에는 `CONGREGATION_PAINT_ENGINE_PREFIX`와 `CONGREGATION_SHARED_CANVAS_PREFIX`로 각각의 검증된 별도 설치본을 지정할 수 있다. macOS 12를 지원하는 앱에 연결할 SDK도 `CMAKE_OSX_DEPLOYMENT_TARGET=12.0`으로 빌드해야 한다.\n"
     },
     {
-      "id": "b000082",
+      "id": "b000083",
       "kind": "blank",
       "start_line": 134,
       "end_line": 134,
       "raw": "\n"
     },
     {
-      "id": "b000083",
+      "id": "b000084",
       "kind": "paragraph",
       "start_line": 135,
       "end_line": 135,
       "raw": "자석 올가미 경계 추적에는 iiSharedCanvas Native 0.35.18 이상이 필요하다.\n"
     },
     {
-      "id": "b000084",
+      "id": "b000085",
       "kind": "blank",
       "start_line": 136,
       "end_line": 136,
       "raw": "\n"
     },
     {
-      "id": "b000085",
+      "id": "b000086",
       "kind": "paragraph",
       "start_line": 137,
       "end_line": 137,
       "raw": "비파괴 사각 자르기의 문서 재구성에는 iiSharedCanvas Native 0.35.19 이상이 필요하다.\n"
     },
     {
-      "id": "b000086",
+      "id": "b000087",
       "kind": "blank",
       "start_line": 138,
       "end_line": 138,
       "raw": "\n"
     },
     {
-      "id": "b000087",
+      "id": "b000088",
       "kind": "paragraph",
       "start_line": 139,
       "end_line": 142,
       "raw": "원근 자르기에는 Qt 없는 iiGraphicAdjust 0.6.2 이상이 필요하다. 개발용 설치본은\n`CONGREGATION_GRAPHIC_ADJUST_PREFIX`로 지정할 수 있다. SDK 설치본은\n`share/licenses/iiGraphicAdjust`에 자체 MIT 및 Photocraft·Lightcraft 고지를 제공해야 하며,\nmacOS와 iPadOS 번들에 이 고지를 포함한다.\n"
     },
     {
-      "id": "b000088",
+      "id": "b000089",
       "kind": "blank",
       "start_line": 143,
       "end_line": 143,
       "raw": "\n"
     },
     {
-      "id": "b000089",
+      "id": "b000090",
       "kind": "paragraph",
       "start_line": 144,
       "end_line": 146,
       "raw": "`Congregation.ui_style_tokens`는 UI 스타일에 지정된 하드코딩 색상과 크기를 검사한다.\n그라디언트 정지점처럼 라벨에 표시하는 16진수 색상값은 사용자 데이터로 취급하며,\n스타일 필드나 다른 표현의 하드코딩 색상은 계속 거부한다.\n"
     },
     {
-      "id": "b000090",
+      "id": "b000091",
       "kind": "blank",
       "start_line": 147,
-      "end_line": 148,
-      "raw": "\n\n"
+      "end_line": 147,
+      "raw": "\n"
     },
     {
-      "id": "b000091",
+      "id": "b000092",
+      "kind": "blank",
+      "start_line": 148,
+      "end_line": 148,
+      "raw": "\n"
+    },
+    {
+      "id": "b000093",
       "kind": "paragraph",
       "start_line": 149,
       "end_line": 151,
@@ -786,6 +800,27 @@
   "indexes": {
     "directive_candidates": [
       {
+        "block_id": "b000015",
+        "line": 17,
+        "text": "네이티브 SDK와 소비 키트를 갱신한 뒤 빌드한다. 별도 스테이징한 Society 계정 SDK를 사용해야",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000029",
+        "line": 39,
+        "text": "일치하는지 확인한다. 다음 제품 릴리스에서는 계약과 프로젝트 버전을 함께 갱신한다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000029",
+        "line": 44,
+        "text": "선택한 설치본과 일치함을 확인했다. 앱 실행·설치·공개 배포 검증은 포함하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
         "block_id": "b000035",
         "line": 59,
         "text": "`--no-tests`는 반복 개발을 위한 옵션이며 완료 검증을 대신하지 않는다. 오래된 Qt 빌드 캐시에서 처음 전환할 때에는 기존 `build/CMakeCache.txt`와 `build/CMakeFiles`를 `build/native-migration-backup/` 아래에 보존한 뒤 다시 구성한다. 기존 앱과 사용자 파일을 삭제하거나 다른 위치에 활성 `.app` 복사본을 만들지 않는다.",
@@ -844,7 +879,14 @@
       {
         "block_id": "b000065",
         "line": 99,
-        "text": "`.github/workflows/native-build.yml`은 설치된 iiSDK 키트의 절대 경로와 운영체제별 자체 실행기 레이블을 받아 수동으로 빌드·검사한다. 그래픽 세션이 필요하며 Qt 설치·서명·배포는 호출하지 않는다. Windows·Linux의 실제 원격 실행은 이번 검증에 포함하지 않았다. 이전 Qt 기반 Windows 배포·대응 소스 워크플로는 `docs/Legacy/Automation/`에 원본으로 보존한다.",
+        "text": "이전 Qt 기반 Windows 배포·대응 소스 워크플로는 `docs/Legacy/Automation/`에 원본으로 보존한다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000067",
+        "line": 101,
+        "text": "`Congregation.native_build_surface`는 활성 CMake·빌드 스크립트·워크플로에 Qt 탐색·설치·배포가 다시 들어오는지 검사한다. `Congregation.native_build_surface_contract`는 Qt 설치/탐색 거부와 정상 비활성화 플래그·이행 기록 허용을 별도의 build/ 내부 fixture로 검증한다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
@@ -863,16 +905,23 @@
         "context": "paragraph"
       },
       {
-        "block_id": "b000081",
+        "block_id": "b000073",
+        "line": 115,
+        "text": "대상, 별칭, 경로, 링크 옵션, 조건식과 정상 이름을 각각 검증한다. 이 검사는 구성 시",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000082",
         "line": 133,
         "text": "강모 팁과 전체 획 테이퍼에는 iiPaintEngine의 `iiBrushTools` 패키지 0.1.2 이상이 필요하며, 현재 앱은 실시간 획 미리보기를 위해 iiSharedCanvas Native 0.35.38 이상을 요구한다. 선택한 iiSDK 키트에 BrushTools 구성요소와 일치하는 iiPaintEngine 라이브러리를 함께 설치한다. 개발 중에는 `CONGREGATION_PAINT_ENGINE_PREFIX`와 `CONGREGATION_SHARED_CANVAS_PREFIX`로 각각의 검증된 별도 설치본을 지정할 수 있다. macOS 12를 지원하는 앱에 연결할 SDK도 `CMAKE_OSX_DEPLOYMENT_TARGET=12.0`으로 빌드해야 한다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
-        "block_id": "b000029",
-        "line": 39,
-        "text": "일치하는지 확인한다. 다음 제품 릴리스에서는 계약과 프로젝트 버전을 함께 갱신한다.",
+        "block_id": "b000088",
+        "line": 141,
+        "text": "`share/licenses/iiGraphicAdjust`에 자체 MIT 및 Photocraft·Lightcraft 고지를 제공해야 하며,",
         "basis": "lexical_match",
         "context": "paragraph"
       }
@@ -948,7 +997,7 @@
     "tables": []
   },
   "provenance": {
-    "generator": "codex",
+    "generator": "codex-document-projection",
     "version": "1.0.0",
     "profile": "lossless-blocks-v1",
     "derived": true

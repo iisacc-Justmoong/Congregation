@@ -96,7 +96,7 @@ Windows·Linux는 사용자의 지시에 따라 이번 작업에서 소스 구�
 
 ## 네이티브 빌드 자동화
 
-`.github/workflows/native-build.yml`은 설치된 iiSDK 키트의 절대 경로와 운영체제별 자체 실행기 레이블을 받아 수동으로 빌드·검사한다. 그래픽 세션이 필요하며 Qt 설치·서명·배포는 호출하지 않는다. Windows·Linux의 실제 원격 실행은 이번 검증에 포함하지 않았다. 이전 Qt 기반 Windows 배포·대응 소스 워크플로는 `docs/Legacy/Automation/`에 원본으로 보존한다.
+이전 Qt 기반 Windows 배포·대응 소스 워크플로는 `docs/Legacy/Automation/`에 원본으로 보존한다.
 
 `Congregation.native_build_surface`는 활성 CMake·빌드 스크립트·워크플로에 Qt 탐색·설치·배포가 다시 들어오는지 검사한다. `Congregation.native_build_surface_contract`는 Qt 설치/탐색 거부와 정상 비활성화 플래그·이행 기록 허용을 별도의 build/ 내부 fixture로 검증한다.
 

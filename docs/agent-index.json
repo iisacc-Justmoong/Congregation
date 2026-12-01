@@ -42,7 +42,7 @@
       "document_id": "urn:iisacc:document:6c378fe07f847e0922f26b171278b812de8a16ddf6d88c5f42bded4ec0c429e3",
       "source": "README.md",
       "agent_json": "docs/Entrypoints/README.agent.json",
-      "source_sha256": "74d62ff0b2758548678bec7c1546d349f766c09b97ac6c335511664e52b0db03",
+      "source_sha256": "46ff2562792d30ca14aac3808c096dc4bb15d548fbe513b6abbd3fa14d0f5fd5",
       "role": "overview"
     },
     {
@@ -105,7 +105,7 @@
       "document_id": "urn:iisacc:document:43fc32ce06aeba458e4548781623a6ad6eeaaf0ba821a109b4cb0ec01c40cf13",
       "source": "docs/BUILD.md",
       "agent_json": "docs/BUILD.agent.json",
-      "source_sha256": "6dd1b8d4847cc55be33f340c13ab5b8f67f64f1452f7da39c47de54684cbeb47",
+      "source_sha256": "1167ab75808f92545b249308555c853806e1847011c0468e6f1783177ccc626a",
       "role": "guide"
     },
     {
@@ -509,7 +509,7 @@
     "source_authority": "markdown"
   },
   "provenance": {
-    "generator": "codex",
+    "generator": "codex-document-projection",
     "version": "1.0.0",
     "profile": "lossless-blocks-v1",
     "derived": true

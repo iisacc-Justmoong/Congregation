@@ -10,8 +10,8 @@
   },
   "source": {
     "path": "README.md",
-    "sha256": "74d62ff0b2758548678bec7c1546d349f766c09b97ac6c335511664e52b0db03",
-    "bytes": 8418,
+    "sha256": "46ff2562792d30ca14aac3808c096dc4bb15d548fbe513b6abbd3fa14d0f5fd5",
+    "bytes": 8453,
     "line_count": 77,
     "encoding": "utf-8",
     "language": "en"
@@ -265,11 +265,11 @@
       "raw": "\n"
     },
     {
-      "id": "b000029",
       "kind": "paragraph",
       "start_line": 37,
       "end_line": 37,
-      "raw": "For a connected iPad, build the isolated iPhoneOS SDK kit with `python3 -B tools/build_ipados_sdk.py all`, then use `python3 -B tools/build_ipados.py --device <iPad-UDID> --install --launch`. The UIKit/Metal source shares the C++ document engine and LVUI views. The independent LVUI migration has not yet been validated on an iPad. The same canonical `build/Congregation.app` output slot is used; the previous macOS bundle is preserved in a verified ZIP before switching platforms. See [the iPadOS build and device checks](docs/IPADOS.md).\n"
+      "raw": "For a connected iPad, build the isolated iPhoneOS SDK kit with `python3 -B tools/build_ipados_sdk.py all`, then use `python3 -B tools/build_ipados.py --device <iPad-UDID> --install --launch`. The UIKit/Metal source shares the C++ document engine and LVUI views. The independent LVUI build was installed on an iPad on 2026-11-24; its runtime behavior was not checked. The same canonical `build/Congregation.app` output slot is used; the previous macOS bundle is preserved in a verified ZIP before switching platforms. See [the iPadOS build and device checks](docs/IPADOS.md).\n",
+      "id": "b000029"
     },
     {
       "id": "b000030",
@@ -618,6 +618,13 @@
         "context": "paragraph"
       },
       {
+        "block_id": "b000033",
+        "line": 41,
+        "text": "For a macOS installer, run `cmake --build build --target CongregationInstaller` after building and testing. It signs the canonical native app and creates `build/Congregation.pkg` for `/Applications/Congregation.app`, with a checksum and payload verification report. See [installer signing and notarization](docs/MACOS_INSTALLER.md); a signed package is ready for public distribution only after notarization and Gatekeeper validation pass.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
         "block_id": "b000039",
         "line": 50,
         "text": "The suite covers the Core engine, native services, document editing and file compatibility, and real native-window runs with Metal and forced Vulkan. GUI self-tests use an isolated directory under `resources/` (also linked from `build/native-tests` when available), close automatically, and do not use the user's saved credentials or canvases. Runtime library override variables are removed from the test environment.",
@@ -754,7 +761,7 @@
     "tables": []
   },
   "provenance": {
-    "generator": "codex",
+    "generator": "codex-document-projection",
     "version": "1.0.0",
     "profile": "lossless-blocks-v1",
     "derived": true
