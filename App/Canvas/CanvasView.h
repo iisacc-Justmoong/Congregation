@@ -42,6 +42,9 @@ class CanvasView final
     void presentation_queued(std::chrono::steady_clock::time_point timestamp) noexcept;
     void fit();
     void zoom(double factor, double x = -1, double y = -1);
+    // Set a finite positive absolute scale around the viewport center. Invalid
+    // input leaves the viewport unchanged; normal zoom limits still apply.
+    void set_zoom(double scale);
     void set_frame(int);
     ii::gui::WidgetInput localize_input(const ii::gui::WidgetInput&) const;
     ii::core::Result<bool> input(const ii::gui::WidgetInput&);
@@ -52,6 +55,8 @@ class CanvasView final
     [[nodiscard]] std::optional<SelectionPreview> clone_preview() const;
     bool quick_mask_undo();
     bool quick_mask_redo();
+    // Toggle the quick-mask session history without changing document history.
+    bool quick_mask_toggle_last_state();
     std::optional<iiSharedCanvas::RasterMask> quick_mask_preview() const { return quick_mask_ ? quick_mask_->mask() : std::nullopt; }
     bool polygon_active() const noexcept { return polygon_active_; }
     bool crop_active() const noexcept { return crop_.has_value() || perspective_.has_value(); }

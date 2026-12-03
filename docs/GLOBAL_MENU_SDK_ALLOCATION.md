@@ -2,9 +2,17 @@
 
 기준일: 2026-11-25. [글로벌 메뉴 정의](../App/Application/AppMenu.h)의 현재 작업 트리와 관련 SDK 소스를 정적으로 검토한 배정 제안이다. 앱을 실행하여 메뉴를 조작한 결과는 아니며, 설치된 빌드와 현재 작업 트리는 다를 수 있다.
 
-현재 메뉴 정의의 비활성 명령 162개와 빈 하위 메뉴 49개, 합계 211개를 각각 한 번씩 주 담당 모듈에 배정한다. 기존 모듈에는 137개, 신규 제안 모듈에는 74개를 배정한다. Help의 `Help unavailable`은 기능이 아닌 상태 행이므로 211개에 포함하지 않고 별도로 기록한다. 메뉴 항목 뒤의 **†**는 하위 명령 없이 `No commands available`만 있는 분류이다. 분류의 세부 기능은 아직 정의되지 않았으므로 해당 배정은 잠정적이다.
+상세한 대화상자·작업 공간·조작 화면이 필요해 이번 목표에서 제외한 명령은 [별도 보류 목록](GLOBAL_MENU_UI_DEFERRALS.md)을 따른다. 아래 배정은 각 명령의 소유 책임을 설명하며, 보류 항목을 이번 목표에 다시 포함하지 않는다.
+
+2026-11-25 당시 메뉴 정의의 비활성 명령 162개와 빈 하위 메뉴 49개, 합계 211개를 각각 한 번씩 주 담당 모듈에 배정했다. 당시 기존 모듈에는 137개, 신규 제안 모듈에는 74개를 배정했다. Help의 `Help unavailable`은 기능이 아닌 상태 행이므로 211개에 포함하지 않고 별도로 기록한다. 메뉴 항목 뒤의 **†**는 당시 하위 명령 없이 `No commands available`만 있는 분류이다. 분류의 세부 기능은 아직 정의되지 않았으므로 해당 배정은 잠정적이다.
 
 기존 모듈에 배정했다는 것은 해당 모듈이 존재한다는 뜻이며, 그 명령의 API가 완성되었거나 Congregation에 연결되었다는 뜻은 아니다. 신규 모듈의 이름과 책임은 이번 배정을 위한 제안이며 실제 모듈을 생성하거나 구현한 것은 아니다.
+
+Sequence의 Zoom In·Zoom Out은 현재 Congregation의 타임라인 뷰모델과 기존 확대 슬라이더에 연결한다. 아래 `iiViewport` 배정은 향후 모듈 책임에 대한 제안이며 해당 SDK가 구현되었다는 뜻은 아니다.
+
+Edit의 Toggle Last State는 Congregation의 기존 문서·선택 이력과 iiSharedCanvas의 Quick Mask 이력을 사용한다. 이력 이동은 해당 세션의 상태만 전환하며 별도의 상세 조작 화면을 열지 않는다.
+
+View > Show > Grid는 기존 캔버스 뷰와 작업 공간 뷰모델을 사용한다. 메뉴와 도구 모음은 같은 표시 상태를 공유한다. 아래 `iiViewport`는 향후 담당 모듈의 제안이며 해당 SDK가 구현되었다는 뜻은 아니다.
 
 주 담당 외에도 Congregation이 문서·선택·현재 프레임을 전달하고 명령, 변경 이력, LVUI 뷰모델, 파일 접근과 오류 처리를 연결한다. SDK 간 직접 참조를 새로 추가하지 않고 앱이 독립 인터페이스와 콜백을 조합한다. 파일 생성과 게시는 iiFileProvider를 사용한다. 이 원칙은 기존 구현의 모든 의존성 전환이 완료되었다는 주장이 아니다. [SDK 독립성 지침](../../../SDK/AGENT.md)
 
@@ -203,9 +211,23 @@
 
 아래는 기존 작업 공간에서 해당 이름의 모듈을 확인하지 못해 새로 제안한 책임이다. 각 모듈이 독립 API를 제공하도록 설계하며, 실제 생성·구현·테스트·설치는 아직 이루어지지 않았다.
 
+2026-12-03 현재 위 문장은 2026-11-25의 배정 당시 상태이다. 이후
+`iiCommandRegistry`와 `iiDocumentSession` 소스가 추가되었다. Congregation의 Rulers
+메뉴와 단축키는 앱이 소유한 같은 명령 ID와 편집기 대상을 명령 레지스트리로
+해결한다. 문서 세션의 Close All,
+Close Others, Save a Copy, Revert는 독립 SDK 계약으로 구현되었으며, 이 앱의 해당
+메뉴와 실제 저장·대화상자에는 아직 연결하지 않았다.
+
+같은 날 `Select > All / Reselect`와 `View > 100% / 200%`는 기존 캔버스 선택·배율
+경로에 연결했다. Reselect의 이전 선택은 문서 수명과 캔버스 경계에 묶고 희소 마스크를
+공유한다. X11·Wayland에서는 시스템 메뉴 서비스의 유무와 무관하게 창 안의 공통
+LVUI 메뉴를 표시한다. 이 연결은 나머지 미구현 명령이나 새로 제안한 iiViewport가
+완성되었다는 뜻이 아니다. 플랫폼별 빌드·실제 동작 검증은 별도로 기록한다.
+
 ### iiDocumentSession
 
 열린 문서 집합, 최근 문서와 저장·닫기 절차의 공통 계약을 담당한다.
+현재 계약과 실패·취소 처리는 [iiDocumentSession](../../../SDK/iiDocumentSession/docs/Contract.md)을 따른다.
 
 - **File > Open As…**
 - **File > Open Recent** †
@@ -233,6 +255,8 @@
 ### iiCommandRegistry
 
 명령 검색, 단축키와 메뉴·도구 모음 구성을 담당한다.
+현재 계약과 Rulers의 실제 앱 어댑터는 [iiCommandRegistry](../../../SDK/iiCommandRegistry/docs/Contract.md)와
+[Rulers 연결](../App/Application/RulerCommands.cpp)을 따른다. 텍스트 검색과 렌더링은 포함하지 않는다.
 
 - **Edit > Search** — 명령 검색으로 잠정 해석; 문서 텍스트 검색은 iiTextServices에 배정
 - **Edit > Keyboard Shortcuts…**

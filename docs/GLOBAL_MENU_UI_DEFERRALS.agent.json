@@ -1,0 +1,975 @@
+{
+  "format": "iisacc.agent-document",
+  "schema_version": 1,
+  "document_id": "urn:iisacc:document:fd85ae7688c8fc5398a8eaca763195afe4099796d4b687a698f96e99947f4372",
+  "project": {
+    "id": "urn:iisacc:project:Product%2FCongregation",
+    "name": "Congregation",
+    "root": "Product/Congregation",
+    "kind": "application"
+  },
+  "source": {
+    "path": "docs/GLOBAL_MENU_UI_DEFERRALS.md",
+    "sha256": "593f5f921738678fbaf934794b1283cd77edd11a0e5394fc5a7dc50d99116c72",
+    "bytes": 8945,
+    "line_count": 100,
+    "encoding": "utf-8",
+    "language": "ko"
+  },
+  "document": {
+    "title": "글로벌 메뉴: 상세 조작 화면이 필요한 명령의 보류 목록",
+    "role": "guide",
+    "authority": "markdown_source"
+  },
+  "blocks": [
+    {
+      "kind": "heading",
+      "start_line": 1,
+      "end_line": 1,
+      "raw": "# 글로벌 메뉴: 상세 조작 화면이 필요한 명령의 보류 목록\n",
+      "level": 1,
+      "title": "글로벌 메뉴: 상세 조작 화면이 필요한 명령의 보류 목록",
+      "id": "b000001"
+    },
+    {
+      "kind": "blank",
+      "start_line": 2,
+      "end_line": 2,
+      "raw": "\n",
+      "id": "b000002"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 3,
+      "end_line": 3,
+      "raw": "이 문서는 사용자가 제공한 글로벌 메뉴 목록 중 호출 후 세부 설정, 미리보기, 입력 또는 캔버스 조작을 위한 별도 인터페이스가 필요한 명령을 이번 목표에서 제외하기 위한 기록이다. 여기 적힌 항목은 미구현이며, 메뉴에 이미 표시되어 있다면 실제 기능이 준비될 때까지 비활성 상태를 유지한다. 단순히 기본값을 적용하거나 아무 일도 하지 않는 동작으로 완성된 것처럼 표시하지 않는다.\n",
+      "id": "b000003"
+    },
+    {
+      "kind": "blank",
+      "start_line": 4,
+      "end_line": 4,
+      "raw": "\n",
+      "id": "b000004"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 5,
+      "end_line": 5,
+      "raw": "판단 기준은 데스크톱 Photoshop의 해당 명령 동작이다. 대화상자와 별도 작업 공간뿐 아니라 변형 핸들·메시처럼 결과를 결정하기 위한 상세 캔버스 조작도 포함한다. 파일이나 저장 대상을 직접 선택해야 하는 명령도 여기에 기록한다. 반면 즉시 실행되는 명령, 기존 상태의 전환, 단순 탐색 및 상황에 따라 나타나는 저장·폐기 확인은 자동으로 제외하지 않는다. `…` 표시는 단서일 뿐 판정 근거의 전부가 아니다.\n",
+      "id": "b000005"
+    },
+    {
+      "kind": "blank",
+      "start_line": 6,
+      "end_line": 6,
+      "raw": "\n",
+      "id": "b000006"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 7,
+      "end_line": 7,
+      "raw": "아래 목록에 없는 항목이 구현되었다는 뜻은 아니다. 보류는 해당 명령에 필요한 상세 조작 인터페이스와 그 메뉴 연결에 대한 것이며, 다른 즉시 실행 명령의 SDK 계산과 데이터 모델 구현을 면제하지 않는다. 이 기준은 사용자의 별도 지시가 있기 전까지 이번 목표에 적용한다.\n",
+      "id": "b000007"
+    },
+    {
+      "kind": "blank",
+      "start_line": 8,
+      "end_line": 8,
+      "raw": "\n",
+      "id": "b000008"
+    },
+    {
+      "kind": "heading",
+      "start_line": 9,
+      "end_line": 9,
+      "raw": "## File\n",
+      "level": 2,
+      "title": "File",
+      "id": "b000009"
+    },
+    {
+      "kind": "blank",
+      "start_line": 10,
+      "end_line": 10,
+      "raw": "\n",
+      "id": "b000010"
+    },
+    {
+      "kind": "list",
+      "start_line": 11,
+      "end_line": 15,
+      "raw": "- [ ] `Open As…` — 형식과 파일 선택.\n- [ ] `Save a Copy…` — 별도 저장 대상 선택.\n- [ ] `Place Linked…` — 연결할 파일 선택.\n- [ ] `File Info…` — 메타데이터 열람·편집 화면.\n- [ ] `Print…` — 인쇄 미리보기와 출력 설정.\n",
+      "items": [
+        {
+          "marker": "-",
+          "text": "`Open As…` — 형식과 파일 선택.",
+          "checked": false
+        },
+        {
+          "marker": "-",
+          "text": "`Save a Copy…` — 별도 저장 대상 선택.",
+          "checked": false
+        },
+        {
+          "marker": "-",
+          "text": "`Place Linked…` — 연결할 파일 선택.",
+          "checked": false
+        },
+        {
+          "marker": "-",
+          "text": "`File Info…` — 메타데이터 열람·편집 화면.",
+          "checked": false
+        },
+        {
+          "marker": "-",
+          "text": "`Print…` — 인쇄 미리보기와 출력 설정.",
+          "checked": false
+        }
+      ],
+      "id": "b000011"
+    },
+    {
+      "kind": "blank",
+      "start_line": 16,
+      "end_line": 16,
+      "raw": "\n",
+      "id": "b000012"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 17,
+      "end_line": 17,
+      "raw": "`Print One Copy`는 기존 인쇄 설정을 사용해 즉시 출력하는 명령이므로 위 `Print…` 보류에 포함하지 않는다. `Open Recent`는 최근 항목을 선택하는 메뉴이므로 상세 설정 화면으로 간주하지 않는다.\n",
+      "id": "b000013"
+    },
+    {
+      "kind": "blank",
+      "start_line": 18,
+      "end_line": 18,
+      "raw": "\n",
+      "id": "b000014"
+    },
+    {
+      "kind": "heading",
+      "start_line": 19,
+      "end_line": 19,
+      "raw": "## Edit\n",
+      "level": 2,
+      "title": "Edit",
+      "id": "b000015"
+    },
+    {
+      "kind": "blank",
+      "start_line": 20,
+      "end_line": 20,
+      "raw": "\n",
+      "id": "b000016"
+    },
+    {
+      "kind": "list",
+      "start_line": 21,
+      "end_line": 29,
+      "raw": "- [ ] `Fade…`, `Fill…`, `Stroke…` — 적용 옵션.\n- [ ] `Search` — 검색어 입력과 명령 결과 선택 화면.\n- [ ] `Check Spelling…`, `Find and Replace Text…` — 검사·검색·치환 화면.\n- [ ] `Content-Aware Fill…`, `Sky Replacement…` — 마스크·미리보기·결과 조정 작업 공간.\n- [ ] `Content-Aware Scale`, `Puppet Warp`, `Perspective Warp`, `Free Transform` — 핸들·메시와 적용·취소 조작.\n- [ ] `Auto-Align Layers…`, `Auto-Blend Layers…` — 정렬·합성 옵션.\n- [ ] `Define Brush Preset…`, `Define Pattern…`, `Define Custom Shape…` — 프리셋 이름과 관련 설정.\n- [ ] `Color Settings…`, `Assign Profile…`, `Convert to Profile…` — 색상 및 프로파일 선택.\n- [ ] `Keyboard Shortcuts…`, `Menus…`, `Toolbar…` — 명령 구성 화면.\n",
+      "items": [
+        {
+          "marker": "-",
+          "text": "`Fade…`, `Fill…`, `Stroke…` — 적용 옵션.",
+          "checked": false
+        },
+        {
+          "marker": "-",
+          "text": "`Search` — 검색어 입력과 명령 결과 선택 화면.",
+          "checked": false
+        },
+        {
+          "marker": "-",
+          "text": "`Check Spelling…`, `Find and Replace Text…` — 검사·검색·치환 화면.",
+          "checked": false
+        },
+        {
+          "marker": "-",
+          "text": "`Content-Aware Fill…`, `Sky Replacement…` — 마스크·미리보기·결과 조정 작업 공간.",
+          "checked": false
+        },
+        {
+          "marker": "-",
+          "text": "`Content-Aware Scale`, `Puppet Warp`, `Perspective Warp`, `Free Transform` — 핸들·메시와 적용·취소 조작.",
+          "checked": false
+        },
+        {
+          "marker": "-",
+          "text": "`Auto-Align Layers…`, `Auto-Blend Layers…` — 정렬·합성 옵션.",
+          "checked": false
+        },
+        {
+          "marker": "-",
+          "text": "`Define Brush Preset…`, `Define Pattern…`, `Define Custom Shape…` — 프리셋 이름과 관련 설정.",
+          "checked": false
+        },
+        {
+          "marker": "-",
+          "text": "`Color Settings…`, `Assign Profile…`, `Convert to Profile…` — 색상 및 프로파일 선택.",
+          "checked": false
+        },
+        {
+          "marker": "-",
+          "text": "`Keyboard Shortcuts…`, `Menus…`, `Toolbar…` — 명령 구성 화면.",
+          "checked": false
+        }
+      ],
+      "id": "b000017"
+    },
+    {
+      "kind": "blank",
+      "start_line": 30,
+      "end_line": 30,
+      "raw": "\n",
+      "id": "b000018"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 31,
+      "end_line": 31,
+      "raw": "`Transform`, `Paste Special`, `Purge`, `Presets`는 하위 항목이 아직 정의되지 않은 메뉴이다. 각 하위 명령을 정의할 때 같은 기준으로 판정하며, 메뉴 전체를 일괄 보류하지 않는다.\n",
+      "id": "b000019"
+    },
+    {
+      "kind": "blank",
+      "start_line": 32,
+      "end_line": 32,
+      "raw": "\n",
+      "id": "b000020"
+    },
+    {
+      "kind": "heading",
+      "start_line": 33,
+      "end_line": 33,
+      "raw": "## Select\n",
+      "level": 2,
+      "title": "Select",
+      "id": "b000021"
+    },
+    {
+      "kind": "blank",
+      "start_line": 34,
+      "end_line": 34,
+      "raw": "\n",
+      "id": "b000022"
+    },
+    {
+      "kind": "list",
+      "start_line": 35,
+      "end_line": 39,
+      "raw": "- [ ] `Find Layers` — 레이어 검색 조건을 입력하는 인터페이스.\n- [ ] `Color Range…`, `Focus Area…` — 선택 범위와 미리보기 설정.\n- [ ] `Select and Mask…` — 선택·마스크 조정 작업 공간.\n- [ ] `Transform Selection` — 선택 경계의 변형 핸들과 적용·취소 조작.\n- [ ] `Load Selection…`, `Save Selection…` — 대상 문서·채널·결합 방법 선택.\n",
+      "items": [
+        {
+          "marker": "-",
+          "text": "`Find Layers` — 레이어 검색 조건을 입력하는 인터페이스.",
+          "checked": false
+        },
+        {
+          "marker": "-",
+          "text": "`Color Range…`, `Focus Area…` — 선택 범위와 미리보기 설정.",
+          "checked": false
+        },
+        {
+          "marker": "-",
+          "text": "`Select and Mask…` — 선택·마스크 조정 작업 공간.",
+          "checked": false
+        },
+        {
+          "marker": "-",
+          "text": "`Transform Selection` — 선택 경계의 변형 핸들과 적용·취소 조작.",
+          "checked": false
+        },
+        {
+          "marker": "-",
+          "text": "`Load Selection…`, `Save Selection…` — 대상 문서·채널·결합 방법 선택.",
+          "checked": false
+        }
+      ],
+      "id": "b000023"
+    },
+    {
+      "kind": "blank",
+      "start_line": 40,
+      "end_line": 40,
+      "raw": "\n",
+      "id": "b000024"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 41,
+      "end_line": 41,
+      "raw": "`Modify`는 하위 명령마다 판정한다. `All`, `Reselect`, `All Layers`, `Deselect Layers`, `Isolate Layers`, `Grow`, `Similar`, `Subject`, `Sky` 같은 즉시 선택 명령은 이 목록으로 제외하지 않는다.\n",
+      "id": "b000025"
+    },
+    {
+      "kind": "blank",
+      "start_line": 42,
+      "end_line": 42,
+      "raw": "\n",
+      "id": "b000026"
+    },
+    {
+      "kind": "heading",
+      "start_line": 43,
+      "end_line": 43,
+      "raw": "## View\n",
+      "level": 2,
+      "title": "View",
+      "id": "b000027"
+    },
+    {
+      "kind": "blank",
+      "start_line": 44,
+      "end_line": 44,
+      "raw": "\n",
+      "id": "b000028"
+    },
+    {
+      "kind": "list",
+      "start_line": 45,
+      "end_line": 45,
+      "raw": "- [ ] `32-bit Preview Options…` — 미리보기 설정.\n",
+      "items": [
+        {
+          "marker": "-",
+          "text": "`32-bit Preview Options…` — 미리보기 설정.",
+          "checked": false
+        }
+      ],
+      "id": "b000029"
+    },
+    {
+      "kind": "blank",
+      "start_line": 46,
+      "end_line": 46,
+      "raw": "\n",
+      "id": "b000030"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 47,
+      "end_line": 47,
+      "raw": "`Proof Setup`, `Pixel Aspect Ratio`, `Show`, `Snap To`, `Guides`의 즉시 적용 가능한 항목은 계속 대상이다. 이 분류 안에서 사용자 지정 값이나 새 안내선 설정 화면을 여는 하위 항목만 보류한다. `100%`, `200%`, 화면 맞춤과 토글 명령도 계속 대상이다.\n",
+      "id": "b000031"
+    },
+    {
+      "kind": "blank",
+      "start_line": 48,
+      "end_line": 48,
+      "raw": "\n",
+      "id": "b000032"
+    },
+    {
+      "kind": "heading",
+      "start_line": 49,
+      "end_line": 49,
+      "raw": "## Layer\n",
+      "level": 2,
+      "title": "Layer",
+      "id": "b000033"
+    },
+    {
+      "kind": "blank",
+      "start_line": 50,
+      "end_line": 50,
+      "raw": "\n",
+      "id": "b000034"
+    },
+    {
+      "kind": "list",
+      "start_line": 51,
+      "end_line": 53,
+      "raw": "- [ ] `Export As…` — 내보내기 형식과 미리보기 설정.\n- [ ] `Layer Content Options…` — 해당 레이어의 내용 설정.\n- [ ] `Lock Layers…` — 잠금 속성 선택.\n",
+      "items": [
+        {
+          "marker": "-",
+          "text": "`Export As…` — 내보내기 형식과 미리보기 설정.",
+          "checked": false
+        },
+        {
+          "marker": "-",
+          "text": "`Layer Content Options…` — 해당 레이어의 내용 설정.",
+          "checked": false
+        },
+        {
+          "marker": "-",
+          "text": "`Lock Layers…` — 잠금 속성 선택.",
+          "checked": false
+        }
+      ],
+      "id": "b000035"
+    },
+    {
+      "kind": "blank",
+      "start_line": 54,
+      "end_line": 54,
+      "raw": "\n",
+      "id": "b000036"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 55,
+      "end_line": 55,
+      "raw": "`Layer Style`, `New Fill Layer`, `New Adjustment Layer`는 상세 스타일이나 내용 설정을 여는 하위 명령을 보류한다. `Layer Mask`, `Vector Mask`, `Video Layers`, `Rasterize`, `Arrange`, `Combine Shapes`, `Align`, `Distribute`, `Matting`은 하위 항목별로 판정한다. 예를 들어 즉시 마스크를 추가하거나 레이어를 배치하는 명령은 일괄 제외하지 않는다. `Rename Layer…`의 단순 인라인 이름 편집과 `Quick Export as JPG`의 저장된 설정 사용 경로도 일괄 제외하지 않는다.\n",
+      "id": "b000037"
+    },
+    {
+      "kind": "blank",
+      "start_line": 56,
+      "end_line": 56,
+      "raw": "\n",
+      "id": "b000038"
+    },
+    {
+      "kind": "heading",
+      "start_line": 57,
+      "end_line": 57,
+      "raw": "## Image\n",
+      "level": 2,
+      "title": "Image",
+      "id": "b000039"
+    },
+    {
+      "kind": "blank",
+      "start_line": 58,
+      "end_line": 58,
+      "raw": "\n",
+      "id": "b000040"
+    },
+    {
+      "kind": "list",
+      "start_line": 59,
+      "end_line": 61,
+      "raw": "- [ ] `Image Size…`, `Canvas Size…`, `Trim…` — 크기와 경계 옵션.\n- [ ] `Duplicate…`, `Apply Image…`, `Calculations…` — 대상과 합성 옵션.\n- [ ] `Apply Data Set…`, `Trap…` — 데이터 집합 또는 출력 옵션.\n",
+      "items": [
+        {
+          "marker": "-",
+          "text": "`Image Size…`, `Canvas Size…`, `Trim…` — 크기와 경계 옵션.",
+          "checked": false
+        },
+        {
+          "marker": "-",
+          "text": "`Duplicate…`, `Apply Image…`, `Calculations…` — 대상과 합성 옵션.",
+          "checked": false
+        },
+        {
+          "marker": "-",
+          "text": "`Apply Data Set…`, `Trap…` — 데이터 집합 또는 출력 옵션.",
+          "checked": false
+        }
+      ],
+      "id": "b000041"
+    },
+    {
+      "kind": "blank",
+      "start_line": 62,
+      "end_line": 62,
+      "raw": "\n",
+      "id": "b000042"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 63,
+      "end_line": 63,
+      "raw": "`Mode`, `Adjustments`, `Image Rotation`, `Variables`, `Analysis`는 하위 명령별로 판정한다. 대화상자가 필요한 보정과 임의 각도 입력은 보류하고, 자동 보정이나 정해진 회전처럼 즉시 실행 가능한 항목은 계속 대상이다.\n",
+      "id": "b000043"
+    },
+    {
+      "kind": "blank",
+      "start_line": 64,
+      "end_line": 64,
+      "raw": "\n",
+      "id": "b000044"
+    },
+    {
+      "kind": "heading",
+      "start_line": 65,
+      "end_line": 65,
+      "raw": "## Sequence\n",
+      "level": 2,
+      "title": "Sequence",
+      "id": "b000045"
+    },
+    {
+      "kind": "blank",
+      "start_line": 66,
+      "end_line": 66,
+      "raw": "\n",
+      "id": "b000046"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 67,
+      "end_line": 67,
+      "raw": "원본 목록의 `Sequence`는 Photoshop의 표준 메뉴가 아니므로 명령명과 일반적인 타임라인 편집 동작을 기준으로 잠정 분류한다. Photoshop에서 확인한 동작이라고 주장하지 않는다.\n",
+      "id": "b000047"
+    },
+    {
+      "kind": "blank",
+      "start_line": 68,
+      "end_line": 68,
+      "raw": "\n",
+      "id": "b000048"
+    },
+    {
+      "kind": "list",
+      "start_line": 69,
+      "end_line": 71,
+      "raw": "- [ ] `Sequence Settings…`, `Normalize Mix Track…` — 시퀀스·오디오 설정.\n- [ ] `Auto Reframe Sequence…`, `Transcribe Sequence…`, `Simplify Sequence…` — 대상과 처리 옵션.\n- [ ] `Add Tracks…`, `Delete Tracks…` — 트랙 수·유형·삭제 범위 선택.\n",
+      "items": [
+        {
+          "marker": "-",
+          "text": "`Sequence Settings…`, `Normalize Mix Track…` — 시퀀스·오디오 설정.",
+          "checked": false
+        },
+        {
+          "marker": "-",
+          "text": "`Auto Reframe Sequence…`, `Transcribe Sequence…`, `Simplify Sequence…` — 대상과 처리 옵션.",
+          "checked": false
+        },
+        {
+          "marker": "-",
+          "text": "`Add Tracks…`, `Delete Tracks…` — 트랙 수·유형·삭제 범위 선택.",
+          "checked": false
+        }
+      ],
+      "id": "b000049"
+    },
+    {
+      "kind": "blank",
+      "start_line": 72,
+      "end_line": 72,
+      "raw": "\n",
+      "id": "b000050"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 73,
+      "end_line": 73,
+      "raw": "`Go to Gap`, `Captions`는 아직 하위 항목이 정의되지 않아 각 명령별로 판정한다. 렌더, 프레임 이동, 즉시 편집, 배율 및 스냅 전환은 이름만으로 일괄 제외하지 않는다.\n",
+      "id": "b000051"
+    },
+    {
+      "kind": "blank",
+      "start_line": 74,
+      "end_line": 74,
+      "raw": "\n",
+      "id": "b000052"
+    },
+    {
+      "kind": "heading",
+      "start_line": 75,
+      "end_line": 75,
+      "raw": "## Filter\n",
+      "level": 2,
+      "title": "Filter",
+      "id": "b000053"
+    },
+    {
+      "kind": "blank",
+      "start_line": 76,
+      "end_line": 76,
+      "raw": "\n",
+      "id": "b000054"
+    },
+    {
+      "kind": "list",
+      "start_line": 77,
+      "end_line": 79,
+      "raw": "- [ ] `Gaussian Blur` — 반경과 미리보기 설정.\n- [ ] `Generative filter` — 생성 지시와 결과 선택.\n- [ ] `Filter Gallery…`, `Adaptive Wide Angle…`, `Lens Correction…`, `Liquify…`, `Vanishing Point…` — 필터 설정 또는 전용 작업 공간.\n",
+      "items": [
+        {
+          "marker": "-",
+          "text": "`Gaussian Blur` — 반경과 미리보기 설정.",
+          "checked": false
+        },
+        {
+          "marker": "-",
+          "text": "`Generative filter` — 생성 지시와 결과 선택.",
+          "checked": false
+        },
+        {
+          "marker": "-",
+          "text": "`Filter Gallery…`, `Adaptive Wide Angle…`, `Lens Correction…`, `Liquify…`, `Vanishing Point…` — 필터 설정 또는 전용 작업 공간.",
+          "checked": false
+        }
+      ],
+      "id": "b000055"
+    },
+    {
+      "kind": "blank",
+      "start_line": 80,
+      "end_line": 80,
+      "raw": "\n",
+      "id": "b000056"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 81,
+      "end_line": 81,
+      "raw": "`3D`, `Noise`, `Render`, `Video`, `Sharpen`, `Stylize`, `Distort`, `Pixelate`, `Blur`, `Blur Gallery`, `Other`는 각 하위 필터의 상세 설정 필요 여부로 나눈다. 하위 메뉴가 비어 있다는 이유만으로 즉시 적용 가능한 명령을 제외하지 않는다.\n",
+      "id": "b000057"
+    },
+    {
+      "kind": "blank",
+      "start_line": 82,
+      "end_line": 82,
+      "raw": "\n",
+      "id": "b000058"
+    },
+    {
+      "kind": "heading",
+      "start_line": 83,
+      "end_line": 83,
+      "raw": "## 3D\n",
+      "level": 2,
+      "title": "3D",
+      "id": "b000059"
+    },
+    {
+      "kind": "blank",
+      "start_line": 84,
+      "end_line": 84,
+      "raw": "\n",
+      "id": "b000060"
+    },
+    {
+      "kind": "list",
+      "start_line": 85,
+      "end_line": 88,
+      "raw": "- [ ] `New 3D Layer from File…`, `Export 3D Layer…` — 파일과 형식 선택.\n- [ ] `Generate UVs…`, `Paint Falloff…`, `Simplify Mesh…` — 생성·페인팅·단순화 옵션.\n- [ ] `Render Document to File…` — 출력 대상과 렌더 설정.\n- [ ] `3D Print Settings…`, `3D Print…` — 출력 설정과 3D 인쇄 작업 화면.\n",
+      "items": [
+        {
+          "marker": "-",
+          "text": "`New 3D Layer from File…`, `Export 3D Layer…` — 파일과 형식 선택.",
+          "checked": false
+        },
+        {
+          "marker": "-",
+          "text": "`Generate UVs…`, `Paint Falloff…`, `Simplify Mesh…` — 생성·페인팅·단순화 옵션.",
+          "checked": false
+        },
+        {
+          "marker": "-",
+          "text": "`Render Document to File…` — 출력 대상과 렌더 설정.",
+          "checked": false
+        },
+        {
+          "marker": "-",
+          "text": "`3D Print Settings…`, `3D Print…` — 출력 설정과 3D 인쇄 작업 화면.",
+          "checked": false
+        }
+      ],
+      "id": "b000061"
+    },
+    {
+      "kind": "blank",
+      "start_line": 89,
+      "end_line": 89,
+      "raw": "\n",
+      "id": "b000062"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 90,
+      "end_line": 90,
+      "raw": "`Spherical Panorama`, `New Mesh from Layer`, `Paint System`, `Paint on Target Texture`, `Create Painting Overlay`는 하위 항목별로 판정한다. 나머지 명령은 즉시 결과를 낼 수 있는지에 따라 계속 검토한다. Adobe는 Photoshop의 기존 3D 기능을 제거했으므로 현재 버전만으로 과거 3D 메뉴의 세부 동작을 확인할 수 없는 항목은 과거 문서와 앱의 실제 계약을 별도로 확인한다.\n",
+      "id": "b000063"
+    },
+    {
+      "kind": "blank",
+      "start_line": 91,
+      "end_line": 91,
+      "raw": "\n",
+      "id": "b000064"
+    },
+    {
+      "kind": "heading",
+      "start_line": 92,
+      "end_line": 92,
+      "raw": "## 판단 근거\n",
+      "level": 2,
+      "title": "판단 근거",
+      "id": "b000065"
+    },
+    {
+      "kind": "blank",
+      "start_line": 93,
+      "end_line": 93,
+      "raw": "\n",
+      "id": "b000066"
+    },
+    {
+      "kind": "list",
+      "start_line": 94,
+      "end_line": 100,
+      "raw": "- [Photoshop 인쇄](https://helpx.adobe.com/photoshop/desktop/print/print-images-from-photoshop.html): `Print…`의 설정 대화상자와 `Print One Copy`의 즉시 출력 구분.\n- [Photoshop 변형](https://helpx.adobe.com/photoshop/desktop/crop-resize-transform/resize-adjust-resolution/transform-images-shapes-and-paths.html): Free Transform의 핸들, 옵션 및 적용·취소.\n- [Photoshop Puppet Warp](https://helpx.adobe.com/ca/photoshop/desktop/effects-filters/artistic-stylize-filters/distort-specific-image-areas-with-puppet-warp.html): 메시·핀과 옵션을 사용하는 조작.\n- [선택 저장·불러오기](https://helpx.adobe.com/photoshop/desktop/create-masks/layer-masks/save-and-load-selections.html): 메뉴 명령에서 문서와 채널 등의 선택이 필요함.\n- [레이어 이름 편집](https://helpx.adobe.com/ph_fil/photoshop/using/layers.html): 레이어 패널에서의 단순 인라인 이름 편집.\n- [Quick Export](https://helpx.adobe.com/photoshop/desktop/save-and-export/export-files-to-different-formats/export-your-work-using-the-quick-export-as-option.html): 저장된 설정과 조건부 대상 선택.\n- [Photoshop의 기존 3D 기능](https://helpx.adobe.com/photoshop/kb/optional-file-format-plugins.html): 현재 제품에서 기존 3D 기능이 제거된 사실.\n",
+      "items": [
+        {
+          "marker": "-",
+          "text": "[Photoshop 인쇄](https://helpx.adobe.com/photoshop/desktop/print/print-images-from-photoshop.html): `Print…`의 설정 대화상자와 `Print One Copy`의 즉시 출력 구분.",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "[Photoshop 변형](https://helpx.adobe.com/photoshop/desktop/crop-resize-transform/resize-adjust-resolution/transform-images-shapes-and-paths.html): Free Transform의 핸들, 옵션 및 적용·취소.",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "[Photoshop Puppet Warp](https://helpx.adobe.com/ca/photoshop/desktop/effects-filters/artistic-stylize-filters/distort-specific-image-areas-with-puppet-warp.html): 메시·핀과 옵션을 사용하는 조작.",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "[선택 저장·불러오기](https://helpx.adobe.com/photoshop/desktop/create-masks/layer-masks/save-and-load-selections.html): 메뉴 명령에서 문서와 채널 등의 선택이 필요함.",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "[레이어 이름 편집](https://helpx.adobe.com/ph_fil/photoshop/using/layers.html): 레이어 패널에서의 단순 인라인 이름 편집.",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "[Quick Export](https://helpx.adobe.com/photoshop/desktop/save-and-export/export-files-to-different-formats/export-your-work-using-the-quick-export-as-option.html): 저장된 설정과 조건부 대상 선택.",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "[Photoshop의 기존 3D 기능](https://helpx.adobe.com/photoshop/kb/optional-file-format-plugins.html): 현재 제품에서 기존 3D 기능이 제거된 사실.",
+          "checked": null
+        }
+      ],
+      "id": "b000067"
+    }
+  ],
+  "outline": [
+    {
+      "block_id": "b000001",
+      "parent_id": null,
+      "level": 1,
+      "title": "글로벌 메뉴: 상세 조작 화면이 필요한 명령의 보류 목록",
+      "anchor": "글로벌-메뉴-상세-조작-화면이-필요한-명령의-보류-목록",
+      "start_line": 1
+    },
+    {
+      "block_id": "b000009",
+      "parent_id": "b000001",
+      "level": 2,
+      "title": "File",
+      "anchor": "file",
+      "start_line": 9
+    },
+    {
+      "block_id": "b000015",
+      "parent_id": "b000001",
+      "level": 2,
+      "title": "Edit",
+      "anchor": "edit",
+      "start_line": 19
+    },
+    {
+      "block_id": "b000021",
+      "parent_id": "b000001",
+      "level": 2,
+      "title": "Select",
+      "anchor": "select",
+      "start_line": 33
+    },
+    {
+      "block_id": "b000027",
+      "parent_id": "b000001",
+      "level": 2,
+      "title": "View",
+      "anchor": "view",
+      "start_line": 43
+    },
+    {
+      "block_id": "b000033",
+      "parent_id": "b000001",
+      "level": 2,
+      "title": "Layer",
+      "anchor": "layer",
+      "start_line": 49
+    },
+    {
+      "block_id": "b000039",
+      "parent_id": "b000001",
+      "level": 2,
+      "title": "Image",
+      "anchor": "image",
+      "start_line": 57
+    },
+    {
+      "block_id": "b000045",
+      "parent_id": "b000001",
+      "level": 2,
+      "title": "Sequence",
+      "anchor": "sequence",
+      "start_line": 65
+    },
+    {
+      "block_id": "b000053",
+      "parent_id": "b000001",
+      "level": 2,
+      "title": "Filter",
+      "anchor": "filter",
+      "start_line": 75
+    },
+    {
+      "block_id": "b000059",
+      "parent_id": "b000001",
+      "level": 2,
+      "title": "3D",
+      "anchor": "3d",
+      "start_line": 83
+    },
+    {
+      "block_id": "b000065",
+      "parent_id": "b000001",
+      "level": 2,
+      "title": "판단 근거",
+      "anchor": "판단-근거",
+      "start_line": 92
+    }
+  ],
+  "indexes": {
+    "directive_candidates": [
+      {
+        "block_id": "b000003",
+        "line": 3,
+        "text": "이 문서는 사용자가 제공한 글로벌 메뉴 목록 중 호출 후 세부 설정, 미리보기, 입력 또는 캔버스 조작을 위한 별도 인터페이스가 필요한 명령을 이번 목표에서 제외하기 위한 기록이다. 여기 적힌 항목은 미구현이며, 메뉴에 이미 표시되어 있다면 실제 기능이 준비될 때까지 비활성 상태를 유지한다. 단순히 기본값을 적용하거나 아무 일도 하지 않는 동작으로 완성된 것처럼 표시하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000005",
+        "line": 5,
+        "text": "판단 기준은 데스크톱 Photoshop의 해당 명령 동작이다. 대화상자와 별도 작업 공간뿐 아니라 변형 핸들·메시처럼 결과를 결정하기 위한 상세 캔버스 조작도 포함한다. 파일이나 저장 대상을 직접 선택해야 하는 명령도 여기에 기록한다. 반면 즉시 실행되는 명령, 기존 상태의 전환, 단순 탐색 및 상황에 따라 나타나는 저장·폐기 확인은 자동으로 제외하지 않는다. `…` 표시는 단서일 뿐 판정 근거의 전부가 아니다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000007",
+        "line": 7,
+        "text": "아래 목록에 없는 항목이 구현되었다는 뜻은 아니다. 보류는 해당 명령에 필요한 상세 조작 인터페이스와 그 메뉴 연결에 대한 것이며, 다른 즉시 실행 명령의 SDK 계산과 데이터 모델 구현을 면제하지 않는다. 이 기준은 사용자의 별도 지시가 있기 전까지 이번 목표에 적용한다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000013",
+        "line": 17,
+        "text": "`Print One Copy`는 기존 인쇄 설정을 사용해 즉시 출력하는 명령이므로 위 `Print…` 보류에 포함하지 않는다. `Open Recent`는 최근 항목을 선택하는 메뉴이므로 상세 설정 화면으로 간주하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000019",
+        "line": 31,
+        "text": "`Transform`, `Paste Special`, `Purge`, `Presets`는 하위 항목이 아직 정의되지 않은 메뉴이다. 각 하위 명령을 정의할 때 같은 기준으로 판정하며, 메뉴 전체를 일괄 보류하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000025",
+        "line": 41,
+        "text": "`Modify`는 하위 명령마다 판정한다. `All`, `Reselect`, `All Layers`, `Deselect Layers`, `Isolate Layers`, `Grow`, `Similar`, `Subject`, `Sky` 같은 즉시 선택 명령은 이 목록으로 제외하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000037",
+        "line": 55,
+        "text": "`Layer Style`, `New Fill Layer`, `New Adjustment Layer`는 상세 스타일이나 내용 설정을 여는 하위 명령을 보류한다. `Layer Mask`, `Vector Mask`, `Video Layers`, `Rasterize`, `Arrange`, `Combine Shapes`, `Align`, `Distribute`, `Matting`은 하위 항목별로 판정한다. 예를 들어 즉시 마스크를 추가하거나 레이어를 배치하는 명령은 일괄 제외하지 않는다. `Rename Layer…`의 단순 인라인 이름 편집과 `Quick Export as JPG`의 저장된 설정 사용 경로도 일괄 제외하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000047",
+        "line": 67,
+        "text": "원본 목록의 `Sequence`는 Photoshop의 표준 메뉴가 아니므로 명령명과 일반적인 타임라인 편집 동작을 기준으로 잠정 분류한다. Photoshop에서 확인한 동작이라고 주장하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000051",
+        "line": 73,
+        "text": "`Go to Gap`, `Captions`는 아직 하위 항목이 정의되지 않아 각 명령별로 판정한다. 렌더, 프레임 이동, 즉시 편집, 배율 및 스냅 전환은 이름만으로 일괄 제외하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000057",
+        "line": 81,
+        "text": "`3D`, `Noise`, `Render`, `Video`, `Sharpen`, `Stylize`, `Distort`, `Pixelate`, `Blur`, `Blur Gallery`, `Other`는 각 하위 필터의 상세 설정 필요 여부로 나눈다. 하위 메뉴가 비어 있다는 이유만으로 즉시 적용 가능한 명령을 제외하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      }
+    ],
+    "commands": [],
+    "links": [
+      {
+        "block_id": "b000067",
+        "label": "Photoshop 인쇄",
+        "target": "https://helpx.adobe.com/photoshop/desktop/print/print-images-from-photoshop.html",
+        "kind": "external",
+        "line": 94
+      },
+      {
+        "block_id": "b000067",
+        "label": "Photoshop 변형",
+        "target": "https://helpx.adobe.com/photoshop/desktop/crop-resize-transform/resize-adjust-resolution/transform-images-shapes-and-paths.html",
+        "kind": "external",
+        "line": 95
+      },
+      {
+        "block_id": "b000067",
+        "label": "Photoshop Puppet Warp",
+        "target": "https://helpx.adobe.com/ca/photoshop/desktop/effects-filters/artistic-stylize-filters/distort-specific-image-areas-with-puppet-warp.html",
+        "kind": "external",
+        "line": 96
+      },
+      {
+        "block_id": "b000067",
+        "label": "선택 저장·불러오기",
+        "target": "https://helpx.adobe.com/photoshop/desktop/create-masks/layer-masks/save-and-load-selections.html",
+        "kind": "external",
+        "line": 97
+      },
+      {
+        "block_id": "b000067",
+        "label": "레이어 이름 편집",
+        "target": "https://helpx.adobe.com/ph_fil/photoshop/using/layers.html",
+        "kind": "external",
+        "line": 98
+      },
+      {
+        "block_id": "b000067",
+        "label": "Quick Export",
+        "target": "https://helpx.adobe.com/photoshop/desktop/save-and-export/export-files-to-different-formats/export-your-work-using-the-quick-export-as-option.html",
+        "kind": "external",
+        "line": 99
+      },
+      {
+        "block_id": "b000067",
+        "label": "Photoshop의 기존 3D 기능",
+        "target": "https://helpx.adobe.com/photoshop/kb/optional-file-format-plugins.html",
+        "kind": "external",
+        "line": 100
+      }
+    ],
+    "tables": []
+  },
+  "provenance": {
+    "generator": "codex-document-projection",
+    "version": "1.0.0",
+    "profile": "lossless-blocks-v1",
+    "derived": true
+  }
+}

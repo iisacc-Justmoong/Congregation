@@ -59,7 +59,7 @@ class TimelineView final : public std::enable_shared_from_this<TimelineView>
     double drag_start_y_ = 0;
     std::shared_ptr<ii::gui::BindingScope> bindings_ = std::make_shared<ii::gui::BindingScope>();
     std::shared_ptr<const ii::gui::RasterImage> marker_;
-    double zoom_ = 1, offset_ = 0, down_y_ = 0;
+    double offset_ = 0, down_y_ = 0;
     int down_rate_ = 24;
     std::optional<std::pair<double, double>> row_timing_;
     bool dragging_ = false, rate_drag_ = false;

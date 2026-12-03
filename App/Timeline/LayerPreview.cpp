@@ -74,12 +74,30 @@ std::uint32_t gray(double value)
     const auto v = std::uint32_t(std::lround(std::clamp(value, 0., 1.) * 255));
     return 0xff000000U | (v << 16) | (v << 8) | v;
 }
+// Keep unsupported SDK asset variants on the timeline's placeholder path.
+// The explicit set also prevents a future asset from being interpreted as a
+// color field merely because it happens to have similarly named members.
+template<class T> constexpr bool supported_preview_asset =
+    std::is_same_v<T, RasterAsset> || std::is_same_v<T, VectorAsset> ||
+    std::is_same_v<T, ChunkedRasterAsset> || std::is_same_v<T, VideoAsset> ||
+    std::is_same_v<T, PoseAsset> || std::is_same_v<T, DepthAsset> ||
+    std::is_same_v<T, LineArtAsset> || std::is_same_v<T, CannyAsset> ||
+    std::is_same_v<T, ScribbleAsset> || std::is_same_v<T, MlsdAsset> ||
+    std::is_same_v<T, NormalMapAsset> || std::is_same_v<T, ShuffleAsset> ||
+    std::is_same_v<T, TileAsset> || std::is_same_v<T, ReferenceAsset>;
+
+bool has_supported_preview(const Asset& asset)
+{
+    return std::visit([](const auto& value) {
+        return supported_preview_asset<std::decay_t<decltype(value)>>;
+    }, asset);
+}
 } // namespace
 
 std::optional<LayerPreviewKey> layer_preview_key(const Document& doc, const Layer& layer, FrameIndex frame)
 {
     const auto* asset = resolveAssetAt(doc, layer, frame);
-    if (!asset || std::holds_alternative<IpAdapterAsset>(*asset)) return {};
+    if (!asset || !has_supported_preview(*asset)) return {};
     LayerPreviewKey key{assetId(*asset), {}};
     if (const auto* video = std::get_if<VideoLayer>(&layer)) {
         key.video_frame = videoFrameIndexAt(doc, *video, frame);
@@ -124,8 +142,7 @@ std::shared_ptr<const ii::gui::RasterImage> render_layer_preview(
                         tile->pixels.pixels.size() != std::size_t(tile->pixels.width) * tile->pixels.height) return 0;
                     return tile->pixels.pixels[std::size_t(ty) * tile->pixels.width + tx];
                 });
-            } else if constexpr (std::is_same_v<T, IpAdapterAsset>) return {};
-            else {
+            } else if constexpr (supported_preview_asset<T>) {
                 const auto width = value.viewport.width, height = value.viewport.height;
                 if (width <= 0 || height <= 0) return {};
                 const auto count = std::uint64_t(width) * height;
@@ -153,7 +170,7 @@ std::shared_ptr<const ii::gui::RasterImage> render_layer_preview(
                         return 0xff000000U | (std::uint32_t(c.red) << 16) | (std::uint32_t(c.green) << 8) | c.blue;
                     });
                 }
-            }
+            } else return {};
         }, *asset);
     } catch (const std::exception&) {
         return {};

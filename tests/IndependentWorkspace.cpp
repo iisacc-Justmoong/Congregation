@@ -110,6 +110,9 @@ void check_new_canvas_timeline(const std::shared_ptr<ii::gui::detail::WidgetStat
         return pitch;
     };
     const auto ordinary_pitch = frame_pitch();
+    require(model.set_zoom(2.0) && frame_pitch() > ordinary_pitch &&
+            std::abs(take(widget(tree, "/timeline-start").snapshot()).value - 1.0 / 7.0) < .001,
+            "A model zoom change must update the timeline grid and its slider");
     const auto zoom = take(widget(tree, "/timeline-start").snapshot()).bounds;
     const auto point = [&](double x) {
         const auto y = zoom.y + zoom.height / 2;
@@ -117,7 +120,7 @@ void check_new_canvas_timeline(const std::shared_ptr<ii::gui::detail::WidgetStat
         good(tree->input({.kind=WidgetInputKind::pointer_up, .x=x, .y=y}));
     };
     point(zoom.x + zoom.width * .7);
-    require(frame_pitch() > ordinary_pitch && document.timeline.frameCount == 1 &&
+    require(frame_pitch() > ordinary_pitch && model.zoom.get() > 2.0 && document.timeline.frameCount == 1 &&
             model.state.get().duration == 1.0 / previous.rate,
             "Timeline zoom did not expand the frame grid without changing the document duration");
     point(zoom.x + 1);

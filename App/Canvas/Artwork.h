@@ -148,9 +148,17 @@ class Artwork final
                             bool current_layer = false, SelectionOptions options = {false, 0});
     bool apply_selection_mask(iiSharedCanvas::RasterMask);
     bool apply_tiled_selection_mask(iiSharedCanvas::TiledMask);
+    // Replace the selection with the current document bounds. Selection is
+    // session state and participates in selection history, not file revision.
+    // An active stroke rejects the request without changing either state.
+    bool select_all();
     bool reframe_canvas(iiSharedCanvas::CanvasRegion);
     bool perspective_crop(const std::array<iiSharedCanvas::Point, 4>&, iiSharedCanvas::CanvasExtent, bool discard_replaced_assets = false);
     bool clear_selection();
+    // Restore the last explicitly cleared selection in this document session.
+    // Active selections, changed canvas bounds and active strokes are rejected
+    // without altering the document, selection or undo history.
+    bool reselect();
     bool invert_selection();
     [[nodiscard]] bool has_selection() const noexcept;
     [[nodiscard]] const iiSharedCanvas::RasterMask* selection_mask() const noexcept;
@@ -158,9 +166,23 @@ class Artwork final
     [[nodiscard]] std::shared_ptr<const iiSharedCanvas::TiledMask> tiled_selection_handle() const noexcept;
     [[nodiscard]] std::optional<SelectionPreview> selection_preview(
         std::optional<iiSharedCanvas::CanvasRegion> document_region = std::nullopt) const;
-    const iiSharedCanvas::Document& committed_document() const { return *file_.document(); }
+    // The read-only preview uses the last acknowledged document after a
+    // conflict. With no retained working file, draft_ is the owned fallback;
+    // neither branch grants permission to publish a further edit.
+    const iiSharedCanvas::Document& committed_document() const {
+#if defined(IISHAREDCANVAS_LAST_ACKNOWLEDGED_DOCUMENT_API)
+        if (const auto* saved = file_.lastAcknowledgedDocument()) return *saved;
+#else
+        if (const auto* saved = file_.document()) return *saved;
+#endif
+        return draft_;
+    }
     bool undo();
     bool redo();
+    // Reverse the latest successful history movement. A new edit discards its
+    // redo branch and makes the next toggle undo that edit. Failure preserves
+    // document, selection and the last successful toggle direction.
+    bool toggle_last_state();
     bool select(std::string key);
     std::string snapshot() const;
     bool receive(std::string_view);
@@ -397,6 +419,10 @@ class Artwork final
     std::vector<std::uint8_t> stroke_tiles_;
     std::size_t stroke_tile_columns_ = 0;
     std::shared_ptr<const SelectionValue> selection_;
+    // One immutable mask remains shared after deselection; its document-space
+    // domain prevents restoring it after a crop or other geometry change.
+    std::shared_ptr<const SelectionValue> last_deselected_selection_;
+    std::optional<iiSharedCanvas::CanvasRegion> last_deselected_domain_;
     std::optional<::RasterLayer> stroke_original_;
     std::optional<iiSharedCanvas::ChunkedRasterAsset> stroke_original_chunks_;
     std::optional<iiSharedCanvas::CanvasRegion> stroke_asset_region_;
@@ -407,5 +433,7 @@ class Artwork final
     std::shared_ptr<StreamingBrush> streaming_brush_;
     std::deque<History> undo_, redo_;
     std::size_t history_bytes_ = 0;
+    // Session-only direction; retained only when the matching redo still exists.
+    bool toggle_next_redo_ = false;
 };
 } // namespace congregation::native

@@ -24,6 +24,12 @@ class TimelineModel final
     void set_duration(double);
     void playing(bool);
     void advance(int frames = 1);
+    // View-only scale shared by menu and slider. Finite values are clamped to
+    // the slider's 1..8 range; false means no change or a non-finite request.
+    // It has the same owner-thread requirement as the observable and does not
+    // modify the document, playback time, or canvas viewport.
+    bool set_zoom(double);
     ii::core::Observable<TimelinePosition> state{TimelinePosition{}};
+    ii::core::Observable<double> zoom{1.0};
 };
 } // namespace congregation::native

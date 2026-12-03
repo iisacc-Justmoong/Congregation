@@ -178,7 +178,10 @@ DocumentEditResult insert_imported_asset(DocumentEditor& editor, Asset asset)
         else if constexpr (std::same_as<T, ShuffleAsset>) return editor.insertShuffleAsset(std::move(value));
         else if constexpr (std::same_as<T, TileAsset>) return editor.insertTileAsset(std::move(value));
         else if constexpr (std::same_as<T, ReferenceAsset>) return editor.insertReferenceAsset(std::move(value));
-        else return editor.insertIpAdapterAsset(std::move(value));
+        else if constexpr (std::same_as<T, IpAdapterAsset>) return editor.insertIpAdapterAsset(std::move(value));
+        // An SDK may add other asset variants. Reject them atomically until
+        // this import path can preserve their own dependency and layer rules.
+        else return {DocumentEditCode::InvalidArgument, false, {}, "Unsupported imported asset kind"};
     }, std::move(asset));
 }
 std::optional<DocumentPoint> localPoint(DocumentPoint point, const AffineTransform& t)
@@ -428,7 +431,15 @@ bool Artwork::fail(std::string message)
 }
 void Artwork::restore_draft()
 {
-    if (const auto* saved = file_.document()) {
+    // A conflict invalidates further writes but must not discard the last
+    // state this owner successfully committed. The borrowed snapshot remains
+    // owned by DocumentFile and does not describe the current disk contents.
+#if defined(IISHAREDCANVAS_LAST_ACKNOWLEDGED_DOCUMENT_API)
+    const auto* saved = file_.lastAcknowledgedDocument();
+#else
+    const auto* saved = file_.document();
+#endif
+    if (saved) {
         auto repair = encodeIiscEdit(draft_, *saved);
         if (repair.ok()) applyIiscEdit(draft_, repair.bytes);
     }
@@ -526,7 +537,10 @@ bool Artwork::replace(Document document)
     undo_.clear();
     redo_.clear();
     history_bytes_ = 0;
+    toggle_next_redo_ = false;
     selection_.reset();
+    last_deselected_selection_.reset();
+    last_deselected_domain_.reset();
     stroke_original_.reset(); stroke_original_chunks_.reset(); stroke_asset_region_.reset(); stroke_compact_ = false;
     bind();
     error_.clear();
@@ -985,6 +999,7 @@ bool Artwork::apply_canvas_insertion(const CanvasInsertion& record, bool forward
 
 bool Artwork::add_canvas(const CanvasDefinition& value)
 {
+    if (!file_.isOpen()) return fail("The working file is unavailable; reopen it to resolve the external change");
     if (stroke_active()) return fail("Finish the current stroke before adding a canvas");
     if (draft_.canvasMode != CanvasMode::Finite || value.pixel_width < 1 || value.pixel_height < 1 ||
         value.pixel_width > CanvasMaximumDimension || value.pixel_height > CanvasMaximumDimension ||
@@ -1269,6 +1284,7 @@ bool Artwork::apply_empty_layer_insertion(const EmptyLayerInsertion& record, boo
 
 bool Artwork::add_layer(NewLayerType type, std::string name)
 {
+    if (!file_.isOpen()) return fail("The working file is unavailable; reopen it to resolve the external change");
     if (stroke_active()) return fail("Finish the current stroke before creating a layer");
     const auto option = std::ranges::find(layer_creation_options, type, &NewLayerOption::type);
     if (option == layer_creation_options.end() || option->source != LayerSourceRequirement::none)
@@ -2337,10 +2353,37 @@ bool Artwork::reframe_canvas(CanvasRegion region)
         return commit(selected_, std::move(selection), {DocumentChangeKind::structure});
     } catch(const std::bad_alloc&) {restore_draft();bind();return fail("Insufficient memory for crop");}
 }
+bool Artwork::select_all()
+{
+    const auto origin = canvasOrigin(draft_);
+    return set_selection(SelectionGeometry::Rectangle,
+                         {double(origin.x), double(origin.y)},
+                         {double(origin.x) + draft_.extent.width, double(origin.y) + draft_.extent.height},
+                         MaskOperation::Replace, {.antialias = false, .feather = 0});
+}
 bool Artwork::clear_selection()
 {
     if (stroke_active()) return fail("Finish the current stroke before changing selection");
-    return change_selection({});
+    const auto previous = last_deselected_selection_;
+    const auto previous_domain = last_deselected_domain_;
+    if (selection_) {
+        last_deselected_selection_ = selection_;
+        last_deselected_domain_ = CanvasRegion{canvasOrigin(draft_), draft_.extent};
+    }
+    if (change_selection({})) return true;
+    last_deselected_selection_ = previous;
+    last_deselected_domain_ = previous_domain;
+    return false;
+}
+bool Artwork::reselect()
+{
+    if (stroke_active()) return fail("Finish the current stroke before changing selection");
+    if (selection_) return fail("Deselect the current selection before reselecting");
+    if (!last_deselected_selection_ || !last_deselected_domain_)
+        return fail("There is no previous selection to restore");
+    if (*last_deselected_domain_ != CanvasRegion{canvasOrigin(draft_), draft_.extent})
+        return fail("The previous selection no longer matches the canvas");
+    return change_selection_value(last_deselected_selection_);
 }
 bool Artwork::invert_selection()
 {
@@ -2580,6 +2623,7 @@ bool Artwork::begin_input(StrokePoint sample, BitmapBrush brush, FrameIndex fram
                           StrokeInputSample* profile, bool sample_all_layers)
 {
     if (profile) *profile = {};
+    if (!file_.isOpen()) return fail("The working file is unavailable; reopen it to resolve the external change");
     auto point = sample.position;
     if (stroke_active())
         cancel();
@@ -2714,6 +2758,12 @@ bool Artwork::begin_input(StrokePoint sample, BitmapBrush brush, FrameIndex fram
                                               2 * sizeof(std::uint32_t);
         stroke_raster_history_ = bitmap && draft_.canvasMode == CanvasMode::Finite &&
                                  !copy_frame && history_budget_ >= minimum_tile_history;
+        // Without the bounded tile journal the fallback has to retain the
+        // existing raster. Reject before starting when that snapshot alone
+        // cannot fit the caller's undo budget.
+        if (bitmap && !stroke_raster_history_ &&
+            bitmap->pixels.pixels.size() > history_budget_ / sizeof(std::uint32_t))
+            return rollback("Raster stroke exceeds the undo budget");
         const auto& transform = stroke_transform_;
         const bool identity = transform.m11 == 1 && transform.m12 == 0 && transform.m21 == 0 &&
                               transform.m22 == 1 && transform.translationX == 0 && transform.translationY == 0;
@@ -2724,11 +2774,18 @@ bool Artwork::begin_input(StrokePoint sample, BitmapBrush brush, FrameIndex fram
             transform.m21 == 0 && transform.m22 == 1 &&
             transform.translationX == owning_board->region.origin.x &&
             transform.translationY == owning_board->region.origin.y;
-        stroke_compact_ = chunked && draft_.canvasMode == CanvasMode::Finite &&
-                          (identity || board_local || copy_frame) && origin.x == 0 && origin.y == 0 &&
+        // Infinite chunked documents use the same bounded tile journal; their
+        // coordinates can be negative and the journal owns canvas growth.
+        // Finite documents retain the existing origin/transform constraints.
+        const bool finite_compact = draft_.canvasMode == CanvasMode::Finite &&
+            (identity || board_local || copy_frame) && origin.x == 0 && origin.y == 0;
+        stroke_compact_ = chunked && (finite_compact || draft_.canvasMode == CanvasMode::Infinite) &&
                           history_budget_ >= minimum_tile_history;
         const bool indexedRaster = stroke_raster_history_ && selection_;
-        const bool indexedChunk = stroke_compact_ && selection_ && !copy_frame;
+        // This dense index is keyed from (0,0), so it cannot represent
+        // negative or growing infinite-canvas tile coordinates.
+        const bool indexedChunk = stroke_compact_ && selection_ && !copy_frame &&
+                                  draft_.canvasMode == CanvasMode::Finite;
         if (indexedRaster || indexedChunk) {
             const auto width = indexedRaster ? bitmap->pixels.width : draft_.extent.width;
             const auto height = indexedRaster ? bitmap->pixels.height : draft_.extent.height;
@@ -3675,6 +3732,7 @@ bool Artwork::apply_raster_insertion(const RasterInsertion& record, bool forward
 bool Artwork::insert_raster_result(std::variant<::RasterLayer,ChunkedRasterAsset> pixels, std::string name, CanvasOrigin origin,
                                    FrameIndex frame, RasterBlendMode blend)
 {
+    if(!file_.isOpen())return fail("The working file is unavailable; reopen it to resolve the external change");
     if(stroke_active())return fail("Finish the current stroke before inserting a layer");
     DocumentChange event{DocumentChangeKind::structure};
     const auto previous=selected_;bool pendingInserted=false;
@@ -3725,6 +3783,7 @@ bool Artwork::sparse_gradient(GradientDefinition definition, FrameIndex frame, R
 
 bool Artwork::gradient(GradientDefinition definition, FrameIndex frame, RasterBlendMode blend)
 {
+    if (!file_.isOpen()) return fail("The working file is unavailable; reopen it to resolve the external change");
     if (stroke_active()) return fail("Finish the current stroke before applying a gradient");
     if (frame >= draft_.timeline.frameCount) return fail("The current frame is outside the document timeline");
     const auto origin=canvasOrigin(draft_);
@@ -3973,6 +4032,7 @@ bool Artwork::fill_tiled_selection(Point point, std::uint32_t color, FrameIndex 
 }
 bool Artwork::fill_at(Point point, std::uint32_t color, FrameIndex frame, FloodOptions options)
 {
+    if (!file_.isOpen()) return fail("The working file is unavailable; reopen it to resolve the external change");
     const auto* target=layer(draft_,selected_);
     const auto* targetAsset=target && frame<draft_.timeline.frameCount ? resolveAssetAt(draft_,*target,frame) : nullptr;
     const bool chunkTarget=options.target_current && targetAsset && std::holds_alternative<ChunkedRasterAsset>(*targetAsset);
@@ -4347,15 +4407,33 @@ bool Artwork::apply_history(bool forward)
 }
 bool Artwork::undo()
 {
-    return apply_history(false);
+    const auto previous = toggle_next_redo_;
+    toggle_next_redo_ = true;
+    if (apply_history(false)) return true;
+    toggle_next_redo_ = previous;
+    return false;
 }
 bool Artwork::redo()
 {
-    return apply_history(true);
+    const auto previous = toggle_next_redo_;
+    toggle_next_redo_ = false;
+    if (apply_history(true)) return true;
+    toggle_next_redo_ = previous;
+    return false;
+}
+bool Artwork::toggle_last_state()
+{
+    if (toggle_next_redo_ && can_redo()) return redo();
+    if (can_undo()) return undo();
+    return fail("No history state is available to toggle");
 }
 std::string Artwork::snapshot() const
 {
+#if defined(IISHAREDCANVAS_LAST_ACKNOWLEDGED_DOCUMENT_API)
+    const auto* committed = file_.lastAcknowledgedDocument();
+#else
     const auto* committed = file_.document();
+#endif
     if (!committed) return {};
     auto encoded = encodeIisc(*committed);
     return encoded.ok() ? std::string(reinterpret_cast<const char*>(encoded.bytes.data()),

@@ -80,10 +80,25 @@ int main() try {
   const auto local=conflicted.snapshot();const auto revision=conflicted.revision();const auto undo=conflicted.can_undo();
   DocumentFile external;check(external.open(conflicted.recovery().string()).ok(),"cannot open concurrent editor");
   DocumentEditor externalEdit(external);check(externalEdit.setLayerName("paint-layer","External").changed,"concurrent edit failed");
-  check(!conflicted.rename("paint-layer","Rejected")&&conflicted.snapshot()==local&&
-        conflicted.revision()==revision&&conflicted.can_undo()==undo,"conflict changed the local document or history");
+  const bool rejected=!conflicted.rename("paint-layer","Rejected");
+  const bool sameSnapshot=conflicted.snapshot()==local;
+  const bool sameRevision=conflicted.revision()==revision;
+  const bool sameUndo=conflicted.can_undo()==undo;
+  if(!(rejected&&sameSnapshot&&sameRevision&&sameUndo))
+   throw std::runtime_error("conflict changed the local document or history: rejected="+std::to_string(rejected)+
+       " snapshot="+std::to_string(sameSnapshot)+" revision="+std::to_string(sameRevision)+
+       " undo="+std::to_string(sameUndo)+" error="+conflicted.error());
   check(!conflicted.rename("paint-layer","Retry")&&!conflicted.undo()&&conflicted.snapshot()==local&&
         conflicted.can_undo()==undo,"an unavailable working file did not reject safely");
+  const auto* acknowledged=findLayer(conflicted.committed_document(),"paint-layer");
+  check(acknowledged && layerProperties(*acknowledged).name=="Local",
+        "the committed preview lost the last acknowledged document after a conflict");
+  CanvasDefinition nextCanvas{.pixel_width=8,.pixel_height=8,.background="Transparent"};
+  BitmapBrush rejectedBrush;rejectedBrush.size=4;rejectedBrush.argb=0xff112233U;
+  check(!conflicted.add_layer("Rejected layer") && !conflicted.add_canvas(nextCanvas) &&
+        !conflicted.begin({4,4},1,rejectedBrush) && !conflicted.fill_at({4,4},0xff112233U) &&
+        conflicted.snapshot()==local && conflicted.can_undo()==undo,
+        "structural edits after a conflict must leave the document and history unchanged");
  }
  Document d;d.extent={128,128};d.assets.emplace_back(RasterAsset{"large",noise(128)});d.layers.emplace_back(StaticBitmapLayer{{"large-layer","Large"},StaticSource{"large"}});Artwork big(dir.path(),16*1024);check(big.replace(std::move(d)),"large fixture failed");const auto largeRevision=big.revision();BitmapBrush brush;brush.size=8;brush.argb=0xff112233U;check(!big.begin({32,32},1,brush),"oversized stroke should fail");check(!big.stroke_active()&&big.revision()==largeRevision&&!big.can_undo(),"rejected stroke changed document");
  auto saved=dir.path()/"budget.iisc";check(big.save(saved),"large save failed");Artwork loaded(dir.path());check(loaded.open(saved)&&loaded.document().extent==CanvasExtent{128,128},"rejected stroke damaged save");

@@ -144,7 +144,7 @@ void custom_titlebar() {
     int keep_open_clicks=0;
     scope->backend_0.global_menu.replace({{.id="file",.title="File",.children={
         {.id="first",.title="First submenu",.children={
-            {.id="first-leaf",.title="First leaf"},
+            {.id="first-leaf",.title="First leaf",.checked=true},
             {.id="deep",.title="Deep submenu",.children={{.id="deep-leaf",.title="Deep leaf"}}}
         }},
         {.id="second",.title="Second submenu",.children={{.id="second-leaf",.title="Second leaf"}}},
@@ -178,6 +178,18 @@ void custom_titlebar() {
     current=take(tree->snapshots());
     const auto first_leaf=std::ranges::find_if(current,[](const auto& node){return node.text=="First leaf"&&node.visible;});
     require(first_leaf!=current.end(),"The first submenu's active content was not found");
+    const auto checked_bounds=first_leaf->visual_bounds;
+    const auto checked_frame=take(tree->drawing_snapshot({1999,1080}));
+    const auto is_check_in_row=[&](const auto& run) {
+        return run.image && run.bounds.width>0 && run.bounds.height>0 &&
+               run.bounds.x>=checked_bounds.x && run.bounds.y>=checked_bounds.y &&
+               run.bounds.x+run.bounds.width<=checked_bounds.x+checked_bounds.width &&
+               run.bounds.y+run.bounds.height<=checked_bounds.y+checked_bounds.height;
+    };
+    require(std::ranges::any_of(checked_frame.images,is_check_in_row) ||
+            std::ranges::any_of(checked_frame.overlays,[&](const auto& layer) {
+                return std::ranges::any_of(layer.images,is_check_in_row);
+            }),"A checked submenu command did not draw its LVUI checkmark");
     const auto retired_first_leaf=take(tree->find(first_leaf->id));
     const auto deep=std::ranges::find_if(current,[](const auto& node){return node.text=="Deep submenu"&&node.visible;});
     require(deep!=current.end(),"The nested submenu item was not visible");

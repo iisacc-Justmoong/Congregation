@@ -17,6 +17,9 @@ public:
     void cancel_stroke();
     bool undo();
     bool redo();
+    // Alternate the latest successful local mask history step. No document
+    // history is accessed; an active stroke or an empty history is rejected.
+    bool toggle_last_state();
     bool stroke_active() const noexcept { return tiled_ ? tiled_->strokeActive() : editor_.strokeActive(); }
     bool changed() const;
     const ::RasterLayer* pixels() const noexcept { return tiled_ ? nullptr : editor_.pixels(); }
@@ -33,5 +36,6 @@ private:
     std::unique_ptr<iiSharedCanvas::TiledMaskEditor> tiled_;
     std::vector<std::uint8_t> original_;
     std::string error_;
+    bool toggle_next_redo_ = false;
 };
 }

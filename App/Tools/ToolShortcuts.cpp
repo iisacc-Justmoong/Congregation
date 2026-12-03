@@ -95,8 +95,8 @@ ToolShortcuts::resolve(const ii::gui::WidgetInput& event, std::string_view selec
             return ToolShortcutCommand{.kind = Kind::brush_size, .step = 1};
         if (!event.shift && event.key == Key::down)
             return ToolShortcutCommand{.kind = Kind::brush_size, .step = -1};
-        if (event.key == Key::character && (event.text == "r" || event.text == "R"))
-            return ToolShortcutCommand{.kind = event.shift ? Kind::toggle_symmetry : Kind::toggle_rulers};
+        if (event.shift && event.key == Key::character && (event.text == "r" || event.text == "R"))
+            return ToolShortcutCommand{.kind = Kind::toggle_symmetry};
         return std::nullopt;
     }
 

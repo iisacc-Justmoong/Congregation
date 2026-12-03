@@ -144,11 +144,13 @@ ii::gui::Widget TimelineView::build(ii::gui::WidgetBuilder &raw, ii::gui::Widget
                                         {
                                             if (auto s = weak.lock())
                                             {
-                                                s->zoom_ = 1 + v * 7;
-                                                s->paint();
+                                                (void)s->vm_->timeline->set_zoom(1 + v * 7);
                                             }
                                         }));
     good(start.set_flex(1));
+    good(bindings_->bind(start, vm_->timeline->zoom,
+                         [start](Widget, const double &value)
+                         { return start.set_value((value - 1.0) / 7.0); }));
     auto scale = take(b.controls.slider(
         transport, "timeline-scale",
         {.minimum = 0,
@@ -261,6 +263,14 @@ ii::gui::Widget TimelineView::build(ii::gui::WidgetBuilder &raw, ii::gui::Widget
                                  const auto timing = std::pair{state.rate, state.duration};
                                  s->paint(!s->row_timing_ || *s->row_timing_ != timing);
                              }
+                             return {};
+                         }));
+    // Menu and slider share one view-model scale; a scale change redraws all
+    // retained rows as well as the ruler and playhead on the owning UI thread.
+    good(bindings_->bind(root, vm_->timeline->zoom,
+                         [weak](Widget, const double &) -> ii::core::Result<void>
+                         {
+                             if (auto s = weak.lock()) s->paint();
                              return {};
                          }));
     good(bindings_->bind(root, vm_->layer_mask_editing,
@@ -533,7 +543,7 @@ void TimelineView::paint(bool update_rows)
     const auto state = vm_->timeline->state.get();
     row_timing_ = std::pair{state.rate, state.duration};
     const double width = rs->bounds.width;
-    const TimelineGrid grid(state, width, zoom_);
+    const TimelineGrid grid(state, width, vm_->timeline->zoom.get());
     const auto blue = Color::blue;
     ii::gui::WidgetDrawing header;
     image(header, {0, Metric::size22, lvui::design_icon_default_extent,
@@ -607,7 +617,7 @@ void TimelineView::paint_row(std::size_t i)
     const auto position = double(i) * row_height - offset_;
     if (position + row_height <= 0 || position >= bs->bounds.height) return;
     const auto state = vm_->timeline->state.get();
-    const TimelineGrid grid(state, rs->bounds.width, zoom_);
+    const TimelineGrid grid(state, rs->bounds.width, vm_->timeline->zoom.get());
     const auto document_frames = std::round(state.duration * grid.rate);
     const double y = 0;
     good(row_slots_[slot].set_frame({0, float(position), bs->bounds.width, float(row_height)}));
@@ -778,7 +788,7 @@ ii::core::Result<bool> TimelineView::input(const ii::gui::WidgetInput &e, bool r
         }
         else {
             const auto ruler_bounds = ruler ? bounds : take(ruler_.snapshot()).bounds;
-            const TimelineGrid grid(vm_->timeline->state.get(), ruler_bounds.width, zoom_);
+            const TimelineGrid grid(vm_->timeline->state.get(), ruler_bounds.width, vm_->timeline->zoom.get());
             vm_->timeline->scrub(grid.time_at(e.x - ruler_bounds.x));
         }
         if (e.kind == K::pointer_up)

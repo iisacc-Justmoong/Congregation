@@ -1,14 +1,54 @@
 #pragma once
 
 #include "Workspace/EditorBackend.h"
+#include "RulerCommands.h"
 #include <iiGUI>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 namespace congregation::native {
+
+// Update a leaf in the owner-thread menu snapshot without replacing callbacks.
+// Returns false for unknown IDs, separators and submenu containers.
+[[nodiscard]] inline bool set_menu_checked(std::span<ii::gui::AppMenuItem> menu,
+                                           std::string_view id, bool checked)
+{
+    for (auto& item : menu) {
+        if (item.id == id && !item.separator && item.children.empty()) {
+            item.checked = checked;
+            return true;
+        }
+        if (set_menu_checked(item.children, id, checked)) return true;
+    }
+    return false;
+}
+
+// Text editors own their selection, clipboard and history. An application
+// menu callback must not apply these commands to the artwork while an editor
+// has focus; callers may instead forward supported text operations below.
+[[nodiscard]] constexpr bool menu_action_respects_text_focus(ui::Action action) noexcept
+{
+    using ui::Action;
+    return action == Action::undo || action == Action::redo || action == Action::toggle_last_state ||
+           action == Action::select_all || action == Action::reselect || action == Action::copy ||
+           action == Action::paste || action == Action::invert_selection;
+}
+
+// A native menu accelerator can arrive before the focused widget sees the
+// key event. Convert text-editing commands into the widget protocol so the
+// owning mount can deliver them without changing the canvas selection.
+[[nodiscard]] inline std::optional<ii::gui::WidgetInput> text_input_for_menu_action(ui::Action action)
+{
+    if (action == ui::Action::select_all)
+        return ii::gui::WidgetInput{.kind = ii::gui::WidgetInputKind::key_down,
+                                    .key = ii::gui::WidgetKey::select_all};
+    return std::nullopt;
+}
 
 // The platform owns the macOS application menu; this list contains only
 // application-provided menus, shared by native desktop hosts.
@@ -28,6 +68,13 @@ inline std::vector<ii::gui::AppMenuItem> application_menu(std::function<void(ui:
         return AppMenuItem{.id = std::move(id), .title = std::move(title), .enabled = false,
                            .shortcut = std::move(shortcut)};
     };
+    // Timeline shortcuts use bare characters and are dispatched by the
+    // focused widget route rather than as native global key equivalents.
+    const auto timeline_item = [&item](std::string id, std::string title, Action action, std::string key) {
+        auto result = item(std::move(id), std::move(title), action);
+        result.shortcut = AppShortcut{.key = std::move(key), .meta = false};
+        return result;
+    };
     // Native hosts build submenus from rows with children. Show an inactive
     // status row while the submenu's commands are pending.
     const auto pending_submenu = [&pending_command](std::string id, std::string title) {
@@ -35,6 +82,7 @@ inline std::vector<ii::gui::AppMenuItem> application_menu(std::function<void(ui:
         return AppMenuItem{.id = std::move(id), .title = std::move(title), .children = {std::move(status)}};
     };
     const AppMenuItem separator{.separator = true};
+    const auto rulers = rulers_command();
     std::vector<ii::gui::AppMenuItem> menus{
         {.id="file", .title="File", .children={
             item("new", "New document…", Action::new_document, "n"),
@@ -71,7 +119,7 @@ inline std::vector<ii::gui::AppMenuItem> application_menu(std::function<void(ui:
         {.id="edit", .title="Edit", .children={
             item("undo", "Undo", Action::undo, "z"),
             item("redo", "Redo", Action::redo, "z", true),
-            pending_command("toggle-last-state", "Toggle Last State", AppShortcut{.key="z", .alt=true}),
+            item("toggle-last-state", "Toggle Last State", Action::toggle_last_state, "z", false, true),
             separator,
             pending_command("fade", "Fade…", AppShortcut{.key="f", .shift=true}),
             separator,
@@ -121,9 +169,9 @@ inline std::vector<ii::gui::AppMenuItem> application_menu(std::function<void(ui:
             }},
         }},
         {.id="selection", .title="Select", .children={
-            pending_command("select-all", "All", AppShortcut{.key="a"}),
+            item("select-all", "All", Action::select_all, "a"),
             item("deselect", "Deselect", Action::clear_selection, "d"),
-            pending_command("reselect", "Reselect", AppShortcut{.key="d", .shift=true}),
+            item("reselect", "Reselect", Action::reselect, "d", true),
             item("invert-selection", "Inverse", Action::invert_selection, "i", true),
             separator,
             pending_command("select-all-layers", "All Layers", AppShortcut{.key="a", .alt=true}),
@@ -165,8 +213,8 @@ inline std::vector<ii::gui::AppMenuItem> application_menu(std::function<void(ui:
             item("fit", "Fit on Screen", Action::fit, "0"),
             pending_command("view-fit-layer", "Fit Layer on Screen"),
             pending_command("view-fit-artboard", "Fit Artboard on Screen"),
-            pending_command("view-zoom-100", "100%", AppShortcut{.key="1"}),
-            pending_command("view-zoom-200", "200%"),
+            item("view-zoom-100", "100%", Action::zoom_100, "1"),
+            item("view-zoom-200", "200%", Action::zoom_200),
             pending_command("view-print-size", "Print Size"),
             pending_command("view-actual-size", "Actual Size"),
             pending_command("view-flip-horizontal", "Flip Horizontal"),
@@ -178,9 +226,11 @@ inline std::vector<ii::gui::AppMenuItem> application_menu(std::function<void(ui:
             separator,
             // Control+H leaves the standard macOS Command+H app shortcut available.
             pending_command("view-extras", "Extras", AppShortcut{.key="h", .control=true, .meta=false}),
-            pending_submenu("view-show", "Show"),
+            {.id="view-show", .title="Show", .children={
+                item("view-show-grid", "Grid", Action::toggle_grid, "'"),
+            }},
             separator,
-            item("view-rulers", "Rulers", Action::toggle_rulers, "r"),
+            item(rulers.id, rulers.title, Action::toggle_rulers, rulers.shortcuts.front().key),
             separator,
             pending_command("view-snap", "Snap", AppShortcut{.key=";", .shift=true}),
             pending_submenu("view-snap-to", "Snap To"),
@@ -293,8 +343,8 @@ inline std::vector<ii::gui::AppMenuItem> application_menu(std::function<void(ui:
             pending_command("sequence-default-transitions", "Apply Default Transitions to Selection", AppShortcut{.key="d", .shift=true, .meta=false}), separator,
             pending_command("sequence-lift", "Lift", AppShortcut{.key=";", .meta=false}),
             pending_command("sequence-extract", "Extract", AppShortcut{.key="'", .meta=false}), separator,
-            pending_command("sequence-zoom-in", "Zoom In", AppShortcut{.key="=", .meta=false}),
-            pending_command("sequence-zoom-out", "Zoom Out", AppShortcut{.key="-", .meta=false}), separator,
+            timeline_item("sequence-zoom-in", "Zoom In", Action::timeline_zoom_in, "="),
+            timeline_item("sequence-zoom-out", "Zoom Out", Action::timeline_zoom_out, "-"), separator,
             pending_command("sequence-close-gap", "Close Gap"), pending_submenu("sequence-go-to-gap", "Go to Gap"), separator,
             pending_command("sequence-snap", "Snap in Timeline", AppShortcut{.key="s", .meta=false}),
             pending_command("sequence-linked-selection", "Linked Selection"),

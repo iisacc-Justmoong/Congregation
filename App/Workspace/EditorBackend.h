@@ -54,7 +54,10 @@ enum class Action
     export_document,
     undo,
     redo,
+    toggle_last_state,
+    select_all,
     clear_selection,
+    reselect,
     invert_selection,
     toggle_quick_mask,
     apply_crop,
@@ -81,6 +84,10 @@ enum class Action
     pan,
     zoom_in,
     zoom_out,
+    zoom_100,
+    zoom_200,
+    timeline_zoom_in,
+    timeline_zoom_out,
     fit,
     copy,
     paste,
@@ -106,7 +113,8 @@ enum class Action
     window_close,
     window_minimize,
     window_toggle_maximize,
-    toggle_rulers
+    toggle_rulers,
+    toggle_grid
 };
 class EditorBackend
 {

@@ -3,7 +3,9 @@
 #include <iiFileProvider>
 #include <iiSharedCanvas>
 #include <filesystem>
+#include <cmath>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <string_view>
 
@@ -49,7 +51,24 @@ int main(int argc,char **argv) {
         check(art.replace(document(mode=="eyedropper" || mode=="selection" || mode=="fill" || mode=="wand")),"document creation failed");
         CanvasView view(art); view.brush_size=8; view.color=0xffff0000U; view.set_frame(4);
         using K=ii::gui::WidgetInputKind;
-        if (mode=="ruler") {
+        if (mode=="absolute-zoom") {
+            view.resize({0,0,800,600});
+            view.zoom(1.5);
+            auto before=view.viewport();
+            const double centerX=(before.width/2-before.x)/before.scale;
+            const double centerY=(before.height/2-before.y)/before.scale;
+            view.set_zoom(1.0);
+            auto one=view.viewport();
+            check(one.scale==1.0 && std::abs((one.width/2-one.x)/one.scale-centerX)<1e-9 &&
+                  std::abs((one.height/2-one.y)/one.scale-centerY)<1e-9,"100 percent changed the viewport center");
+            view.set_zoom(2.0);
+            auto two=view.viewport();
+            check(two.scale==2.0 && std::abs((two.width/2-two.x)/two.scale-centerX)<1e-9 &&
+                  std::abs((two.height/2-two.y)/two.scale-centerY)<1e-9,"200 percent changed the viewport center");
+            view.set_zoom(0);
+            view.set_zoom(std::numeric_limits<double>::quiet_NaN());
+            check(view.viewport().scale==2.0,"invalid absolute zoom changed the viewport");
+        } else if (mode=="ruler") {
             check(art.select("other"), "cannot select world layer");
             check(art.active_canvas_region() == CanvasRegion{{0,0},{160,80}}, "world layer ruler has wrong canvas");
             check(art.select("layer"), "cannot select artboard layer");

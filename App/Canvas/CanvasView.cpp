@@ -334,6 +334,12 @@ void CanvasView::zoom(double factor, double x, double y)
     viewport_.y = y - point.y * viewport_.scale;
     render();
 }
+void CanvasView::set_zoom(double scale)
+{
+    if (!std::isfinite(scale) || scale <= 0 || !std::isfinite(viewport_.scale) || viewport_.scale <= 0)
+        return;
+    zoom(scale / viewport_.scale);
+}
 void CanvasView::initialize_document()
 {
     cancel_brush_pointer();
@@ -1129,6 +1135,11 @@ bool CanvasView::quick_mask_undo()
 bool CanvasView::quick_mask_redo()
 {
     if (!quick_mask_ || !quick_mask_->redo()) return false;
+    render();return true;
+}
+bool CanvasView::quick_mask_toggle_last_state()
+{
+    if (!quick_mask_ || !quick_mask_->toggle_last_state()) return false;
     render();return true;
 }
 std::optional<std::vector<Point>> CanvasView::magnetic_segment(Point point, bool manual)

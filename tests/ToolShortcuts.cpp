@@ -84,6 +84,10 @@ void brush_opacity_shortcuts() {
     check(!shortcuts.resolve(press, "pencil", start + 2200ms), "Pointer input was consumed");
     expect_percent(letter("5"), start + 2260ms, 50, "pencil");
     expect_percent(letter("6"), start + 2310ms, 56, "pencil");
+    expect_percent(letter("4"), start + 2500ms, 40);
+    check(!shortcuts.resolve(letter("r", false, false, true), "brush", start + 2550ms),
+          "Rulers must be routed by the command registry");
+    expect_percent(letter("5"), start + 2600ms, 50);
 }
 }
 
@@ -155,9 +159,8 @@ int main(int argc, char** argv) try {
     check(!shortcuts.resolve(letter("s", false, false, true), "brush"),
           "Command+S must remain available to Save");
 
-    auto ruler = shortcuts.resolve(letter("r", false, false, true), "brush");
-    check(ruler && ruler->kind == ToolShortcutCommand::Kind::toggle_rulers,
-          "Command+R did not toggle rulers");
+    check(!shortcuts.resolve(letter("r", false, false, true), "brush"),
+          "Command+R belongs to the shared command registry");
     auto symmetry = shortcuts.resolve(letter("r", true, false, true), "brush");
     check(symmetry && symmetry->kind == ToolShortcutCommand::Kind::toggle_symmetry,
           "Command+Shift+R did not toggle symmetry");

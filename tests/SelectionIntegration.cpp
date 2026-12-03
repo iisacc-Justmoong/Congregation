@@ -2,6 +2,7 @@
 #include <Canvas/CanvasView.h>
 #include <iiFileProvider>
 #include <iiSharedCanvas>
+#include <algorithm>
 #include <filesystem>
 #include <iostream>
 #include <limits>
@@ -22,6 +23,76 @@ unsigned alpha(const Artwork &art,int x,int y) {
 int main() try {
  iiFileProvider::native::TemporaryDirectory dir(std::filesystem::temp_directory_path());
  check(dir.isValid(),"temporary directory unavailable");Artwork art(dir.path());check(art.create(16,16),"create failed");
+ // A last-state toggle reverses the latest successful history step, rather
+ // than repeatedly walking backward through older edits or changing a file.
+ Artwork toggle(dir.path());check(toggle.create(16,16),"toggle fixture failed");
+ const auto toggleRevision=toggle.revision();
+ check(!toggle.toggle_last_state() && !toggle.has_selection() && toggle.revision()==toggleRevision,
+       "toggle without history must leave the current state untouched");
+ check(toggle.set_selection(SelectionGeometry::Rectangle,{1,1},{4,4}) &&
+       toggle.set_selection(SelectionGeometry::Rectangle,{6,6},{9,9}),"toggle selections failed");
+ auto at=[&](int x,int y){return toggle.selection_mask()->alpha[y*16+x];};
+ check(toggle.toggle_last_state() && at(2,2)==255 && at(7,7)==0 &&
+       toggle.toggle_last_state() && at(2,2)==0 && at(7,7)==255 &&
+       toggle.toggle_last_state() && at(2,2)==255 && at(7,7)==0,
+       "repeated toggles must alternate only the latest two states");
+ check(toggle.set_selection(SelectionGeometry::Rectangle,{1,1},{4,4}) && toggle.can_redo() &&
+       toggle.toggle_last_state() && at(7,7)==255,
+       "a no-op selection must retain the redo branch and toggle direction");
+ check(toggle.undo() && at(2,2)==255 && toggle.toggle_last_state() && at(7,7)==255 &&
+       toggle.redo()==false && toggle.toggle_last_state() && at(2,2)==255,
+       "ordinary and failed history steps must preserve the correct toggle direction");
+ check(toggle.set_selection(SelectionGeometry::Rectangle,{11,11},{14,14}) && !toggle.can_redo() &&
+       toggle.toggle_last_state() && at(2,2)==255 && at(12,12)==0 &&
+       toggle.toggle_last_state() && at(12,12)==255 && toggle.revision()==toggleRevision,
+       "a new branch must discard old redo and toggle only the new change");
+ Artwork toggleDocument(dir.path());check(toggleDocument.create(16,16),"document toggle fixture failed");
+ const auto initialLayers=toggleDocument.document().layers.size();
+ const auto initialTarget=toggleDocument.selected();
+ check(toggleDocument.add_layer("Toggle fixture"),"document toggle edit failed");
+ const auto addedTarget=toggleDocument.selected();
+ check(toggleDocument.toggle_last_state() && toggleDocument.document().layers.size()==initialLayers &&
+       toggleDocument.selected()==initialTarget && toggleDocument.toggle_last_state() &&
+       toggleDocument.document().layers.size()==initialLayers+1 && toggleDocument.selected()==addedTarget,
+       "document toggle must restore the layer structure and selected target");
+ // Select All replaces the old mask without modifying the document, and the
+ // history must restore both the previous selection and the full selection.
+ Artwork selectAll(dir.path());check(selectAll.create(16,16),"select-all fixture failed");
+ check(selectAll.set_selection(SelectionGeometry::Rectangle,{4,4},{12,12}),"prior selection failed");
+ const auto selectAllRevision=selectAll.revision();
+ check(selectAll.select_all(),"select all failed");
+ check(selectAll.selection_mask() && std::ranges::all_of(selectAll.selection_mask()->alpha,[](auto a){return a==255;}),"select all missed canvas pixels");
+ check(selectAll.revision()==selectAllRevision && selectAll.undo() && selectAll.selection_mask()->alpha[0]==0 &&
+       selectAll.redo() && selectAll.selection_mask()->alpha[0]==255,"select all history changed the document or failed");
+ Artwork largeAll(dir.path());check(largeAll.create(8193,8193),"large select-all fixture failed");
+ check(largeAll.select_all() && largeAll.tiled_selection_handle() &&
+       largeAll.tiled_selection_handle()->tile_count()==0 &&
+       largeAll.tiled_selection_handle()->coverage(8192,8192)==255,"large select all did not use a full sparse mask");
+ const auto largeMask=largeAll.tiled_selection_handle();
+ check(largeAll.clear_selection() && largeAll.reselect() && largeAll.tiled_selection_handle()==largeMask,
+       "reselect expanded or replaced the shared sparse mask");
+ // Reselect is session-only: it restores the last explicitly deselected mask,
+ // leaves the document revision alone, and cannot cross document boundaries.
+ Artwork reselectArt(dir.path());check(reselectArt.create(16,16),"reselect fixture failed");
+ check(!reselectArt.reselect(),"reselect succeeded without a previous selection");
+ check(reselectArt.set_selection(SelectionGeometry::Rectangle,{4,4},{12,12}),"reselect source failed");
+ const auto reselectRevision=reselectArt.revision();
+ check(reselectArt.clear_selection() && reselectArt.clear_selection() && !reselectArt.has_selection(),"deselect failed");
+ check(reselectArt.reselect() && reselectArt.selection_mask() &&
+       reselectArt.selection_mask()->alpha[8*16+8]==255 && reselectArt.selection_mask()->alpha[0]==0,
+       "reselect did not restore the latest selection");
+ check(reselectArt.revision()==reselectRevision && reselectArt.undo() && !reselectArt.has_selection() &&
+       reselectArt.redo() && reselectArt.selection_mask()->alpha[8*16+8]==255,"reselect history changed the document");
+ check(!reselectArt.reselect() && reselectArt.selection_mask()->alpha[8*16+8]==255,
+       "reselect replaced an already active selection");
+ check(reselectArt.clear_selection() && reselectArt.reframe_canvas({{0,0},{8,8}}),"reselect geometry fixture failed");
+ const auto croppedRevision=reselectArt.revision();
+ check(!reselectArt.reselect() && !reselectArt.has_selection() && reselectArt.revision()==croppedRevision,
+       "reselect restored a mask into different canvas bounds");
+ check(reselectArt.undo() && reselectArt.reselect() && reselectArt.selection_mask()->alpha[8*16+8]==255,
+       "reselect did not recover when undo restored the original canvas bounds");
+ check(reselectArt.clear_selection() && reselectArt.create(16,16) && !reselectArt.reselect() && !reselectArt.has_selection(),
+       "reselect carried a mask across documents with equal dimensions");
  CanvasView view(art);using K=ii::gui::WidgetInputKind;view.tool="rect-marquee";
  const auto original=art.revision();send(view,K::pointer_down,4,4);send(view,K::pointer_move,12,12);send(view,K::pointer_up,12,12);
  check(art.selection_mask() && art.selection_mask()->alpha[8*16+8]==255 && art.selection_mask()->alpha[1*16+1]==0,"rectangle selection missing");

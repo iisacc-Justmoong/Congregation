@@ -1,5 +1,6 @@
 #pragma once
 #include <iiGUI/Desktop.h>
+#include <iiGUI/Host.h>
 #include <iiSDKCore/Core/Property/Observable.h>
 #include <algorithm>
 #include <functional>
@@ -10,6 +11,23 @@
 #include <vector>
 
 namespace congregation::ui {
+// Linux cannot rely on a desktop shell consuming the exported X11 menu, and
+// Wayland has no standard global-menu protocol. The window owns its LVUI menu
+// on those hosts. Cocoa retains the operating system's application menu.
+[[nodiscard]] constexpr bool windowed_global_application_menu(ii::gui::HostBackend backend) noexcept {
+    using ii::gui::HostBackend;
+    switch (backend) {
+    case HostBackend::win32:
+    case HostBackend::x11:
+    case HostBackend::wayland:
+    case HostBackend::uikit:
+    case HostBackend::android: return true;
+    case HostBackend::cocoa:
+    case HostBackend::web:
+    case HostBackend::none: return false;
+    }
+    return false;
+}
 // Owns only the currently displayed generation of a declarative menu's items.
 class MenuContentLifetime final {
 public:
@@ -22,8 +40,9 @@ public:
 // A presentation row keeps the application's existing command and submenu state.
 class GlobalApplicationMenuEntry final {
 public:
-    std::string id, label, shortcut;
+    std::string id, label, shortcut, check_icon;
     bool separator=false, enabled=true, has_children=false, has_shortcut=false, keep_open=false;
+    bool checked=false, checked_children=false;
     std::vector<std::shared_ptr<GlobalApplicationMenuEntry>> children;
     ii::core::Observable<std::vector<std::shared_ptr<GlobalApplicationMenuEntry>>> active_children{
         std::vector<std::shared_ptr<GlobalApplicationMenuEntry>>{}};
@@ -158,12 +177,15 @@ private:
         result->label=source.title;
         result->separator=source.separator;
         result->enabled=source.enabled;
+        result->checked=source.checked;
+        if (source.checked) result->check_icon="checkmark";
         result->has_children=!source.children.empty();
         result->shortcut=shortcut_label(source.shortcut);
         result->has_shortcut=!result->shortcut.empty();
         result->command=source.triggered;
         for (std::size_t i=0;i<source.children.size();++i)
             result->children.push_back(make_entry(source.children[i],path+"-"+std::to_string(i)));
+        result->checked_children=std::ranges::any_of(result->children, [](const Entry& child) { return child->checked; });
         return result;
     }
 };

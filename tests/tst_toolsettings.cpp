@@ -385,6 +385,15 @@ int main()
                 "FPS changes must preserve time units");
         require(TimelineModel::format_time(3661.125) == "61:01.125",
                 "Long timeline formatting lost minute precision");
+        const auto playback = timeline.state.get();
+        require(timeline.zoom.get() == 1.0 && timeline.set_zoom(2.0) && timeline.zoom.get() == 2.0,
+                "Timeline zoom must begin at the overview and accept a new scale");
+        require(timeline.state.get() == playback, "Timeline zoom must not change playback position or timing");
+        require(timeline.set_zoom(99.0) && timeline.zoom.get() == 8.0 && !timeline.set_zoom(9.0),
+                "Timeline zoom must clamp at the slider maximum without redundant changes");
+        require(timeline.set_zoom(-2.0) && timeline.zoom.get() == 1.0 &&
+                    !timeline.set_zoom(std::numeric_limits<double>::quiet_NaN()) && timeline.zoom.get() == 1.0,
+                "Timeline zoom must clamp its minimum and reject non-finite input");
         std::cout << "TOOL_SETTINGS_OK parameters=" << ToolSettings::specs().size()
                   << " log_size=true limits=true persistent=true "
                      "engine=true time_ticks=true\n";

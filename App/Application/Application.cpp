@@ -2,6 +2,8 @@
 #include "Tools/BrushPressure.h"
 #include "Canvas/StartupCanvas.h"
 #include "AppMenu.h"
+#include "MenuShortcuts.h"
+#include "RulerCommands.h"
 #include "Canvas/CanvasView.h"
 #include "CanvasToolBindings.h"
 #include "ChildWindowGeneration.h"
@@ -186,6 +188,9 @@ struct State final : std::enable_shared_from_this<State>
     CanvasView canvas;
     std::unique_ptr<CanvasToolBindings> canvas_tool_bindings;
     ToolShortcuts tool_shortcuts;
+    ii::command::Registry command_registry;
+    // One owner-thread snapshot supplies native menus, LVUI and Wayland keys.
+    std::vector<ii::gui::AppMenuItem> global_menu_items;
     std::shared_ptr<ii::gui::Host> host, preferences_host, setup_host;
     ChildWindowGeneration preferences_generation, setup_generation;
     std::shared_ptr<CanvasSetupView> setup_view;
@@ -201,6 +206,7 @@ struct State final : std::enable_shared_from_this<State>
     ii::core::ObservableSubscription first_presentation_subscription;
     ii::core::ObservableSubscription paint_presentation_subscription;
     ii::core::ObservableSubscription ruler_visibility_subscription;
+    ii::core::ObservableSubscription grid_visibility_subscription;
     ui::EditorBackend* main = nullptr;
     ui::EditorBackend* secondary = nullptr;
     ui::ErrorNotificationQueue error_notifications;
@@ -234,6 +240,7 @@ struct State final : std::enable_shared_from_this<State>
           image_http(app.event_loop()),
           discovery(app.event_loop(), {}), session(app.event_loop(), discovery.id)
     {
+        check(register_rulers_command(command_registry), "Cannot register the Rulers command");
         good(color->set_color({.36, .18, 1, 1}));
         if (test) {
             check(artwork.create(128, 96), artwork.error());
@@ -628,6 +635,16 @@ struct State final : std::enable_shared_from_this<State>
             }
         }));
     }
+    // The primary host and its LVUI view may attach in either order. Both
+    // receive one shared menu snapshot whose callbacks do not own the State.
+    void prepare_global_menu()
+    {
+        if (!global_menu_items.empty()) return;
+        const auto owner = weak_from_this();
+        global_menu_items = application_menu([owner](Action action) {
+            if (auto state = owner.lock()) state->act(action);
+        });
+    }
     void bind(ui::EditorBackend& backend, bool auxiliary)
     {
         if (auxiliary)
@@ -652,11 +669,27 @@ struct State final : std::enable_shared_from_this<State>
             canvas_tool_bindings = std::make_unique<CanvasToolBindings>(backend, canvas);
         if (!auxiliary) {
             canvas.rulers = backend.rulers_visible.get();
+            canvas.grid = backend.grid_visible.get();
             const auto owner = weak_from_this();
             ruler_visibility_subscription = backend.rulers_visible.observe([owner](const bool& visible, std::uint64_t) {
                 if (auto state = owner.lock(); state && !state->closed) {
                     state->canvas.rulers = visible;
                     state->canvas.render();
+                }
+            });
+            // The view model owns grid visibility; every entry point publishes
+            // the same state to the canvas and both desktop menu presentations.
+            grid_visibility_subscription = backend.grid_visible.observe([owner](const bool& visible, std::uint64_t) {
+                if (auto state = owner.lock(); state && !state->closed) {
+                    state->canvas.grid = visible;
+                    state->canvas.render();
+                    state->prepare_global_menu();
+                    if (!set_menu_checked(state->global_menu_items, "view-show-grid", visible)) {
+                        state->report_error("Grid menu command is unavailable");
+                        return;
+                    }
+                    if (state->main) state->main->global_menu.replace(state->global_menu_items);
+                    if (state->host) state->install_menu();
                 }
             });
         }
@@ -681,13 +714,11 @@ struct State final : std::enable_shared_from_this<State>
             backend.custom_titlebar_visible.set(chrome.titlebar);
             backend.native_titlebar_controls.set(chrome.native_controls);
             backend.client_titlebar_controls.set(chrome.client_controls);
-            backend.global_menu_visible.set(platform==ii::gui::HostBackend::win32 ||
-                                            platform==ii::gui::HostBackend::uikit ||
-                                            platform==ii::gui::HostBackend::android);
+            backend.global_menu_visible.set(ui::windowed_global_application_menu(platform));
+            prepare_global_menu();
+            (void)set_menu_checked(global_menu_items, "view-show-grid", backend.grid_visible.get());
             const auto menu_owner=weak_from_this();
-            backend.global_menu.replace(application_menu([menu_owner](Action action) {
-                if (auto p=menu_owner.lock()) p->act(action);
-            }));
+            backend.global_menu.replace(global_menu_items);
             backend.global_menu_open=[menu_owner](const std::string& id) {
                 if (auto p=menu_owner.lock()) p->open_global_menu(id);
             };
@@ -1069,8 +1100,6 @@ struct State final : std::enable_shared_from_this<State>
         if (key == "guide")
         {
             main->grid_visible.set(true);
-            canvas.grid = true;
-            canvas.render();
             status("Perspective guide selected");
             return;
         }
@@ -1102,8 +1131,11 @@ struct State final : std::enable_shared_from_this<State>
             return;
         }
         if (name == "grid")
+        {
             main->grid_visible.set(!main->grid_visible.get());
-        if (name == "grid" || name == "update-view")
+            return;
+        }
+        if (name == "update-view")
         {
             canvas.grid = main->grid_visible.get();
             canvas.render();
@@ -1776,6 +1808,13 @@ struct State final : std::enable_shared_from_this<State>
                 (void)tool_shortcuts.resolve(event, {});
             return false;
         }
+        if (main && resolve_rulers_shortcut(command_registry, event, true).status == ii::command::Status::ok)
+        {
+            // The intercepted key still ends an in-progress two-digit opacity entry.
+            (void)tool_shortcuts.resolve(event, main->selected_tool.get());
+            act(Action::toggle_rulers);
+            return true;
+        }
         if (main)
             if (const auto command = tool_shortcuts.resolve(event, main->selected_tool.get()))
             {
@@ -1786,7 +1825,6 @@ struct State final : std::enable_shared_from_this<State>
                     main->select_tool(std::string(command->tool));
                     tool_shortcuts.observe_selection(main->selected_tool.get());
                     break;
-                case Kind::toggle_rulers: act(Action::toggle_rulers); break;
                 case Kind::toggle_symmetry: main->symmetry_paint(); break;
                 case Kind::brush_size: act(command->step > 0 ? Action::size_plus : Action::size_minus); break;
                 case Kind::brush_opacity:
@@ -1796,7 +1834,20 @@ struct State final : std::enable_shared_from_this<State>
                 return true;
             }
         if (event.text_input_active)
+        {
+            // Native hosts deliver their modified menu equivalents before the
+            // widget. Wayland has no such service, so permit only the resolver's
+            // explicitly text-safe display command while leaving all editing
+            // keys and ambiguous bindings with the focused widget.
+            if (ii::gui::host_capabilities().backend == ii::gui::HostBackend::wayland) {
+                auto command = resolve_menu_shortcut(global_menu_items, event, ii::gui::HostBackend::wayland);
+                if (command.status == MenuShortcutStatus::matched) {
+                    command.action();
+                    return true;
+                }
+            }
             return false;
+        }
         if ((canvas.polygon_active() || canvas.crop_active()) && (event.key == ii::gui::WidgetKey::enter || event.key == ii::gui::WidgetKey::escape))
             return canvas.input(event);
         if (event.key == ii::gui::WidgetKey::delete_forward ||
@@ -1813,6 +1864,43 @@ struct State final : std::enable_shared_from_this<State>
             canvas.cancel_interaction();
             return false;
         }
+        // Wayland has no native app-menu accelerator service. Resolve against
+        // the exact tree displayed in the window and never choose a conflict.
+        if (ii::gui::host_capabilities().backend == ii::gui::HostBackend::wayland) {
+            auto command = resolve_menu_shortcut(global_menu_items, event, ii::gui::HostBackend::wayland);
+            if (command.status == MenuShortcutStatus::conflict) {
+                status("This shortcut is assigned to multiple menu commands");
+                return true;
+            }
+            if (command.status == MenuShortcutStatus::matched) {
+                command.action();
+                return true;
+            }
+            // Copy and Paste deliberately have no menu accelerator because
+            // focused text widgets own those keys. Preserve the canvas path
+            // only when no text editor owns the unmodified command key.
+            if (event.control && !event.meta && !event.alt && !event.shift) {
+                const auto key = lower(event.text);
+                if (key == "c" || key == "v") {
+                    act(key == "c" ? Action::copy : Action::paste);
+                    return true;
+                }
+            }
+            return false;
+        }
+        // Native menu key equivalents omit bare characters so text fields
+        // retain them. Dispatch those commands here after the text guard.
+        if (!event.control && !event.meta && !event.alt && !event.shift) {
+            auto command = resolve_menu_shortcut(global_menu_items, event, ii::gui::host_capabilities().backend);
+            if (command.status == MenuShortcutStatus::conflict) {
+                status("This shortcut is assigned to multiple menu commands");
+                return true;
+            }
+            if (command.status == MenuShortcutStatus::matched) {
+                command.action();
+                return true;
+            }
+        }
         std::string key = lower(event.text);
         if (event.meta || event.control)
         {
@@ -1826,8 +1914,10 @@ struct State final : std::enable_shared_from_this<State>
                 act(event.shift ? Action::save_as : Action::save);
             else if (key == "z")
                 act(event.shift ? Action::redo : Action::undo);
-            else if (key == "d" && !event.shift)
-                act(Action::clear_selection);
+            else if (key == "d")
+                act(event.shift ? Action::reselect : Action::clear_selection);
+            else if (key == "a" && !event.shift)
+                act(Action::select_all);
             else if (key == "i" && event.shift)
                 act(Action::invert_selection);
             else if (key == "c")
@@ -1838,6 +1928,8 @@ struct State final : std::enable_shared_from_this<State>
                 act(Action::zoom_in);
             else if (key == "-")
                 act(Action::zoom_out);
+            else if (key == "1" && !event.shift)
+                act(Action::zoom_100);
             else
                 return false;
             return true;
@@ -1879,16 +1971,13 @@ struct State final : std::enable_shared_from_this<State>
     }
     void install_menu()
     {
-        auto weak = weak_from_this();
-        auto installed=host->set_app_menu(application_menu([weak](Action action) {
-            if (auto p = weak.lock()) p->act(action);
-        }));
+        prepare_global_menu();
+        auto installed=host->set_app_menu(menu_without_unmodified_native_shortcuts(global_menu_items));
         if (!installed && installed.error().code!=ii::core::ErrorCode::unsupported) good(std::move(installed));
     }
     void act(Action action)
     {
-        if (action == Action::undo || action == Action::redo || action == Action::copy ||
-            action == Action::paste || action == Action::invert_selection)
+        if (menu_action_respects_text_focus(action))
         {
             for (const auto& current :
                  {view->widgets().native(),
@@ -1898,7 +1987,13 @@ struct State final : std::enable_shared_from_this<State>
                 if (snapshots)
                     for (const auto& widget : *snapshots)
                         if (widget.focused && widget.text_input)
+                        {
+                            if (auto input = text_input_for_menu_action(action)) {
+                                auto forwarded = current.dispatch_input(*input);
+                                if (!forwarded) report_error(forwarded.error().message);
+                            }
                             return;
+                        }
             }
         }
         if (action == Action::quit)
@@ -1921,8 +2016,15 @@ struct State final : std::enable_shared_from_this<State>
         }
         if (action == Action::toggle_rulers)
         {
-            // The menu and keyboard share the editor's ruler visibility state.
-            if (main) main->choose_tool_rulers();
+            // The registry resolves the same command for menu and shortcut; the host owns execution.
+            const auto resolution = resolve_rulers_menu(command_registry, main != nullptr);
+            if (resolution.status == ii::command::Status::ok && resolution.matches.size() == 1 &&
+                resolution.matches.front().target == "main-editor") main->choose_tool_rulers();
+            return;
+        }
+        if (action == Action::toggle_grid)
+        {
+            if (main) main->toggle_grid();
             return;
         }
         if(action==Action::activate) { license.sign_in(); return; }
@@ -2192,6 +2294,10 @@ struct State final : std::enable_shared_from_this<State>
             if (canvas.quick_mask_active()) { if (!canvas.quick_mask_redo()) status("No quick mask redo available"); }
             else result(artwork.redo());
             break;
+        case Action::toggle_last_state:
+            if (canvas.quick_mask_active()) { if (!canvas.quick_mask_toggle_last_state()) status("No quick mask history state available"); }
+            else result(artwork.toggle_last_state());
+            break;
         case Action::apply_crop:
             canvas.apply_crop();
             break;
@@ -2200,6 +2306,14 @@ struct State final : std::enable_shared_from_this<State>
             break;
         case Action::clear_selection:
             result(artwork.clear_selection());
+            break;
+        case Action::select_all:
+            if (canvas.quick_mask_active()) status("Finish Quick Mask before changing the selection");
+            else result(artwork.select_all());
+            break;
+        case Action::reselect:
+            if (canvas.quick_mask_active()) status("Finish Quick Mask before changing the selection");
+            else result(artwork.reselect());
             break;
         case Action::invert_selection:
             result(artwork.invert_selection());
@@ -2272,6 +2386,18 @@ struct State final : std::enable_shared_from_this<State>
             break;
         case Action::zoom_out:
             canvas.zoom(.8);
+            break;
+        case Action::zoom_100:
+            canvas.set_zoom(1.0);
+            break;
+        case Action::zoom_200:
+            canvas.set_zoom(2.0);
+            break;
+        case Action::timeline_zoom_in:
+            (void)timeline_model->set_zoom(timeline_model->zoom.get() * 2.0);
+            break;
+        case Action::timeline_zoom_out:
+            (void)timeline_model->set_zoom(timeline_model->zoom.get() / 2.0);
             break;
         case Action::fit:
             canvas.fit();

@@ -1,5 +1,7 @@
 #include <Application/AppMenu.h>
+#include <Application/MenuShortcuts.h>
 #include <Workspace/GlobalApplicationMenu.h>
+#include <algorithm>
 #include <array>
 #include <optional>
 #include <span>
@@ -91,7 +93,7 @@ constexpr ExpectedRow file_rows[]{
 constexpr ExpectedRow edit_rows[]{
     {.title="Undo", .key="z", .action=Action::undo},
     {.title="Redo", .key="z", .shift=true, .action=Action::redo},
-    {.title="Toggle Last State", .key="z", .alt=true}, {},
+    {.title="Toggle Last State", .key="z", .alt=true, .action=Action::toggle_last_state}, {},
     {.title="Fade…", .key="f", .shift=true}, {},
     {.title="Cut", .key="x"},
     {.title="Copy", .action=Action::copy},
@@ -114,9 +116,9 @@ constexpr ExpectedRow edit_rows[]{
 };
 
 constexpr ExpectedRow select_rows[]{
-    {.title="All", .key="a"},
+    {.title="All", .key="a", .action=Action::select_all},
     {.title="Deselect", .key="d", .action=Action::clear_selection},
-    {.title="Reselect", .key="d", .shift=true},
+    {.title="Reselect", .key="d", .shift=true, .action=Action::reselect},
     {.title="Inverse", .key="i", .shift=true, .action=Action::invert_selection}, {},
     {.title="All Layers", .key="a", .alt=true}, {"Deselect Layers"},
     {.title="Find Layers", .key="f", .alt=true, .shift=true}, {"Isolate Layers"}, {},
@@ -137,11 +139,13 @@ constexpr ExpectedRow view_rows[]{
     {.title="Zoom In", .key="+", .action=Action::zoom_in},
     {.title="Zoom Out", .key="-", .action=Action::zoom_out},
     {.title="Fit on Screen", .key="0", .action=Action::fit},
-    {"Fit Layer on Screen"}, {"Fit Artboard on Screen"}, {"100%", "1"}, {"200%"},
+    {"Fit Layer on Screen"}, {"Fit Artboard on Screen"},
+    {.title="100%", .key="1", .action=Action::zoom_100},
+    {.title="200%", .action=Action::zoom_200},
     {"Print Size"}, {"Actual Size"}, {"Flip Horizontal"}, {"Pattern Preview"}, {},
     {.title="Screen Mode", .action=Action::presentation, .child_title="Presentation"}, {},
     {.title="Extras", .key="h", .meta=false, .control=true},
-    {.title="Show", .child_title=unavailable}, {},
+    {.title="Show", .key="'", .action=Action::toggle_grid, .child_title="Grid"}, {},
     {.title="Rulers", .key="r", .action=Action::toggle_rulers}, {},
     {.title="Snap", .key=";", .shift=true}, {.title="Snap To", .child_title=unavailable}, {},
     {.title="Guides", .child_title=unavailable}, {},
@@ -184,7 +188,8 @@ constexpr ExpectedRow sequence_rows[]{
     {.title="Apply Video Transition", .key="d"}, {.title="Apply Audio Transition", .key="d", .shift=true},
     {.title="Apply Default Transitions to Selection", .key="d", .shift=true, .meta=false}, {},
     {.title="Lift", .key=";", .meta=false}, {.title="Extract", .key="'", .meta=false}, {},
-    {.title="Zoom In", .key="=", .meta=false}, {.title="Zoom Out", .key="-", .meta=false}, {},
+    {.title="Zoom In", .key="=", .meta=false, .action=Action::timeline_zoom_in},
+    {.title="Zoom Out", .key="-", .meta=false, .action=Action::timeline_zoom_out}, {},
     {"Close Gap"}, {.title="Go to Gap", .child_title=unavailable}, {},
     {.title="Snap in Timeline", .key="s", .meta=false}, {"Linked Selection"},
     {"Selection Follows Playhead"}, {"Show Through Edits"}, {},
@@ -250,8 +255,21 @@ constexpr ExpectedRow three_d_rows[]{
 int main()
 {
     using congregation::ui::Action;
+    const auto text_select = congregation::native::text_input_for_menu_action(Action::select_all);
+    if (!text_select || text_select->kind != ii::gui::WidgetInputKind::key_down ||
+        text_select->key != ii::gui::WidgetKey::select_all ||
+        congregation::native::text_input_for_menu_action(Action::zoom_100) ||
+        !congregation::native::menu_action_respects_text_focus(Action::toggle_last_state) ||
+        congregation::native::menu_action_respects_text_focus(Action::zoom_100))
+        throw std::runtime_error("Focused text must retain selection and history commands without blocking zoom");
     Action invoked = Action::quit;
-    const auto menu = congregation::native::application_menu([&](Action action) { invoked = action; });
+    ii::command::Registry registry;
+    if (!congregation::native::register_rulers_command(registry)) throw std::runtime_error("cannot register Rulers");
+    ii::command::Result menu_resolution;
+    auto menu = congregation::native::application_menu([&](Action action) {
+        invoked = action;
+        if (action == Action::toggle_rulers) menu_resolution = congregation::native::resolve_rulers_menu(registry, true);
+    });
     constexpr std::array<std::string_view, 11> expected{
         "File", "Edit", "Select", "View", "Layer", "Image", "Sequence", "Filter", "3D", "Window", "Help"};
     if (menu.size() != expected.size()) throw std::runtime_error("incorrect menu count");
@@ -262,11 +280,129 @@ int main()
     check_menu(menu[1], edit_rows, invoked);
     check_menu(menu[2], select_rows, invoked);
     check_menu(menu[3], view_rows, invoked);
+    auto& view_rows_actual = menu[3].children;
+    const auto show = std::find_if(view_rows_actual.begin(), view_rows_actual.end(),
+                                   [](const auto& row) { return row.id == "view-show"; });
+    if (show == view_rows_actual.end() || show->children.size() != 1 || show->children.front().checked ||
+        !congregation::native::set_menu_checked(menu, "view-show-grid", true) ||
+        !show->children.front().checked ||
+        !congregation::native::set_menu_checked(menu, "view-show-grid", false) ||
+        show->children.front().checked ||
+        congregation::native::set_menu_checked(menu, "missing-grid", true))
+        throw std::runtime_error("Grid checked state must follow the authoritative menu tree");
+    const auto ruler_row = std::find_if(menu[3].children.begin(), menu[3].children.end(), [](const auto& row) {
+        return row.id == congregation::native::rulers_command().id;
+    });
+    if (ruler_row == menu[3].children.end() || !ruler_row->triggered) throw std::runtime_error("Rulers menu identity missing");
+    ruler_row->triggered();
+    ii::gui::WidgetInput ruler_key{.kind=ii::gui::WidgetInputKind::key_down, .key=ii::gui::WidgetKey::character, .text="r", .meta=true};
+    const auto key_resolution = congregation::native::resolve_rulers_shortcut(registry, ruler_key, true);
+    if (menu_resolution.status != ii::command::Status::ok || key_resolution.status != ii::command::Status::ok ||
+        menu_resolution.matches.front().command_id != key_resolution.matches.front().command_id ||
+        menu_resolution.matches.front().target != key_resolution.matches.front().target)
+        throw std::runtime_error("Rulers menu and shortcut must resolve to the same registry command and target");
     check_menu(menu[4], layer_rows, invoked);
     check_menu(menu[5], image_rows, invoked);
     check_menu(menu[6], sequence_rows, invoked);
     check_menu(menu[7], filter_rows, invoked);
     check_menu(menu[8], three_d_rows, invoked);
+    // A Wayland host has no native application-menu accelerator. It resolves
+    // enabled menu leaves from the same tree that is rendered by LVUI.
+    const auto resolve = [&](std::string key, bool shift=false, bool alt=false, bool text=false) {
+        return congregation::native::resolve_menu_shortcut(menu,
+            {.kind=ii::gui::WidgetInputKind::key_down, .key=ii::gui::WidgetKey::character,
+             .shift=shift, .text=std::move(key), .control=true, .alt=alt, .text_input_active=text},
+            ii::gui::HostBackend::wayland);
+    };
+    auto fit_key=resolve("0");
+    if (fit_key.status!=congregation::native::MenuShortcutStatus::matched || fit_key.id!="fit" || !fit_key.action)
+        throw std::runtime_error("Wayland did not resolve Fit on Screen from the menu tree");
+    invoked=Action::quit;fit_key.action();
+    if (invoked!=Action::fit) throw std::runtime_error("Wayland shortcut dispatched a different menu action");
+    auto reselect_key=resolve("D",true);
+    if (reselect_key.status!=congregation::native::MenuShortcutStatus::matched || reselect_key.id!="reselect")
+        throw std::runtime_error("Shift+Control+D did not resolve Reselect");
+    const auto save_as_key=resolve("S",true);
+    if (save_as_key.status!=congregation::native::MenuShortcutStatus::matched || save_as_key.id!="save-as")
+        throw std::runtime_error("Shift+Control+S did not resolve Save As");
+    const auto zoom_key=resolve("+",true);
+    if (zoom_key.status!=congregation::native::MenuShortcutStatus::matched || zoom_key.id!="zoom-in")
+        throw std::runtime_error("The shifted plus key did not resolve Zoom In");
+    auto clipping_key=resolve("g",false,true);
+    if (clipping_key.status!=congregation::native::MenuShortcutStatus::matched || clipping_key.id!="create-clipping-mask")
+        throw std::runtime_error("Control+Alt+G did not resolve the clipping command");
+    auto toggle_key=resolve("z",false,true);
+    if (toggle_key.status!=congregation::native::MenuShortcutStatus::matched || toggle_key.id!="toggle-last-state")
+        throw std::runtime_error("Control+Alt+Z did not resolve Toggle Last State");
+    invoked=Action::quit;toggle_key.action();
+    if (invoked!=Action::toggle_last_state || resolve("z",false,true,true).status!=congregation::native::MenuShortcutStatus::not_found)
+        throw std::runtime_error("Toggle Last State shortcut failed to dispatch or captured text input");
+    auto grid_key=resolve("'");
+    if (grid_key.status!=congregation::native::MenuShortcutStatus::matched || grid_key.id!="view-show-grid")
+        throw std::runtime_error("Control+apostrophe did not resolve the grid command");
+    invoked=Action::quit;grid_key.action();
+    if (invoked!=Action::toggle_grid)
+        throw std::runtime_error("The grid shortcut dispatched a different command");
+    const auto focused_grid_key=resolve("'",false,false,true);
+    if (focused_grid_key.status!=congregation::native::MenuShortcutStatus::matched ||
+        focused_grid_key.id!="view-show-grid" || !focused_grid_key.action)
+        throw std::runtime_error("The grid shortcut must remain available during text editing");
+    invoked=Action::quit;focused_grid_key.action();
+    if (invoked!=Action::toggle_grid)
+        throw std::runtime_error("The focused grid shortcut dispatched a different command");
+    if (resolve("a",false,false,true).status!=congregation::native::MenuShortcutStatus::not_found ||
+        resolve("p").status!=congregation::native::MenuShortcutStatus::not_found)
+        throw std::runtime_error("Text focus or a pending menu command captured a shortcut");
+    std::vector<ii::gui::AppMenuItem> conflicts{{.id="one",.title="One",.shortcut=ii::gui::AppShortcut{.key="a"},.triggered=[]{}},
+                                                {.id="two",.title="Two",.shortcut=ii::gui::AppShortcut{.key="a"},.triggered=[] {}}};
+    auto conflict=congregation::native::resolve_menu_shortcut(conflicts,
+        {.kind=ii::gui::WidgetInputKind::key_down,.key=ii::gui::WidgetKey::character,.text="a",.control=true},
+        ii::gui::HostBackend::wayland);
+    if (conflict.status!=congregation::native::MenuShortcutStatus::conflict || conflict.action)
+        throw std::runtime_error("Conflicting menu shortcuts must not dispatch an arbitrary command");
+    std::vector<ii::gui::AppMenuItem> focused_conflicts{
+        {.id="view-show-grid",.title="Grid",.shortcut=ii::gui::AppShortcut{.key="'"},.triggered=[]{}},
+        {.id="other",.title="Other",.shortcut=ii::gui::AppShortcut{.key="'"},.triggered=[] {}}};
+    const auto focused_conflict=congregation::native::resolve_menu_shortcut(focused_conflicts,
+        {.kind=ii::gui::WidgetInputKind::key_down,.key=ii::gui::WidgetKey::character,
+         .text="'",.control=true,.text_input_active=true},ii::gui::HostBackend::wayland);
+    if (focused_conflict.status!=congregation::native::MenuShortcutStatus::conflict || focused_conflict.action)
+        throw std::runtime_error("A grid shortcut conflict must never dispatch while editing text");
+    std::vector<ii::gui::AppMenuItem> blocked{{.id="blocked",.title="Blocked",.enabled=false,.children={
+        {.id="child",.title="Child",.shortcut=ii::gui::AppShortcut{.key="a"},.triggered=[] {}}}}};
+    const auto blocked_key=congregation::native::resolve_menu_shortcut(blocked,
+        {.kind=ii::gui::WidgetInputKind::key_down,.key=ii::gui::WidgetKey::character,.text="a",.control=true},
+        ii::gui::HostBackend::wayland);
+    if (blocked_key.status!=congregation::native::MenuShortcutStatus::not_found)
+        throw std::runtime_error("A disabled submenu exposed a child accelerator");
+    const auto apple_key=congregation::native::resolve_menu_shortcut(menu,
+        {.kind=ii::gui::WidgetInputKind::key_down,.key=ii::gui::WidgetKey::character,.text="0",.meta=true},
+        ii::gui::HostBackend::cocoa);
+    if (apple_key.status!=congregation::native::MenuShortcutStatus::matched || apple_key.id!="fit")
+        throw std::runtime_error("The platform command modifier was mapped incorrectly");
+    const auto release=congregation::native::resolve_menu_shortcut(menu,
+        {.kind=ii::gui::WidgetInputKind::key_up,.key=ii::gui::WidgetKey::character,.text="0",.control=true},
+        ii::gui::HostBackend::wayland);
+    if (release.status!=congregation::native::MenuShortcutStatus::not_found)
+        throw std::runtime_error("A key release must not invoke a menu command");
+    const auto timeline_key=congregation::native::resolve_menu_shortcut(menu,
+        {.kind=ii::gui::WidgetInputKind::key_down,.key=ii::gui::WidgetKey::character,.text="="},
+        ii::gui::HostBackend::wayland);
+    if (timeline_key.status!=congregation::native::MenuShortcutStatus::matched || timeline_key.id!="sequence-zoom-in")
+        throw std::runtime_error("The unmodified timeline zoom key must resolve outside text editing");
+    const auto text_key=congregation::native::resolve_menu_shortcut(menu,
+        {.kind=ii::gui::WidgetInputKind::key_down,.key=ii::gui::WidgetKey::character,.text="=",.text_input_active=true},
+        ii::gui::HostBackend::wayland);
+    if (text_key.status!=congregation::native::MenuShortcutStatus::not_found)
+        throw std::runtime_error("Timeline zoom must not capture a text editing key");
+    const auto native_menu = congregation::native::menu_without_unmodified_native_shortcuts(menu);
+    const auto& native_sequence = native_menu[6].children;
+    const auto native_zoom = std::ranges::find(native_sequence, "sequence-zoom-in", &ii::gui::AppMenuItem::id);
+    const auto native_revert = std::ranges::find(native_menu[0].children, "revert", &ii::gui::AppMenuItem::id);
+    if (native_zoom == native_sequence.end() || native_zoom->shortcut || !native_zoom->triggered ||
+        !native_menu[0].children.front().shortcut || native_revert == native_menu[0].children.end() ||
+        !native_revert->shortcut)
+        throw std::runtime_error("Native menus must leave bare keys to focused text while retaining their actions and modified keys");
     if (menu.back().children[0].enabled)
         throw std::runtime_error("Unavailable commands must be disabled");
     congregation::ui::GlobalApplicationMenu projection;

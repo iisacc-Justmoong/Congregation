@@ -22,7 +22,7 @@ struct ToolShortcutGroup final {
 // An edit intent for the application dispatcher. Each kind uses its own
 // payload so absolute opacity is independent of the relative size step.
 struct ToolShortcutCommand final {
-    enum class Kind { select_tool, toggle_rulers, toggle_symmetry, brush_size, brush_opacity };
+    enum class Kind { select_tool, toggle_symmetry, brush_size, brush_opacity };
     Kind kind;
     std::string_view tool{};
     int step = 0;

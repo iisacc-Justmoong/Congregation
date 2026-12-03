@@ -52,11 +52,30 @@ bool QuickMask::end(const StrokePoint& point)
 {
     if(tiled_) {if(!tiled_->end(point)){error_=tiled_->error();tiled_->cancel();return false;}}
     else if(!editor_.endStrokeInput(point)){error_=editor_.lastError();editor_.cancelStroke();return false;}
+    // A real stroke invalidates redo; a no-op stroke leaves it available and
+    // therefore must not change which state the next toggle will select.
+    if (!(tiled_ ? tiled_->canRedo() : editor_.canRedo())) toggle_next_redo_=false;
     error_.clear();return true;
 }
 void QuickMask::cancel_stroke(){if(tiled_)tiled_->cancel();else if(editor_.strokeActive())editor_.cancelStroke();}
-bool QuickMask::undo(){return !stroke_active()&&(tiled_?tiled_->undo():editor_.undo());}
-bool QuickMask::redo(){return !stroke_active()&&(tiled_?tiled_->redo():editor_.redo());}
+bool QuickMask::undo()
+{
+    if (stroke_active() || !(tiled_ ? tiled_->undo() : editor_.undo())) return false;
+    toggle_next_redo_ = true;
+    return true;
+}
+bool QuickMask::redo()
+{
+    if (stroke_active() || !(tiled_ ? tiled_->redo() : editor_.redo())) return false;
+    toggle_next_redo_ = false;
+    return true;
+}
+bool QuickMask::toggle_last_state()
+{
+    if (stroke_active()) return false;
+    const auto canRedo = tiled_ ? tiled_->canRedo() : editor_.canRedo();
+    return toggle_next_redo_ && canRedo ? redo() : undo();
+}
 bool QuickMask::changed() const
 {
     if(tiled_)return tiled_->changed();

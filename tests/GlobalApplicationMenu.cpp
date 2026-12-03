@@ -1,5 +1,6 @@
 #include "Workspace/GlobalApplicationMenu.h"
 #include <iiGUI/Desktop.h>
+#include <iiGUI/Host.h>
 #include <stdexcept>
 #include <string>
 
@@ -8,13 +9,23 @@ static void require(bool condition, const char *message) {
 }
 
 int main() {
+    using ii::gui::HostBackend;
+    using congregation::ui::windowed_global_application_menu;
+    require(!windowed_global_application_menu(HostBackend::cocoa),"macOS must retain its system menu");
+    require(windowed_global_application_menu(HostBackend::win32),"Windows requires the window menu");
+    require(windowed_global_application_menu(HostBackend::x11),"X11 cannot assume a system menu service");
+    require(windowed_global_application_menu(HostBackend::wayland),"Wayland requires the window menu");
+    require(windowed_global_application_menu(HostBackend::uikit) &&
+            windowed_global_application_menu(HostBackend::android),"tablet window menus regressed");
+    require(!windowed_global_application_menu(HostBackend::web) &&
+            !windowed_global_application_menu(HostBackend::none),"unsupported hosts expose a menu");
     int invoked=0;
     std::vector<ii::gui::AppMenuItem> input{
         {.id="file",.title="File",.children={
             {.id="open",.title="Open",.triggered=[&]{++invoked;}},
             {.separator=true},
             {.id="disabled",.title="Unavailable",.enabled=false},
-            {.id="export",.title="Export",.children={{.id="png",.title="PNG",.triggered=[&]{++invoked;}}}},
+            {.id="export",.title="Export",.children={{.id="png",.title="PNG",.checked=true,.triggered=[&]{++invoked;}}}},
         }},
         {.id="help",.title="Help",.children={{.id="about",.title="About",.enabled=false}}}
     };
@@ -25,6 +36,10 @@ int main() {
     const auto &rows=heads[0]->children;
     require(rows.size()==4 && rows[1]->separator && !rows[2]->enabled && rows[3]->has_children,
             "menu structure or command state changed");
+    require(rows[3]->checked_children && rows[3]->children[0]->checked &&
+            rows[3]->children[0]->check_icon=="checkmark" &&
+            !rows[2]->checked && rows[2]->check_icon.empty(),
+            "the LVUI projection lost native menu checkmarks");
     rows[0]->activate();
     rows[2]->activate();
     rows[3]->children[0]->activate();
@@ -62,4 +77,10 @@ int main() {
             "menu pagination skipped or reordered entries");
     menu.rows.get().front()->activate();
     require(menu.rows.get().front()->label=="One","the previous page was not restored");
+    input[0].children[3].children[0].checked=false;
+    menu.replace(input);
+    const auto& unchecked=menu.heads.get()[0]->children[3];
+    require(!unchecked->checked_children && !unchecked->children[0]->checked &&
+            unchecked->children[0]->check_icon.empty(),
+            "replacing a menu must remove a cleared checkmark and its icon slot");
 }

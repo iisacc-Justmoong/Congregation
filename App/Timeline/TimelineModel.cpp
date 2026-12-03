@@ -71,4 +71,14 @@ void TimelineModel::advance(int count)
         next.frame += end + 1;
     state.set(next);
 }
+bool TimelineModel::set_zoom(double value)
+{
+    if (!std::isfinite(value))
+        return false;
+    const auto next = std::clamp(value, 1.0, 8.0);
+    if (next == zoom.get())
+        return false;
+    zoom.set(next);
+    return true;
+}
 } // namespace congregation::native

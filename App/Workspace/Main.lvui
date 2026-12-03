@@ -266,35 +266,35 @@ ApplicationWindow(title: "Congregation", windowChrome: .custom, width: Metric.wi
                 if (item.separator) {
                     MenuDivider() {}
                 } else if (item.has_children) {
-                    MenuItem(label: item.label, enabled: item.enabled, keyVisible: false) {
-                        Menu(itemWidth: Metric.size240, showIconSlot: false,
+                    MenuItem(label: item.label, enabled: item.enabled, iconName: item.check_icon, keyVisible: false) {
+                        Menu(itemWidth: Metric.size240, showIconSlot: item.checked_children,
                              onOpened: item.open_children, onClosed: item.close_children) {
                             for (child in item.active_children, key: child.id, id: "global-menu-children") {
                                 if (child.separator) {
                                     MenuDivider() {}
                                 } else if (child.has_children) {
-                                    MenuItem(label: child.label, enabled: child.enabled, keyVisible: false) {
-                                        Menu(itemWidth: Metric.size240, showIconSlot: false,
+                                    MenuItem(label: child.label, enabled: child.enabled, iconName: child.check_icon, keyVisible: false) {
+                                        Menu(itemWidth: Metric.size240, showIconSlot: child.checked_children,
                                              onOpened: child.open_children, onClosed: child.close_children) {
                                             for (leaf in child.active_children, key: leaf.id, id: "global-menu-leaves") {
                                                 if (leaf.separator) {
                                                     MenuDivider() {}
                                                 } else {
-                                                    MenuItem(label: leaf.label, enabled: leaf.enabled, shortcut: leaf.shortcut,
+                                                    MenuItem(label: leaf.label, enabled: leaf.enabled, iconName: leaf.check_icon, shortcut: leaf.shortcut,
                                                              keyVisible: leaf.has_shortcut, showChevron: false, hasChildItems: false, keepOpen: leaf.keep_open, onClick: leaf.activate) {}
                                                 }
                                             }
                                         }
                                     }
                                 } else {
-                                    MenuItem(label: child.label, enabled: child.enabled, shortcut: child.shortcut,
+                                    MenuItem(label: child.label, enabled: child.enabled, iconName: child.check_icon, shortcut: child.shortcut,
                                              keyVisible: child.has_shortcut, showChevron: false, hasChildItems: false, keepOpen: child.keep_open, onClick: child.activate) {}
                                 }
                             }
                         }
                     }
                 } else {
-                    MenuItem(label: item.label, enabled: item.enabled, shortcut: item.shortcut,
+                    MenuItem(label: item.label, enabled: item.enabled, iconName: item.check_icon, shortcut: item.shortcut,
                              keyVisible: item.has_shortcut, showChevron: false, hasChildItems: false, keepOpen: item.keep_open, onClick: item.activate) {}
                 }
             }

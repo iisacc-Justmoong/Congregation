@@ -10,10 +10,18 @@ iPadOS의 SDK 교차 빌드·Xcode 개발 서명·연결 기기 설치와 실행
 
 개발 중 서로 다른 설치 위치에 있는 호환 SDK를 선택할 때는 `CONGREGATION_LVUI_PREFIX`, `CONGREGATION_IIGUI_PREFIX`, `CONGREGATION_COLOR_MANAGER_PREFIX`, `CONGREGATION_CORE_PREFIX`를 설정한다. 각각 LVUI, iiGUI, iiColorManager, iiSDKCore의 **설치 접두 경로**이며 지정한 패키지가 없으면 구성에 실패한다. 명시한 패키지는 집계 키트보다 우선하고, iiGUI 설치본에 포함된 lunasvg·plutovg 패키지도 함께 선택한다. `build.sh`와 `build-windows.ps1`은 이 환경 변수를 CMake에 전달한다. iPad 등 교차 빌드에는 대상용 라이브러리와 별개로 호스트에서 실행되는 일치하는 `LVUI_HOST_COMPILER`가 필요하다. 선택한 설치본은 플랫폼·ABI와 헤더 및 라이브러리 버전이 서로 호환되어야 한다.
 
+Rulers 명령 경로에는 iiCommandRegistry 0.1 이상과 라이선스 고지가 필요하다.
+해당 플랫폼에 맞는 설치 패키지를 `iiCommandRegistry_DIR` 또는 일반 CMake 패키지
+검색 경로로 지정한다. 작업 공간에서 대상 플랫폼용 소스를 앱과 함께 빌드하려면
+`CONGREGATION_COMMAND_REGISTRY_SOURCE`에 iiCommandRegistry 소스 루트를 지정할 수 있다.
+iPadOS는 정적 라이브러리를 요구한다. 이 선택은 명령 레지스트리 연결에 한정되며
+iiDocumentSession의 문서 메뉴 연결을 의미하지 않는다.
+
 이 설정은 CMake 캐시에 유지되므로 이후 셸에서 환경 변수를 생략해도 이전 선택이 남는다. 선택을 바꿀 때는 새 경로를 지정하고, 집계 키트의 패키지로 돌아갈 때는 해당 `CONGREGATION_*_PREFIX`를 CMake 인수 `-D이름=`으로 비운 뒤 다시 구성한다. 집계 키트에 그 패키지가 없으면 이전 패키지의 `*_DIR` 캐시도 비우거나 새 경로를 지정한다.
 
-현재 앱에는 실시간 획 미리보기와 유한 청크 문서를 지원하는 `iiSharedCanvasNative` 0.35.38
-이상이 필요하다. 오래된 키트에는 필요한 API 또는 문서 지원이 없으므로
+데스크톱 앱에는 충돌 후 마지막 로컬 문서를 보존하는 `iiSharedCanvasNative` 0.40.1 계열이
+필요하다. 모바일 키트는 현재 0.35.43 계열을 사용하며 해당 충돌 복구 API가 없다.
+오래된 키트에는 필요한 API 또는 문서 지원이 없으므로
 네이티브 SDK와 소비 키트를 갱신한 뒤 빌드한다. 별도 스테이징한 Society 계정 SDK를 사용해야
 한다면 `CONGREGATION_ACCOUNT_MANAGER_PREFIX`로 그 설치 접두 경로를 지정한다.
 해당 패키지는 나머지 네이티브 키트와 ABI 및 대상 플랫폼이 호환되어야 한다.
@@ -58,7 +66,7 @@ ctest --test-dir build --output-on-failure
 
 `--no-tests`는 반복 개발을 위한 옵션이며 완료 검증을 대신하지 않는다. 오래된 Qt 빌드 캐시에서 처음 전환할 때에는 기존 `build/CMakeCache.txt`와 `build/CMakeFiles`를 `build/native-migration-backup/` 아래에 보존한 뒤 다시 구성한다. 기존 앱과 사용자 파일을 삭제하거나 다른 위치에 활성 `.app` 복사본을 만들지 않는다.
 
-빌드 후 `cmake/package_native_macos.py`가 실행 파일의 전체 동적 의존성을 따라가며 번들 안으로 수집한다. 명시적으로 링크한 iiSDKCore, iiFileProvider, iiPaintEngine과 공유 라이브러리로 선택한 LVUI의 실제 링크 대상 및 디렉터리도 선택 키트와 함께 허용하고 심볼릭 링크의 실제 위치를 확인한다. 정적 LVUI는 별도 바이너리로 수집하지 않는다. Qt·LVRS 설치 이름, 허용된 디렉터리 밖의 비시스템 라이브러리, macOS 12.0보다 높은 최소 OS를 선언한 이미지를 거부한다. `Congregation.native_package_directories`는 금지 이름과 정상 라이브러리 이름을 함께 검사한다. 절대 RPATH를 제거하고 번들 상대 경로로 연결하며 외부 라이선스 고지를 포함한 뒤 로컬 임시 서명을 검증한다. 이는 Developer ID 서명·공증·App Store 배포를 수행한 결과가 아니다.
+빌드 후 `cmake/package_native_macos.py`가 실행 파일의 전체 동적 의존성을 따라가며 번들 안으로 수집한다. 명시적으로 링크한 iiSDKCore, iiFileProvider, iiPaintEngine과 공유 라이브러리로 선택한 LVUI, iiSharedCanvas, iiAccountManager, iiUpdateManager, iiCommandRegistry, iiGraphicAdjust, iiJson, iiNetwork의 실제 링크 대상 및 디렉터리도 선택 키트와 함께 허용하고 심볼릭 링크의 실제 위치를 확인한다. 정적 SDK는 별도 바이너리로 수집하지 않는다. Qt·LVRS 설치 이름, 허용된 디렉터리 밖의 비시스템 라이브러리, macOS 12.0보다 높은 최소 OS를 선언한 이미지를 거부한다. `Congregation.native_package_directories`는 금지 이름과 정상 라이브러리 이름을 함께 검사한다. 절대 RPATH를 제거하고 번들 상대 경로로 연결하며 외부 라이선스 고지를 포함한 뒤 로컬 임시 서명을 검증한다. 이는 Developer ID 서명·공증·App Store 배포를 수행한 결과가 아니다.
 
 직접 배포용 `Congregation.pkg`의 Developer ID 서명·설치 대상·페이로드 검증과 공증 절차는 [MACOS_INSTALLER.md](MACOS_INSTALLER.md)를 따른다. `CongregationInstaller` 타깃은 정식 앱에서 직접 패키지를 생성한다.
 
@@ -88,9 +96,9 @@ build/Congregation.app/Contents/MacOS/Congregation --renderer vulkan
 
 Windows는 네이티브 Windows용 SDK 키트를 준비한 뒤 `build-windows.ps1 -SdkPrefix <prefix>`로 구성·빌드·검사한다. Win32·Direct3D11, 네이티브 입력·IME·클립보드·드롭과 대화상자 소스가 연결되어 있다. DLL 수집·서명·설치 패키지 배포의 실제 검증은 별도이다.
 
-Linux는 X11/XInput2·XIM, Vulkan, XDG portal/GIO 기반 소스이다. 같은 설치 키트 구조를 준비해 `./build.sh local`을 사용한다. 직접 Wayland 호스트는 포함하지 않는다. Linux OS 접근성 객체 노출에는 미구현 영역이 남아 있다.
+Linux는 iiGUI의 Wayland 또는 X11/XInput2·XIM 호스트와 Vulkan, XDG portal/GIO를 사용한다. 선택한 백엔드에 맞는 설치 키트 구조를 준비해 `./build.sh local`을 사용한다. Linux OS 접근성 객체 노출에는 미구현 영역이 남아 있다.
 
-Windows·Linux는 사용자의 지시에 따라 이번 작업에서 소스 구현만 수행한다. macOS의 빌드·입력·GPU 실행 결과로 다른 OS의 실행 성공을 주장하지 않는다.
+Windows·Linux 빌드와 자동 검사는 각 대상의 SDK 키트와 CMake 도구 모음이 필요하다. macOS의 빌드 결과를 다른 OS의 빌드나 실행 성공으로 간주하지 않는다.
 
 이전 Qt·Developer ID·App Store 배포 절차는 [Legacy/BUILD_QT.md](Legacy/BUILD_QT.md)에 이행 당시 자료로 보존한다. 현재 네이티브 빌드 절차로 사용하지 않는다.
 
@@ -129,6 +137,10 @@ macOS 번들 수집기, 설치 패키지의 원본 번들 검사와 실제 로�
 웹 계정 변경부터 `build.sh`는 전역 CPATH·CPLUS_INCLUDE_PATH·CMAKE 경로와 dyld 라이브러리 덮어쓰기를 자식 빌드에서 제거한다. 선택한 키트의 새 헤더와 다른 설치본의 이전 라이브러리를 섞지 않기 위함이다. iPad 앱과 SDK 빌더도 같은 경로 오염을 제거한다. SDK를 직접 구성할 때도 이 환경 분리를 적용하고 macOS 배포 목표 12.0을 명시한다.
 
 앱 대상은 선택된 `iiUpdateManagerNative`와 `iiAccountManagerNative` 패키지의 헤더를 다른 SDK 키트에 중복된 이전 헤더보다 먼저 탐색한다. 따라서 해당 패키지의 라이브러리와 같은 버전의 API로 컴파일한다.
+
+네이티브 앱 대상은 선택된 `iiJson::iiJson`, `iiNetwork::iiNetwork`, `iiFileProvider::Native`, `iiVisualCodec::Image` 헤더도 집계 키트의 오래된 동명 헤더보다 먼저 탐색한다. 독립적으로 지정한 구현과 집계 키트의 이전 헤더가 섞여 서로 다른 `Value`, 파일 또는 이미지 타입 선언을 사용하는 것을 방지한다. 앱에서 직접 사용하는 이미지 디코딩·축소 API는 `iiVisualCodec::Image`를 명시적으로 연결하며 동영상 가져오기 옵션과 독립적이다.
+
+macOS 번들 의존성 탐색에는 선택한 `Vulkan::Vulkan` 라이브러리 디렉터리도 포함한다. 이는 여러 SDK 접두 경로를 함께 사용할 때 실제로 링크된 Vulkan 로더를 찾기 위한 범위이며 임의의 다른 접두 경로를 허용하지 않는다.
 
 강모 팁과 전체 획 테이퍼에는 iiPaintEngine의 `iiBrushTools` 패키지 0.1.2 이상이 필요하며, 현재 앱은 실시간 획 미리보기를 위해 iiSharedCanvas Native 0.35.38 이상을 요구한다. 선택한 iiSDK 키트에 BrushTools 구성요소와 일치하는 iiPaintEngine 라이브러리를 함께 설치한다. 개발 중에는 `CONGREGATION_PAINT_ENGINE_PREFIX`와 `CONGREGATION_SHARED_CANVAS_PREFIX`로 각각의 검증된 별도 설치본을 지정할 수 있다. macOS 12를 지원하는 앱에 연결할 SDK도 `CMAKE_OSX_DEPLOYMENT_TARGET=12.0`으로 빌드해야 한다.
 

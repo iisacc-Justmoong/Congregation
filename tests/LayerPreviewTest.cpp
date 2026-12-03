@@ -69,6 +69,19 @@ int main() try {
     check(!layer_preview_key(control_doc, control_doc.layers[1], 0) &&
           !render_layer_preview(control_doc, control_doc.layers[1], 0),
           "nonspatial embeddings must not receive fabricated artwork");
+#if defined(IISHAREDCANVAS_LAST_ACKNOWLEDGED_DOCUMENT_API)
+    // New asset variants must not be interpreted as old spatial color fields.
+    // Until a preview is implemented, the timeline keeps its placeholder.
+    Document newer; newer.extent = {2, 2};
+    newer.assets.emplace_back(LinkedCanvasAsset{.id="linked"});
+    newer.assets.emplace_back(FillLayerContent{.id="fill",.extent={2,2}});
+    newer.assets.emplace_back(AdjustmentLayerContent{.id="adjust",.extent={2,2}});
+    for (const auto* id : {"linked", "fill", "adjust"}) {
+        Layer item=StaticBitmapLayer{{std::string(id)+"-layer",id},StaticSource{id}};
+        check(!layer_preview_key(newer,item,0) && !render_layer_preview(newer,item,0),
+              "an unsupported asset must retain its placeholder");
+    }
+#endif
     std::cout << "LAYER_PREVIEW_OK\n";
     return 0;
 } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
