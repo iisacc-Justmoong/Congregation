@@ -38,6 +38,62 @@ const RasterAsset& mask(const Artwork& art, const std::string& layer_id) {
     return *result;
 }
 
+// Explicit Photoshop-style mask commands must preserve soft selections and
+// remain separate from the existing adaptive timeline-button behavior.
+void explicit_mask_commands(const std::filesystem::path& root) {
+    const auto selection = [] {
+        RasterMask result{{32, 32}, std::vector<std::uint8_t>(32 * 32, 0)};
+        result.alpha[2 * 32 + 2] = 128; result.alpha[2 * 32 + 3] = 255;
+        return result;
+    };
+    struct Case { LayerMaskInitialization mode; unsigned unselected, soft, selected; double outside; };
+    constexpr Case cases[]{
+        {LayerMaskInitialization::reveal_all, 255, 255, 255, 1},
+        {LayerMaskInitialization::hide_all, 0, 0, 0, 0},
+        {LayerMaskInitialization::reveal_selection, 0, 128, 255, 0},
+        {LayerMaskInitialization::hide_selection, 255, 127, 0, 1},
+    };
+    for (const auto& item : cases) {
+        Artwork art(root); make_layers(art);
+        require(art.apply_selection_mask(selection()), "cannot prepare mask selection");
+        const auto before = art.snapshot();
+        require(art.create_layer_mask(0, item.mode), "explicit mask creation failed: " + art.error());
+        const auto after = art.snapshot();
+        const auto* layer = findLayer(art.document(), "top");
+        const auto& descriptor = *layerProperties(*layer).appearance.rasterMask;
+        const auto& pixels = mask(art, "top").pixels.pixels;
+        require((pixels[0] & 255U) == item.unselected &&
+                (pixels[2 * 32 + 2] & 255U) == item.soft &&
+                (pixels[2 * 32 + 3] & 255U) == item.selected &&
+                descriptor.outsideCoverage == item.outside,
+                "mask command did not honor its selection and outside coverage");
+        const auto revision = art.revision();
+        require(!art.create_layer_mask(0, item.mode) && art.snapshot() == after && art.revision() == revision,
+                "creating a second mask replaced the original");
+        require(art.undo() && art.snapshot() == before && art.redo() && art.snapshot() == after,
+                "explicit mask creation was not one reversible edit");
+        require(art.set_layer_mask_enabled(false), "cannot disable mask");
+        const auto disabled = art.snapshot();
+        const auto disabled_revision = art.revision();
+        require(!layerProperties(*findLayer(art.document(), "top")).appearance.rasterMask->enabled &&
+                art.set_layer_mask_enabled(false) && art.revision() == disabled_revision &&
+                art.snapshot() == disabled, "disabling a mask was not idempotent");
+        require(art.undo() && art.snapshot() == after && art.redo() && art.snapshot() == disabled,
+                "mask enable state was not reversible");
+        require(art.set_layer_mask_enabled(true) && art.remove_layer_mask() &&
+                !layerProperties(*findLayer(art.document(), "top")).appearance.rasterMask,
+                "mask could not be reenabled and deleted");
+        require(art.undo() && layerProperties(*findLayer(art.document(), "top")).appearance.rasterMask,
+                "deleting a mask was not reversible");
+    }
+    Artwork empty(root); make_layers(empty);
+    const auto unchanged = empty.snapshot(); const auto revision = empty.revision();
+    require(!empty.create_layer_mask(0, LayerMaskInitialization::reveal_selection) &&
+            !empty.create_layer_mask(0, LayerMaskInitialization::hide_selection) &&
+            empty.snapshot() == unchanged && empty.revision() == revision,
+            "selection-based mask was created without a selection");
+}
+
 // A small dark stroke must be one independently undoable mask edit.
 void paint_dark_mask(Artwork& art, double y = 8) {
     BitmapBrush brush; brush.argb = 0xff000000U; brush.size = 8; brush.hardness = 1;
@@ -50,6 +106,7 @@ int main(int argc, char** argv) try {
     require(argc == 2, "test resource directory required");
     iiFileProvider::native::TemporaryDirectory temporary(argv[1]);
     require(temporary.isValid(), "cannot create isolated test resources");
+    explicit_mask_commands(temporary.path());
 
     Artwork clipping(temporary.path()); make_layers(clipping);
     const auto initial = clipping.snapshot();

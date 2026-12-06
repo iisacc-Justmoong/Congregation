@@ -3,6 +3,7 @@
 #include "Shared/ScopedWidgetMount.h"
 #include "Document/DocumentChange.h"
 #include <filesystem>
+#include <vector>
 namespace iiSharedCanvas
 {
 struct Document;
@@ -29,6 +30,11 @@ class MainWindow final
     void refresh_frame(const iiSharedCanvas::Document&, int frame);
     void apply_document_change(const iiSharedCanvas::Document&, const std::string&, const DocumentChange&);
     void select_layer(const std::string& selected);
+    // Forward the complete session selection to the mounted workspace.
+    // The caller owns the input; the workspace retains its own copy.
+    void select_layers(const std::string& selected, std::vector<std::string> ids);
+    // Forward a rename request only while the workspace remains mounted.
+    bool begin_layer_rename();
 
   private:
     ii::gui::WidgetMount mount_;

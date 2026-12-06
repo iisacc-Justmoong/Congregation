@@ -113,4 +113,12 @@ void MainWindow::select_layer(const std::string &selected)
 {
     if (workspace_) workspace_->select_layer(selected);
 }
+void MainWindow::select_layers(const std::string& selected, std::vector<std::string> ids)
+{
+    if (workspace_) workspace_->select_layers(selected, std::move(ids));
+}
+bool MainWindow::begin_layer_rename()
+{
+    return workspace_ && workspace_->begin_layer_rename();
+}
 } // namespace congregation::native

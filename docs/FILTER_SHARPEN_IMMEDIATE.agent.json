@@ -1,0 +1,91 @@
+{
+  "format": "iisacc.agent-document",
+  "schema_version": 1,
+  "document_id": "urn:iisacc:document:727a9fef30bd8bc6b642fde7f7fea1d5dd95df75e65cafa84a946eab5e40b715",
+  "project": {
+    "id": "urn:iisacc:project:Product%2FCongregation",
+    "name": "Congregation",
+    "root": "Product/Congregation",
+    "kind": "application"
+  },
+  "source": {
+    "path": "docs/FILTER_SHARPEN_IMMEDIATE.md",
+    "sha256": "cca82c77d8d954a08832b4d719646b7e273c32c2772892441baeaa6931d14589",
+    "bytes": 2450,
+    "line_count": 9,
+    "encoding": "utf-8",
+    "language": "ko"
+  },
+  "document": {
+    "title": "즉시 적용 선명하게 필터 계약",
+    "role": "guide",
+    "authority": "markdown_source"
+  },
+  "blocks": [
+    {
+      "id": "b000001",
+      "kind": "heading",
+      "start_line": 1,
+      "end_line": 1,
+      "raw": "# 즉시 적용 선명하게 필터 계약\n",
+      "level": 1,
+      "title": "즉시 적용 선명하게 필터 계약"
+    },
+    {
+      "id": "b000002",
+      "kind": "blank",
+      "start_line": 2,
+      "end_line": 2,
+      "raw": "\n"
+    },
+    {
+      "id": "b000003",
+      "kind": "paragraph",
+      "start_line": 3,
+      "end_line": 3,
+      "raw": "상태: `Filter > Sharpen > Sharpen`, `Sharpen More`, `Sharpen Edges`를 데스크톱 메뉴와 독립 에이전트에 연결했다. 세 명령은 상세 조절 화면을 열지 않는 즉시 적용 항목이며, 미리보기와 여러 설정을 요구하는 Smart Sharpen 및 Unsharp Mask는 [보류 목록](GLOBAL_MENU_UI_DEFERRALS.md)에 남긴다. [Adobe의 필터 설명](https://helpx.adobe.com/ro/photoshop/using/filter-effects-reference.html)을 기준으로 한다.\n"
+    },
+    {
+      "id": "b000004",
+      "kind": "blank",
+      "start_line": 4,
+      "end_line": 4,
+      "raw": "\n"
+    },
+    {
+      "id": "b000005",
+      "kind": "paragraph",
+      "start_line": 5,
+      "end_line": 5,
+      "raw": "각 명령은 현재 프레임의 선택 레이어를 처리하며 활성 픽셀 선택이 있으면 그 범위에만 결과를 적용한다. 이웃 픽셀은 필터 계산에 사용할 수 있지만 선택 밖의 원본 결과는 변경하지 않는다. 부분 선택은 기존 값과 결과를 선택 범위의 불투명도로 결합한다. 원본 알파와 완전 투명 픽셀은 보존하며, 바뀐 결과는 하나의 Undo/Redo 항목으로 기록한다. 결과가 동일하거나 작업이 실패하면 기존 문서·선택·Redo를 유지한다.\n"
+    },
+    {
+      "id": "b000006",
+      "kind": "blank",
+      "start_line": 6,
+      "end_line": 6,
+      "raw": "\n"
+    },
+    {
+      "id": "b000007",
+      "kind": "paragraph",
+      "start_line": 7,
+      "end_line": 7,
+      "raw": "계산은 iiGraphicAdjust의 `filterSharpen`, `sharpenMore`, `sharpenEdges`를 사용한다. 해당 SDK의 독립적인 기본 선명화 조리법을 따르며 Photoshop과 픽셀 단위 일치를 주장하지 않는다. 가시적인 정적 또는 동적 비트맵 레이어 한 개의 조밀한 래스터 프레임만 지원하고 여러 레이어 선택·잠긴 레이어·숨겨진 부모 그룹·레이어 마스크·유효하지 않은 프레임과 퇴화 변형은 거부한다. 활성 변형으로 픽셀 중심을 캔버스에 투영하여 선택 범위를 평가한다. 문서의 유효 크기를 별도의 작은 픽셀 한도로 줄이지 않는다. 필터는 경계 이웃을 포함한 고정 크기 타일로 계산하고 결과를 분리하여 할당·인코딩·이력 예산 실패 시 기존 상태를 보존한다. 타일 이음새와 문서 바깥 경계는 전체 프레임 계산과 같아야 한다. 지원하지 않는 데이터는 조용히 변환하거나 성공으로 표시하지 않는다.\n"
+    },
+    {
+      "id": "b000008",
+      "kind": "blank",
+      "start_line": 8,
+      "end_line": 8,
+      "raw": "\n"
+    },
+    {
+      "id": "b000009",
+      "kind": "paragraph",
+      "start_line": 9,
+      "end_line": 9,
+      "raw": "메뉴와 C++ API, 독립 에이전트, Python 및 MCP는 같은 프레임·선택·실패·이력 계약을 사용한다. 데스크톱 플랫폼별 빌드와 각 명령의 결과, 선택 경계, 투명도, 잠금, 실패 원자성 및 Undo/Redo를 자동 검증한다. 실제 OS 메뉴 조작은 별도로 검증하기 전까지 주장하지 않는다.\n"
+    }
+  ]
+}

@@ -217,6 +217,7 @@ ToolPanelBackend::ToolPanelBackend(std::shared_ptr<EditorBackend> value, bool ex
         rows_.emplace(std::string(spec.key),std::make_shared<ToolParameterRow>(editor,spec));
     pressure_row.set(row("pressure-opacity-enabled"));
     absolute_spacing_row.set(row("absolute-spacing"));
+    brush_blend_row.set(row("brush-blend-mode"));
     tool_lease_=selected_tool.observe([this, lifetime=std::weak_ptr(lifetime_)](const auto&,auto){
         if(lifetime.expired())return;
         (void)scroll_.set_scroll_offset(0);

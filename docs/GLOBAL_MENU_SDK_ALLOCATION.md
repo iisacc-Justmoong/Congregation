@@ -2,17 +2,19 @@
 
 기준일: 2026-11-25. [글로벌 메뉴 정의](../App/Application/AppMenu.h)의 현재 작업 트리와 관련 SDK 소스를 정적으로 검토한 배정 제안이다. 앱을 실행하여 메뉴를 조작한 결과는 아니며, 설치된 빌드와 현재 작업 트리는 다를 수 있다.
 
-상세한 대화상자·작업 공간·조작 화면이 필요해 이번 목표에서 제외한 명령은 [별도 보류 목록](GLOBAL_MENU_UI_DEFERRALS.md)을 따른다. 아래 배정은 각 명령의 소유 책임을 설명하며, 보류 항목을 이번 목표에 다시 포함하지 않는다.
+상세한 대화상자·작업 공간·조작 화면이 필요해 이번 목표에서 제외한 명령은 [별도 보류 목록](GLOBAL_MENU_UI_DEFERRALS.md)을 따른다. 아래 배정은 각 명령의 소유 책임을 설명하며, 보류 항목을 이번 목표에 다시 포함하지 않는다. 현재 Edit 이력 정리, Image 자동 보정·Reveal All 및 Layer의 벡터 마스크·평탄화·병합·CSS·SVG 연결과 제한은 제품 런타임 문서 및 각 명령 계약을 따른다.
 
 2026-11-25 당시 메뉴 정의의 비활성 명령 162개와 빈 하위 메뉴 49개, 합계 211개를 각각 한 번씩 주 담당 모듈에 배정했다. 당시 기존 모듈에는 137개, 신규 제안 모듈에는 74개를 배정했다. Help의 `Help unavailable`은 기능이 아닌 상태 행이므로 211개에 포함하지 않고 별도로 기록한다. 메뉴 항목 뒤의 **†**는 당시 하위 명령 없이 `No commands available`만 있는 분류이다. 분류의 세부 기능은 아직 정의되지 않았으므로 해당 배정은 잠정적이다.
 
-기존 모듈에 배정했다는 것은 해당 모듈이 존재한다는 뜻이며, 그 명령의 API가 완성되었거나 Congregation에 연결되었다는 뜻은 아니다. 신규 모듈의 이름과 책임은 이번 배정을 위한 제안이며 실제 모듈을 생성하거나 구현한 것은 아니다.
+기존 모듈 배정은 당시 소스 존재를 뜻하며, 그 명령의 API나 Congregation 연결이 완성되었다는 뜻은 아니다. 신규 이름은 당시 책임 배정 제안이었으며 이후 소스 현황은 아래 별도 기록을 따른다.
 
 Sequence의 Zoom In·Zoom Out은 현재 Congregation의 타임라인 뷰모델과 기존 확대 슬라이더에 연결한다. 아래 `iiViewport` 배정은 향후 모듈 책임에 대한 제안이며 해당 SDK가 구현되었다는 뜻은 아니다.
 
 Edit의 Toggle Last State는 Congregation의 기존 문서·선택 이력과 iiSharedCanvas의 Quick Mask 이력을 사용한다. 이력 이동은 해당 세션의 상태만 전환하며 별도의 상세 조작 화면을 열지 않는다.
 
-View > Show > Grid는 기존 캔버스 뷰와 작업 공간 뷰모델을 사용한다. 메뉴와 도구 모음은 같은 표시 상태를 공유한다. 아래 `iiViewport`는 향후 담당 모듈의 제안이며 해당 SDK가 구현되었다는 뜻은 아니다.
+View > Show > Grid와 View > Extras는 기존 캔버스 뷰와 작업 공간 뷰모델을 사용한다. 격자 메뉴와 도구 모음은 같은 개별 표시 상태를 공유하며 Extras는 격자와 선택 경계의 전체 표시만 제어한다. 아래 `iiViewport`는 향후 담당 모듈의 제안이며 해당 SDK가 구현되었다는 뜻은 아니다.
+
+View > Fit Artboard on Screen은 iiSharedCanvas의 레이어 소속과 아트보드 경계를 현재 캔버스 뷰가 화면 좌표로 변환한다. 별도의 `iiViewport` SDK 구현을 뜻하지 않는다.
 
 주 담당 외에도 Congregation이 문서·선택·현재 프레임을 전달하고 명령, 변경 이력, LVUI 뷰모델, 파일 접근과 오류 처리를 연결한다. SDK 간 직접 참조를 새로 추가하지 않고 앱이 독립 인터페이스와 콜백을 조합한다. 파일 생성과 게시는 iiFileProvider를 사용한다. 이 원칙은 기존 구현의 모든 의존성 전환이 완료되었다는 주장이 아니다. [SDK 독립성 지침](../../../SDK/AGENT.md)
 
@@ -209,14 +211,14 @@ View > Show > Grid는 기존 캔버스 뷰와 작업 공간 뷰모델을 사용�
 
 ## 2. 신규 제안 모듈에 배정한 기능
 
-아래는 기존 작업 공간에서 해당 이름의 모듈을 확인하지 못해 새로 제안한 책임이다. 각 모듈이 독립 API를 제공하도록 설계하며, 실제 생성·구현·테스트·설치는 아직 이루어지지 않았다.
+아래는 2026-11-25 작업 공간에서 해당 이름의 모듈을 확인하지 못해 새로 제안한 책임이다. 현재 소스와 설치·검증 상태는 날짜가 붙은 후속 기록을 따른다.
 
 2026-12-03 현재 위 문장은 2026-11-25의 배정 당시 상태이다. 이후
 `iiCommandRegistry`와 `iiDocumentSession` 소스가 추가되었다. Congregation의 Rulers
 메뉴와 단축키는 앱이 소유한 같은 명령 ID와 편집기 대상을 명령 레지스트리로
 해결한다. 문서 세션의 Close All,
-Close Others, Save a Copy, Revert는 독립 SDK 계약으로 구현되었으며, 이 앱의 해당
-메뉴와 실제 저장·대화상자에는 아직 연결하지 않았다.
+Close Others, Save a Copy, Revert는 독립 SDK 계약으로 구현되었다. 앱의 Revert는
+기존 Artwork 경로로 연결되었고 Save a Copy는 `.iisc`와 지원되는 래스터·PSD 사본을 앱 메뉴와 에이전트에 연결했다. 나머지 세션 명령은 계속 구현해야 한다.
 
 같은 날 `Select > All / Reselect`와 `View > 100% / 200%`는 기존 캔버스 선택·배율
 경로에 연결했다. Reselect의 이전 선택은 문서 수명과 캔버스 경계에 묶고 희소 마스크를
@@ -385,10 +387,78 @@ LVUI 메뉴를 표시한다. 이 연결은 나머지 미구현 명령이나 새�
 ## 관련 근거와 확인 범위
 
 - [Congregation 글로벌 메뉴 표시 계약](GlobalApplicationToolbar.md)
-- [iiSharedCanvas의 영상 편집 타임라인](../../../SDK/iiSharedCanvas/README.md): 모델은 시퀀스 렌더러나 오디오 믹서가 아니며, 해당 `TimelineProject`의 `.iisc` 영속화도 별도이다.
+- [iiSharedCanvas의 영상 편집 타임라인](../../../SDK/iiSharedCanvas/README.md): `TimelineProject`와 문서 소유 미디어는 `.iisc`에 저장할 수 있다. 모델은 시퀀스 렌더러나 오디오 믹서가 아니다.
 - [iiGraphicAdjust의 필터·변형 범위](../../../SDK/iiGraphicAdjust/README.md): 기존 계산 기반의 재사용 가능 범위를 확인한다.
 - [iiVisualCodec의 구성요소](../../../SDK/iiVisualCodec/README.md): Image, Video, Vision, OpenCV, Geometry, Asset3D, CAD 등의 분리를 확인한다.
 - [iiColorManager의 현재 색상 관리 범위](../../../SDK/iiColorManager/README.md): 임의 문서·ICC 프로파일 변환 전체가 이미 지원된다고 전제하지 않는다.
 - [iiPaintEngine 브러시 구성요소](../../../SDK/iiPaintEngine/README.md): `iiBrushTools`는 별도 신규 모듈 대신 `iiPaintEngine::BrushTools`와 기존 호환 패키지를 기준으로 한다.
-- [레이어 마스크 작업 계약](MASK_WORKFLOW.md): Layer > Layer Mask 하위 메뉴는 비어 있지만 타임라인에는 별도 마스크 경로가 있다.
+- [레이어 마스크 작업 계약](MASK_WORKFLOW.md): Layer > Layer Mask의 마스크 생성·적용·삭제·활성화는 제품 메뉴에 연결되어 있다.
 - 생성형 기능은 폐기된 ONNX 및 ONNX Runtime을 다시 도입하지 않고 지원 중인 백엔드와 명시적으로 제공된 모델을 사용하도록 설계한다.
+
+2026-12-04 현재 당시 별표로 제안된 모듈 중 `ii3DPrinting`, `ii3DRender`, `ii3DScene`, `iiAudioProcessing`, `iiAutomation`, `iiCommandRegistry`, `iiDocumentSession`, `iiDocumentVariables`, `iiPresetManager`, `iiPrint`, `iiSpeechRecognition`, `iiTextServices`, `iiTimelineRender`의 SDK 소스와 CMake 프로젝트가 존재한다. `iiHelp`, `iiMeshProcessing`, `iiViewport`는 같은 위치에서 프로젝트를 확인하지 못했다. 소스의 존재만으로 설치, 플랫폼별 검증 또는 Congregation 메뉴 연결을 뜻하지 않는다.
+
+`Select > Isolate Layers`는 선택된 모든 시각 레이어를 목록에 표시한다. Shift 및 Control/Command로 여러 시각 행을 선택할 수 있으며 그룹 자체 선택은 아직 지원하지 않는다.
+
+`Select > Deselect Layers`는 선택 집합과 활성 레이어 및 마스크 편집 대상을 해제한다. 문서나 픽셀 선택은 변경하지 않는다.
+
+`Select > Find Layers`의 데스크톱 이름 검색은 `iiTextServices`와 타임라인 목록 투영을 사용한다. 색상·종류·효과 등의 다른 검색 조건은 구현하지 않았다.
+
+`View > Show > Selection Edges`는 기존 캔버스 선택 오버레이와 창별 표시 상태를 사용하며 선택 마스크와 문서 이력을 바꾸지 않는다.
+
+`Select > All Layers`의 선택 집합은 문서 세션 상태이고, 일괄 정렬·이동·병합은 `iiSharedCanvas`의 문서 편집과 트랜잭션 검증을 사용한다. 지원하지 않는 다중 대상 명령은 거부한다.
+
+Congregation의 고정 `Edit > Transform`은 앱의 순수 경계 계획과 `iiSharedCanvas` 문서 트랜잭션을 사용한다. 픽셀 선택·마스크 및 상세 조작 변형의 미완료 범위는 제품 계약에 별도로 기록한다.
+
+`View > Flip Horizontal`의 현재 창별 뷰 상태, 캔버스 렌더·입력 연결과 독립 에이전트 상태는 Congregation에서 구현했다. 별도 `iiViewport` 모듈은 제안된 배정이며 이를 이미 구현된 SDK로 간주하지 않는다.
+
+`File > Open Recent`는 최근에 성공적으로 연 파일을 순서가 있는 하위 메뉴에 표시한다. 기존 문서는 미저장 내용을 보존해 활성화하고 새 파일은 독립 세션으로 연다. 최근 목록의 저장·복구와 누락 파일·열기 실패는 명시적으로 처리한다. [Adobe의 최근 파일 열기](https://helpx.adobe.com/photoshop/desktop/create-open-import-images/import-files/open-and-import-files-in-photoshop.html).
+
+`Layer > Layer Mask > Apply`는 현재 Congregation의 문서 편집 경계와 메뉴·독립 에이전트에 연결됐다. 범용 마스크 변환과 애니메이션·페더 등은 여전히 구현해야 할 iiSharedCanvas 협력 범위로 남아 있다.
+
+`View > Pixel Aspect Ratio`와 `Pixel Aspect Ratio Correction`의 계약: 미리 정의된 비율을 선택하면 문서의 양의 유리수 픽셀 종횡비만 실행 취소 가능한 문서 변경으로 기록하며 원본 픽셀은 재배열하지 않는다. 보정 전환은 창별 표시 상태로서 가로 표시 배율, 입력의 역변환, 맞춤·줌·반전과 오버레이를 함께 적용하고 문서나 이력을 변경하지 않는다. 비정방 픽셀 문서의 초기 보정은 켠다. 사용자 정의와 삭제는 단순 입력·선택이므로 범위에 포함한다. Congregation에 기본 프리셋, 표시 보정, 메뉴와 독립 에이전트 경로를 연결했으며 사용자 정의·삭제·초기화도 연결했으며 자석 올가미의 두 축 보정은 남아 있다. iiSharedCanvas는 비율 메타데이터와 표시 크기 계산을 제공한다. [Adobe 비디오 픽셀 비율](https://helpx.adobe.com/photoshop/desktop/add-video-and-animation/create-animation-frames/create-images-for-videos.html).
+
+`Layer > Layer Mask > From Transparency`의 정적 비트맵 경로는 Congregation의 문서 편집·메뉴 및 독립 에이전트에 구현했다. 범용 애니메이션 및 효과가 있는 레이어의 변환은 계속 남아 있다.
+
+픽셀 종횡비의 기본 프리셋 명세는 Square `1/1`, D1/DV NTSC `10/11`, D1/DV PAL `768/702`, D1/DV NTSC Widescreen `40/33`, HDV `4/3`, D1/DV PAL Widescreen `1024/702`, Anamorphic `2/1`, DVCPRO HD 1080 `3/2`이다. 메뉴 표시 소수는 반올림하되 문서에는 정확한 유리수를 저장한다. 동등한 기약·비기약 분수는 같은 메뉴 선택으로 판정한다. [Adobe Premiere SDK의 방송 비율 명세](https://ioconsolerykerprodcdn.azureedge.net/static/installers/pr/plugin_sdk/cc_2019/doc/Premiere_SDK_Guide.pdf#page=61)를 참고한다. 프리셋 초기화는 비율 메타데이터를 수정하지 않고 기본 목록 복구 및 사용자 프리셋 보존·제거 선택을 다룬다. 이 문단은 계약이며 현재 제품 메뉴의 구현 완료를 뜻하지 않는다.
+
+`Layer > Link Layers`와 `Select Linked Layers`는 시각 레이어의 문서 저장 연결, 전이적 선택, 이동과 고정 회전·반전을 지원한다. 연결 편집은 실행 취소할 수 있으며 그룹 자체 연결과 다중 대상 대화형 크기·회전은 아직 미구현이다. 상세 계약은 [레이어 연결](LAYER_LINK_COMMANDS.md)을 따른다. [Adobe의 연결 및 선택 계약](https://helpx.adobe.com/photoshop/desktop/create-manage-layers/transform-manipulate-layers/link-and-unlink-layers.html).
+
+`Layer > Align`의 여섯 방향과 `Distribute`의 여덟 방향은 iiSharedCanvas 계산을 재사용해 정적 비트맵 및 단순 배경에 연결됐다. 그룹·마스크의 가시 경계·효과·애니메이션과 연결 관계의 모든 경우는 남아 있다. [제품 계약](LAYER_ALIGNMENT.md)은 지원 범위와 검증을 구분한다.
+
+2026-12-04 즉시 적용 가능한 선명하게 세 종류와 기본 Blur·Noise·Pixelate·Stylize·Video 필터 일부를 iiGraphicAdjust 계산과 iiSharedCanvas 이력에 연결했다. 지원되는 명령과 데이터 제약은 [필터 계약](FILTER_IMMEDIATE.md)을 따른다.
+
+2026-12-04 선택 레이어와 그룹의 JPG 빠른 내보내기를 렌더링, 파일 제공자 및 iiSharedCanvas의 이미지 인코딩에 연결했다. 지원 범위와 손실은 [빠른 내보내기 계약](LAYER_QUICK_EXPORT_JPG.md)에 기록한다.
+
+2026-12-05 `iiDocumentSession` 0.1.1과 iiSharedCanvas·iiFileProvider를 사용해 데스크톱의 형식 지정 열기, 최근 문서, 여러 문서 전환, 안전한 저장 및 일괄 닫기를 연결했다. SDK 책임 배정과 제품의 실제 지원 범위는 [문서 세션 계약](FILE_DOCUMENT_SESSIONS.md)을 따른다.
+
+`Image > Duplicate…`는 iiSharedCanvas의 문서 값과 프레임 렌더링, iiDocumentSession의 독립 문서 소유권을 조합한다. 실제 지원 범위와 병합 자원 제한은 [문서 세션 계약](FILE_DOCUMENT_SESSIONS.md)을 따른다.
+
+다중 문서 이력 정리는 iiDocumentSession과 각 문서 소유자가 담당하며 Clouds는 iiGraphicAdjust를 호출한다. 메뉴는 iiGUI가 공개한 한도와 이전 버전의 512항목 한도를 각각 존중한다.
+
+격자·문서 경계·다른 레이어 맞춤은 현재 Congregation의 순수 좌표 계산과 iiGUI 입력으로 연결한다. 안내선·슬라이스 대상과 별도 `iiViewport` 모듈 구현은 남아 있다. [맞춤 계약](VIEW_SNAP.md)을 따른다.
+
+`File > Print One Copy`는 현재 iiPrint의 배치와 iiSharedCanvas 문서 사본, iiColorManager의 CUPS 프로파일 검증 및 iiGUI 메뉴를 Congregation 플랫폼 어댑터가 조합한다. `Print…`와 `Trap…`의 상세 조작 기능을 구현했다는 뜻은 아니다. [인쇄 계약](FILE_PRINT_ONE_COPY.md)을 따른다.
+
+`View > Snap To > Layers`는 iiSharedCanvas의 레이어·프레임·그룹 데이터와 투명 경계 검사를 사용하며 창별 설정과 끌기 결과는 Congregation이 조정한다. 가시 콘텐츠의 지원 제한과 독립 에이전트 경계는 [맞춤 계약](VIEW_SNAP.md)을 따른다.
+
+`Edit > Define Brush Preset…`은 iiSharedCanvas의 선택·합성, iiPaintEngine의 브러시 캡처·직렬화, iiPresetManager의 식별·충돌 계약을 사용한다. 저장·목록과 사용자 작업 흐름은 Congregation이 소유한다.
+
+`Edit > Purge > Undo`는 현재 앱의 공유 문서 이력 저장소와 확인 경로에 연결되어 있다. iiResource에는 선택된 임시 자원만 계획·검증하는 별도 계산이 추가됐으나 앱의 전체 자원 등록과 Clipboard·Video Cache·All 연결은 아직 구현되지 않았다.
+
+`Edit > Define Pattern…`은 iiSharedCanvas 합성 결과를 iiPresetManager 기반의 앱 소유 저장소에 보존하고, 저장된 타일을 선택해 반복 래스터 레이어로 적용한다. 자세한 범위와 검증은 [패턴 계약](EDIT_DEFINE_PATTERN.md)을 따른다.
+
+`Select > Subject`와 `Select > Sky`는 iiSharedCanvas의 현재 프레임과 iiVisualCodec의 로컬 의미 분할을 사용한다. 모델, 실행 예산 및 검증 범위는 [선택 계약](SELECT_SUBJECT_SKY.md)을 따른다.
+
+`View > Snap To > All`은 현재 구현된 격자·문서 경계·레이어만 선택한다. 안내선과 슬라이스는 아직 구현되지 않았다. [맞춤 계약](VIEW_SNAP.md)을 따른다.
+
+`Edit > Define Custom Shape…`은 iiPresetManager와 iiSharedCanvas의 독립적인 벡터 페이로드를 사용해 경로를 보존한다. 저장·적용과 제한은 [사용자 도형 계약](EDIT_DEFINE_CUSTOM_SHAPE.md)을 따른다.
+
+도형·영상·벡터 마스크 래스터화와 객체 그룹 마스크는 iiSharedCanvas를 사용한다. 객체 분할은 iiVisualCodec, Defringe와 색상 보정은 iiGraphicAdjust, 클립보드 및 캐시 정리는 각 소유자의 자원을 사용한다.
+
+Equalize의 선택 가중 히스토그램은 iiGraphicAdjust를 사용하고 문서 편집과 이력은 iiSharedCanvas를 사용한다.
+
+일반 레이어의 스타일 복사·붙여넣기·지우기는 iiSharedCanvas의 효과·혼합값과 문서 이력을 사용한다. 그룹 자체의 스타일 속성은 추가 구현이 필요하다.
+
+Combine Shapes는 iiSharedCanvas ShapeCombinationPlan과 문서 이력으로 벡터 불리언 식을 보존한다. 복잡한 레이어 관계와 실제 경로 평탄화는 별도 구현이 필요하다.
+
+Video Layers의 빈 레이어와 프레임 편집은 iiSharedCanvas의 유한·청크 동적 래스터, 타임라인, 자산 참조 및 문서 이력을 사용한다. 비디오는 iiVisualCodec::Video로 디코딩하고 비디오 자산에 기록하며, 이미지 시퀀스는 iiFileProvider와 iiSharedCanvas 이미지 디코더를 통해 독립 래스터 자산과 키프레임으로 기록한다.

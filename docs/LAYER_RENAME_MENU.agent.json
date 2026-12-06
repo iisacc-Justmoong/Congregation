@@ -1,0 +1,77 @@
+{
+  "format": "iisacc.agent-document",
+  "schema_version": 1,
+  "document_id": "urn:iisacc:document:908618872ed46cdf14dce0cf9217a990fdde5cacfdd0ae3d0482a141b5d13285",
+  "project": {
+    "id": "urn:iisacc:project:Product%2FCongregation",
+    "name": "Congregation",
+    "root": "Product/Congregation",
+    "kind": "application"
+  },
+  "source": {
+    "path": "docs/LAYER_RENAME_MENU.md",
+    "sha256": "7216abc6e725697c3303c2550ca3568dda850311b4f9f37ea56f0c843dd87ccb",
+    "bytes": 1279,
+    "line_count": 7,
+    "encoding": "utf-8",
+    "language": "ko"
+  },
+  "document": {
+    "title": "Layer > Rename Layer 계약",
+    "role": "guide",
+    "authority": "markdown_source"
+  },
+  "blocks": [
+    {
+      "id": "b000001",
+      "kind": "heading",
+      "start_line": 1,
+      "end_line": 1,
+      "raw": "# Layer > Rename Layer 계약\n",
+      "level": 1,
+      "title": "Layer > Rename Layer 계약"
+    },
+    {
+      "id": "b000002",
+      "kind": "blank",
+      "start_line": 2,
+      "end_line": 2,
+      "raw": "\n"
+    },
+    {
+      "id": "b000003",
+      "kind": "paragraph",
+      "start_line": 3,
+      "end_line": 3,
+      "raw": "상태: 구현 및 헤드리스 자동 검사 완료. 이 명령은 현재 선택한 레이어의 짧은 이름을 기존 타임라인 이름 편집 경로에서 변경한다. 자세한 스타일이나 속성 대화상자를 요구하지 않는다. Photoshop의 레이어 이름 편집과 같이 현재 이름을 편집 가능한 상태로 제시하며 [Adobe 문서](https://helpx.adobe.com/photoshop/using/layers.html)를 참고한다.\n"
+    },
+    {
+      "id": "b000004",
+      "kind": "blank",
+      "start_line": 4,
+      "end_line": 4,
+      "raw": "\n"
+    },
+    {
+      "id": "b000005",
+      "kind": "paragraph",
+      "start_line": 5,
+      "end_line": 5,
+      "raw": "레이어가 없거나 편집 중인 Quick Mask·캔버스 제스처가 있으면 변경하지 않는다. 텍스트 입력이 이미 포커스를 소유하면 메뉴가 그 입력을 가로채지 않는다. 이름을 확정하기 전에는 문서와 이력을 바꾸지 않고, 확정한 이름은 기존 레이어 이름 변경과 동일한 단일 Undo·Redo 항목을 사용한다. 현재 구현에서 이름 입력은 기존 타임라인의 한 필드 팝오버를 재사용한다.\n"
+    },
+    {
+      "id": "b000006",
+      "kind": "blank",
+      "start_line": 6,
+      "end_line": 6,
+      "raw": "\n"
+    },
+    {
+      "id": "b000007",
+      "kind": "paragraph",
+      "start_line": 7,
+      "end_line": 7,
+      "raw": "독립 C++ 에이전트 및 줄 기반 CLI, Python, MCP는 레이어 ID와 새 이름을 명시적으로 받으며 GUI 입력을 호출하지 않는다. 빈 이름, 존재하지 않는 레이어 또는 문서 편집 실패 시 변경하지 않는다. 원본 파일은 별도 저장 명령 전까지 변경하지 않는다.\n"
+    }
+  ]
+}

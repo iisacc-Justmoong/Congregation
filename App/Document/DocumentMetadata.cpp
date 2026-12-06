@@ -139,7 +139,7 @@ Object psd_layer(const Object& o, int width, int height, int index, bool backgro
             {"height", Value(bottom - top)},
             {"blendModeKey", Value(background ? "norm" : blend(o))},
             {"opacity", Value(background ? 255 : static_cast<int>(alpha))},
-            {"visible", Value(background || boolean(field(o, "visible"), true))},
+            {"visible", Value(background || ii::network::wire::boolean(field(o, "visible"), true))},
             {"payload", Value(std::move(payload))}};
 }
 Object psd_manifest(int width, int height, Array layers)
@@ -188,16 +188,16 @@ std::string xmp_text(std::string_view bytes, std::string_view name)
 Array member_profiles(const Array& collaborators, std::string name, std::string image, bool host)
 {
     for (const auto& p : collaborators)
-        if (boolean(field(p, "isMe")) && boolean(field(p, "isHost")))
+        if (ii::network::wire::boolean(field(p, "isMe")) && ii::network::wire::boolean(field(p, "isHost")))
             host = true;
     Array hosts, others;
     bool remote = false;
     for (std::size_t i = 0; i < collaborators.size(); ++i)
     {
         auto p = object(collaborators[i]);
-        if (boolean(field(p, "isMe")))
+        if (ii::network::wire::boolean(field(p, "isMe")))
             continue;
-        bool is_host = !host && !remote && boolean(field(p, "isHost"));
+        bool is_host = !host && !remote && ii::network::wire::boolean(field(p, "isHost"));
         remote |= is_host;
         auto n = trim(text(field(p, "profileName")));
         if (n.empty())
@@ -207,7 +207,7 @@ Array member_profiles(const Array& collaborators, std::string name, std::string 
         out.insert_or_assign("displayName", Value(display(n, is_host, false)));
         out.insert_or_assign("isHost", Value(is_host));
         out.insert_or_assign("isMe", Value(false));
-        out.insert_or_assign("removable", Value(!is_host && boolean(field(p, "removable"), true)));
+        out.insert_or_assign("removable", Value(!is_host && ii::network::wire::boolean(field(p, "removable"), true)));
         out.insert_or_assign("sourceIndex", Value(static_cast<int>(i)));
         out.insert_or_assign("sourceProfile", Value(std::move(p)));
         (is_host ? hosts : others).emplace_back(std::move(out));

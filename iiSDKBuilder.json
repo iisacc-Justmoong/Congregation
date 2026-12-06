@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "mode": "application",
+  "app": {
+    "name": "Congregation",
+    "source": ".",
+    "targets": [
+      "Congregation"
+    ],
+    "depends": [
+      "iiDocumentSession",
+      "iiPrint",
+      "iiColorManager",
+      "iiPresetManager"
+    ],
+    "cache": {
+      "CONGREGATION_BUILD_GUI": "ON",
+      "BUILD_TESTING": "ON"
+    }
+  },
+  "sdkRoot": "../../SDK",
+  "sdks": [
+    {
+      "name": "iiDocumentSession",
+      "source": "../../SDK/iiDocumentSession",
+      "depends": []
+    },
+    {
+      "name": "iiPrint",
+      "source": "../../SDK/iiPrint",
+      "depends": [],
+      "cache": {
+        "BUILD_SHARED_LIBS": "OFF",
+        "IIPRINT_BUILD_PYTHON": "OFF"
+      }
+    },
+    {
+      "name": "iiColorManager",
+      "source": "../../SDK/iiColorManager",
+      "depends": [],
+      "cache": {
+        "BUILD_SHARED_LIBS": "ON",
+        "IICOLORMANAGER_BUILD_PYTHON": "OFF"
+      }
+    },
+    {
+      "name": "iiPresetManager",
+      "source": "../../SDK/iiPresetManager",
+      "depends": [],
+      "cache": {
+        "BUILD_SHARED_LIBS": "OFF",
+        "IIPRESETMANAGER_BUILD_PYTHON": "OFF"
+      }
+    }
+  ],
+  "buildRoot": "build/iiSDKBuilder",
+  "configuration": "Release",
+  "jobs": 2,
+  "parallelKits": 1,
+  "timeoutSeconds": 14400
+}

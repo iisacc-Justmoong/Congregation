@@ -1,9 +1,13 @@
 #include "Artwork.h"
+#include "SelectionAffineTransform.h"
+#include "SelectionStoragePolicy.h"
 #include "Tools/StreamingBrush.h"
 #include "Tools/StrokeProfile.h"
 #include <Render/Compositor.h>
 #include "Shapes.h"
 #include "Document/LegacyCanvas.h"
+#include "Document/ImageSequencePlan.h"
+#include "Document/VideoExtensions.h"
 #if CONGREGATION_VIDEO_IMPORT
 #include "VideoDecoder.h"
 #endif
@@ -236,9 +240,9 @@ std::optional<std::uint32_t> uniformCanvasBackground(const Document& document,co
     const auto* source=resolveAssetAt(document,layer,frame);const auto* vector=source?std::get_if<VectorAsset>(source):nullptr;
     if(!vector || vector->viewport!=document.extent || vector->paths.size()!=1)return std::nullopt;
     const auto& path=vector->paths[0];if(!path.fill || (path.fill->argb>>24)!=255 || path.stroke || path.commands.size()!=5)return std::nullopt;
-    const auto* first=std::get_if<MoveTo>(&path.commands[0]);const auto* second=std::get_if<LineTo>(&path.commands[1]);
-    const auto* third=std::get_if<LineTo>(&path.commands[2]);const auto* fourth=std::get_if<LineTo>(&path.commands[3]);
-    if(!first || !second || !third || !fourth || !std::holds_alternative<ClosePath>(path.commands[4]))return std::nullopt;
+    const auto* first=std::get_if<iiSharedCanvas::MoveTo>(&path.commands[0]);const auto* second=std::get_if<iiSharedCanvas::LineTo>(&path.commands[1]);
+    const auto* third=std::get_if<iiSharedCanvas::LineTo>(&path.commands[2]);const auto* fourth=std::get_if<iiSharedCanvas::LineTo>(&path.commands[3]);
+    if(!first || !second || !third || !fourth || !std::holds_alternative<iiSharedCanvas::ClosePath>(path.commands[4]))return std::nullopt;
     const double w=document.extent.width,h=document.extent.height;
     if(first->point!=Point{0,0} || second->point!=Point{w,0} || third->point!=Point{w,h} || fourth->point!=Point{0,h})return std::nullopt;
     return path.fill->argb;
@@ -407,13 +411,21 @@ bool Artwork::has_selection() const noexcept { return bool(selection_); }
 const RasterMask* Artwork::selection_mask() const noexcept { return selection_ ? selection_->dense.get() : nullptr; }
 std::shared_ptr<const RasterMask> Artwork::selection_mask_handle() const noexcept { return selection_ ? selection_->dense : nullptr; }
 std::shared_ptr<const TiledMask> Artwork::tiled_selection_handle() const noexcept { return selection_ ? selection_->tiled : nullptr; }
+// Invalidate pending owner-thread confirmations before publishing a document
+// event; callback observers borrow the change only during this invocation.
 void Artwork::notify(const DocumentChange& change)
 {
+    reconcile_layer_selection();
+    ++history_generation_;
     if (document_changed) document_changed(change);
     if (changed) changed();
 }
+// Selection-only edits can change history without changing the file revision,
+// so they invalidate a pending confirmation before observers are called.
 void Artwork::notify_selection()
 {
+    reconcile_layer_selection();
+    ++history_generation_;
     if (document_changed) document_changed({DocumentChangeKind::selection, selected_});
     if (selection_changed) selection_changed();
 }
@@ -462,7 +474,8 @@ bool Artwork::prepare_event(DocumentChange& change, std::shared_ptr<const std::v
     change.timing = before.timeline.frameCount != draft_.timeline.frameCount ||
                     before.timeline.frameRate.numerator != draft_.timeline.frameRate.numerator ||
                     before.timeline.frameRate.denominator != draft_.timeline.frameRate.denominator;
-    change.geometry = canvasRegion(before) != canvasRegion(draft_) || !impact->artboards.empty();
+    change.geometry = canvasRegion(before) != canvasRegion(draft_) || !impact->artboards.empty() ||
+                      before.pixelAspectRatio != draft_.pixelAspectRatio;
     change.edit = std::move(bytes);
     change.impact = std::move(impact);
     if (document_prepared) document_prepared(change, before, draft_);
@@ -531,8 +544,10 @@ bool Artwork::replace(Document document)
     draft_ = *file_.document();
     recovery_ = next;
     source_.clear();
+    opened_source_.clear();
     creation_.reset();
     selected_ = draft_.layers.empty() ? "" : layerProperties(draft_.layers.back()).id;
+    multi_selected_layers_.clear(); multi_selection_anchor_.clear();
     mask_edit_layer_.clear();
     undo_.clear();
     redo_.clear();
@@ -591,8 +606,8 @@ bool Artwork::create(const CanvasDefinition& value)
     {
         VectorPath path;
         const double w = value.pixel_width, h = value.pixel_height;
-        path.commands = {MoveTo{{0, 0}}, LineTo{{w, 0}}, LineTo{{w, h}}, LineTo{{0, h}},
-                         ClosePath{}};
+        path.commands = {iiSharedCanvas::MoveTo{{0, 0}}, iiSharedCanvas::LineTo{{w, 0}}, iiSharedCanvas::LineTo{{w, h}}, iiSharedCanvas::LineTo{{0, h}},
+                         iiSharedCanvas::ClosePath{}};
         path.fill = SolidPaint{value.background == "Black" ? 0xff000000U : 0xffffffffU};
         document.assets.emplace_back(VectorAsset{"canvas.background", document.extent, {path}});
         document.layers.emplace_back(StaticVectorLayer{{"canvas.background.layer", "Background"},
@@ -613,8 +628,12 @@ bool Artwork::create(const CanvasDefinition& value)
 bool Artwork::open(const std::filesystem::path& path)
 {
     std::string prefix;
+    std::filesystem::path opened_source;
     try
     {
+        // Preserve the caller's resolved source identity even for imports that
+        // intentionally have no native Save association.
+        opened_source = std::filesystem::absolute(path);
         auto reader = iiFileProvider::native::File::openRead(path);
         prefix = reader->read(16);
     }
@@ -635,6 +654,7 @@ bool Artwork::open(const std::filesystem::path& path)
         if (!replace(std::move(doc)))
             return false;
         source_ = path;
+        opened_source_ = std::move(opened_source);
         return true;
     }
     const auto extension = lower(path.extension().string());
@@ -651,7 +671,9 @@ bool Artwork::open(const std::filesystem::path& path)
                 return fail(migrated.error());
             if (migrated->canvasMode == CanvasMode::Infinite)
                 return fail("Infinite canvas documents are no longer supported");
-            return replace(std::move(*migrated));
+            if (!replace(std::move(*migrated))) return false;
+            opened_source_ = std::move(opened_source);
+            return true;
         }
         catch (const std::exception& error)
         {
@@ -665,6 +687,7 @@ bool Artwork::open(const std::filesystem::path& path)
             return fail(decoded.result.message);
         if (!replace(std::move(decoded.document)))
             return false;
+        opened_source_ = std::move(opened_source);
         return true;
     }
     auto bitmap = importBitmap(path_text(path));
@@ -674,7 +697,9 @@ bool Artwork::open(const std::filesystem::path& path)
     doc.layers.emplace_back(StaticBitmapLayer{{"image-layer", path_text(path.filename())},
                                               StaticSource{bitmap.asset.id}});
     doc.assets.emplace_back(std::move(bitmap.asset));
-    return replace(std::move(doc));
+    if (!replace(std::move(doc))) return false;
+    opened_source_ = std::move(opened_source);
+    return true;
 }
 bool Artwork::recover(const std::filesystem::path& path)
 {
@@ -701,6 +726,88 @@ bool Artwork::save(const std::filesystem::path& path)
     catch (const std::exception& e)
     {
         return fail(e.what());
+    }
+}
+bool Artwork::save_checked(const std::filesystem::path& path, std::optional<std::string_view> expected)
+{
+    if (!file_.isOpen()) return fail("The working file is unavailable");
+    if (stroke_active()) return fail("Finish the current stroke before saving");
+    if (path.empty() || !path.is_absolute() || lower(path.extension().string()) != ".iisc")
+        return fail("Choose an absolute Congregation canvas path");
+    try {
+        auto destination = path;
+        if (society_temporary_) {
+            const auto authorized = society_temporary_->files.destination(path);
+            if (!authorized) return fail(authorized.error());
+            destination = *authorized;
+        }
+        std::error_code error;
+        const auto normalized = std::filesystem::weakly_canonical(destination, error);
+        if (error) return fail("Cannot resolve the save destination");
+        const auto working = std::filesystem::weakly_canonical(recovery_, error);
+        if (error || normalized == working) return fail("Choose a different path from the working file");
+        const auto destination_status = std::filesystem::symlink_status(destination, error);
+        if (error && error != std::errc::no_such_file_or_directory)
+            return fail("Cannot inspect the save destination");
+        if (!error && std::filesystem::exists(destination_status)) {
+            if (!std::filesystem::is_regular_file(destination_status) || std::filesystem::is_symlink(destination_status))
+                return fail("The save destination must be a regular file");
+            error.clear();
+            if (std::filesystem::equivalent(destination, recovery_, error) && !error)
+                return fail("The save destination aliases the working file");
+            if (error && error != std::errc::no_such_file_or_directory)
+                return fail("Cannot verify the save destination identity");
+        }
+        auto encoded = encodeIisc(draft_);
+        if (!encoded.ok()) return fail("Cannot encode the canonical document");
+        // Complete all potentially allocating source-path preparation before
+        // publication. Association changes only after the checked write.
+        auto next_source = destination;
+        auto next_society_saved_path = destination;
+        const std::string_view bytes(reinterpret_cast<const char*>(encoded.bytes.data()), encoded.bytes.size());
+        if (expected) iiFileProvider::native::File::update(destination, *expected, bytes);
+        else iiFileProvider::native::File::create(destination, bytes);
+        source_.swap(next_source);
+        if (society_temporary_) {
+            if (const auto saved = file_identity(destination)) {
+                society_temporary_->saved_path.swap(next_society_saved_path);
+                society_temporary_->saved_device = saved->device;
+                society_temporary_->saved_inode = saved->inode;
+                society_temporary_->saved_revision = file_.revision();
+            }
+        }
+        error_.clear();
+        return true;
+    } catch (const std::exception& error) {
+        return fail(error.what());
+    }
+}
+bool Artwork::revert_to_saved()
+{
+    if (stroke_active()) return fail("Finish the current stroke before reverting");
+    if (source_.empty()) return fail("Save the document before reverting");
+    const auto* before = file_.document();
+    if (!file_.isOpen() || !before) return fail("The working file is unavailable");
+    try {
+        Document saved;
+        const auto read = DocumentFile::readSnapshot(path_text(source_), saved);
+        if (!read.ok()) return fail(read.message.empty() ? "Cannot read the saved document" : read.message);
+        if (saved.canvasMode != CanvasMode::Finite) return fail("Infinite canvas documents are no longer supported");
+        auto edit = encodeIiscEdit(*before, saved);
+        if (!edit.ok()) return fail(edit.error.message);
+        IiscEditImpact impact;
+        if (const auto error = describeIiscEdit(edit.bytes, impact); error.code != IiscErrorCode::None)
+            return fail(error.message);
+        if (!impact.changed && before->formatVersion.major == saved.formatVersion.major &&
+            before->formatVersion.minor == saved.formatVersion.minor) {
+            error_.clear();
+            return true;
+        }
+        // The ordinary edit publisher validates the working revision, owns the
+        // inverse payload and selection transition, and commits atomically.
+        return receive_edit({reinterpret_cast<const char*>(edit.bytes.data()), edit.bytes.size()});
+    } catch (const std::bad_alloc&) {
+        return fail("Insufficient memory to restore the saved document");
     }
 }
 bool Artwork::save_in_society(const std::filesystem::path& path)
@@ -868,16 +975,79 @@ bool Artwork::replace_frame_chunked(DocumentEditor& editor, FrameIndex frame,
     return true;
 }
 
+// Reconcile session IDs after document publication. Deleted layers never
+// reappear through undo as an accidental continuation of an old selection.
+void Artwork::reconcile_layer_selection()
+{
+    if (multi_selection_anchor_ != selected_) {
+        multi_selected_layers_.clear(); multi_selection_anchor_.clear(); return;
+    }
+    std::erase_if(multi_selected_layers_, [&](const auto& id) { return !findLayer(draft_, id); });
+    if (multi_selected_layers_.size() <= 1) { multi_selected_layers_.clear(); multi_selection_anchor_.clear(); }
+}
+
+std::vector<std::string> Artwork::selected_layers() const
+{
+    std::vector<std::string> result;
+    if (!findLayer(draft_, selected_)) return result;
+    if (multi_selected_layers_.empty() || multi_selection_anchor_ != selected_) {
+        result.push_back(selected_); return result;
+    }
+    result.reserve(multi_selected_layers_.size());
+    for (const auto& item : draft_.layers) {
+        const auto& id = layerProperties(item).id;
+        if (std::ranges::find(multi_selected_layers_, id) != multi_selected_layers_.end()) result.push_back(id);
+    }
+    return result;
+}
+
+bool Artwork::select_all_layers()
+{
+    if (!file_.isOpen()) return fail("The working file is unavailable");
+    if (stroke_active()) return fail("Finish the current stroke before selecting layers");
+    try {
+        std::vector<std::string> next; next.reserve(draft_.layers.size());
+        for (const auto& item : draft_.layers) next.push_back(layerProperties(item).id);
+        auto active = findLayer(draft_, selected_) ? selected_ : next.empty() ? std::string{} : next.back();
+        auto anchor = active; // Complete allocations before publishing session state.
+        const bool different = selected_layers() != next || selected_ != active || !mask_edit_layer_.empty();
+        if (!different) { error_.clear(); return true; }
+        selected_.swap(active); mask_edit_layer_.clear();
+        if (next.size() > 1) { multi_selected_layers_.swap(next); multi_selection_anchor_.swap(anchor); }
+        else { multi_selected_layers_.clear(); multi_selection_anchor_.clear(); }
+        (void)bind(); error_.clear();
+        if (different) notify_selection();
+        return true;
+    } catch (const std::bad_alloc&) { return fail("Insufficient memory to select layers"); }
+}
+
 bool Artwork::select(std::string key)
 {
     if (stroke_active())
         cancel();
     if (!layer(draft_, key) && !findAudioTrack(draft_, key))
         return fail("Layer no longer exists");
-    const bool different = selected_ != key || !mask_edit_layer_.empty();
+    const bool different = selected_ != key || !mask_edit_layer_.empty() || selected_layers().size() > 1;
     selected_ = std::move(key);
+    multi_selected_layers_.clear(); multi_selection_anchor_.clear();
     mask_edit_layer_.clear();
     bind();
+    if (different) notify_selection();
+    return true;
+}
+
+// Clearing an edit target unbinds the raster editors but leaves their document
+// and history ownership unchanged. No external resource is accessed.
+bool Artwork::deselect_layers()
+{
+    if (!file_.isOpen()) return fail("The working file is unavailable");
+    if (stroke_active()) return fail("Finish the current stroke before deselecting layers");
+    const bool different = !selected_.empty() || !mask_edit_layer_.empty();
+    selected_.clear();
+    multi_selected_layers_.clear(); multi_selection_anchor_.clear();
+    mask_edit_layer_.clear();
+    (void)bind();
+    error_.clear();
     if (different) notify_selection();
     return true;
 }
@@ -899,8 +1069,9 @@ bool Artwork::select_layer_mask(std::string key)
         return fail("Select an artwork layer with a raster mask");
     const auto& mask = layerProperties(*item).appearance.rasterMask;
     if (!mask || !findRasterAsset(draft_, mask->assetId)) return fail("The layer has no raster mask");
-    const bool different = selected_ != key || mask_edit_layer_ != key;
+    const bool different = selected_ != key || mask_edit_layer_ != key || selected_layers().size() > 1;
     selected_ = key;
+    multi_selected_layers_.clear(); multi_selection_anchor_.clear();
     mask_edit_layer_ = std::move(key);
     if (!bind()) { mask_edit_layer_.clear(); return fail("Cannot bind the layer mask"); }
     error_.clear();
@@ -1268,7 +1439,9 @@ bool Artwork::apply_empty_layer_insertion(const EmptyLayerInsertion& record, boo
         const auto representation = bitmap ? LayerRepresentation::Bitmap : LayerRepresentation::Vector;
         if (record.frame_range)
             return apply(editor.insertDynamicLayer(std::move(properties), representation,
-                         {{record.frame_range->firstFrame, record.asset_id}}), "Cannot create animated layer");
+                         // The SDK's frame-zero owner is hidden outside the
+                         // layer's exposure; it does not move the playhead.
+                         {{0, record.asset_id}}), "Cannot create animated layer");
         return apply(editor.insertStaticLayer(std::move(properties), representation, record.asset_id), "Cannot create layer");
     }
     const auto* item = layer(draft_, record.layer_id);
@@ -1283,6 +1456,16 @@ bool Artwork::apply_empty_layer_insertion(const EmptyLayerInsertion& record, boo
 }
 
 bool Artwork::add_layer(NewLayerType type, std::string name)
+{
+    return add_layer_at(type, std::move(name), 0);
+}
+
+bool Artwork::add_blank_video_layer(iiSharedCanvas::FrameIndex frame, std::string name)
+{
+    return add_layer_at(NewLayerType::animated_raster, std::move(name), frame);
+}
+
+bool Artwork::add_layer_at(NewLayerType type, std::string name, iiSharedCanvas::FrameIndex start)
 {
     if (!file_.isOpen()) return fail("The working file is unavailable; reopen it to resolve the external change");
     if (stroke_active()) return fail("Finish the current stroke before creating a layer");
@@ -1304,6 +1487,13 @@ bool Artwork::add_layer(NewLayerType type, std::string name)
         if (type == NewLayerType::animated_raster || type == NewLayerType::animated_vector) {
             record->frame_range = iiSharedCanvas::defaultDynamicLayerTimelineRange(draft_.timeline.frameRate);
             if (!record->frame_range) return fail("Cannot represent a five-second layer at this frame rate");
+            // The document stores a frame count, so the last occupied frame
+            // must leave room for the exclusive end without unsigned wrap.
+            if (start >= draft_.timeline.frameCount ||
+                record->frame_range->lastFrame >= std::numeric_limits<iiSharedCanvas::FrameIndex>::max() - start)
+                return fail("The playhead or video duration is outside the document timeline");
+            record->frame_range->firstFrame = start;
+            record->frame_range->lastFrame += start;
         }
         if (type != NewLayerType::audio) {
             if (const auto* board = layer_artboard(draft_, previous)) {
@@ -1419,6 +1609,7 @@ bool Artwork::add_layer_from_file(NewLayerType type, const std::filesystem::path
 }
 bool Artwork::duplicate_layer()
 {
+    if (selected_layers().size() > 1) return fail("This command requires a single selected layer");
     cancel();
     auto* original = layer(draft_, selected_);
     if (!original)
@@ -1474,6 +1665,7 @@ bool Artwork::duplicate_layer()
 }
 bool Artwork::remove_layer()
 {
+    if (selected_layers().size() > 1) return fail("This command requires a single selected layer");
     auto key = selected_;
     if (findAudioTrack(draft_, key))
         return edit([&](DocumentEditor& editor) {
@@ -1510,14 +1702,30 @@ bool Artwork::remove_layer()
 }
 
 // Initialize mask coverage from the canvas selection in the layer's coordinates.
-bool Artwork::create_layer_mask(FrameIndex frame)
+bool Artwork::create_layer_mask(FrameIndex frame, LayerMaskInitialization initialization)
 {
+    if (selected_layers().size() > 1) return fail("This command requires a single selected layer");
     if (stroke_active()) return fail("Finish the current stroke before creating a mask");
     const auto* item = layer(draft_, selected_);
     if (!item || layerRole(*item) != LayerRole::Artwork)
         return fail("Select an artwork layer before creating a mask");
-    if (layerProperties(*item).appearance.rasterMask) return select_layer_mask(selected_);
+    if (initialization != LayerMaskInitialization::automatic &&
+        initialization != LayerMaskInitialization::reveal_all &&
+        initialization != LayerMaskInitialization::hide_all &&
+        initialization != LayerMaskInitialization::reveal_selection &&
+        initialization != LayerMaskInitialization::hide_selection)
+        return fail("Invalid layer mask initialization");
+    if (layerProperties(*item).appearance.rasterMask) {
+        if (initialization == LayerMaskInitialization::automatic) return select_layer_mask(selected_);
+        return fail("The selected layer already has a raster mask");
+    }
     if (frame >= draft_.timeline.frameCount) return fail("The current frame is outside the document timeline");
+    const bool use_selection = initialization == LayerMaskInitialization::reveal_selection ||
+        initialization == LayerMaskInitialization::hide_selection ||
+        (initialization == LayerMaskInitialization::automatic && selection_);
+    const bool inverted = initialization == LayerMaskInitialization::hide_all ||
+        initialization == LayerMaskInitialization::hide_selection;
+    if (use_selection && !selection_) return fail("Select pixels before creating a selection-based mask");
 
     const auto sampled = sampleLayerAt(draft_, *item, frame);
     const auto bounds = assetBoundsForCanvas(active_canvas_region(), sampled.transform);
@@ -1526,13 +1734,15 @@ bool Artwork::create_layer_mask(FrameIndex frame)
     if (count > history_budget_ / sizeof(std::uint32_t))
         return fail("Layer mask exceeds the working or undo budget");
     try {
-        auto pixels = makeRasterLayer(bounds->extent.width, bounds->extent.height, 0xffffffffU);
-        if (selection_) {
+        auto pixels = makeRasterLayer(bounds->extent.width, bounds->extent.height,
+                                      inverted ? 0xff000000U : 0xffffffffU);
+        if (use_selection) {
             for (int y = 0; y < pixels.height; ++y) for (int x = 0; x < pixels.width; ++x) {
                 const double lx = bounds->origin.x + x + .5, ly = bounds->origin.y + y + .5;
                 const double wx = sampled.transform.m11*lx + sampled.transform.m21*ly + sampled.transform.translationX;
                 const double wy = sampled.transform.m12*lx + sampled.transform.m22*ly + sampled.transform.translationY;
-                const auto value = std::uint32_t(selection_coverage(wx, wy));
+                const auto coverage = std::uint32_t(selection_coverage(wx, wy));
+                const auto value = inverted ? 255U - coverage : coverage;
                 pixels.pixels[std::size_t(y)*pixels.width+x] = 0xff000000U | (value<<16) | (value<<8) | value;
             }
         }
@@ -1540,7 +1750,7 @@ bool Artwork::create_layer_mask(FrameIndex frame)
         auto appearance = layerProperties(*item).appearance;
         iiSharedCanvas::LayerMask value;
         value.assetId = asset;
-        value.outsideCoverage = selection_ ? 0 : 1;
+        value.outsideCoverage = use_selection ? (inverted ? 1 : 0) : (inverted ? 0 : 1);
         value.transform.translationX = bounds->origin.x;
         value.transform.translationY = bounds->origin.y;
         appearance.rasterMask = std::move(value);
@@ -1554,9 +1764,28 @@ bool Artwork::create_layer_mask(FrameIndex frame)
     }
 }
 
+// Keep coverage pixels and mask ownership intact while changing whether the
+// renderer applies the mask. Existing document history owns the reversible edit.
+bool Artwork::set_layer_mask_enabled(bool enabled)
+{
+    if (selected_layers().size() > 1) return fail("This command requires a single selected layer");
+    if (stroke_active()) return fail("Finish the current stroke before changing a mask");
+    const auto* item = layer(draft_, selected_);
+    if (!item || !layerProperties(*item).appearance.rasterMask)
+        return fail("The selected layer has no raster mask");
+    const auto key = selected_;
+    auto appearance = layerProperties(*item).appearance;
+    if (appearance.rasterMask->enabled == enabled) { error_.clear(); return true; }
+    appearance.rasterMask->enabled = enabled;
+    return edit([&](DocumentEditor& editor) {
+        return editor.setLayerAppearance(key, std::move(appearance)).ok();
+    }, {DocumentChangeKind::properties, key});
+}
+
 // Remove the mask reference and discard its asset only when it is unshared.
 bool Artwork::remove_layer_mask()
 {
+    if (selected_layers().size() > 1) return fail("This command requires a single selected layer");
     if (stroke_active()) return fail("Finish the current stroke before removing a mask");
     const auto* item = layer(draft_, selected_);
     if (!item || !layerProperties(*item).appearance.rasterMask)
@@ -1583,6 +1812,7 @@ bool Artwork::toggle_clipping_mask()
 // Set clipping idempotently and publish the same undoable document change as the UI.
 bool Artwork::set_clipping_mask(bool enabled)
 {
+    if (selected_layers().size() > 1) return fail("Clipping requires a single selected layer");
     if (stroke_active()) return fail("Finish the current stroke before changing clipping");
     const auto* item = layer(draft_, selected_);
     if (!item || layerRole(*item) != LayerRole::Artwork)
@@ -1674,14 +1904,261 @@ bool Artwork::move(std::string key, std::string before)
             return e.moveLayer(key, index).ok();
         });
 }
+// Publish one validated, revision-bound order as a single Artwork history
+// entry. The temporary SDK history performs an atomic layer-only transaction
+// on our detached draft; Artwork alone publishes it to the working file.
+bool Artwork::apply_layer_order(std::span<const std::string> order, std::uint64_t expected_revision,
+                                std::string_view expected_selected_layer)
+{
+    if (!file_.isOpen()) return fail("The working file is unavailable");
+    if (stroke_active()) return fail("Finish the current stroke before arranging layers");
+    if (file_.revision() != expected_revision) return fail("The document changed before layer arrangement");
+    if (expected_selected_layer.empty() || selected_ != expected_selected_layer)
+        return fail("The selected layer changed before layer arrangement");
+    return edit([&](DocumentEditor&) {
+        DocumentHistory transaction(draft_);
+        const auto result = transaction.applyLayerOrder(order);
+        return result.ok();
+    });
+}
+
+// Render before mutating the draft, then publish the SDK transaction through
+// Artwork's file-bound history. The temporary frames and transaction are
+// owned by this call; no source file is written. A bounded all-frame request
+// prevents an animated or very large document from allocating without limit.
+bool Artwork::flatten_image()
+{
+    if (!file_.isOpen()) return fail("The working file is unavailable");
+    if (stroke_active()) return fail("Finish the current stroke before flattening");
+    if (draft_.canvasMode != CanvasMode::Finite || !draft_.artboards.empty())
+        return fail("Flatten requires a finite document without artboards");
+    const auto width = draft_.extent.width, height = draft_.extent.height;
+    const auto frames_count = draft_.timeline.frameCount;
+    constexpr std::uint64_t maximum_pixels = 64ULL * 1024 * 1024;
+    if (width <= 0 || height <= 0 || frames_count == 0 ||
+        std::uint64_t(width) * std::uint64_t(height) > maximum_pixels / frames_count)
+        return fail("Flatten exceeds the all-frame render budget");
+    try {
+        std::vector<FrameRenderResult> frames;
+        frames.reserve(frames_count);
+        for (FrameIndex frame = 0; frame < frames_count; ++frame) {
+            auto rendered = renderFrame(draft_, frame);
+            if (!rendered.ok()) return fail(rendered.message.empty() ? "Cannot render the document" : rendered.message);
+            for (auto& pixel : rendered.pixels.pixels)
+                pixel = compositeRasterPixel(pixel, 0xffffffffU, RasterBlendMode::SourceOver);
+            frames.push_back(std::move(rendered));
+        }
+        const auto output_layer = uuid();
+        auto plan = DocumentFlattenTransaction{}(draft_, frames, output_layer, uuid());
+        if (!plan.ok()) return fail(plan.error);
+        layerProperties(plan.plan.layers.front()).name = "Background";
+        const auto before_selection = selected_;
+        DocumentHistory transaction(draft_);
+        const auto applied = transaction.applyLayerTransaction(std::move(plan.plan), "Flatten image");
+        if (!applied.ok() || !applied.changed) {
+            restore_draft(); bind();
+            return fail(applied.ok() ? "Flatten did not change the document" : std::string(applied.message()));
+        }
+        selected_ = output_layer;
+        return commit(before_selection, std::nullopt, {DocumentChangeKind::structure});
+    } catch (const std::bad_alloc&) {
+        restore_draft(); bind(); return fail("Insufficient memory to flatten the document");
+    } catch (const std::exception& exception) {
+        restore_draft(); bind(); return fail(exception.what());
+    }
+}
+
+// The single-selection menu uses Photoshop's adjacent-layer merge behavior.
+bool Artwork::merge_down()
+{
+    if (selected_layers().size() > 1) return fail("This command requires a single selected layer");
+    const auto current = std::ranges::find_if(draft_.layers, [&](const auto& layer) {
+        return layerProperties(layer).id == selected_;
+    });
+    if (current == draft_.layers.end() || current == draft_.layers.begin())
+        return fail("Select a layer above a visible bitmap layer");
+    try {
+        const std::array ids{layerProperties(*(current - 1)).id, layerProperties(*current).id};
+        return merge_bitmap_layers(ids, false);
+    } catch (const std::bad_alloc&) {
+        return fail("Insufficient memory to merge layers");
+    }
+}
+
+// All selected layers form one verified transaction; a single selected layer
+// retains the established adjacent-layer menu behavior.
+bool Artwork::merge_selected_layers()
+{
+    const auto ids = selected_layers();
+    if (ids.size() <= 1) return merge_down();
+    return merge_bitmap_layers(ids, true);
+}
+
+// Hidden root layers retain their original relative order and are not merged.
+bool Artwork::merge_visible()
+{
+    if (!draft_.relations.groups.groups().empty())
+        return fail("Visible merge does not yet support layer groups");
+    try {
+        std::vector<std::string> ids;
+        for (const auto& layer : draft_.layers)
+            if (layerProperties(layer).visible) ids.push_back(layerProperties(layer).id);
+        if (ids.size() < 2) return fail("At least two visible bitmap layers are required");
+        return merge_bitmap_layers(ids, true);
+    } catch (const std::bad_alloc&) {
+        return fail("Insufficient memory to merge layers");
+    }
+}
+
+// Every source extent must fit the output raster. For noncontiguous visible
+// layers a detached temporary order makes the SDK planner's selection
+// contiguous; the final plan restores untouched layers' original order and is
+// independently rendered against the original before any publication.
+bool Artwork::merge_bitmap_layers(std::span<const std::string> ids, bool visible_stack)
+{
+    if (!file_.isOpen()) return fail("The working file is unavailable");
+    if (stroke_active()) return fail("Finish the current stroke before merging layers");
+    if (draft_.canvasMode != CanvasMode::Finite || !draft_.artboards.empty())
+        return fail("Merge requires a finite document without artboards");
+    if (ids.size() < 2) return fail("At least two bitmap layers are required");
+    const auto width = draft_.extent.width, height = draft_.extent.height;
+    const auto frames = draft_.timeline.frameCount;
+    constexpr std::uint64_t maximum_pixels = 64ULL * 1024 * 1024;
+    const auto surfaces = 3ULL * frames + draft_.layers.size() + 2;
+    if (width <= 0 || height <= 0 || frames == 0 || surfaces > maximum_pixels ||
+        std::uint64_t(width) * std::uint64_t(height) > maximum_pixels / surfaces)
+        return fail("Merge exceeds the all-frame render budget");
+    const auto region = canvasRegion(draft_);
+    for (const auto& id : ids) {
+        const auto* source = findLayer(draft_, id);
+        if (!source) return fail("A merge layer is unavailable");
+        const auto& properties = layerProperties(*source);
+        if ((!std::holds_alternative<StaticBitmapLayer>(*source) &&
+             !std::holds_alternative<DynamicBitmapLayer>(*source)) ||
+            !properties.visible || properties.artboardId || !(properties.appearance == LayerAppearance{}) ||
+            hasLayerLock(draft_.relations.locks.effective(draft_, properties.id), LayerLock::Structure))
+            return fail("Merge requires visible, unlocked bitmap layers without effects or masks");
+        auto group = draft_.relations.groups.groupOf(properties.id);
+        std::size_t depth = 0;
+        while (!group.empty()) {
+            if (++depth > draft_.relations.groups.groups().size()) return fail("Invalid layer group");
+            const auto* parent = draft_.relations.groups.find(group);
+            if (!parent || !parent->visible) return fail("Merge requires visible layer groups");
+            group = parent->parentId;
+        }
+        for (FrameIndex frame = 0; frame < frames; ++frame) {
+            const auto* asset = resolveAssetAt(draft_, *source, frame);
+            if (!asset) continue;
+            ReferenceBounds bounds;
+            if (!includeReferenceAsset(*asset, draft_, sampleLayerAt(draft_, *source, frame).transform, bounds))
+                return fail("Merge cannot prove the source bitmap bounds");
+            if (bounds.any && (bounds.left < region.origin.x || bounds.top < region.origin.y ||
+                bounds.right > double(region.origin.x) + region.extent.width ||
+                bounds.bottom > double(region.origin.y) + region.extent.height))
+                return fail("Merge would discard content outside the canvas");
+        }
+    }
+    try {
+        auto working = draft_;
+        if (visible_stack) {
+            std::vector<iiSharedCanvas::Layer> contiguous;
+            contiguous.reserve(draft_.layers.size());
+            bool inserted = false;
+            for (const auto& layer : draft_.layers) {
+                const auto selected = std::ranges::find(ids, layerProperties(layer).id) != ids.end();
+                if (selected && !inserted) {
+                    for (const auto& source : draft_.layers)
+                        if (std::ranges::find(ids, layerProperties(source).id) != ids.end())
+                            contiguous.push_back(source);
+                    inserted = true;
+                } else if (!selected) contiguous.push_back(layer);
+            }
+            working.layers = std::move(contiguous);
+        }
+        const auto result_id = uuid();
+        auto plan = prepareVerifiedLayerMerge(working, ids, result_id, uuid());
+        if (!plan.ok()) return fail(plan.error);
+        const auto output = std::ranges::find_if(plan.plan.layers, [&](const auto& value) {
+            return layerProperties(value).id == result_id;
+        });
+        if (output == plan.plan.layers.end()) return fail("Merge did not produce a layer");
+        layerProperties(*output).name = layerProperties(*findLayer(draft_, ids.front())).name;
+        if (visible_stack) {
+            auto merged = std::move(*output);
+            std::vector<iiSharedCanvas::Layer> ordered;
+            ordered.reserve(draft_.layers.size() - ids.size() + 1);
+            bool inserted = false;
+            for (const auto& layer : draft_.layers) {
+                const auto selected = std::ranges::find(ids, layerProperties(layer).id) != ids.end();
+                if (selected && !inserted) { ordered.push_back(std::move(merged)); inserted = true; }
+                else if (!selected) ordered.push_back(layer);
+            }
+            plan.plan.layers = std::move(ordered);
+            auto candidate = draft_;
+            DocumentHistory verification(candidate);
+            const auto staged = verification.applyLayerTransaction(plan.plan, "Verify visible merge");
+            if (!staged.ok() || !staged.changed) return fail("Cannot verify the visible merge transaction");
+            for (FrameIndex frame = 0; frame < frames; ++frame) {
+                const auto before = renderFrame(draft_, frame);
+                const auto after = renderFrame(candidate, frame);
+                if (!before.ok() || !after.ok() || before.origin != after.origin ||
+                    before.pixels.width != after.pixels.width || before.pixels.height != after.pixels.height ||
+                    before.pixels.pixels != after.pixels.pixels)
+                    return fail("Visible merge would change the composite");
+            }
+        }
+        const auto before_selection = selected_;
+        DocumentHistory transaction(draft_);
+        const auto applied = transaction.applyLayerTransaction(std::move(plan.plan), "Merge layers");
+        if (!applied.ok() || !applied.changed) {
+            restore_draft(); bind();
+            return fail(applied.ok() ? "Merge did not change the document" : std::string(applied.message()));
+        }
+        selected_ = result_id;
+        return commit(before_selection, std::nullopt, {DocumentChangeKind::structure});
+    } catch (const std::bad_alloc&) {
+        restore_draft(); bind(); return fail("Insufficient memory to merge layers");
+    } catch (const std::exception& exception) {
+        restore_draft(); bind(); return fail(exception.what());
+    }
+}
+bool Artwork::translate_selected_layers(double dx, double dy)
+{
+    if (!file_.isOpen()) return fail("The working file is unavailable");
+    if (stroke_active()) return fail("Finish the current stroke before moving layers");
+    if (!std::isfinite(dx) || !std::isfinite(dy)) return fail("Layer movement must be finite");
+    try {
+        const auto ids = linked_transform_layers();
+        if (ids.empty()) return fail("Select at least one layer to move");
+        std::vector<std::pair<std::string, AffineTransform>> targets;
+        targets.reserve(ids.size());
+        for (const auto& id : ids) {
+            const auto* item = findLayer(draft_, id);
+            if (!item) return fail("A selected layer no longer exists");
+            auto transform = layerProperties(*item).transform;
+            transform.translationX += dx; transform.translationY += dy;
+            if (!std::isfinite(transform.translationX) || !std::isfinite(transform.translationY))
+                return fail("Layer movement exceeds the coordinate range");
+            targets.emplace_back(id, transform);
+        }
+        return edit([&](DocumentEditor& editor) {
+            for (const auto& [id, transform] : targets)
+                if (!editor.setLayerTransform(id, transform).ok()) return false;
+            return true;
+        }, {DocumentChangeKind::properties});
+    } catch (const std::bad_alloc&) { return fail("Insufficient memory to move layers"); }
+}
+
 bool Artwork::transform(AffineTransform transform)
 {
+    if (selected_layers().size() > 1) return fail("This command requires a single selected layer");
     if (supports_layer_property_history())
         return edit_layer_property(selected_, LayerPropertyField::Transform, transform, {DocumentChangeKind::properties, selected_});
     return edit([&](DocumentEditor& e) { return e.setLayerTransform(selected_, transform).ok(); }, {DocumentChangeKind::properties, selected_});
 }
 bool Artwork::transform(LayerTransform command)
 {
+    if (selected_layers().size() > 1) return fail("This command requires a single selected layer");
     const auto* current = layer(draft_, selected_);
     if (!current)
         return fail("Layer not found");
@@ -1791,6 +2268,15 @@ bool Artwork::import_canvas_at(Point point, std::optional<std::string>& target_a
     return true;
 }
 
+bool video_import_supported() noexcept
+{
+#if CONGREGATION_VIDEO_IMPORT
+    return true;
+#else
+    return false;
+#endif
+}
+
 // Decode one local file before publishing its complete, undoable layer edit.
 bool Artwork::import_media(const std::filesystem::path& path, double x, double y,
                            FrameIndex frame, std::string* warning,
@@ -1798,11 +2284,7 @@ bool Artwork::import_media(const std::filesystem::path& path, double x, double y
 {
     if (warning) warning->clear();
     auto extension = path_text(path.extension());
-    std::ranges::transform(extension, extension.begin(), [](unsigned char c) {
-        return char(c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c);
-    });
-    const bool video = extension == ".mp4" || extension == ".m4v" || extension == ".mov" ||
-                       extension == ".mkv" || extension == ".webm" || extension == ".avi";
+    const bool video = supported_video_extension(extension);
     if (!video) return import_image(path, x, y, std::move(target_artboard));
 #if CONGREGATION_VIDEO_IMPORT
     if (stroke_active()) return fail("Finish the current stroke before importing video");
@@ -1836,19 +2318,27 @@ bool Artwork::import_media(const std::filesystem::path& path, double x, double y
             properties.transform.translationY -= board->region.origin.y;
         }
         const auto count = draft_.timeline.frameCount;
-        const bool imported = edit([&](DocumentEditor& editor) {
-            if (end > count && !editor.setFrameCount(end).ok()) return false;
-            if (!editor.insertVideoAsset(std::move(decoded.asset)).ok()) return false;
-            if (!editor.insertLayer(VideoLayer{std::move(properties), StaticSource{asset_id}}).ok()) return false;
-            selected_ = layer_id;
-            return true;
-        }, {DocumentChangeKind::structure});
-        if (imported && warning) {
-            for (const auto& message : decoded.result.warnings) {
-                if (!warning->empty()) *warning += "; ";
-                *warning += message;
-            }
+        // Construct warning text before publishing so allocation failure cannot
+        // turn a committed import into a reported failure.
+        std::string prepared_warning;
+        if (warning) for (const auto& message : decoded.result.warnings) {
+            if (!prepared_warning.empty()) prepared_warning += "; ";
+            prepared_warning += message;
         }
+        const bool imported = edit([&](DocumentEditor& editor) {
+            try {
+                if (end > count && !editor.setFrameCount(end).ok()) return false;
+                if (!editor.insertVideoAsset(std::move(decoded.asset)).ok()) return false;
+                if (!editor.insertLayer(VideoLayer{std::move(properties), StaticSource{asset_id}}).ok()) return false;
+                selected_ = layer_id;
+                return true;
+            } catch (...) {
+                // Let the owner restore the draft if an SDK allocation throws
+                // after an earlier step changed the candidate document.
+                return false;
+            }
+        }, {DocumentChangeKind::structure});
+        if (imported && warning) warning->swap(prepared_warning);
         return imported;
     } catch (const std::exception& exception) {
         return fail(std::string("Cannot import video: ") + exception.what());
@@ -1857,6 +2347,114 @@ bool Artwork::import_media(const std::filesystem::path& path, double x, double y
     (void)x; (void)y; (void)frame;
     return fail("Video import is unavailable in this build");
 #endif
+}
+bool Artwork::import_video(const std::filesystem::path& path, double x, double y,
+                           FrameIndex frame, std::string* warning,
+                           std::optional<std::string> target_artboard)
+{
+    if (warning) warning->clear();
+    if (!file_.isOpen()) return fail("The working file is unavailable");
+    if (!std::isfinite(x) || !std::isfinite(y)) return fail("Invalid video placement");
+    if (!supported_video_extension(path_text(path.extension()))) return fail("Choose a supported video file");
+    return import_media(path,x,y,frame,warning,std::move(target_artboard));
+}
+
+// Decode into detached, bounded raster values first. The editor then publishes
+// every asset, keyframe, timeline extension and selection as one transaction;
+// the file paths and decoded buffers are never retained outside that edit.
+bool Artwork::import_image_sequence(std::vector<std::filesystem::path> paths, double x, double y,
+                                    FrameIndex frame, std::string* warning,
+                                    std::optional<std::string> target_artboard)
+{
+    if (warning) warning->clear();
+    if (!file_.isOpen()) return fail("The working file is unavailable");
+    if (stroke_active()) return fail("Finish the current stroke before importing images");
+    if (!std::isfinite(x) || !std::isfinite(y)) return fail("Invalid image sequence placement");
+    if (frame>=draft_.timeline.frameCount) return fail("The image sequence start frame is outside the timeline");
+    try {
+        auto selection=plan_video_import_selection(std::move(paths));
+        if (!selection) return fail(selection.error());
+        if (selection->kind!=VideoImportSelectionKind::images) return fail("Choose only image files");
+        for (const auto& path : selection->paths)
+            if (!path.is_absolute()) return fail("Image sequence paths must be absolute");
+        const auto end=std::uint64_t(frame)+selection->paths.size();
+        if (end>std::numeric_limits<FrameIndex>::max()) return fail("Image sequence duration exceeds the timeline");
+        const auto* board=target_artboard ? findArtboard(draft_,*target_artboard) : layer_artboard(draft_,selected_);
+        if (target_artboard && !board) return fail("The destination canvas is unavailable");
+
+        BitmapImportOptions options;
+        const auto input_budget=options.limits.maxInputBytes;
+        const auto decoded_budget=options.limits.maxDecodedBytes;
+        std::uint64_t encoded_total=0,decoded_total=0;
+        std::vector<RasterLayer> frames;frames.reserve(selection->paths.size());
+        std::vector<std::string> warnings;
+        int width=0,height=0;
+        for (const auto& path : selection->paths) {
+            if (encoded_total>=input_budget || decoded_total>=decoded_budget)
+                return fail("The image sequence exceeds the import budget");
+            const auto remaining_input=input_budget-encoded_total;
+            const auto bytes=iiFileProvider::native::File::read(path,remaining_input);
+            encoded_total+=bytes.size();
+            options.limits.maxInputBytes=remaining_input;
+            options.limits.maxDecodedBytes=decoded_budget-decoded_total;
+            options.format=path_text(path.extension()).substr(1);
+            auto decoded=decodeBitmap({reinterpret_cast<const std::uint8_t*>(bytes.data()),bytes.size()},options);
+            if (!decoded.ok()) return fail(decoded.result.message);
+            auto& raster=decoded.asset.pixels;
+            if (raster.width<=0 || raster.height<=0) return fail("An image frame is empty");
+            if (frames.empty()) { width=raster.width;height=raster.height; }
+            else if (width!=raster.width || height!=raster.height) return fail("Image sequence frames must have matching dimensions");
+            const auto bytes_needed=std::uint64_t(raster.width)*std::uint64_t(raster.height)*sizeof(std::uint32_t);
+            if (bytes_needed>decoded_budget-decoded_total) return fail("The image sequence exceeds the import budget");
+            decoded_total+=bytes_needed;
+            for (auto& message : decoded.result.warnings)
+                if (std::ranges::find(warnings,message)==warnings.end()) warnings.push_back(std::move(message));
+            frames.push_back(std::move(raster));
+        }
+
+        // Prepare the potentially allocating output before publication. A
+        // successful commit must never be reported as failed by warning text.
+        std::string prepared_warning;
+        for (const auto& message : warnings) {
+            if (!prepared_warning.empty()) prepared_warning+="; ";
+            prepared_warning+=message;
+        }
+
+        const auto layer_id=uuid();
+        LayerProperties properties{layer_id,path_text(selection->paths.front().filename())};
+        properties.transform.translationX=x;properties.transform.translationY=y;
+        properties.frameRange=LayerFrameRange{frame,static_cast<FrameIndex>(end-1)};
+        if (board) {
+            properties.artboardId=board->id;
+            properties.transform.translationX-=board->region.origin.x;
+            properties.transform.translationY-=board->region.origin.y;
+        }
+        const auto before_count=draft_.timeline.frameCount;
+        const bool imported=edit([&](DocumentEditor& editor) {
+            try {
+                if (end>before_count && !editor.setFrameCount(static_cast<FrameIndex>(end)).ok()) return false;
+                std::vector<KeyframePlacement> keys;keys.reserve(frames.size());
+                for (std::size_t i=0;i<frames.size();++i) {
+                    const auto id=uuid();
+                    if (!editor.insertRasterAsset(id,std::move(frames[i])).ok()) return false;
+                    // Dynamic sources always own frame zero; exposure hides
+                    // the first image until the requested nonzero start.
+                    keys.push_back({i==0 ? FrameIndex{0} : static_cast<FrameIndex>(frame+i),id});
+                }
+                if (!editor.insertDynamicLayer(std::move(properties),LayerRepresentation::Bitmap,std::move(keys)).ok()) return false;
+                selected_=layer_id;
+                return true;
+            } catch (...) {
+                // Return through Artwork::edit so its ordinary rollback
+                // restores the draft and selection after any partial plan.
+                return false;
+            }
+        },{DocumentChangeKind::structure});
+        if (imported && warning) warning->swap(prepared_warning);
+        return imported;
+    } catch (const std::exception& error) {
+        return fail(std::string("Cannot import image sequence: ")+error.what());
+    }
 }
 bool Artwork::grow(DocumentPoint point, double radius)
 {
@@ -1878,8 +2476,7 @@ bool Artwork::set_selection(SelectionGeometry shape, Point first, Point second, 
         return fail("Invalid selection operation");
     if (!std::isfinite(options.feather) || options.feather < 0 || options.feather > 256) return fail("Invalid selection feather radius");
     const auto origin = canvasOrigin(draft_);
-    const bool tiled = draft_.canvasMode == CanvasMode::Infinite ||
-        std::uint64_t(draft_.extent.width)*draft_.extent.height > 64ULL*1024*1024;
+    const bool tiled = selection_uses_tiled_storage(draft_.canvasMode, draft_.extent);
     try {
         if (tiled) {
             if (shape != SelectionGeometry::Rectangle && shape != SelectionGeometry::Ellipse)
@@ -1910,8 +2507,7 @@ bool Artwork::set_polygon_selection(std::span<const Point> points, MaskOperation
     if (points.size() > 65536) return fail("Selection path has too many points");
     try {
         const auto origin = canvasOrigin(draft_);
-        const bool tiled=draft_.canvasMode == CanvasMode::Infinite ||
-            std::uint64_t(draft_.extent.width)*draft_.extent.height > 64ULL*1024*1024;
+        const bool tiled=selection_uses_tiled_storage(draft_.canvasMode, draft_.extent);
         if (tiled) {
             auto made=TiledMask::polygon({origin,draft_.extent},points,options.antialias);
             if (!made) return fail(made.error);
@@ -1934,8 +2530,7 @@ bool Artwork::set_wand_selection(Point point, FrameIndex frame, double tolerance
     if (stroke_active()) return fail("Finish the current stroke before changing selection");
     if (frame >= draft_.timeline.frameCount) return fail("The current frame is outside the document timeline");
     if (!std::isfinite(options.feather) || options.feather < 0 || options.feather > 256) return fail("Invalid selection feather radius");
-    const bool tiled=draft_.canvasMode==CanvasMode::Infinite ||
-        std::uint64_t(draft_.extent.width)*draft_.extent.height>64ULL*1024*1024;
+    const bool tiled=selection_uses_tiled_storage(draft_.canvasMode, draft_.extent);
     if (tiled) {
         TiledMask mask;if(!tiled_wand_mask(point,frame,tolerance,contiguous,options.antialias,current_layer,mask))return false;
         if(options.feather>0) {auto softened=mask.feathered(options.feather);if(!softened)return fail(softened.error);mask=std::move(*softened);}
@@ -2277,7 +2872,11 @@ bool Artwork::change_selection_value(std::shared_ptr<const SelectionValue> next)
 {
     if ((!next && !selection_) || (next && selection_ && next->dense && selection_->dense &&
         next->dense->extent == selection_->dense->extent && next->dense->alpha == selection_->dense->alpha) ||
-        (next && selection_ && next->tiled && selection_->tiled && next->tiled->equivalent(*selection_->tiled))) { error_.clear(); return true; }
+        (next && selection_ && next->tiled && selection_->tiled && next->tiled->equivalent(*selection_->tiled))) {
+        error_.clear();
+        if (next && pixel_selection_applied) pixel_selection_applied();
+        return true;
+    }
     History entry; entry.mask_change = true; entry.mask_before = selection_; entry.mask_after = next;
     const auto bytes = entry.bytes();
     if (bytes > history_budget_) return fail("Selection exceeds the history budget");
@@ -2291,14 +2890,14 @@ bool Artwork::change_selection_value(std::shared_ptr<const SelectionValue> next)
     selection_ = std::move(next);
     error_.clear();
     notify_selection();
+    if (selection_ && pixel_selection_applied) pixel_selection_applied();
     return true;
 }
 bool Artwork::apply_selection_mask(RasterMask mask)
 {
     if (stroke_active()) return fail("Finish the current stroke before changing selection");
-    if (draft_.canvasMode != CanvasMode::Finite || mask.extent != draft_.extent ||
+    if (selection_uses_tiled_storage(draft_.canvasMode, draft_.extent) || mask.extent != draft_.extent ||
         mask.extent.width <= 0 || mask.extent.height <= 0 ||
-        std::uint64_t(mask.extent.width)*mask.extent.height > 64ULL*1024*1024 ||
         mask.alpha.size() != std::size_t(mask.extent.width)*mask.extent.height)
         return fail("Quick mask no longer matches the finite canvas");
     return combine_selection(std::move(mask), MaskOperation::Replace);
@@ -2307,7 +2906,7 @@ bool Artwork::apply_tiled_selection_mask(TiledMask mask)
 {
     if (stroke_active()) return fail("Finish the current stroke before changing selection");
     if (!mask || mask.domain()!=CanvasRegion{canvasOrigin(draft_),draft_.extent} ||
-        (draft_.canvasMode!=CanvasMode::Infinite && std::uint64_t(draft_.extent.width)*draft_.extent.height<=64ULL*1024*1024))
+        !selection_uses_tiled_storage(draft_.canvasMode, draft_.extent))
         return fail("Quick mask no longer matches the tiled canvas");
     return combine_tiled_selection(std::move(mask),MaskOperation::Replace);
 }
@@ -2352,6 +2951,97 @@ bool Artwork::reframe_canvas(CanvasRegion region)
         if (!result.changed) {error_.clear();return true;}
         return commit(selected_, std::move(selection), {DocumentChangeKind::structure});
     } catch(const std::bad_alloc&) {restore_draft();bind();return fail("Insufficient memory for crop");}
+}
+bool Artwork::orient_canvas(CanvasOrientation operation)
+{
+    if (!file_.isOpen()) return fail("The working file is unavailable");
+    if (stroke_active()) return fail("Finish the current stroke before rotating the canvas");
+    try {
+        CanvasAffinePlan plan;
+        if (operation == CanvasOrientation::rotate_180 || operation == CanvasOrientation::rotate_clockwise ||
+            operation == CanvasOrientation::rotate_counterclockwise) {
+            const double degrees = operation == CanvasOrientation::rotate_180 ? 180.0 :
+                operation == CanvasOrientation::rotate_clockwise ? 90.0 : -90.0;
+            auto result = ImageRotationPlan{}(draft_, degrees);
+            if (!result.ok()) return fail(result.error);
+            plan = std::move(result.plan);
+        } else if (operation == CanvasOrientation::flip_horizontal || operation == CanvasOrientation::flip_vertical) {
+            const auto region = canvasRegion(draft_);
+            decltype(plan.transform) orientation_transform;
+            if (operation == CanvasOrientation::flip_horizontal) {
+                orientation_transform.m11 = -1;
+                orientation_transform.translationX = 2.0 * region.origin.x + region.extent.width;
+            } else {
+                orientation_transform.m22 = -1;
+                orientation_transform.translationY = 2.0 * region.origin.y + region.extent.height;
+            }
+            plan = {draft_.authorship.revision(), draft_.canvasMode, region, region, orientation_transform,
+                    RasterResamplingMode::PreserveSource};
+        } else return fail("Unknown canvas orientation");
+
+        return apply_canvas_orientation(std::move(plan));
+    } catch (const std::bad_alloc&) {
+        restore_draft(); bind(); return fail("Insufficient memory for canvas orientation");
+    }
+}
+
+// Planning and publishing remain on the document owner thread. Whole turns
+// are successful no-ops so they cannot invalidate redo or dirty a document.
+bool Artwork::rotate_canvas(double degrees)
+{
+    if (!file_.isOpen()) return fail("The working file is unavailable");
+    if (stroke_active()) return fail("Finish the current stroke before rotating the canvas");
+    if (!std::isfinite(degrees)) return fail("The rotation angle must be finite");
+    if (std::remainder(degrees, 360.0) == 0) { error_.clear(); return true; }
+    try {
+        auto result = ImageRotationPlan{}(draft_, degrees);
+        if (!result.ok()) return fail(result.error);
+        return apply_canvas_orientation(std::move(result.plan));
+    } catch (const std::bad_alloc&) {
+        restore_draft(); bind(); return fail("Insufficient memory for canvas rotation");
+    }
+}
+
+// This common publisher keeps document geometry, the live selection and one
+// undo record synchronized. Borrowed selection data never escapes this call.
+bool Artwork::apply_canvas_orientation(CanvasAffinePlan plan)
+{
+    try {
+        std::optional<SelectionTransition> selection;
+        if (selection_) {
+            if (draft_.canvasMode != CanvasMode::Finite)
+                return fail("Selected infinite canvases cannot be oriented");
+            constexpr std::uint64_t limit = 64ULL * 1024 * 1024;
+            const auto source_pixels = std::uint64_t(plan.source.extent.width) * plan.source.extent.height;
+            const auto target_pixels = std::uint64_t(plan.target.extent.width) * plan.target.extent.height;
+            if (source_pixels > limit || target_pixels > limit || target_pixels > history_budget_ ||
+                selection_->bytes() > history_budget_ - target_pixels)
+                return fail("Selection exceeds the orientation work or history budget");
+            std::optional<RasterMask> materialized;
+            const RasterMask* source = selection_->dense.get();
+            if (selection_->tiled) {
+                if (selection_->tiled->domain() != plan.source)
+                    return fail("Selection no longer matches the canvas");
+                auto result = selection_->tiled->materialize(plan.source);
+                if (!result) return fail(result.error());
+                materialized = std::move(*result);
+                source = &*materialized;
+            }
+            if (!source) return fail("Selection no longer matches the canvas");
+            auto transformed = transform_canvas_selection(*source, plan);
+            if (!transformed) return fail(transformed.error());
+            auto value = std::make_shared<SelectionValue>();
+            value->dense = std::make_shared<RasterMask>(std::move(*transformed));
+            selection = SelectionTransition{selection_, std::move(value)};
+        }
+        DocumentHistory transaction(draft_);
+        const auto applied = transaction.applyCanvasAffine(plan, "Orient canvas");
+        if (!applied.ok()) { restore_draft(); bind(); return fail(std::string(applied.message())); }
+        if (!applied.changed) { error_.clear(); return true; }
+        return commit(selected_, std::move(selection), {DocumentChangeKind::structure});
+    } catch (const std::bad_alloc&) {
+        restore_draft(); bind(); return fail("Insufficient memory for canvas orientation");
+    }
 }
 bool Artwork::select_all()
 {
@@ -3378,8 +4068,21 @@ bool Artwork::finish_compact_chunk_stroke()
 
 bool Artwork::commit_raster_stroke_history(std::shared_ptr<BitmapEditor> journal, std::string beforeSelection)
 {
-    const auto rollback = [&](std::string reason) {
+    std::optional<CanvasRegion> region;
+    if (stroke_dirty_total_.width > 0 && stroke_dirty_total_.height > 0)
+        region = CanvasRegion{{stroke_dirty_total_.origin.x, stroke_dirty_total_.origin.y},
+                              {stroke_dirty_total_.width, stroke_dirty_total_.height}};
+    const bool committed = commit_raster_pixel_history(std::move(journal), std::move(beforeSelection),
+                                                       stroke_reference_frame_, region);
+    if (!committed)
         stroke_dirty_pending_ = unionStrokeDamage(stroke_dirty_pending_, stroke_dirty_total_);
+    return committed;
+}
+
+bool Artwork::commit_raster_pixel_history(std::shared_ptr<BitmapEditor> journal, std::string beforeSelection,
+                                          FrameIndex frame, std::optional<CanvasRegion> region)
+{
+    const auto rollback = [&](std::string reason) {
         restore_draft();
         bind();
         return fail(std::move(reason));
@@ -3392,10 +4095,8 @@ bool Artwork::commit_raster_stroke_history(std::shared_ptr<BitmapEditor> journal
         History pending;
         pending.before_selection = std::move(beforeSelection);
         pending.after_selection = selected_;
-        pending.change = {DocumentChangeKind::pixels, selected_, journal->boundAssetId(), stroke_reference_frame_};
-        if (stroke_dirty_total_.width > 0 && stroke_dirty_total_.height > 0)
-            pending.change.region = CanvasRegion{{stroke_dirty_total_.origin.x, stroke_dirty_total_.origin.y},
-                                                 {stroke_dirty_total_.width, stroke_dirty_total_.height}};
+        pending.change = {DocumentChangeKind::pixels, selected_, journal->boundAssetId(), frame};
+        pending.change.region = region;
         pending.raster_editor = std::move(journal);
         if (draft_.authorship.dump() == file_.document()->authorship.dump()) recordDocumentChange(draft_);
         auto metadata = std::make_shared<BitmapHistoryMetadata>();
@@ -3579,14 +4280,14 @@ bool Artwork::shape_impl(std::string kind, Point from, Point to, std::uint32_t c
     auto path = shape_path(kind, w, h, color, width, filled, polygon, style);
     if (kind == "line")
     {
-        path.commands = {MoveTo{{from.x - left, from.y - top}}, LineTo{{to.x - left, to.y - top}}};
+        path.commands = {iiSharedCanvas::MoveTo{{from.x - left, from.y - top}}, iiSharedCanvas::LineTo{{to.x - left, to.y - top}}};
     }
     for (auto& command : path.commands)
         std::visit(
             [&](auto& item)
             {
                 using T = std::decay_t<decltype(item)>;
-                if constexpr (std::same_as<T, MoveTo> || std::same_as<T, LineTo>)
+                if constexpr (std::same_as<T, iiSharedCanvas::MoveTo> || std::same_as<T, iiSharedCanvas::LineTo>)
                 {
                     item.point.x += padding;
                     item.point.y += padding;
@@ -3742,10 +4443,18 @@ bool Artwork::insert_raster_result(std::variant<::RasterLayer,ChunkedRasterAsset
         const auto* board = layer_artboard(draft_, selected_);
         auto record=std::make_shared<const RasterInsertion>(RasterInsertion{std::move(assetId),uuid(),std::move(name),std::move(pixels),origin,frame,blend,draft_.assets.size(),draft_.layers.size(),board ? std::optional<std::string>{board->id} : std::nullopt});
         History pending;pending.before_selection=previous;pending.after_selection=record->layer_id;pending.raster_insertion=record;pending.change={DocumentChangeKind::structure};
-        const auto cost=pending.bytes();if(cost>history_budget_)return fail("Raster insertion exceeds the undo budget");
         if(!apply_raster_insertion(*record,true)) {auto reason=error_;return rollback(reason);}
         selected_=record->layer_id;
         if(draft_.authorship.dump()==file_.document()->authorship.dump())recordDocumentChange(draft_);
+        // An insertion changes document metadata as well as pixels. Preserve both
+        // versions in the same compact, budgeted transaction so undo and redo
+        // reproduce the exact published document instead of creating a new edit.
+        auto metadata=std::make_shared<BitmapHistoryMetadata>();
+        metadata->before=file_.document()->authorship;metadata->before_version=file_.document()->formatVersion;
+        metadata->after=draft_.authorship;metadata->after_version=draft_.formatVersion;
+        metadata->authored_bytes=metadata->before.dump().size()+metadata->after.dump().size();
+        pending.bitmap_metadata=std::move(metadata);
+        const auto cost=pending.bytes();if(cost>history_budget_)return rollback("Raster insertion exceeds the undo budget");
         if (!prepare_event(event)) return rollback(error_);
         undo_.push_back(std::move(pending));pendingInserted=true;
         const auto committed=file_.publishEdit(draft_, file_.revision());
@@ -4298,11 +5007,13 @@ bool Artwork::apply_history(bool forward)
     if (entry.raster_insertion) {
         bool pendingInserted=false;
         try {
+            if(!entry.bitmap_metadata)return fail("Raster insertion history metadata is unavailable");
             if(!apply_raster_insertion(*entry.raster_insertion,forward)) {
                 auto reason=error_;restore_draft();bind();return fail(std::move(reason));
             }
             auto target=forward?entry.after_selection:entry.before_selection;
-            if(draft_.authorship.dump()==file_.document()->authorship.dump())recordDocumentChange(draft_);
+            draft_.authorship=forward?entry.bitmap_metadata->after:entry.bitmap_metadata->before;
+            draft_.formatVersion=forward?entry.bitmap_metadata->after_version:entry.bitmap_metadata->before_version;
             if (!prepare_event(change)) { auto reason = error_; restore_draft(); bind(); return fail(std::move(reason)); }
             destination.push_back(entry);pendingInserted=true;
             const auto committed=file_.publishEdit(draft_, file_.revision());
@@ -4405,6 +5116,26 @@ bool Artwork::apply_history(bool forward)
     notify(update);
     return true;
 }
+bool Artwork::history_purge_ready() const
+{
+    return file_.isOpen() && !stroke_active();
+}
+
+// Release only this session's history branches. The caller serializes access;
+// a stroke is rejected before any effect, and no document or file is written.
+bool Artwork::purge_histories()
+{
+    if (!file_.isOpen()) return fail("The working file is unavailable");
+    if (stroke_active()) return fail("Finish the current stroke before purging histories");
+    if (undo_.empty() && redo_.empty()) { error_.clear(); return true; }
+    undo_.clear();
+    redo_.clear();
+    history_bytes_ = 0;
+    toggle_next_redo_ = false;
+    ++history_generation_;
+    error_.clear();
+    return true;
+}
 bool Artwork::undo()
 {
     const auto previous = toggle_next_redo_;
@@ -4444,9 +5175,37 @@ bool Artwork::receive(std::string_view bytes)
 {
     if (stroke_active()) return fail("Finish the current stroke before joining a canvas session");
     auto decoded = decodeIisc({reinterpret_cast<const std::uint8_t*>(bytes.data()), bytes.size()});
-    if (!decoded.ok() || decoded.document.canvasMode == CanvasMode::Infinite)
+    if (!decoded.ok())
         return fail("The initial shared document is invalid");
-    return replace(std::move(decoded.document));
+    if (decoded.document.canvasMode == CanvasMode::Infinite)
+        return fail("Infinite canvas documents are no longer supported");
+    if (!file_.isOpen()) {
+        // A previously opened but invalidated file is not a fresh receiver.
+        if (!recovery_.empty())
+            return fail("The working file is unavailable; reopen it to resolve the external change");
+        return replace(std::move(decoded.document));
+    }
+    const auto* before = file_.document();
+    if (!before) return fail("The working file is unavailable");
+    try {
+        auto edit = encodeIiscEdit(*before, decoded.document);
+        if (!edit.ok()) return fail(edit.error.message);
+        IiscEditImpact impact;
+        if (const auto error = describeIiscEdit(edit.bytes, impact); error.code != IiscErrorCode::None)
+            return fail(error.message);
+        if (!impact.changed && before->formatVersion.major == decoded.document.formatVersion.major &&
+            before->formatVersion.minor == decoded.document.formatVersion.minor) {
+            error_.clear();
+            return true;
+        }
+        // A checkpoint starting a session with no retained local history owns
+        // a new working file. Once history exists, publish into the current
+        // file so a lock or failed commit cannot discard local edits.
+        if (undo_.empty() && redo_.empty()) return replace(std::move(decoded.document));
+        return receive_edit({reinterpret_cast<const char*>(edit.bytes.data()), edit.bytes.size()});
+    } catch (const std::bad_alloc&) {
+        return fail("Insufficient memory for the shared document");
+    }
 }
 bool Artwork::receive_edit(std::string_view bytes)
 {

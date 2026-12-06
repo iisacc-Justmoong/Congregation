@@ -293,6 +293,83 @@ int main(int argc,char** argv){
     model->mask_selected = [&](std::string key) { selected_mask = std::move(key); };
     good(widget(tree, "/row-mask-0").activate());
     require(selected_mask == "layer-test", "Accessible layer mask button did not select its layer");
+    const auto layers_before_isolation = document.layers.size();
+    const auto original_visibility = iiSharedCanvas::layerProperties(document.layers.front()).visible;
+    model->isolated_layer_filter.set(true);
+    (void)take(tree->drawing_snapshot({1999,1080}));
+    require(take(widget(tree, "/retained-row-0").snapshot()).visible &&
+            !take(widget(tree, "/retained-row-1").snapshot()).visible &&
+            document.layers.size() == layers_before_isolation &&
+            iiSharedCanvas::layerProperties(document.layers.front()).visible == original_visibility,
+            "Layer isolation changed the document or retained an unrelated row");
+    view->select_layers("layer-test", {"layer-blue", "layer-test"});
+    require(!view->begin_layer_rename(), "Multi-selection opened a single-layer rename editor");
+    (void)take(tree->drawing_snapshot({1999,1080}));
+    require(take(widget(tree, "/retained-row-0").snapshot()).visible &&
+            take(widget(tree, "/retained-row-1").snapshot()).visible &&
+            !take(widget(tree, "/retained-row-2").snapshot()).visible,
+            "Isolation failed to show the complete visual layer selection");
+    view->select_layer("layer-test");
+    (void)take(tree->drawing_snapshot({1999,1080}));
+    selected_mask.clear();
+    good(widget(tree, "/row-mask-0").activate());
+    require(selected_mask == "layer-test", "Isolated mask button addressed a different layer");
+    const auto saved_selection_callback = model->selected;
+    const auto saved_move_callback = model->moved;
+    std::string isolated_selection;
+    bool isolated_move = false;
+    model->selected = [&](std::string key) { isolated_selection = std::move(key); };
+    model->moved = [&](std::string, std::string, std::string) { isolated_move = true; };
+    const auto isolated_row = take(widget(tree, "/retained-row-0").snapshot()).bounds;
+    good(tree->input({.kind=ii::gui::WidgetInputKind::pointer_down,
+                      .x=isolated_row.x+60, .y=isolated_row.y+10, .buttons=1}));
+    good(tree->input({.kind=ii::gui::WidgetInputKind::pointer_up,
+                      .x=isolated_row.x+60, .y=isolated_row.y+40}));
+    require(isolated_selection == "layer-test" && !isolated_move,
+            "Isolated input selected the wrong layer or reordered hidden rows");
+    model->selected = saved_selection_callback;
+    model->moved = saved_move_callback;
+    view->select_layer("layer-blue");
+    (void)take(tree->drawing_snapshot({1999,1080}));
+    require(take(widget(tree, "/retained-row-0").snapshot()).visible &&
+            !take(widget(tree, "/row-mask-0").snapshot()).visible,
+            "The filtered row did not follow a changed layer selection");
+    model->isolated_layer_filter.set(false);
+    view->select_layer("layer-test");
+    (void)take(tree->drawing_snapshot({1999,1080}));
+    require(take(widget(tree, "/retained-row-1").snapshot()).visible &&
+            take(widget(tree, "/row-mask-0").snapshot()).visible,
+            "Disabling isolation did not restore the original rows");
+#if CONGREGATION_LAYER_NAME_FILTER
+    model->layer_name_search_active.set(true);
+    const auto search_editor = widget(tree, "/layer-name-search-editor");
+    require(take(search_editor.snapshot()).visible && take(search_editor.snapshot()).focused,
+            "Find Layers did not expose and focus the name search");
+    good(tree->input({.kind=ii::gui::WidgetInputKind::text, .text="other"}));
+    (void)take(tree->drawing_snapshot({1999,1080}));
+    require(take(widget(tree, "/retained-row-0").snapshot()).visible &&
+            !take(widget(tree, "/row-mask-0").snapshot()).visible &&
+            !take(widget(tree, "/retained-row-1").snapshot()).visible &&
+            document.layers.size() == layers_before_isolation &&
+            iiSharedCanvas::layerProperties(document.layers.front()).visible == original_visibility,
+            "Layer search did not filter the rows without changing the document");
+    iiSharedCanvas::layerProperties(document.layers.front()).name = "Changed";
+    view->apply_document_change(document, "layer-test", {congregation::native::DocumentChangeKind::name, "layer-blue"});
+    (void)take(tree->drawing_snapshot({1999,1080}));
+    require(!take(widget(tree, "/retained-row-0").snapshot()).visible,
+            "Layer search retained a row after its name stopped matching");
+    iiSharedCanvas::layerProperties(document.layers.front()).name = "Other layer";
+    view->apply_document_change(document, "layer-test", {congregation::native::DocumentChangeKind::name, "layer-blue"});
+    (void)take(tree->drawing_snapshot({1999,1080}));
+    require(take(widget(tree, "/retained-row-0").snapshot()).visible,
+            "Layer search did not restore a newly matching name");
+    good(widget(tree, "/layer-name-search-close").activate());
+    (void)take(tree->drawing_snapshot({1999,1080}));
+    require(!model->layer_name_search_active.get() &&
+            take(widget(tree, "/retained-row-1").snapshot()).visible &&
+            take(widget(tree, "/row-mask-0").snapshot()).visible,
+            "Closing layer search did not restore the original rows");
+#endif
     selected_mask.clear();
     const auto mask_row = take(widget(tree, "/retained-row-0").snapshot()).bounds;
     const auto mask_x = mask_row.x + congregation::native::Metric::size216 + lvui::design_icon_default_extent / 2;
@@ -401,6 +478,18 @@ int main(int argc,char** argv){
     find_renamed(renamed.texts);
     for (const auto& overlay : renamed.overlays) find_renamed(overlay.texts);
     require(renamed_visible, "A renamed layer did not update its timeline row");
+    std::string renamed_id, renamed_value;
+    model->renamed = [&](std::string id, std::string value) { renamed_id=std::move(id); renamed_value=std::move(value); };
+    require(view->begin_layer_rename(), "The menu could not begin editing the selected layer name");
+    require(take(widget(tree,"/rename-layer").snapshot()).opened, "The existing rename input was not opened");
+    good(tree->input({.kind=ii::gui::WidgetInputKind::key_down, .key=ii::gui::WidgetKey::select_all}));
+    good(tree->input({.kind=ii::gui::WidgetInputKind::text, .text="Menu name"}));
+    good(tree->input({.kind=ii::gui::WidgetInputKind::key_down, .key=ii::gui::WidgetKey::enter}));
+    require(renamed_id=="layer-test" && renamed_value=="Menu name", "Rename input did not commit to the selected layer");
+    require(view->begin_layer_rename(), "Cannot prepare a pending rename");
+    view->select_layer("layer-blue");
+    require(!take(widget(tree,"/rename-layer").snapshot()).opened, "Changing layer left a stale rename input active");
+    view->select_layer("layer-test");
     std::ranges::fill(std::get<iiSharedCanvas::RasterAsset>(document.assets[1]).pixels.pixels, 0xff00ff00U);
     view->apply_document_change(document, "layer-test", {DocumentChangeKind::pixels, "layer-test", "asset-next"});
     const auto painted = take(tree->drawing_snapshot({1999,1080}));
@@ -413,6 +502,9 @@ int main(int argc,char** argv){
     require(preview_at(selected) == after_paint && preview_at(selected, 1) == stable_other,
             "Selection must preserve both previews");
     view->select_layer("layer-test");
+    require(view->begin_layer_rename(), "Cannot prepare a document replacement rename");
+    view->refresh_document(document,"layer-test");
+    require(!take(widget(tree,"/rename-layer").snapshot()).opened, "Replacing the document left a stale rename input active");
 
     const auto keyframe_icon=take(lvui::native::design_icon_image_for_logical_size<ii::gui::CachedSvgDecoder>("keyframe"));
     std::vector<ii::gui::Rect> keyframes;
@@ -465,6 +557,85 @@ int main(int argc,char** argv){
     good(tree->input({.kind=ii::gui::WidgetInputKind::pointer_up,
                       .x=layer_hit.x+100, .y=layer_hit.y+11}));
     require(clicked_layer == "layer-test", "Retained timeline row intercepted layer selection");
+    std::string modified_layer;
+    bool modified_shift=false, modified_toggle=false;
+    std::vector<std::string> modified_rows;
+    model->layer_selection_requested = [&](std::string id, bool shift, bool toggle, std::vector<std::string> rows) {
+        modified_layer=std::move(id); modified_shift=shift; modified_toggle=toggle; modified_rows=std::move(rows);
+    };
+    good(tree->input({.kind=ii::gui::WidgetInputKind::pointer_down,
+                      .x=layer_hit.x+100, .y=layer_hit.y+11, .control=true, .buttons=1}));
+    good(tree->input({.kind=ii::gui::WidgetInputKind::pointer_up,
+                      .x=layer_hit.x+100, .y=layer_hit.y+11, .control=true}));
+    require(modified_layer=="layer-test" && !modified_shift && modified_toggle &&
+            std::ranges::find(modified_rows,"layer-test")!=modified_rows.end() &&
+            std::ranges::find(modified_rows,"layer-blue")!=modified_rows.end(),
+            "Timeline did not forward modifier selection and visible layer order");
+    model->layer_selection_requested = {};
+    // Group rows must remain selectable independently from their descendant
+    // layers; disclosure changes only the window's presentation state.
+    auto grouped = document;
+    // The earlier rename test deliberately changed this same fixture.
+    iiSharedCanvas::layerProperties(grouped.layers.back()).name = "Timeline test layer";
+    require(grouped.relations.groups.insert({"panel-group", "Panel Group", ""}) &&
+            grouped.relations.groups.insert({"panel-child", "Panel Child", "panel-group"}) &&
+            grouped.relations.groups.insert({"panel-empty", "Panel Empty", "panel-group"}) &&
+            grouped.relations.groups.assign("layer-blue", "panel-group") &&
+            grouped.relations.groups.assign("layer-test", "panel-child"), "Cannot construct panel group fixture");
+    const auto untouched_groups = grouped.relations.groups;
+    std::string clicked_group;
+    std::string visibility_group;
+    bool requested_visibility = true;
+    model->group_selection_requested = [&](std::string id) { clicked_group=std::move(id); };
+    model->group_visibility_requested = [&](std::string id, bool visible) {
+        visibility_group=std::move(id); requested_visibility=visible;
+    };
+    view->refresh_document(grouped, "layer-test");
+    const auto group_texts = [&] {
+        const auto drawing = take(tree->drawing_snapshot({1999,1080}));
+        std::vector<std::pair<std::string, float>> texts;
+        for (const auto& text : drawing.texts) texts.emplace_back(text.text, text.bounds.y);
+        for (const auto& overlay : drawing.overlays)
+            for (const auto& text : overlay.texts) texts.emplace_back(text.text, text.bounds.y);
+        return texts;
+    };
+    const auto text_y = [](const auto& texts, std::string_view text) {
+        const auto found=std::ranges::find_if(texts,[&](const auto& value){return value.first==text;});
+        return found==texts.end() ? -1.f : found->second;
+    };
+    const auto expanded = group_texts();
+    require(text_y(expanded,"Panel Group")>=0 && text_y(expanded,"Panel Child")>text_y(expanded,"Panel Group") &&
+            text_y(expanded,"Timeline test layer")>text_y(expanded,"Panel Child") &&
+            text_y(expanded,"Other layer")>text_y(expanded,"Timeline test layer") &&
+            text_y(expanded,"Panel Empty")>text_y(expanded,"Other layer"),
+            "Timeline did not display nested and empty groups in stack order");
+    const auto group_bounds=take(widget(tree,"/retained-row-0").snapshot()).bounds;
+    const auto click_group = [&](double x, double y) {
+        good(tree->input({.kind=ii::gui::WidgetInputKind::pointer_down,.x=x,.y=y,.buttons=1}));
+        good(tree->input({.kind=ii::gui::WidgetInputKind::pointer_up,.x=x,.y=y}));
+    };
+    click_group(group_bounds.x+110,group_bounds.y+group_bounds.height/2);
+    require(clicked_group=="panel-group", "Group row did not forward its identity");
+    click_group(group_bounds.x+10,group_bounds.y+group_bounds.height/2);
+    require(visibility_group=="panel-group" && !requested_visibility,
+            "Group visibility control did not forward the requested state");
+    click_group(group_bounds.x+28,group_bounds.y+group_bounds.height/2);
+    const auto collapsed = group_texts();
+    require(text_y(collapsed,"Panel Group")>=0 && text_y(collapsed,"Panel Child")<0 &&
+            text_y(collapsed,"Timeline test layer")<0 && text_y(collapsed,"Panel Empty")<0 &&
+            grouped.relations.groups==untouched_groups,
+            "Collapsing a group changed the document or left descendants visible");
+    good(widget(tree,"/row-collapsed-0").activate());
+    require(text_y(group_texts(),"Panel Child")>=0, "Group disclosure did not reopen its descendants");
+    const auto child_bounds=take(widget(tree,"/retained-row-1").snapshot()).bounds;
+    click_group(child_bounds.x+120,child_bounds.y+child_bounds.height/2);
+    require(clicked_group=="panel-child", "Nested group could not be selected");
+    const auto empty_bounds=take(widget(tree,"/retained-row-4").snapshot()).bounds;
+    click_group(empty_bounds.x+120,empty_bounds.y+empty_bounds.height/2);
+    require(clicked_group=="panel-empty", "An empty group could not be selected");
+    model->group_selection_requested = {};
+    model->group_visibility_requested = {};
+    view->refresh_document(document,"layer-test");
     // Exercise the real keyed folder rows, including a return to the asset panel.
     const auto asset_fixture = std::filesystem::path(argv[1]).parent_path() / "tests" /
         ("asset-tree-ui-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
@@ -618,6 +789,31 @@ int main(int argc,char** argv){
     require(std::abs(take(widget(tree, "/brush-study-search").snapshot()).bounds.width - 206) < .01 &&
             std::abs(take(widget(tree, "/brush-study-source").snapshot()).bounds.width - 97) < .01,
             "Brush Library controls lost their Figma widths");
+    // User presets are data-backed and selectable; the 30 design studies above
+    // remain separate. Updating the retained model must update an already mounted view.
+    auto saved_brush = std::make_shared<congregation::ui::SavedBrushChoice>(
+        "brush-1", "Saved sample", 7, model->saved_brushes->request);
+    model->saved_brushes->entries.set({saved_brush});
+    model->saved_brushes->has_entries.set(true);
+    const auto saved_drawing = take(tree->drawing_snapshot({1999,1080}));
+    const auto saved_row = widget(tree, "/saved-brush-item");
+    const auto saved_snapshot = take(saved_row.snapshot());
+    const auto contains_saved = [](const auto& texts) {
+        return std::ranges::any_of(texts, [](const auto& text) { return text.text == "Saved sample"; });
+    };
+    const bool saved_text_drawn = contains_saved(saved_drawing.texts) ||
+        std::ranges::any_of(saved_drawing.overlays, [&](const auto& overlay) { return contains_saved(overlay.texts); });
+    require(saved_snapshot.accessibility_name == "Saved sample" && saved_text_drawn,
+            "The saved brush was not rendered or exposed accessibly by the library");
+    good(saved_row.activate());
+    const auto brush_request = model->saved_brushes->request->get();
+    require(brush_request.id == "brush-1" && brush_request.generation == 7 && brush_request.sequence == 1,
+            "Activating a saved brush did not publish its identity and catalog revision");
+    good(saved_row.activate());
+    require(model->saved_brushes->request->get().sequence == 2,
+            "Repeated activation of one saved brush did not publish a new request");
+    model->saved_brushes->has_entries.set(false);
+    model->saved_brushes->entries.set({});
     good(widget(tree, "/option-4").activate());
     (void)take(tree->drawing_snapshot({1999,1080}));
     const auto channels_nodes = take(tree->snapshots());
@@ -747,6 +943,60 @@ int main(int argc,char** argv){
         require(model->option_tab.get()==index && take(widget(tree,panel).snapshot()).visible,
                 "Inspector segment did not show its matching panel");
     }
+    // A saved pattern is real catalog data, independent of the inspector's
+    // design examples. The view can only request a checked owner operation.
+    good(widget(tree, "/option-17").activate());
+    auto saved_pattern = std::make_shared<congregation::ui::SavedPatternChoice>(
+        "pattern-1", "Saved pattern", 7, model->saved_patterns->select_request);
+    model->saved_patterns->entries.set({saved_pattern});
+    model->saved_patterns->has_entries.set(true);
+    (void)take(tree->drawing_snapshot({1999,1080}));
+    const auto pattern_row = widget(tree, "/saved-pattern-item");
+    require(take(pattern_row.snapshot()).accessibility_name == "Saved pattern" &&
+            !take(widget(tree, "/apply-saved-pattern").snapshot()).enabled,
+            "Saved pattern was not accessible or could be applied before selection");
+    good(pattern_row.activate());
+    const auto pattern_request = model->saved_patterns->select_request->get();
+    require(pattern_request.id == "pattern-1" && pattern_request.generation == 7 && pattern_request.sequence == 1,
+            "Selecting a saved pattern did not request the correct catalog generation");
+    model->saved_patterns->selected_id.set("pattern-1");
+    model->saved_patterns->selected_generation.set(7);
+    model->saved_patterns->has_selection.set(true);
+    (void)take(tree->drawing_snapshot({1999,1080}));
+    good(widget(tree, "/apply-saved-pattern").activate());
+    const auto applied_pattern = model->saved_patterns->apply_request->get();
+    require(applied_pattern.id == "pattern-1" && applied_pattern.generation == 7 && applied_pattern.sequence == 1,
+            "Applying a saved pattern did not publish a checked request");
+    model->saved_patterns->has_selection.set(false);
+    model->saved_patterns->has_entries.set(false);
+    model->saved_patterns->entries.set({});
+    // User-defined vector shapes use their own catalog generation and never
+    // turn the inspector's built-in example rows into saved user data.
+    good(widget(tree, "/option-19").activate());
+    auto saved_shape = std::make_shared<congregation::ui::SavedShapeChoice>(
+        "shape-1", "Saved shape", 9, model->saved_shapes->select_request);
+    model->saved_shapes->entries.set({saved_shape});
+    model->saved_shapes->has_entries.set(true);
+    (void)take(tree->drawing_snapshot({1999,1080}));
+    const auto shape_row = widget(tree, "/saved-shape-item");
+    require(take(shape_row.snapshot()).accessibility_name == "Saved shape" &&
+            !take(widget(tree, "/insert-saved-shape").snapshot()).enabled,
+            "Saved shape was not accessible or could be inserted before selection");
+    good(shape_row.activate());
+    const auto shape_request = model->saved_shapes->select_request->get();
+    require(shape_request.id == "shape-1" && shape_request.generation == 9 && shape_request.sequence == 1,
+            "Selecting a saved shape did not request the correct catalog generation");
+    model->saved_shapes->selected_id.set("shape-1");
+    model->saved_shapes->selected_generation.set(9);
+    model->saved_shapes->has_selection.set(true);
+    (void)take(tree->drawing_snapshot({1999,1080}));
+    good(widget(tree, "/insert-saved-shape").activate());
+    const auto inserted_shape = model->saved_shapes->apply_request->get();
+    require(inserted_shape.id == "shape-1" && inserted_shape.generation == 9 && inserted_shape.sequence == 1,
+            "Inserting a saved shape did not publish a checked request");
+    model->saved_shapes->has_selection.set(false);
+    model->saved_shapes->has_entries.set(false);
+    model->saved_shapes->entries.set({});
     good(widget(tree, "/option-9").activate());
     require(model->gradient_settings->kind() == iiSharedCanvas::GradientKind::Radial &&
             std::ranges::any_of(take(tree->snapshots()), [](const auto& node) { return node.text == "Stop 3"; }),

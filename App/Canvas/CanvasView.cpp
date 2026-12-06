@@ -1,6 +1,9 @@
 #include "CanvasView.h"
+#include "Timeline/DocumentFrame.h"
+#include "VideoCachePolicy.h"
 #include "RulerGeometry.h"
 #include "CanvasPointerDrawing.h"
+#include "LayerContentGeometry.h"
 #include "Shared/Style.h"
 #include "Shared/EditorLayout.h"
 #include "Tools/ToolSettings.h"
@@ -24,6 +27,13 @@ using namespace iiSharedCanvas;
 namespace
 {
 using ProfileClock = std::chrono::steady_clock;
+// Only shape and marquee endpoints use point snapping. Brush, gradient and
+// viewport gestures must keep their existing input semantics.
+bool snap_point_tool(std::string_view tool) noexcept
+{
+    return tool == "rect-marquee" || tool == "ellipse-marquee" || tool == "rectangle" ||
+           tool == "ellipse" || tool == "polygon" || tool == "line";
+}
 std::uint64_t profile_elapsed(ProfileClock::time_point started) noexcept
 {
     return std::uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(ProfileClock::now() - started).count());
@@ -115,7 +125,7 @@ bool hasNonlocalFilters(const Document& document)
 }
 } // namespace
 CanvasView::CanvasView(Artwork& artwork, std::size_t layer_budget)
-    : artwork_(artwork),
+    : artwork_(&artwork),
       paint_layer_budget_(std::clamp<std::size_t>(layer_budget, 1, canvas_tile_layer_budget)),
       stroke_profile_(stroke_profiling_enabled()),
       pointer_graphics_(std::make_unique<CanvasPointerDrawing>()) {}
@@ -124,6 +134,36 @@ CanvasView::~CanvasView()
     frame_lifetime_.reset();
     if (native_pointer_hidden_) (void)widget_.set_native_pointer_hidden(false);
     if (attached_) (void)widget_.set_frame_handler({}, false);
+}
+bool CanvasView::switch_document(Artwork& next)
+{
+    if (interaction_active() || polygon_active() || crop_active() || quick_mask_active() ||
+        artwork_->stroke_active() || next.stroke_active())
+        return false;
+    if (artwork_ == &next) return true;
+
+    // No old image, selection outline, clone source or pending stroke may be
+    // interpreted in the coordinate space of a different document. Clear the
+    // retained frame-handler work before changing the borrowed owner.
+    clear_pointer();
+    cache_.clear();
+    mirror_cache_.entries.clear();
+    for (auto& images : presented_tiles_) images.clear();
+    prepared_tiles_.clear();
+    prepared_impact_.reset();
+    prepared_render_ = false;
+    pending_aspect_change_.reset();
+    clone_mask_.reset(); clone_reference_.reset(); clone_source_.reset(); clone_aligned_offset_.reset();
+    clone_source_layer_.clear(); clone_selected_.clear(); clone_document_.clear();
+    clone_selection_.reset(); clone_tiled_selection_.reset(); clone_revision_ = 0;
+    clone_preview_damage_.reset(); live_preview_damage_.reset();
+    stroke_preview_available_.reset(); stroke_preview_region_.reset();
+    stroke_render_pending_ = stroke_preview_unbounded_ = false;
+    outline_key_.reset(); outline_image_.reset();
+    frame_ = 0;
+    artwork_ = &next;
+    fit();
+    return true;
 }
 void CanvasView::attach(ii::gui::Widget widget, ii::gui::Widget paint_host)
 {
@@ -157,9 +197,167 @@ void CanvasView::attach(ii::gui::Widget widget, ii::gui::Widget paint_host)
     attached_ = true;
     fit();
 }
+double CanvasView::horizontal_scale() const noexcept
+{
+    const auto& ratio = artwork_->document().pixelAspectRatio;
+    return viewport_.scale * (pixel_aspect_correction_ && ratio.numerator && ratio.denominator
+        ? double(ratio.numerator) / ratio.denominator : 1.0);
+}
+bool CanvasView::prepare_layer_snap(std::span<const std::string> excluded)
+{
+    snap_layer_snapshot_.reset();
+    if (!snap_settings.enabled || !snap_settings.layers) return true;
+    if (frame_ < 0) { report_error("Invalid layer snap frame"); return false; }
+    const auto revision = artwork_->revision();
+    constexpr std::uint64_t pixel_budget = 64ULL * 1024 * 1024;
+    constexpr std::size_t layer_budget = 4096;
+    auto targets = collect_snap_layer_targets({artwork_->document(), static_cast<FrameIndex>(frame_),
+                                               excluded, pixel_budget, layer_budget});
+    if (!targets) { report_error(targets.error()); return false; }
+    try {
+        if (snap_settings.document_bounds && artwork_->document().canvasMode == CanvasMode::Finite) {
+            const auto region = artwork_->active_canvas_region();
+            targets->x.insert(targets->x.begin(), {double(region.origin.x), double(region.origin.x) + region.extent.width});
+            targets->y.insert(targets->y.begin(), {double(region.origin.y), double(region.origin.y) + region.extent.height});
+        }
+        if (artwork_->revision() != revision) {
+            report_error("The document changed while preparing layer snap targets");
+            return false;
+        }
+        snap_layer_snapshot_ = LayerSnapSnapshot{std::move(*targets), revision, frame_,
+            std::vector<std::string>{excluded.begin(), excluded.end()}, true};
+        return true;
+    } catch (const std::bad_alloc&) {
+        report_error("Insufficient memory to prepare layer snap targets");
+        return false;
+    }
+}
+std::expected<Point, std::string_view> CanvasView::snapped_point(Point point) const noexcept
+{
+    if (!snap_settings.enabled) return point;
+    const std::array anchors_x{point.x}, anchors_y{point.y};
+    const auto result = snapped_translation(anchors_x, anchors_y);
+    if (!result) return std::unexpected(result.error());
+    const Point output{point.x + result->x, point.y + result->y};
+    if (!std::isfinite(output.x) || !std::isfinite(output.y))
+        return std::unexpected("Snapped coordinates exceed numeric range");
+    return output;
+}
+std::expected<Point, std::string_view> CanvasView::snapped_translation(
+    std::span<const double> anchors_x, std::span<const double> anchors_y) const noexcept
+{
+    if (!snap_settings.enabled) return Point{};
+    const double scale_x = horizontal_scale(), scale_y = viewport_.scale;
+    if (!std::isfinite(scale_x) || !std::isfinite(scale_y) || scale_x <= 0 || scale_y <= 0)
+        return std::unexpected("Invalid canvas scale for snapping");
+    std::array<double, 2> document_x{}, document_y{};
+    std::size_t count = 0;
+    if (!snap_settings.layers && snap_settings.document_bounds && artwork_->document().canvasMode == CanvasMode::Finite) {
+        const auto region = artwork_->active_canvas_region();
+        document_x = {double(region.origin.x), double(region.origin.x) + region.extent.width};
+        document_y = {double(region.origin.y), double(region.origin.y) + region.extent.height};
+        count = 2;
+    }
+    std::span<const double> target_x = std::span<const double>{document_x}.first(count);
+    std::span<const double> target_y = std::span<const double>{document_y}.first(count);
+    if (snap_settings.layers) {
+        if (!snap_layer_snapshot_ || !snap_layer_snapshot_->targets_ready || snap_layer_snapshot_->revision != artwork_->revision() ||
+            snap_layer_snapshot_->frame != frame_)
+            return std::unexpected("The document or frame changed during layer snapping");
+        target_x = snap_layer_snapshot_->targets.x;
+        target_y = snap_layer_snapshot_->targets.y;
+    }
+    std::optional<SnapGrid> grid_x, grid_y;
+    if (snap_settings.grid && grid && extras) {
+        // The drawing path uses the same minimum screen spacing, so the
+        // targets remain on visible lines even at very small zoom levels.
+        grid_x = SnapGrid{0, std::max<double>(Metric::gridMinimumStep, Metric::gridDocumentStep * scale_x) / scale_x};
+        grid_y = SnapGrid{0, std::max<double>(Metric::gridMinimumStep, Metric::gridDocumentStep * scale_y) / scale_y};
+    }
+    const auto candidates_x = target_x.size() + std::size_t(grid_x.has_value());
+    const auto candidates_y = target_y.size() + std::size_t(grid_y.has_value());
+    if ((candidates_x && anchors_x.size() > std::numeric_limits<std::size_t>::max() / candidates_x) ||
+        (candidates_y && anchors_y.size() > std::numeric_limits<std::size_t>::max() / candidates_y))
+        return std::unexpected("Snap comparison count exceeds numeric range");
+    const auto horizontal = anchors_x.size() * candidates_x;
+    const auto vertical = anchors_y.size() * candidates_y;
+    // The solver validates input lengths as well as comparisons. Even an
+    // empty target set must leave enough authority to inspect all anchors.
+    const auto validation = std::max({std::size_t{2}, anchors_x.size(), anchors_y.size(),
+                                      target_x.size(), target_y.size()});
+    if (vertical > std::numeric_limits<std::size_t>::max() - validation ||
+        horizontal > std::numeric_limits<std::size_t>::max() - validation - vertical)
+        return std::unexpected("Snap comparison count exceeds numeric range");
+    // Photoshop describes an approximately eight-screen-pixel attraction
+    // radius; the target snapshot and comparison count are both bounded.
+    constexpr double tolerance_pixels = 8;
+    const SnapRequest request{true, false, tolerance_pixels, horizontal + vertical + validation,
+        {anchors_x, target_x, grid_x, scale_x},
+        {anchors_y, target_y, grid_y, scale_y}};
+    const auto result = resolve_snap(request);
+    if (!result) return std::unexpected(result.error());
+    return Point{result->x, result->y};
+}
+std::expected<Point, std::string> CanvasView::snapped_layer_point(
+    Point point, std::span<const std::string> selected, bool bypass) const
+{
+    const auto& document = artwork_->document();
+    if (snap_layer_snapshot_ && (snap_layer_snapshot_->revision != artwork_->revision() ||
+                                 snap_layer_snapshot_->frame != frame_ ||
+                                 !std::ranges::equal(snap_layer_snapshot_->excluded, selected)))
+        return std::unexpected("The document, frame or moving layers changed during layer snapping");
+    if (!snap_settings.enabled || bypass ||
+        (!(snap_settings.grid && grid && extras) &&
+         !(snap_settings.document_bounds && document.canvasMode == CanvasMode::Finite) &&
+         !snap_settings.layers)) return point;
+    try {
+        LayerContentBounds bounds;
+        // The same shared 64 Mi-pixel measurement budget is used by layer
+        // alignment. No partially measured result is applied to a document.
+        std::uint64_t remaining = 64ULL * 1024 * 1024;
+        for (const auto& id : selected) {
+            const auto* layer = findLayer(document, id);
+            if (!layer) return std::unexpected("A moving layer no longer exists");
+            const auto& appearance = layerProperties(*layer).appearance;
+            if ((appearance.rasterMask && appearance.rasterMask->enabled) ||
+                (appearance.vectorMask && appearance.vectorMask->enabled) ||
+                (appearance.maskStackEnabled && !appearance.maskStack.empty()) ||
+                appearance.clippedToBelow || appearance.blendIf)
+                return std::unexpected("Cannot measure masked or clipped content for snapping");
+            const auto measured = measure_layer_content(document, *layer, static_cast<FrameIndex>(frame_), remaining);
+            if (!measured) return std::unexpected(measured.error());
+            if (!measured->any) continue;
+            if (!bounds.any) bounds = *measured;
+            else {
+                bounds.left = std::min(bounds.left, measured->left);
+                bounds.top = std::min(bounds.top, measured->top);
+                bounds.right = std::max(bounds.right, measured->right);
+                bounds.bottom = std::max(bounds.bottom, measured->bottom);
+            }
+        }
+        if (!bounds.any) return std::unexpected("The moving layer has no measurable content");
+        const double dx = point.x - down_.x, dy = point.y - down_.y;
+        // Edges precede centers in a distance tie, avoiding a jump across the
+        // document boundary when both are equally close to one target.
+        const std::array x{bounds.left + dx, bounds.right + dx, (bounds.left + bounds.right) / 2 + dx};
+        const std::array y{bounds.top + dy, bounds.bottom + dy, (bounds.top + bounds.bottom) / 2 + dy};
+        const auto correction = snapped_translation(x, y);
+        if (!correction) return std::unexpected(std::string(correction.error()));
+        const Point output{point.x + correction->x, point.y + correction->y};
+        if (!std::isfinite(output.x) || !std::isfinite(output.y))
+            return std::unexpected("Snapped layer coordinates exceed numeric range");
+        return output;
+    } catch (const std::bad_alloc&) {
+        return std::unexpected("Insufficient memory to measure snapping targets");
+    }
+}
+Point CanvasView::unreflected_world(double x, double y) const
+{
+    return {(x - viewport_.x) / horizontal_scale(), (y - viewport_.y) / viewport_.scale};
+}
 Point CanvasView::world(double x, double y) const
 {
-    return {(x - viewport_.x) / viewport_.scale, (y - viewport_.y) / viewport_.scale};
+    return unreflected_world(view_flipped_ ? viewport_.width - x : x, y);
 }
 ii::gui::WidgetInput CanvasView::localize_input(const ii::gui::WidgetInput& event) const
 {
@@ -229,8 +427,10 @@ void CanvasView::refresh_pointer()
         return present_pointer({});
 
     const auto shape = settings.engineState ? settings.engineState->rasterizer.shape : BrushShape{};
+    const auto angle = view_flipped_ ? std::numbers::pi - shape.angleRadians : shape.angleRadians;
     present_pointer(pointer_graphics_->brush({brush_size * viewport_.scale, shape.roundness,
-                                              shape.angleRadians, shape.kind}, *mouse_position_, size), true);
+                                              angle, shape.kind, horizontal_scale() / viewport_.scale},
+                                             *mouse_position_, size), true);
 }
 
 void CanvasView::clear_pointer()
@@ -242,6 +442,11 @@ void CanvasView::clear_pointer()
 
 void CanvasView::present_drawing(ii::gui::WidgetDrawing drawing, std::size_t tile_count)
 {
+    if (view_flipped_) {
+        auto reflected = mirror_canvas_drawing(drawing, viewport_.width, mirror_cache_);
+        if (!reflected) throw std::runtime_error(reflected.error());
+        drawing = std::move(*reflected);
+    }
     const auto present = [](ii::gui::Widget widget, ii::gui::WidgetDrawing value) {
         auto result = widget.set_drawing(std::move(value));
         if (!result && result.error().code != ii::core::ErrorCode::closed) require(std::move(result));
@@ -311,13 +516,37 @@ void CanvasView::present_drawing(ii::gui::WidgetDrawing drawing, std::size_t til
 void CanvasView::fit()
 {
     fitted_=true;
-    const auto& extent = artwork_.document().extent;
-    const auto fitted=editor::fit(viewport_.width,viewport_.height,extent.width,extent.height);
+    const auto& extent = artwork_->document().extent;
+    const double factor = horizontal_scale() / viewport_.scale;
+    const auto fitted=editor::fit(viewport_.width,viewport_.height,extent.width * factor,extent.height);
     viewport_.scale=fitted.scale;
-    const auto origin = canvasOrigin(artwork_.document());
-    viewport_.x = fitted.x - origin.x * viewport_.scale;
+    const auto origin = canvasOrigin(artwork_->document());
+    viewport_.x = fitted.x - origin.x * horizontal_scale();
     viewport_.y = fitted.y - origin.y * viewport_.scale;
     render();
+}
+bool CanvasView::fit_artboard()
+{
+    const auto& document = artwork_->document();
+    const auto* selected = findLayer(document, artwork_->selected());
+    if (!selected) return false;
+    const auto& owner = layerProperties(*selected).artboardId;
+    const auto* board = owner ? findArtboard(document, *owner) : nullptr;
+    if (!board || board->region.extent.width <= 0 || board->region.extent.height <= 0 ||
+        !std::isfinite(viewport_.width) || !std::isfinite(viewport_.height) ||
+        viewport_.width <= 0 || viewport_.height <= 0)
+        return false;
+    const auto& region = board->region;
+    const double factor = horizontal_scale() / viewport_.scale;
+    const auto target = editor::fit(viewport_.width, viewport_.height,
+                                    region.extent.width * factor, region.extent.height);
+    if (!std::isfinite(target.scale) || target.scale <= 0) return false;
+    fitted_ = false;
+    viewport_.scale = target.scale;
+    viewport_.x = target.x - region.origin.x * horizontal_scale();
+    viewport_.y = target.y - region.origin.y * target.scale;
+    render();
+    return true;
 }
 void CanvasView::zoom(double factor, double x, double y)
 {
@@ -330,9 +559,47 @@ void CanvasView::zoom(double factor, double x, double y)
     fitted_=false;
     const auto point = world(x, y);
     viewport_.scale = std::clamp(viewport_.scale * factor, 1. / 64, editor::maximum_canvas_zoom);
-    viewport_.x = x - point.x * viewport_.scale;
+    viewport_.x = (view_flipped_ ? viewport_.width - x : x) - point.x * horizontal_scale();
     viewport_.y = y - point.y * viewport_.scale;
     render();
+}
+bool CanvasView::set_view_flipped(bool flipped)
+{
+    if (view_flipped_ == flipped) return true;
+    if (interaction_active() || polygon_active() || crop_active() || artwork_->stroke_active() ||
+        (quick_mask_ && quick_mask_->stroke_active())) return false;
+    const bool previous = view_flipped_;
+    view_flipped_ = flipped;
+    try {
+        render();
+        refresh_pointer();
+        return true;
+    } catch (...) {
+        view_flipped_ = previous;
+        // A presentation may have succeeded before pointer refresh failed.
+        // Restore the prior drawing when possible, preserving the first error.
+        try { render(); refresh_pointer(); } catch (...) {}
+        throw;
+    }
+}
+bool CanvasView::set_pixel_aspect_correction(bool enabled)
+{
+    if (pixel_aspect_correction_ == enabled) return true;
+    if (interaction_active() || polygon_active() || crop_active() || artwork_->stroke_active() ||
+        (quick_mask_ && quick_mask_->stroke_active())) return false;
+    const auto previous_x = viewport_.x;
+    const auto previous_fitted = fitted_;
+    const auto center = world(viewport_.width / 2, viewport_.height / 2);
+    pixel_aspect_correction_ = enabled;
+    viewport_.x = viewport_.width / 2 - center.x * horizontal_scale();
+    fitted_ = false;
+    try {
+        render(); refresh_pointer(); return true;
+    } catch (...) {
+        pixel_aspect_correction_ = !enabled; viewport_.x = previous_x; fitted_ = previous_fitted;
+        try { render(); refresh_pointer(); } catch (...) {}
+        throw;
+    }
 }
 void CanvasView::set_zoom(double scale)
 {
@@ -346,6 +613,7 @@ void CanvasView::initialize_document()
     cache_.clear();
     prepared_tiles_.clear();
     prepared_impact_.reset();
+    pending_aspect_change_.reset();
     clone_preview_damage_.reset();
     live_preview_damage_.reset();
     render();
@@ -355,7 +623,25 @@ void CanvasView::prepare_change(const DocumentChange& change, const Document& be
     prepared_impact_ = change.impact;
     prepared_tiles_.clear();
     prepared_render_ = change.geometry;
+    pending_aspect_change_.reset();
+    if (pixel_aspect_correction_ && before.pixelAspectRatio != after.pixelAspectRatio &&
+        before.pixelAspectRatio.denominator && after.pixelAspectRatio.denominator) {
+        pending_aspect_change_ = std::pair{
+            double(before.pixelAspectRatio.numerator) / before.pixelAspectRatio.denominator,
+            double(after.pixelAspectRatio.numerator) / after.pixelAspectRatio.denominator};
+        prepared_render_ = true;
+    }
     if (!change.impact || change.kind == DocumentChangeKind::name) return;
+
+    // Group membership, visibility and isolation affect compositing without
+    // changing an individual layer record. The serialized edit impact cannot
+    // name those descendants, so conservatively discard cached tiles whenever
+    // the group tree changes, including received edits and undo/redo.
+    if (before.relations.groups != after.relations.groups) {
+        prepared_render_ = true;
+        for (const auto& [key, image] : cache_) { (void)image; prepared_tiles_.push_back(key); }
+        return;
+    }
 
     const auto& impact = *change.impact;
     const auto includes = [](const auto& ids, const std::string& id) {
@@ -480,6 +766,16 @@ void CanvasView::prepare_change(const DocumentChange& change, const Document& be
 void CanvasView::refresh_change(const DocumentChange& change)
 {
     if (!change.impact || prepared_impact_.lock() != change.impact) return;
+    if (pending_aspect_change_) {
+        const auto [before, after] = *pending_aspect_change_;
+        const auto old_scale = viewport_.scale * before;
+        if (std::isfinite(old_scale) && old_scale > 0 && std::isfinite(after) && after > 0) {
+            const auto center = viewport_.width / 2;
+            const auto point = (center - viewport_.x) / old_scale;
+            viewport_.x = center - point * viewport_.scale * after;
+        }
+        pending_aspect_change_.reset();
+    }
     for (const auto& key : prepared_tiles_) cache_.erase(key);
     prepared_tiles_.clear();
     prepared_impact_.reset();
@@ -489,9 +785,9 @@ void CanvasView::refresh_change(const DocumentChange& change)
 
 void CanvasView::invalidate_stroke_tiles(const StrokeDamage& damage)
 {
-    const auto& doc = artwork_.document();
+    const auto& doc = artwork_->document();
     auto region = damage;
-    const auto* active = findLayer(doc, artwork_.selected());
+    const auto* active = findLayer(doc, artwork_->selected());
     const bool filtered = active && std::ranges::any_of(layerProperties(*active).appearance.filters,
         [](const auto& filter) { return filter.enabled && filter.opacity > 0; });
     if (filtered || !std::isfinite(region.left) || !std::isfinite(region.top) ||
@@ -516,11 +812,13 @@ void CanvasView::invalidate_stroke_tiles(const StrokeDamage& damage)
 
 std::optional<CanvasRegion> CanvasView::stroke_tile_region(const StrokeDamage& damage) const
 {
-    const auto& document = artwork_.document();
+    const auto& document = artwork_->document();
     const auto scale = viewport_.scale;
+    const auto scale_x = horizontal_scale();
     if (document.canvasMode != CanvasMode::Finite || hasNonlocalFilters(document) ||
         document.extent.width <= 0 || document.extent.height <= 0 ||
-        !std::isfinite(scale) || scale <= 0 || !std::isfinite(damage.left) ||
+        !std::isfinite(scale) || scale <= 0 || !std::isfinite(scale_x) || scale_x <= 0 ||
+        !std::isfinite(damage.left) ||
         !std::isfinite(damage.top) || !std::isfinite(damage.right) || !std::isfinite(damage.bottom))
         return std::nullopt;
     const int lod = scale < 1 ? std::min(6, int(std::floor(std::log2(1 / scale))))
@@ -531,10 +829,10 @@ std::optional<CanvasRegion> CanvasView::stroke_tile_region(const StrokeDamage& d
     const auto index = [tile](double value, int limit) {
         return int(std::clamp(std::floor(value / tile), 0., double(limit)));
     };
-    const int left = std::max(index(damage.left, max_column), index(-viewport_.x / scale, max_column));
+    const int left = std::max(index(damage.left, max_column), index(-viewport_.x / scale_x, max_column));
     const int top = std::max(index(damage.top, max_row), index(-viewport_.y / scale, max_row));
     const int right = std::min(index(damage.right, max_column),
-                               index((viewport_.width - viewport_.x) / scale, max_column));
+                               index((viewport_.width - viewport_.x) / scale_x, max_column));
     const int bottom = std::min(index(damage.bottom, max_row),
                                 index((viewport_.height - viewport_.y) / scale, max_row));
     if (right < left || bottom < top) return std::nullopt;
@@ -547,14 +845,14 @@ std::optional<CanvasRegion> CanvasView::stroke_tile_region(const StrokeDamage& d
 
 void CanvasView::schedule_stroke_render()
 {
-    const auto damage = artwork_.take_stroke_damage();
+    const auto damage = artwork_->take_stroke_damage();
     if (damage) schedule_damage(*damage);
 }
 void CanvasView::schedule_damage(const StrokeDamage& damage)
 {
     if (!attached_) return;
     invalidate_stroke_tiles(damage);
-    if (artwork_.stroke_active()) {
+    if (artwork_->stroke_active()) {
         if (!live_preview_damage_) live_preview_damage_ = damage;
         else {
             auto& total = *live_preview_damage_;
@@ -590,9 +888,18 @@ void CanvasView::schedule_damage(const StrokeDamage& damage)
         render();
     }
 }
+std::optional<std::size_t> CanvasView::purge_video_cache(
+    const Document& document, bool document_stroke_active) noexcept
+{
+    if (interaction_active() || polygon_active() || crop_active() || quick_mask_active() || document_stroke_active)
+        return std::nullopt;
+    return std::erase_if(cache_, [&](const auto& entry) {
+        return video_cache_frame(document, std::get<3>(entry.first));
+    });
+}
 void CanvasView::set_frame(int value)
 {
-    value = std::clamp(value, 0, std::max(0, int(artwork_.document().timeline.frameCount) - 1));
+    value = static_cast<int>(displayed_document_frame(value, artwork_->document().timeline.frameCount));
     if (value == frame_)
         return;
     cancel_brush_pointer();
@@ -602,16 +909,16 @@ void CanvasView::set_frame(int value)
     clone_mask_.reset();clone_reference_.reset();clone_selection_.reset();clone_tiled_selection_.reset();
     // A content gesture belongs to the frame where it began. A frame switch
     // cancels it before another frame can be displayed or receive the release.
-    if (artwork_.stroke_active() || polygon_active_ || (drag_ && !panning_ && !zooming_))
+    if (artwork_->stroke_active() || polygon_active_ || (drag_ && !panning_ && !zooming_))
     {
         stroke_profile_.cancel();
-        artwork_.cancel();
+        artwork_->cancel();
         drag_ = panning_ = zooming_ = selecting_ = false;
         lasso_path_.clear();
         polygon_path_.clear();
         magnetic_preview_.clear(); magnetic_anchors_.clear(); magnetic_reference_.reset(); magnetic_tiled_=false;
         polygon_active_ = false;
-        if (const auto damage = artwork_.take_stroke_damage()) invalidate_stroke_tiles(*damage);
+        if (const auto damage = artwork_->take_stroke_damage()) invalidate_stroke_tiles(*damage);
         if (clone_preview_damage_) invalidate_stroke_tiles(*clone_preview_damage_);
         clone_preview_damage_.reset();
     }
@@ -620,9 +927,9 @@ void CanvasView::set_frame(int value)
 }
 std::optional<SelectionPreview> CanvasView::clone_preview() const
 {
-    if(!clone_mask_ || !clone_reference_ || !clone_mask_->pixels() || artwork_.recovery()!=clone_document_ || artwork_.revision()!=clone_revision_ || artwork_.selected()!=clone_selected_ ||
-       artwork_.selection_mask_handle()!=clone_selection_ || artwork_.tiled_selection_handle()!=clone_tiled_selection_)return std::nullopt;
-    return artwork_.clone_preview(*clone_reference_,*clone_mask_->pixels(),clone_offset_,static_cast<FrameIndex>(frame_),clone_mask_->dirty_bounds());
+    if(!clone_mask_ || !clone_reference_ || !clone_mask_->pixels() || artwork_->recovery()!=clone_document_ || artwork_->revision()!=clone_revision_ || artwork_->selected()!=clone_selected_ ||
+       artwork_->selection_mask_handle()!=clone_selection_ || artwork_->tiled_selection_handle()!=clone_tiled_selection_)return std::nullopt;
+    return artwork_->clone_preview(*clone_reference_,*clone_mask_->pixels(),clone_offset_,static_cast<FrameIndex>(frame_),clone_mask_->dirty_bounds());
 }
 void CanvasView::render()
 {
@@ -646,7 +953,7 @@ void CanvasView::render_stroke(std::optional<CanvasRegion> document_region)
     const auto profile_start = profiling ? ProfileClock::now() : ProfileClock::time_point{};
     StrokeRenderSample profile_sample;
     ii::gui::WidgetDrawing drawing;
-    auto preview = artwork_.selection_preview(document_region);
+    auto preview = artwork_->selection_preview(document_region);
     if (clone_preview_damage_) {
         invalidate_stroke_tiles(*clone_preview_damage_);
         clone_preview_damage_.reset();
@@ -655,18 +962,18 @@ void CanvasView::render_stroke(std::optional<CanvasRegion> document_region)
         preview = clone_preview();
         if (preview) {
             const auto bounds = clone_mask_->dirty_bounds();
-            const auto origin = canvasOrigin(artwork_.document());
+            const auto origin = canvasOrigin(artwork_->document());
             const double left = double(origin.x) + bounds.origin.x, top = double(origin.y) + bounds.origin.y;
             clone_preview_damage_ = StrokeDamage{left, top, left + bounds.width, top + bounds.height};
             invalidate_stroke_tiles(*clone_preview_damage_);
         }
     }
-    if (artwork_.stroke_active()) {
+    if (artwork_->stroke_active()) {
         bool available = bool(preview);
         if (stroke_preview_available_ && *stroke_preview_available_ != available) {
             if (live_preview_damage_) invalidate_stroke_tiles(*live_preview_damage_);
             if (document_region) {
-                preview = artwork_.selection_preview();
+                preview = artwork_->selection_preview();
                 available = bool(preview);
             }
         }
@@ -675,12 +982,13 @@ void CanvasView::render_stroke(std::optional<CanvasRegion> document_region)
         stroke_preview_available_.reset();
         live_preview_damage_.reset();
     }
-    const bool needsPreview = artwork_.stroke_active() && artwork_.has_selection();
-    const auto& doc = needsPreview && !preview ? artwork_.committed_document() : artwork_.document();
+    const bool needsPreview = artwork_->stroke_active() && artwork_->has_selection();
+    const auto& doc = needsPreview && !preview ? artwork_->committed_document() : artwork_->document();
     std::optional<FrameBitmapOverlay> overlay;
     if (preview) overlay.emplace(FrameBitmapOverlay{preview->asset_id,preview->tiles});
     const auto overlays = overlay ? std::span<const FrameBitmapOverlay>(&*overlay,1) : std::span<const FrameBitmapOverlay>{};
     const auto scale = viewport_.scale;
+    const auto scale_x = horizontal_scale();
     const bool infinite = doc.canvasMode == CanvasMode::Infinite;
     const auto add_paper = [&](ii::gui::Rect paper) {
         const auto left = std::clamp(paper.x, 0.f, float(viewport_.width)),
@@ -694,17 +1002,17 @@ void CanvasView::render_stroke(std::optional<CanvasRegion> document_region)
     if (doc.artboards.empty()) {
         add_paper(infinite ? ii::gui::Rect{0, 0, float(viewport_.width), float(viewport_.height)}
                            : ii::gui::Rect{float(viewport_.x), float(viewport_.y),
-                                           float(doc.extent.width * scale), float(doc.extent.height * scale)});
+                                           float(doc.extent.width * scale_x), float(doc.extent.height * scale)});
     } else {
         for (const auto& board : doc.artboards) if (board.visible)
-            add_paper({float(viewport_.x + board.region.origin.x * scale),
+            add_paper({float(viewport_.x + board.region.origin.x * scale_x),
                        float(viewport_.y + board.region.origin.y * scale),
-                       float(board.region.extent.width * scale), float(board.region.extent.height * scale)});
+                       float(board.region.extent.width * scale_x), float(board.region.extent.height * scale)});
     }
     // The ruler is attached to the selected canvas edge, not the viewport.
     if (rulers && !infinite) {
-        const auto region = artwork_.active_canvas_region();
-        const auto g = canvas_ruler_geometry(viewport_.x, viewport_.y, scale,
+        const auto region = artwork_->active_canvas_region();
+        const auto g = canvas_ruler_geometry(viewport_.x, viewport_.y, scale_x, scale,
             region.origin.x, region.origin.y, region.extent.width, region.extent.height);
         const auto background = editor::linear(editor::workspace);
         const auto line = editor::linear(Color::materialSurfaceDenseEdge);
@@ -713,10 +1021,10 @@ void CanvasView::render_stroke(std::optional<CanvasRegion> document_region)
         if (g.top > 0 && g.top - h < viewport_.height && g.left < viewport_.width && g.left + g.width > 0) {
             const double left = std::max(0.0, g.left), right = std::min(viewport_.width, g.left + g.width);
             drawing.panels.push_back({{float(left), float(g.top-h), float(right-left), float(h)}, background, background});
-            const double start = std::max(0.0, std::ceil((-g.left / scale) / g.step));
-            const double end = std::min(double(region.extent.width) / g.step, (viewport_.width-g.left)/scale/g.step);
+            const double start = std::max(0.0, std::ceil((-g.left / scale_x) / g.step));
+            const double end = std::min(double(region.extent.width) / g.step, (viewport_.width-g.left)/scale_x/g.step);
             for (double i = start; i <= end; ++i) {
-                const float x = float(g.left + i*g.step*scale);
+                const float x = float(g.left + i*g.step*scale_x);
                 drawing.panels.push_back({{x, float(g.top-Metric::space4), Metric::stroke1, Metric::space4}, line, line});
                 drawing.texts.push_back({{x+Metric::space2, float(g.top-h), Metric::size55, Metric::textCaptionLineHeight},
                     std::to_string(static_cast<long long>(std::llround(i*g.step))), text, Metric::textCaption});
@@ -725,13 +1033,13 @@ void CanvasView::render_stroke(std::optional<CanvasRegion> document_region)
         if (g.left > 0 && g.left - w < viewport_.width && g.top < viewport_.height && g.top + g.height > 0) {
             const double top = std::max(0.0, g.top), bottom = std::min(viewport_.height, g.top + g.height);
             drawing.panels.push_back({{float(g.left-w), float(top), float(w), float(bottom-top)}, background, background});
-            const double start = std::max(0.0, std::ceil((-g.top / scale) / g.step));
-            const double end = std::min(double(region.extent.height) / g.step, (viewport_.height-g.top)/scale/g.step);
+            const double start = std::max(0.0, std::ceil((-g.top / scale) / g.step_y));
+            const double end = std::min(double(region.extent.height) / g.step_y, (viewport_.height-g.top)/scale/g.step_y);
             for (double i = start; i <= end; ++i) {
-                const float y = float(g.top + i*g.step*scale);
+                const float y = float(g.top + i*g.step_y*scale);
                 drawing.panels.push_back({{float(g.left-Metric::space4), y, Metric::space4, Metric::stroke1}, line, line});
                 drawing.texts.push_back({{float(g.left-w), y+Metric::space2, float(w-Metric::space4), Metric::textCaptionLineHeight},
-                    std::to_string(static_cast<long long>(std::llround(i*g.step))), text, Metric::textCaption});
+                    std::to_string(static_cast<long long>(std::llround(i*g.step_y))), text, Metric::textCaption});
             }
         }
     }
@@ -743,15 +1051,15 @@ void CanvasView::render_stroke(std::optional<CanvasRegion> document_region)
         const double bound = std::numeric_limits<int>::max() / tile - 1;
         return int(std::clamp(std::floor(position), -bound, bound));
     };
-    const int left = infinite ? cell(-viewport_.x / scale / tile)
-                              : std::clamp(cell(-viewport_.x / scale / tile), 0,
+    const int left = infinite ? cell(-viewport_.x / scale_x / tile)
+                              : std::clamp(cell(-viewport_.x / scale_x / tile), 0,
                                            std::max(0, (doc.extent.width - 1) / tile));
     const int top = infinite ? cell(-viewport_.y / scale / tile)
                              : std::clamp(cell(-viewport_.y / scale / tile), 0,
                                           std::max(0, (doc.extent.height - 1) / tile));
-    const int right = infinite ? cell((viewport_.width - viewport_.x) / scale / tile)
+    const int right = infinite ? cell((viewport_.width - viewport_.x) / scale_x / tile)
                                : std::min((doc.extent.width - 1) / tile,
-                                          cell((viewport_.width - viewport_.x) / scale / tile));
+                                          cell((viewport_.width - viewport_.x) / scale_x / tile));
     const int bottom = infinite ? cell((viewport_.height - viewport_.y) / scale / tile)
                                 : std::min((doc.extent.height - 1) / tile,
                                            cell((viewport_.height - viewport_.y) / scale / tile));
@@ -791,7 +1099,7 @@ void CanvasView::render_stroke(std::optional<CanvasRegion> document_region)
                       w = infinite ? tile : std::min(tile, doc.extent.width - x),
                       h = infinite ? tile : std::min(tile, doc.extent.height - y);
             drawing.images.push_back(
-                {{float(viewport_.x + x * scale), float(viewport_.y + y * scale), float(w * scale),
+                {{float(viewport_.x + x * scale_x), float(viewport_.y + y * scale), float(w * scale_x),
                   float(h * scale)},
                  found == cache_.end() ? nullptr : found->second});
             if (found == cache_.end())
@@ -808,13 +1116,13 @@ void CanvasView::render_stroke(std::optional<CanvasRegion> document_region)
             ++viewport_.visible_tiles;
         }
     compose();
-    if (drag_ && !panning_ && !zooming_ && tool != "lasso" && tool != "polygon-lasso" && tool != "gradient" && tool != "polygon" && tool != "crop" && tool != "perspective-crop" && !artwork_.stroke_active() && !quick_mask_)
+    if (drag_ && !panning_ && !zooming_ && tool != "lasso" && tool != "polygon-lasso" && tool != "gradient" && tool != "polygon" && tool != "crop" && tool != "perspective-crop" && !artwork_->stroke_active() && !quick_mask_)
     {
-        const auto to = world(last_.x, last_.y);
+        const auto to = snap_preview_.value_or(world(last_.x, last_.y));
         auto left=std::min(down_.x,to.x),top=std::min(down_.y,to.y),width=std::abs(down_.x-to.x),height=std::abs(down_.y-to.y);
         if(tool=="rectangle" || tool=="ellipse") {auto options=polygon_options;options.regular=options.regular || polygon_regular_preview_;if(auto bounds=polygon_bounds(down_,to,options)){left=bounds->left;top=bounds->top;width=bounds->width;height=bounds->height;}}
-        const auto x = viewport_.x + left * scale, y = viewport_.y + top * scale,
-                   w = std::max<double>(Metric::stroke1,width * scale), h = std::max<double>(Metric::stroke1,height * scale);
+        const auto x = viewport_.x + left * scale_x, y = viewport_.y + top * scale,
+                   w = std::max<double>(Metric::stroke1,width * scale_x), h = std::max<double>(Metric::stroke1,height * scale);
         static const auto blue = []
         {
             const auto c = Color::blue;
@@ -840,8 +1148,8 @@ void CanvasView::render_stroke(std::optional<CanvasRegion> document_region)
     if (crop_ && tool == "crop") {
         const auto c=Color::blue;
         const auto swatch=take(ii::gui::rgba_image(1,1,{std::uint8_t(std::lround(c.red*255)),std::uint8_t(std::lround(c.green*255)),std::uint8_t(std::lround(c.blue*255)),std::uint8_t(std::lround(c.alpha*255))}));
-        const float left=float(viewport_.x+crop_->left*scale),top=float(viewport_.y+crop_->top*scale);
-        const float right=float(viewport_.x+crop_->right*scale),bottom=float(viewport_.y+crop_->bottom*scale);
+        const float left=float(viewport_.x+crop_->left*scale_x),top=float(viewport_.y+crop_->top*scale);
+        const float right=float(viewport_.x+crop_->right*scale_x),bottom=float(viewport_.y+crop_->bottom*scale);
         const float handle=Metric::space6,stroke=Metric::stroke1;
         const auto draw=[&](ii::gui::Rect r) {const auto x=std::max(0.f,r.x),y=std::max(0.f,r.y),x2=std::min(float(viewport_.width),r.x+r.width),y2=std::min(float(viewport_.height),r.y+r.height);if(x2>x&&y2>y)drawing.images.push_back({{x,y,x2-x,y2-y},swatch});};
         draw({left,top,std::max(0.f,right-left),stroke});draw({left,bottom,std::max(0.f,right-left),stroke});
@@ -860,7 +1168,7 @@ void CanvasView::render_stroke(std::optional<CanvasRegion> document_region)
     } else if (drag_ && tool == "polygon" && !panning_ && !zooming_) {
         preview_path.clear();
         auto options=polygon_options;options.regular=options.regular || polygon_regular_preview_;
-        if(auto bounds=polygon_bounds(down_,world(last_.x,last_.y),options)) {preview_path=polygon_points(*bounds,options);if(!preview_path.empty())preview_path.push_back(preview_path.front());}
+        if(auto bounds=polygon_bounds(down_,snap_preview_.value_or(world(last_.x,last_.y)),options)) {preview_path=polygon_points(*bounds,options);if(!preview_path.empty())preview_path.push_back(preview_path.front());}
     } else if (perspective_ && tool == "perspective-crop") {
         preview_path.assign(perspective_->begin(),perspective_->end());preview_path.push_back(perspective_->front());
     }
@@ -879,8 +1187,8 @@ void CanvasView::render_stroke(std::optional<CanvasRegion> document_region)
         };
         for (std::size_t i = 1; i < preview_path.size(); ++i) {
             const auto& a = preview_path[i-1]; const auto& b = preview_path[i];
-            const double x = viewport_.x + a.x * scale, y = viewport_.y + a.y * scale;
-            const double dx = (b.x - a.x) * scale, dy = (b.y - a.y) * scale;
+            const double x = viewport_.x + a.x * scale_x, y = viewport_.y + a.y * scale;
+            const double dx = (b.x - a.x) * scale_x, dy = (b.y - a.y) * scale;
             if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(dx) || !std::isfinite(dy)) continue;
             double lo = 0, hi = 1;
             const auto clip = [&](double p, double q) {
@@ -911,7 +1219,7 @@ void CanvasView::render_stroke(std::optional<CanvasRegion> document_region)
         const auto swatch=take(ii::gui::rgba_image(1,1,{std::uint8_t(std::lround(c.red*255)),std::uint8_t(std::lround(c.green*255)),std::uint8_t(std::lround(c.blue*255)),std::uint8_t(std::lround(c.alpha*255))}));
         const float side=Metric::space6;
         for (const auto& p:*perspective_) {
-            const float x=float(viewport_.x+p.x*scale)-side/2,y=float(viewport_.y+p.y*scale)-side/2;
+            const float x=float(viewport_.x+p.x*scale_x)-side/2,y=float(viewport_.y+p.y*scale)-side/2;
             const float left=std::max(0.f,x),top=std::max(0.f,y),right=std::min(float(viewport_.width),x+side),bottom=std::min(float(viewport_.height),y+side);
             if(right>left && bottom>top)drawing.images.push_back({{left,top,right-left,bottom-top},swatch});
         }
@@ -923,7 +1231,7 @@ void CanvasView::render_stroke(std::optional<CanvasRegion> document_region)
         const int h=int(std::ceil(std::clamp(viewport_.height,1.,2048.)));
         std::vector<std::uint8_t> rgba(std::size_t(w)*h*4,0);
         for(int y=0;y<h;++y) for(int x=0;x<w;++x) {
-            const auto point=world((x+.5)*viewport_.width/w,(y+.5)*viewport_.height/h);
+            const auto point=unreflected_world((x+.5)*viewport_.width/w,(y+.5)*viewport_.height/h);
             const double mx=point.x-origin.x,my=point.y-origin.y;
             if(!std::isfinite(mx)||!std::isfinite(my)||mx<0||my<0||mx>=doc.extent.width||my>=doc.extent.height)continue;
             const auto coverage=quick_mask_->tiled() ? quick_mask_->coverage(int(std::floor(point.x)),int(std::floor(point.y))) :
@@ -935,18 +1243,18 @@ void CanvasView::render_stroke(std::optional<CanvasRegion> document_region)
         drawing.images.push_back({{0,0,float(viewport_.width),float(viewport_.height)},take(ii::gui::rgba_image(w,h,std::move(rgba)))});
         outline_key_.reset();outline_image_.reset();
     }
-    else if (auto selection=artwork_.selection_mask_handle(); selection || artwork_.tiled_selection_handle())
+    else if (auto selection=artwork_->selection_mask_handle(); extras && selection_edges && (selection || artwork_->tiled_selection_handle()))
     {
-        const auto tiled=artwork_.tiled_selection_handle();
+        const auto tiled=artwork_->tiled_selection_handle();
         const auto origin=canvasOrigin(doc);
-        const OutlineKey next{selection,tiled,viewport_.x,viewport_.y,viewport_.scale,viewport_.width,viewport_.height,origin.x,origin.y};
+        const OutlineKey next{selection,tiled,viewport_.x,viewport_.y,viewport_.scale,scale_x,viewport_.width,viewport_.height,origin.x,origin.y};
         if (!outline_key_ || *outline_key_!=next || !outline_image_)
         {
             const int w=int(std::ceil(std::clamp(viewport_.width,1.,2048.)));
             const int h=int(std::ceil(std::clamp(viewport_.height,1.,2048.)));
             std::vector<std::uint8_t> rgba(std::size_t(w)*h*4,0);
             const auto inside=[&](double x,double y) {
-                const auto p=world(x,y);
+                const auto p=unreflected_world(x,y);
                 if(tiled) {
                     if(!std::isfinite(p.x)||!std::isfinite(p.y)||p.x<std::numeric_limits<std::int32_t>::min()||p.y<std::numeric_limits<std::int32_t>::min()||
                        p.x>=double(std::numeric_limits<std::int32_t>::max())+1 || p.y>=double(std::numeric_limits<std::int32_t>::max())+1) return false;
@@ -971,15 +1279,15 @@ void CanvasView::render_stroke(std::optional<CanvasRegion> document_region)
         }
         drawing.images.push_back({{0,0,float(viewport_.width),float(viewport_.height)},outline_image_});
     } else { outline_key_.reset(); outline_image_.reset(); }
-    if (grid)
+    if (grid && extras)
     {
         const auto color = editor::linear(Color::materialSurfaceDenseEdge);
-        const auto step =
-            std::max<double>(Metric::gridMinimumStep, Metric::gridDocumentStep * scale);
-        for (double x = std::fmod(viewport_.x, step); x < viewport_.width; x += step)
+        const auto step_x = std::max<double>(Metric::gridMinimumStep, Metric::gridDocumentStep * scale_x);
+        const auto step_y = std::max<double>(Metric::gridMinimumStep, Metric::gridDocumentStep * scale);
+        for (double x = std::fmod(viewport_.x, step_x); x < viewport_.width; x += step_x)
             drawing.panels.push_back(
                 {{float(x), 0, Metric::stroke1, float(viewport_.height)}, color, color});
-        for (double y = std::fmod(viewport_.y, step); y < viewport_.height; y += step)
+        for (double y = std::fmod(viewport_.y, step_y); y < viewport_.height; y += step_y)
             drawing.panels.push_back(
                 {{0, float(y), float(viewport_.width), Metric::stroke1}, color, color});
     }
@@ -995,17 +1303,26 @@ void CanvasView::render_stroke(std::optional<CanvasRegion> document_region)
     // large viewport exceeds the ordinary offscreen cache capacity.
     trim_canvas_tile_cache(cache_, {lod, left, top, right, bottom, frame_, viewport_.visible_tiles}, 96);
 }
-void CanvasView::update_crop(Point point)
+bool CanvasView::update_crop(Point point)
 {
-    if (!crop_ || crop_drag_==CropDrag::None || !std::isfinite(point.x) || !std::isfinite(point.y)) return;
-    const auto extent=artwork_.document().extent;
+    if (!crop_ || crop_drag_==CropDrag::None || !std::isfinite(point.x) || !std::isfinite(point.y)) return false;
+    const auto extent=artwork_->document().extent;
     point.x=std::clamp(point.x,0.,double(extent.width));point.y=std::clamp(point.y,0.,double(extent.height));
     if (crop_drag_==CropDrag::Move && crop_saved_) {
         const auto& old=*crop_saved_;
-        const auto dx=std::clamp(point.x-crop_drag_start_.x,-old.left,double(extent.width)-old.right);
-        const auto dy=std::clamp(point.y-crop_drag_start_.y,-old.top,double(extent.height)-old.bottom);
-        *crop_={old.left+dx,old.top+dy,old.right+dx,old.bottom+dy};return;
+        auto dx=std::clamp(point.x-crop_drag_start_.x,-old.left,double(extent.width)-old.right);
+        auto dy=std::clamp(point.y-crop_drag_start_.y,-old.top,double(extent.height)-old.bottom);
+        const std::array x{old.left+dx, old.right+dx}, y{old.top+dy, old.bottom+dy};
+        const auto correction = snapped_translation(x, y);
+        if (!correction) { report_error(std::string(correction.error())); return false; }
+        dx=std::clamp(dx+correction->x,-old.left,double(extent.width)-old.right);
+        dy=std::clamp(dy+correction->y,-old.top,double(extent.height)-old.bottom);
+        *crop_={old.left+dx,old.top+dy,old.right+dx,old.bottom+dy};return true;
     }
+    const auto snapped = snapped_point(point);
+    if (!snapped) { report_error(std::string(snapped.error())); return false; }
+    point.x=std::clamp(snapped->x,0.,double(extent.width));
+    point.y=std::clamp(snapped->y,0.,double(extent.height));
     double dx=point.x-crop_anchor_.x,dy=point.y-crop_anchor_.y;
     if (std::isfinite(crop_aspect) && crop_aspect>0 && (std::abs(dx)>0 || std::abs(dy)>0)) {
         const double sx=dx<0?-1:1,sy=dy<0?-1:1;
@@ -1016,11 +1333,12 @@ void CanvasView::update_crop(Point point)
     }
     *crop_={std::min(crop_anchor_.x,crop_anchor_.x+dx),std::min(crop_anchor_.y,crop_anchor_.y+dy),
             std::max(crop_anchor_.x,crop_anchor_.x+dx),std::max(crop_anchor_.y,crop_anchor_.y+dy)};
+    return true;
 }
 void CanvasView::update_perspective(Point point)
 {
     if (!perspective_ || perspective_drag_ == -3 || !std::isfinite(point.x) || !std::isfinite(point.y)) return;
-    const auto extent=artwork_.document().extent;
+    const auto extent=artwork_->document().extent;
     point.x=std::clamp(point.x,0.,double(extent.width));point.y=std::clamp(point.y,0.,double(extent.height));
     if (perspective_drag_ == -2) {
         const double left=std::min(crop_anchor_.x,point.x),top=std::min(crop_anchor_.y,point.y);
@@ -1038,20 +1356,20 @@ bool CanvasView::apply_crop()
 {
     if (perspective_ && tool == "perspective-crop") {
         if (perspective_drag_!=-3) {if(status)status("Finish the current crop gesture");return false;}
-        if (artwork_.revision()!=crop_revision_) {cancel();report_error("The document changed; crop was canceled");return false;}
+        if (artwork_->revision()!=crop_revision_) {cancel();report_error("The document changed; crop was canceled");return false;}
         const auto& p=*perspective_;
         const auto length=[](Point a,Point b){return std::hypot(a.x-b.x,a.y-b.y);};
         double w=(length(p[0],p[1])+length(p[3],p[2]))/2;
         double h=(length(p[0],p[3])+length(p[1],p[2]))/2;
         if (std::isfinite(crop_aspect) && crop_aspect>0 && w>0 && h>0) { const auto area=w*h;w=std::sqrt(area*crop_aspect);h=w/crop_aspect; }
         if (!std::isfinite(w) || !std::isfinite(h) || w<1 || h<1 || w>32768 || h>32768) {if(status)status("Perspective crop must have a positive bounded size");return false;}
-        if (!artwork_.perspective_crop(p,{int(std::lround(w)),int(std::lround(h))})) {report_error(artwork_.error());return false;}
+        if (!artwork_->perspective_crop(p,{int(std::lround(w)),int(std::lround(h))})) {report_error(artwork_->error());return false;}
         perspective_.reset();perspective_saved_.reset();perspective_drag_=-3;fit();if(status)status("Perspective crop applied; layers rasterized");return true;
     }
     if (!crop_) {if(status)status("Draw a crop rectangle first");return false;}
     if (crop_drag_!=CropDrag::None) {if(status)status("Finish the current crop gesture");return false;}
-    if (artwork_.revision()!=crop_revision_) {cancel();report_error("The document changed; crop was canceled");return false;}
-    const auto& extent=artwork_.document().extent;
+    if (artwork_->revision()!=crop_revision_) {cancel();report_error("The document changed; crop was canceled");return false;}
+    const auto& extent=artwork_->document().extent;
     const int left=std::clamp(int(std::floor(crop_->left)),0,extent.width),top=std::clamp(int(std::floor(crop_->top)),0,extent.height);
     const int right=std::clamp(int(std::ceil(crop_->right)),0,extent.width),bottom=std::clamp(int(std::ceil(crop_->bottom)),0,extent.height);
     if(right<=left || bottom<=top) {if(status)status("Crop rectangle must have a positive size");return false;}
@@ -1059,9 +1377,9 @@ bool CanvasView::apply_crop()
     if (crop_destructive) {
         const std::array<Point,4> corners{{{double(left),double(top)},{double(right),double(top)},
             {double(right),double(bottom)},{double(left),double(bottom)}}};
-        applied = artwork_.perspective_crop(corners,{right-left,bottom-top},true);
-    } else applied = artwork_.reframe_canvas({{left,top},{right-left,bottom-top}});
-    if (!applied) {report_error(artwork_.error());return false;}
+        applied = artwork_->perspective_crop(corners,{right-left,bottom-top},true);
+    } else applied = artwork_->reframe_canvas({{left,top},{right-left,bottom-top}});
+    if (!applied) {report_error(artwork_->error());return false;}
     crop_.reset();crop_saved_.reset();crop_drag_=CropDrag::None;fit();
     if(status)status(crop_destructive ? "Canvas cropped; layers rasterized and original sources removed" : "Canvas cropped non-destructively");return true;
 }
@@ -1070,10 +1388,12 @@ void CanvasView::cancel()
     cancel_brush_pointer();
     stroke_profile_.cancel();
     active_mixer_stroke_ = false;
-    const bool paint = artwork_.stroke_active() && !quick_mask_ && !clone_mask_;
+    const bool paint = artwork_->stroke_active() && !quick_mask_ && !clone_mask_;
     crop_.reset();crop_saved_.reset();crop_drag_=CropDrag::None;
+    snap_preview_.reset();
+    snap_layer_snapshot_.reset();
     perspective_.reset();perspective_saved_.reset();perspective_drag_=-3;
-    artwork_.cancel();
+    artwork_->cancel();
     drag_ = panning_ = zooming_ = selecting_ = space_ = false;
     lasso_path_.clear();
     polygon_path_.clear();
@@ -1087,12 +1407,12 @@ void CanvasView::cancel()
 bool CanvasView::begin_quick_mask()
 {
     if (quick_mask_) return true;
-    if (artwork_.stroke_active() || drag_ || polygon_active_) cancel();
-    const auto& doc=artwork_.document();const auto origin=canvasOrigin(doc);
+    if (artwork_->stroke_active() || drag_ || polygon_active_) cancel();
+    const auto& doc=artwork_->document();const auto origin=canvasOrigin(doc);
     const bool tiled=doc.canvasMode==CanvasMode::Infinite || std::uint64_t(doc.extent.width)*doc.extent.height>64ULL*1024*1024;
     std::string error;
     if(tiled) {
-        auto current=artwork_.tiled_selection_handle();TiledMask initial;
+        auto current=artwork_->tiled_selection_handle();TiledMask initial;
         if(current)initial=*current;
         else {
             auto full=TiledMask::rectangle({origin,doc.extent},{double(origin.x),double(origin.y)},
@@ -1100,9 +1420,9 @@ bool CanvasView::begin_quick_mask()
             if(!full){report_error(full.error);return false;}initial=std::move(*full);
         }
         quick_mask_=QuickMask::create_tiled(std::move(initial),error);
-    } else quick_mask_=QuickMask::create(doc.extent,artwork_.selection_mask(),error);
+    } else quick_mask_=QuickMask::create(doc.extent,artwork_->selection_mask(),error);
     if (!quick_mask_) { report_error(error); return false; }
-    quick_mask_revision_=artwork_.revision();quick_mask_dense_before_=artwork_.selection_mask_handle();quick_mask_tiled_before_=artwork_.tiled_selection_handle();
+    quick_mask_revision_=artwork_->revision();quick_mask_dense_before_=artwork_->selection_mask_handle();quick_mask_tiled_before_=artwork_->tiled_selection_handle();
     if (quick_mask_changed) quick_mask_changed(true);
     render(); return true;
 }
@@ -1110,18 +1430,18 @@ bool CanvasView::commit_quick_mask()
 {
     if (!quick_mask_) return false;
     if (quick_mask_->stroke_active()) { if (status) status("Finish the current mask stroke before applying"); return false; }
-    if(artwork_.revision()!=quick_mask_revision_ || artwork_.selection_mask_handle()!=quick_mask_dense_before_ || artwork_.tiled_selection_handle()!=quick_mask_tiled_before_) {
+    if(artwork_->revision()!=quick_mask_revision_ || artwork_->selection_mask_handle()!=quick_mask_dense_before_ || artwork_->tiled_selection_handle()!=quick_mask_tiled_before_) {
         report_error("The document or selection changed; cancel quick mask and try again");return false;
     }
     if (quick_mask_->changed()) {
         if(quick_mask_->tiled()) {
             const auto* mask=quick_mask_->tiled_mask();
             if(!mask) {report_error("Cannot read the quick mask");return false;}
-            if(!artwork_.apply_tiled_selection_mask(*mask)) {report_error(artwork_.error());return false;}
+            if(!artwork_->apply_tiled_selection_mask(*mask)) {report_error(artwork_->error());return false;}
         } else {
             auto mask=quick_mask_->mask();
             if (!mask) { report_error("Insufficient memory for quick mask"); return false; }
-            if (!artwork_.apply_selection_mask(std::move(*mask))) { report_error(artwork_.error()); return false; }
+            if (!artwork_->apply_selection_mask(std::move(*mask))) { report_error(artwork_->error()); return false; }
         }
     }
     quick_mask_.reset();quick_mask_dense_before_.reset();quick_mask_tiled_before_.reset();if (quick_mask_changed) quick_mask_changed(false);
@@ -1145,11 +1465,11 @@ bool CanvasView::quick_mask_toggle_last_state()
 std::optional<std::vector<Point>> CanvasView::magnetic_segment(Point point, bool manual)
 {
     if ((!magnetic_reference_ && !magnetic_tiled_) || polygon_path_.empty()) return std::nullopt;
-    if (artwork_.revision()!=magnetic_revision_) {
+    if (artwork_->revision()!=magnetic_revision_) {
         cancel();report_error("The reference changed; magnetic selection was canceled");return std::nullopt;
     }
     if (!std::isfinite(point.x) || !std::isfinite(point.y)) {if(status)status("Invalid magnetic selection point");return std::nullopt;}
-    const auto& doc=artwork_.document();const auto origin=canvasOrigin(doc);
+    const auto& doc=artwork_->document();const auto origin=canvasOrigin(doc);
     const auto clampWorld=[&](Point p) {return Point{std::clamp(p.x,double(origin.x),double(origin.x)+doc.extent.width-1),
                                                       std::clamp(p.y,double(origin.y),double(origin.y)+doc.extent.height-1)};};
     const auto from=clampWorld(polygon_path_.back()),to=clampWorld(point);
@@ -1184,7 +1504,7 @@ void CanvasView::finish_polygon(bool manual)
     if (tool == "magnetic-lasso" && magnetic_anchors_.size() < 3) {
         if (status) status("The magnetic lasso needs at least three anchors"); return;
     }
-    if (tool == "magnetic-lasso" && artwork_.revision() != magnetic_revision_) {
+    if (tool == "magnetic-lasso" && artwork_->revision() != magnetic_revision_) {
         cancel(); report_error("The reference changed; magnetic selection was canceled"); return;
     }
     if (tool == "magnetic-lasso") {
@@ -1202,13 +1522,13 @@ void CanvasView::finish_polygon(bool manual)
     auto path = std::move(polygon_path_);
     magnetic_preview_.clear(); magnetic_anchors_.clear(); magnetic_reference_.reset(); magnetic_tiled_=false;
     polygon_active_ = false;
-    if (!artwork_.set_polygon_selection(path, polygon_operation_, {selection_antialias, selection_feather}))
-        report_error(artwork_.error());
+    if (!artwork_->set_polygon_selection(path, polygon_operation_, {selection_antialias, selection_feather}))
+        report_error(artwork_->error());
     render();
 }
 bool CanvasView::hit(Point point)
 {
-    const auto& document = artwork_.document();
+    const auto& document = artwork_->document();
     for (std::size_t i = document.layers.size(); i > 0; --i)
     {
         const auto& layer = document.layers[i - 1];
@@ -1218,8 +1538,14 @@ bool CanvasView::hit(Point point)
             document, frame_, i - 1,
             {{{{int(std::floor(point.x)), int(std::floor(point.y))}, {1, 1}}, {1, 1}}});
         if (rendered.ok() && !rendered.tiles.empty() && !rendered.tiles[0].pixels.pixels.empty() &&
-            (rendered.tiles[0].pixels.pixels[0] >> 24) > 8)
-            return artwork_.select(layerProperties(layer).id);
+            (rendered.tiles[0].pixels.pixels[0] >> 24) > 8) {
+            // Linked layers participate in movement even when only one row is
+            // selected. The artwork transaction checks every target's locks.
+            const auto selected = artwork_->linked_transform_layers();
+            const auto& id = layerProperties(layer).id;
+            if (selected.size() > 1 && std::ranges::find(selected, id) != selected.end()) return true;
+            return artwork_->select(id);
+        }
     }
     return false;
 }
@@ -1241,21 +1567,24 @@ StrokePoint CanvasView::stroke_sample(const ii::gui::WidgetInput& event, Point p
         : DocumentPoint{point.x, point.y};
     sample.pressure = event.device == ii::gui::PointerDevice::mouse ? 1 : event.pressure;
     sample.time = stroke_clock_;
-    sample.tiltX = event.tilt_x / 90.0; sample.tiltY = event.tilt_y / 90.0;
+    sample.tiltX = (view_flipped_ ? -event.tilt_x : event.tilt_x) / 90.0;
+    sample.tiltY = event.tilt_y / 90.0;
     sample.rotationRadians = event.rotation * std::numbers::pi / 180.0;
+    if (view_flipped_ && event.device != ii::gui::PointerDevice::mouse)
+        sample.rotationRadians = std::numbers::pi - sample.rotationRadians;
     last_stroke_sample_ = sample;
     return sample;
 }
 bool CanvasView::airbrush_active() const
 {
-    return airbrush_stroke_ && tool == "brush" && drag_ && (quick_mask_ ? quick_mask_->stroke_active() : artwork_.stroke_active());
+    return airbrush_stroke_ && tool == "brush" && drag_ && (quick_mask_ ? quick_mask_->stroke_active() : artwork_->stroke_active());
 }
 void CanvasView::cancel_airbrush_stroke()
 {
     active_mixer_stroke_ = false;
-    const bool paint = !quick_mask_ && artwork_.stroke_active();
+    const bool paint = !quick_mask_ && artwork_->stroke_active();
     if (quick_mask_ && quick_mask_->stroke_active()) quick_mask_->cancel_stroke();
-    else if (paint) artwork_.cancel();
+    else if (paint) artwork_->cancel();
     airbrush_stroke_ = false;
     drag_ = panning_ = zooming_ = selecting_ = false;
     if (paint) schedule_stroke_render();
@@ -1269,15 +1598,15 @@ bool CanvasView::airbrush_tick(double elapsed)
     sample.time = elapsed;
     bool ok;
     if (quick_mask_) {
-        const auto origin = canvasOrigin(artwork_.document());
+        const auto origin = canvasOrigin(artwork_->document());
         if(!quick_mask_->tiled()) {sample.position.x -= origin.x; sample.position.y -= origin.y;}
         ok = quick_mask_->extend(sample);
         if (!ok)
             report_error(quick_mask_->error());
     } else {
-        ok = artwork_.extend_input(sample);
+        ok = artwork_->extend_input(sample);
         if (!ok)
-            report_error(artwork_.error());
+            report_error(artwork_->error());
         schedule_stroke_render();
     }
     if (!ok) { airbrush_stroke_ = false; return false; }
@@ -1294,7 +1623,7 @@ void CanvasView::sample_canvas_color(Point point)
     if (point.x >= lower && point.x < upper && point.y >= lower && point.y < upper)
     {
         const auto pixel = renderFrameRegion(
-            artwork_.document(), frame_,
+            artwork_->document(), frame_,
             {{int(std::floor(point.x)), int(std::floor(point.y))}, {1, 1}}, {1, 1});
         if (pixel.ok() && !pixel.pixels.pixels.empty())
         {
@@ -1322,7 +1651,7 @@ bool CanvasView::brush_pointer_shortcut(const ii::gui::WidgetInput& event)
     {
         if (brush_pointer_)
             return true;
-        if (tool != "brush" || drag_ || artwork_.stroke_active() || space_ ||
+        if (tool != "brush" || drag_ || artwork_->stroke_active() || space_ ||
             event.device != ii::gui::PointerDevice::mouse || event.buttons != 1 ||
             !event.alt || event.shift)
             return false;
@@ -1457,7 +1786,7 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
             zoom(std::exp(event.scroll_y * .002), event.x, event.y);
         else
         {
-            viewport_.x += event.scroll_x;
+            viewport_.x += view_flipped_ ? -event.scroll_x : event.scroll_x;
             viewport_.y += event.scroll_y;
             render();
         }
@@ -1468,8 +1797,8 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
     {
         auto point = world(event.x, event.y);
         std::optional<std::string> target_artboard;
-        if (!artwork_.import_canvas_at(point, target_artboard)) {
-            report_error(artwork_.error());
+        if (!artwork_->import_canvas_at(point, target_artboard)) {
+            report_error(artwork_->error());
             return true;
         }
         // File managers can provide both file URLs and an image preview for
@@ -1479,10 +1808,10 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
             auto decoded = decodeBitmap(event.content->image);
             if (decoded.ok())
             {
-                const bool imported = artwork_.import_pixels(std::move(decoded.asset.pixels), "Dropped image",
+                const bool imported = artwork_->import_pixels(std::move(decoded.asset.pixels), "Dropped image",
                                                              point.x, point.y, target_artboard);
                 if (!imported)
-                    report_error(artwork_.error());
+                    report_error(artwork_->error());
             }
             else
                 report_error(decoded.result.message);
@@ -1491,13 +1820,16 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
         for (const auto& path : event.content->files) {
             std::string warning;
             const auto file = native_path(path);
-            const bool added = artwork_.import_media(file, point.x, point.y,
+            const bool added = artwork_->import_media(file, point.x, point.y,
                                                       static_cast<FrameIndex>(frame_), &warning, target_artboard);
-            const auto& message = added ? warning : artwork_.error();
+            // A later import can replace Artwork's error. Own each message
+            // before notifying observers or advancing to the next file.
+            const std::string message = added ? std::move(warning) : artwork_->error();
             if (!message.empty()) {
-                if (!added) report_error(path_text(file.filename()) + ": " + message);
+                const auto detail = path_text(file.filename()) + ": " + message;
+                if (!added && error) error(detail);
                 if (!report.empty()) report += "; ";
-                report += path_text(file.filename()) + ": " + message;
+                report += detail;
             }
         }
         if (!report.empty() && status) status(std::move(report));
@@ -1517,7 +1849,7 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
             if (!std::isfinite(point.x) || !std::isfinite(point.y)) return true;
             try {
                 if (!polygon_active_) {
-                    const auto& doc=artwork_.document();
+                    const auto& doc=artwork_->document();
                     magnetic_tiled_=doc.canvasMode==CanvasMode::Infinite ||
                         std::uint64_t(doc.extent.width)*doc.extent.height>64ULL*1024*1024;
                     if (!magnetic_tiled_) {
@@ -1525,7 +1857,7 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
                         if(!reference.ok()) {report_error(reference.message);return true;}
                         magnetic_reference_=std::move(reference.pixels);
                     }
-                    magnetic_revision_=artwork_.revision();
+                    magnetic_revision_=artwork_->revision();
                     polygon_path_.clear();magnetic_anchors_.clear();magnetic_preview_.clear();polygon_path_.push_back(point);
                     auto initial=magnetic_segment(point,event.control || event.meta);
                     if(!initial || initial->empty()) {polygon_path_.clear();magnetic_reference_.reset(); magnetic_tiled_=false;return true;}
@@ -1595,6 +1927,8 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
         if (event.buttons && !(event.buttons & 1) && !(event.buttons & 4))
             return false;
         down_ = world(event.x, event.y);
+        snap_preview_.reset();
+        snap_layer_snapshot_.reset();
         last_ = {event.x, event.y};
         if(tool=="polygon" || tool=="rectangle" || tool=="ellipse")polygon_regular_preview_=event.shift;
         zooming_ = tool == "zoom" || (space_ && (event.control || event.meta));
@@ -1602,7 +1936,7 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
         drag_ = true;
         if (panning_ || zooming_)
             return true;
-        if (artwork_.layer_mask_selected() && !quick_mask_ &&
+        if (artwork_->layer_mask_selected() && !quick_mask_ &&
             (tool == "fill" || tool == "gradient" || tool == "line" || tool == "rectangle" ||
              tool == "ellipse" || tool == "polygon" || tool == "text" || tool == "clone-stamp")) {
             drag_ = false;
@@ -1612,52 +1946,75 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
         if (!quick_mask_ && (tool == "fill" || tool == "gradient" || tool == "line" ||
             tool == "rectangle" || tool == "ellipse" || tool == "polygon" || tool == "text" ||
             tool == "clone-stamp")) {
-            if (!artwork_.select_canvas_at(down_, static_cast<FrameIndex>(frame_))) {
+            if (!artwork_->select_canvas_at(down_, static_cast<FrameIndex>(frame_))) {
                 drag_ = false;
-                report_error(artwork_.error());
+                report_error(artwork_->error());
                 return true;
             }
         }
+        if (!quick_mask_ && (snap_point_tool(tool) || tool == "crop") && !prepare_layer_snap({})) {
+            drag_ = false;
+            return true;
+        }
+        if (!quick_mask_ && snap_point_tool(tool)) {
+            const auto snapped = snapped_point(down_);
+            if (!snapped) { drag_ = false; report_error(std::string(snapped.error())); return true; }
+            down_ = *snapped;
+            snap_preview_ = down_;
+        }
         if (tool == "perspective-crop") {
-            if (artwork_.document().canvasMode != CanvasMode::Finite) {drag_=false;if(status)status("Perspective crop requires a finite canvas");return true;}
-            if (perspective_ && artwork_.revision()!=crop_revision_) {cancel();report_error("The document changed; crop was canceled");return true;}
-            const auto extent=artwork_.document().extent;auto point=down_;
+            if (artwork_->document().canvasMode != CanvasMode::Finite) {drag_=false;if(status)status("Perspective crop requires a finite canvas");return true;}
+            if (perspective_ && artwork_->revision()!=crop_revision_) {cancel();report_error("The document changed; crop was canceled");return true;}
+            const auto extent=artwork_->document().extent;auto point=down_;
             if(!std::isfinite(point.x)||!std::isfinite(point.y)) {drag_=false;if(status)status("Invalid crop point");return true;}
             point.x=std::clamp(point.x,0.,double(extent.width));point.y=std::clamp(point.y,0.,double(extent.height));
             perspective_saved_=perspective_;crop_drag_start_=point;perspective_drag_=-2;
             if(perspective_) {
                 std::size_t nearest=0;double distance=std::numeric_limits<double>::infinity();
                 double left=extent.width,right=0,top=extent.height,bottom=0;
-                for(std::size_t i=0;i<4;++i){const auto& p=(*perspective_)[i];const auto d=std::hypot(point.x-p.x,point.y-p.y);if(d<distance){distance=d;nearest=i;}left=std::min(left,p.x);right=std::max(right,p.x);top=std::min(top,p.y);bottom=std::max(bottom,p.y);}
-                if(distance*viewport_.scale<=Metric::space6) perspective_drag_=int(nearest);
+                // Handles have a screen-space hit radius even when document pixels are not square.
+                for(std::size_t i=0;i<4;++i){const auto& p=(*perspective_)[i];const auto d=std::hypot((point.x-p.x)*horizontal_scale(),(point.y-p.y)*viewport_.scale);if(d<distance){distance=d;nearest=i;}left=std::min(left,p.x);right=std::max(right,p.x);top=std::min(top,p.y);bottom=std::max(bottom,p.y);}
+                if(distance<=Metric::space6) perspective_drag_=int(nearest);
                 else if(point.x>=left&&point.x<=right&&point.y>=top&&point.y<=bottom) perspective_drag_=-1;
                 else perspective_=std::array<Point,4>{point,point,point,point};
-            } else {perspective_=std::array<Point,4>{point,point,point,point};crop_revision_=artwork_.revision();}
+            } else {perspective_=std::array<Point,4>{point,point,point,point};crop_revision_=artwork_->revision();}
             crop_anchor_=point;render();return true;
         }
         if (tool == "crop") {
-            if (artwork_.document().canvasMode != CanvasMode::Finite) {drag_=false;if(status)status("Crop requires a finite canvas");return true;}
-            if (crop_ && artwork_.revision()!=crop_revision_) {cancel();report_error("The document changed; crop was canceled");return true;}
-            const auto extent=artwork_.document().extent;auto point=down_;
+            if (artwork_->document().canvasMode != CanvasMode::Finite) {drag_=false;if(status)status("Crop requires a finite canvas");return true;}
+            if (crop_ && artwork_->revision()!=crop_revision_) {cancel();report_error("The document changed; crop was canceled");return true;}
+            const auto extent=artwork_->document().extent;auto point=down_;
             if(!std::isfinite(point.x) || !std::isfinite(point.y)) {drag_=false;if(status)status("Invalid crop point");return true;}
             point.x=std::clamp(point.x,0.,double(extent.width));point.y=std::clamp(point.y,0.,double(extent.height));
             crop_saved_=crop_;crop_drag_start_=point;crop_drag_=CropDrag::Resize;
+            const auto start_crop = [&]() {
+                const auto snapped = snapped_point(point);
+                if (!snapped) {
+                    drag_=false; crop_saved_.reset(); crop_drag_=CropDrag::None;
+                    report_error(std::string(snapped.error())); return false;
+                }
+                point.x=std::clamp(snapped->x,0.,double(extent.width));
+                point.y=std::clamp(snapped->y,0.,double(extent.height));
+                crop_=CropRect{point.x,point.y,point.x,point.y};
+                crop_anchor_=point;crop_revision_=artwork_->revision();return true;
+            };
             if (crop_) {
                 const auto old=*crop_;
                 const std::array<Point,4> corners{{{old.left,old.top},{old.right,old.top},{old.right,old.bottom},{old.left,old.bottom}}};
                 std::size_t nearest=0;double distance=std::numeric_limits<double>::infinity();
-                for(std::size_t i=0;i<corners.size();++i){const auto d=std::hypot(point.x-corners[i].x,point.y-corners[i].y);if(d<distance){distance=d;nearest=i;}}
-                if(distance*viewport_.scale<=Metric::space6) crop_anchor_=corners[(nearest+2)%4];
+                // Keep the same screen-space target size on both corrected axes.
+                for(std::size_t i=0;i<corners.size();++i){const auto d=std::hypot((point.x-corners[i].x)*horizontal_scale(),(point.y-corners[i].y)*viewport_.scale);if(d<distance){distance=d;nearest=i;}}
+                if(distance<=Metric::space6) crop_anchor_=corners[(nearest+2)%4];
                 else if(point.x>=old.left&&point.x<=old.right&&point.y>=old.top&&point.y<=old.bottom) {crop_drag_=CropDrag::Move;crop_anchor_=point;}
-                else {crop_=CropRect{point.x,point.y,point.x,point.y};crop_anchor_=point;}
-            } else {crop_=CropRect{point.x,point.y,point.x,point.y};crop_anchor_=point;crop_revision_=artwork_.revision();}
+                else if (!start_crop()) return true;
+            } else if (!start_crop()) return true;
             render();return true;
         }
         if (quick_mask_)
         {
             if (tool != "brush" && tool != "eraser") { drag_=false; if(status) status("Use a brush or eraser in quick mask"); return true; }
             BitmapBrush brush=settings;brush.size=brush_size;brush.opacity=opacity;
-            auto sample=stroke_sample(event,down_,true);const auto origin=canvasOrigin(artwork_.document());
+            auto sample=stroke_sample(event,down_,true);const auto origin=canvasOrigin(artwork_->document());
             if(!quick_mask_->tiled()) {sample.position.x-=origin.x;sample.position.y-=origin.y;}
             const bool subtract=tool=="brush" && event.device!=ii::gui::PointerDevice::eraser;
             if (!quick_mask_->begin(sample,brush,subtract)) { drag_=false; report_error(quick_mask_->error()); }
@@ -1666,18 +2023,18 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
             render();return true;
         }
         if (tool == "clone-stamp") {
-            const auto& doc=artwork_.document();const auto x=std::floor(down_.x),y=std::floor(down_.y);
+            const auto& doc=artwork_->document();const auto x=std::floor(down_.x),y=std::floor(down_.y);
             if(!std::isfinite(x)||!std::isfinite(y)||x<0||y<0||x>=doc.extent.width||y>=doc.extent.height){drag_=false;if(status)status("Choose a point inside the canvas");return true;}
-            if(event.alt) {clone_source_=Point{x,y};clone_source_extent_=doc.extent;clone_source_layer_=artwork_.selected();clone_document_=artwork_.recovery();clone_aligned_offset_.reset();drag_=false;if(status)status("Clone source set");return true;}
+            if(event.alt) {clone_source_=Point{x,y};clone_source_extent_=doc.extent;clone_source_layer_=artwork_->selected();clone_document_=artwork_->recovery();clone_aligned_offset_.reset();drag_=false;if(status)status("Clone source set");return true;}
             const auto sourcePresent=std::ranges::any_of(doc.layers,[&](const auto& item){return layerProperties(item).id==clone_source_layer_;});
-            if(!clone_source_ || !sourcePresent || clone_source_extent_!=doc.extent || clone_document_!=artwork_.recovery()){clone_source_.reset();clone_aligned_offset_.reset();drag_=false;if(status)status("Alt-click to set a clone source");return true;}
+            if(!clone_source_ || !sourcePresent || clone_source_extent_!=doc.extent || clone_document_!=artwork_->recovery()){clone_source_.reset();clone_aligned_offset_.reset();drag_=false;if(status)status("Alt-click to set a clone source");return true;}
             const auto dx=std::int64_t(clone_source_->x)-std::int64_t(x),dy=std::int64_t(clone_source_->y)-std::int64_t(y);
             if(dx<std::numeric_limits<int>::min() || dx>std::numeric_limits<int>::max() || dy<std::numeric_limits<int>::min() || dy>std::numeric_limits<int>::max()){drag_=false;if(status)status("Clone source is out of range");return true;}
             clone_offset_=clone_aligned && clone_aligned_offset_ ? *clone_aligned_offset_ : CanvasOrigin{int(dx),int(dy)};
-            ::RasterLayer reference;if(!artwork_.clone_reference(static_cast<FrameIndex>(frame_),clone_current_layer,reference)){drag_=false;report_error(artwork_.error());return true;}
+            ::RasterLayer reference;if(!artwork_->clone_reference(static_cast<FrameIndex>(frame_),clone_current_layer,reference)){drag_=false;report_error(artwork_->error());return true;}
             try {RasterMask empty{doc.extent,std::vector<std::uint8_t>(std::size_t(doc.extent.width)*doc.extent.height,0)};std::string error;
                 clone_mask_=QuickMask::create(doc.extent,&empty,error);if(!clone_mask_){drag_=false;report_error(error);return true;}
-                clone_reference_=std::move(reference);clone_revision_=artwork_.revision();clone_selected_=artwork_.selected();clone_selection_=artwork_.selection_mask_handle();clone_tiled_selection_=artwork_.tiled_selection_handle();
+                clone_reference_=std::move(reference);clone_revision_=artwork_->revision();clone_selected_=artwork_->selected();clone_selection_=artwork_->selection_mask_handle();clone_tiled_selection_=artwork_->tiled_selection_handle();
                 BitmapBrush brush=settings;brush.size=brush_size;brush.opacity=opacity;
                 if(!clone_mask_->begin(stroke_sample(event,down_,true),brush,false)){auto message=clone_mask_->error();clone_mask_.reset();clone_reference_.reset();drag_=false;report_error(message);return true;}
             } catch(const std::bad_alloc&) {clone_mask_.reset();clone_reference_.reset();drag_=false;report_error("Insufficient memory for clone stroke");return true;}
@@ -1687,9 +2044,9 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
         {
             drag_ = false;
             const auto op = event.shift && event.alt ? MaskOperation::Intersect : event.shift ? MaskOperation::Add : event.alt ? MaskOperation::Subtract : MaskOperation::Replace;
-            if (!artwork_.set_wand_selection(down_, static_cast<FrameIndex>(frame_), wand_tolerance,
+            if (!artwork_->set_wand_selection(down_, static_cast<FrameIndex>(frame_), wand_tolerance,
                                              wand_contiguous, op, wand_current_layer, {selection_antialias, selection_feather}))
-                                                 report_error(artwork_.error());
+                                                 report_error(artwork_->error());
             render();
             return true;
         }
@@ -1707,6 +2064,17 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
         if (tool == "select")
         {
             selecting_ = hit(down_);
+            if (selecting_ && snap_settings.enabled && snap_settings.layers && !event.shift && !event.alt) {
+                try {
+                    const auto selected = artwork_->linked_transform_layers();
+                    if (event.control || event.meta)
+                        snap_layer_snapshot_ = LayerSnapSnapshot{{}, artwork_->revision(), frame_, selected, false};
+                    else if (!prepare_layer_snap(selected)) { drag_ = selecting_ = false; return true; }
+                } catch (const std::bad_alloc&) {
+                    drag_ = selecting_ = false;
+                    report_error("Insufficient memory to prepare moving layer targets");
+                }
+            }
             return true;
         }
         if (tool == "brush" || tool == "eraser")
@@ -1714,14 +2082,14 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
             // A lost release can be followed by a new pointer-down. Present
             // the canceled stroke's damage before begin_input resets it or
             // changes the transform used to map that damage to the canvas.
-            if (artwork_.stroke_active()) {
+            if (artwork_->stroke_active()) {
                 stroke_profile_.cancel();
-                artwork_.cancel();
+                artwork_->cancel();
                 schedule_stroke_render();
             }
-            if (!artwork_.select_canvas_at(down_, static_cast<FrameIndex>(frame_))) {
+            if (!artwork_->select_canvas_at(down_, static_cast<FrameIndex>(frame_))) {
                 drag_ = false;
-                report_error(artwork_.error());
+                report_error(artwork_->error());
                 return true;
             }
             BitmapBrush brush = settings;
@@ -1737,7 +2105,7 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
                 brush.argb = mixer_reservoir_;
             }
             if (pencil_auto_erase && !brush.eraser && brush.engineState) {
-                const auto under = renderFrameRegion(artwork_.document(), frame_,
+                const auto under = renderFrameRegion(artwork_->document(), frame_,
                     {{int(std::floor(down_.x)), int(std::floor(down_.y))}, {1, 1}}, {1, 1});
                 if (under.ok() && !under.pixels.pixels.empty()) {
                     const auto pixel = under.pixels.pixels.front();
@@ -1746,7 +2114,7 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
                 }
             }
             auto taper_options = taper;
-            if (artwork_.document().canvasMode != CanvasMode::Finite && taper_options.strength > 0 &&
+            if (artwork_->document().canvasMode != CanvasMode::Finite && taper_options.strength > 0 &&
                 taper_options.minimum < 1 && (taper_options.start > 0 || taper_options.end > 0)) {
                 taper_options.strength = 0;
                 if (status) status("Whole-stroke taper is not yet available for infinite canvases");
@@ -1754,7 +2122,7 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
             const bool profiling = stroke_profile_.enabled();
             StrokeInputSample input_profile;
             const auto profile_start = profiling ? ProfileClock::now() : ProfileClock::time_point{};
-            const auto ok = artwork_.begin_input(stroke_sample(event, down_, true), brush,
+            const auto ok = artwork_->begin_input(stroke_sample(event, down_, true), brush,
                                                  static_cast<FrameIndex>(frame_), taper_options,
                                                  profiling ? &input_profile : nullptr,
                                                  mixer_brush && mixer_sample_all_layers);
@@ -1764,7 +2132,7 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
                 stroke_profile_.input(input_profile);
             }
             if (!ok)
-                report_error(artwork_.error());
+                report_error(artwork_->error());
             airbrush_stroke_ = ok && !brush.eraser && brush.engineState && brush.engineState->rasterizer.airbrushEnabled;
             if (airbrush_stroke_) ++airbrush_generation_;
             schedule_stroke_render();
@@ -1794,17 +2162,17 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
                 pixels.pixels[i] = (std::uint32_t(p[3]) << 24) | (std::uint32_t(p[0]) << 16) |
                                    (std::uint32_t(p[1]) << 8) | p[2];
             }
-            if (!artwork_.import_pixels(std::move(pixels), "Text: " + text, down_.x, down_.y))
-                report_error(artwork_.error());
+            if (!artwork_->import_pixels(std::move(pixels), "Text: " + text, down_.x, down_.y))
+                report_error(artwork_->error());
             drag_ = false;
             return true;
         }
         if (tool == "fill")
         {
             drag_ = false;
-            if (!artwork_.fill_at(down_, color, static_cast<FrameIndex>(frame_),
+            if (!artwork_->fill_at(down_, color, static_cast<FrameIndex>(frame_),
                                   {fill_tolerance, fill_contiguous, fill_current_layer, fill_target_current, fill_preserve_alpha, fill_antialias}))
-                                      report_error(artwork_.error());
+                                      report_error(artwork_->error());
             drag_ = false;
             return true;
         }
@@ -1819,7 +2187,7 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
         else if (panning_)
         {
             fitted_=false;
-            viewport_.x += event.x - last_.x;
+            viewport_.x += (view_flipped_ ? -1 : 1) * (event.x - last_.x);
             viewport_.y += event.y - last_.y;
         }
         else if (tool == "perspective-crop" && perspective_drag_!=-3)
@@ -1828,7 +2196,7 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
         }
         else if (tool == "crop" && crop_drag_!=CropDrag::None)
         {
-            update_crop(world(event.x,event.y));
+            if (!update_crop(world(event.x,event.y))) { cancel(); return true; }
         }
         else if (tool == "lasso")
         {
@@ -1841,23 +2209,23 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
             }
         }
         else if (clone_mask_ && clone_mask_->stroke_active()) {
-            if(artwork_.recovery()!=clone_document_ || artwork_.revision()!=clone_revision_ || artwork_.selected()!=clone_selected_ || artwork_.selection_mask_handle()!=clone_selection_ || artwork_.tiled_selection_handle()!=clone_tiled_selection_) {cancel();report_error("The document or selection changed; clone was canceled");return true;}
+            if(artwork_->recovery()!=clone_document_ || artwork_->revision()!=clone_revision_ || artwork_->selected()!=clone_selected_ || artwork_->selection_mask_handle()!=clone_selection_ || artwork_->tiled_selection_handle()!=clone_tiled_selection_) {cancel();report_error("The document or selection changed; clone was canceled");return true;}
             if(!clone_mask_->extend(stroke_sample(event,world(event.x,event.y),false))){auto message=clone_mask_->error();cancel();report_error(message);return true;}
         }
         else if (quick_mask_ && quick_mask_->stroke_active())
         {
-            auto point=world(event.x,event.y);auto sample=stroke_sample(event,point,false);const auto origin=canvasOrigin(artwork_.document());
+            auto point=world(event.x,event.y);auto sample=stroke_sample(event,point,false);const auto origin=canvasOrigin(artwork_->document());
             if(!quick_mask_->tiled()) {sample.position.x-=origin.x;sample.position.y-=origin.y;}
             if (!quick_mask_->extend(sample))
                 report_error(quick_mask_->error());
         }
-        else if (artwork_.stroke_active())
+        else if (artwork_->stroke_active())
         {
             auto point = world(event.x, event.y);
             const bool profiling = stroke_profile_.active();
             StrokeInputSample input_profile;
             const auto profile_start = profiling ? ProfileClock::now() : ProfileClock::time_point{};
-            const bool extended = artwork_.extend_input(stroke_sample(event, point, false),
+            const bool extended = artwork_->extend_input(stroke_sample(event, point, false),
                                                         profiling ? &input_profile : nullptr);
             if (profiling) {
                 stroke_profile_.move(profile_elapsed(profile_start), event.timestamp);
@@ -1865,11 +2233,16 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
             }
             if (!extended) {
                 stroke_profile_.cancel();
-                report_error(artwork_.error());
+                report_error(artwork_->error());
             }
             last_ = {event.x, event.y};
             schedule_stroke_render();
             return true;
+        }
+        if (!panning_ && !zooming_ && !quick_mask_ && snap_point_tool(tool)) {
+            const auto snapped = snapped_point(world(event.x, event.y));
+            if (!snapped) { cancel(); report_error(std::string(snapped.error())); return true; }
+            snap_preview_ = *snapped;
         }
         last_ = {event.x, event.y};
         if(tool=="polygon" || tool=="rectangle" || tool=="ellipse")polygon_regular_preview_=event.shift;
@@ -1878,37 +2251,49 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
     }
     if (event.kind == K::pointer_up && drag_)
     {
+        // Every return from this gesture releases its detached layer targets.
+        struct ReleaseLayerSnapshot final {
+            std::optional<LayerSnapSnapshot>& value;
+            ~ReleaseLayerSnapshot() { value.reset(); }
+        } release_layer_snapshot{snap_layer_snapshot_};
         auto point = world(event.x, event.y);
         const bool was_pan = panning_ || zooming_;
         drag_ = panning_ = zooming_ = false;
+        if (!was_pan && !quick_mask_ && snap_point_tool(tool)) {
+            const auto snapped = snapped_point(point);
+            if (!snapped) { cancel(); report_error(std::string(snapped.error())); return true; }
+            point = *snapped;
+        }
+        snap_preview_.reset();
         if (!was_pan && tool == "perspective-crop" && perspective_drag_!=-3)
         {
             update_perspective(point);perspective_drag_=-3;perspective_saved_.reset();render();return true;
         }
         if (!was_pan && tool == "crop" && crop_drag_!=CropDrag::None)
         {
-            update_crop(point);crop_drag_=CropDrag::None;crop_saved_.reset();render();return true;
+            if (!update_crop(point)) { cancel(); return true; }
+            crop_drag_=CropDrag::None;crop_saved_.reset();render();return true;
         }
         if (!was_pan && clone_mask_) {
-            const bool valid=artwork_.recovery()==clone_document_ && artwork_.revision()==clone_revision_ && artwork_.selected()==clone_selected_ && artwork_.selection_mask_handle()==clone_selection_ && artwork_.tiled_selection_handle()==clone_tiled_selection_;
+            const bool valid=artwork_->recovery()==clone_document_ && artwork_->revision()==clone_revision_ && artwork_->selected()==clone_selected_ && artwork_->selection_mask_handle()==clone_selection_ && artwork_->tiled_selection_handle()==clone_tiled_selection_;
             if(!valid) {report_error("The document or selection changed; clone was canceled");}
             else if(!clone_mask_->end(stroke_sample(event,point,false))) {report_error(clone_mask_->error());}
             else if(auto mask=clone_mask_->mask();!mask) {report_error("Cannot read the clone stroke mask");}
-            else if(!artwork_.clone_stamp(*clone_reference_,*mask,clone_offset_,static_cast<FrameIndex>(frame_))) {report_error(artwork_.error());}
+            else if(!artwork_->clone_stamp(*clone_reference_,*mask,clone_offset_,static_cast<FrameIndex>(frame_))) {report_error(artwork_->error());}
             else if(clone_aligned)clone_aligned_offset_=clone_offset_;
             clone_mask_.reset();clone_reference_.reset();clone_selection_.reset();clone_tiled_selection_.reset();render();return true;
         }
         if (!was_pan && quick_mask_)
         {
             if (quick_mask_->stroke_active()) {
-                auto sample=stroke_sample(event,point,false);const auto origin=canvasOrigin(artwork_.document());
+                auto sample=stroke_sample(event,point,false);const auto origin=canvasOrigin(artwork_->document());
                 if(!quick_mask_->tiled()) {sample.position.x-=origin.x;sample.position.y-=origin.y;}
                 if (!quick_mask_->end(sample))
                     report_error(quick_mask_->error());
             }
             render();return true;
         }
-        if (artwork_.stroke_active())
+        if (artwork_->stroke_active())
         {
             const bool profiling = stroke_profile_.active();
             StrokeInputSample input_profile;
@@ -1921,18 +2306,18 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
             bool ok;
             {
                 CommitGuard guard(committing_stroke_);
-                ok = artwork_.end_input(stroke_sample(event, point, false), profiling ? &input_profile : nullptr);
+                ok = artwork_->end_input(stroke_sample(event, point, false), profiling ? &input_profile : nullptr);
             }
             if (profiling) {
                 stroke_profile_.input(input_profile);
                 report_stroke_profile(stroke_profile_.finish(profile_elapsed(profile_start), ok));
             }
             if (!ok)
-                report_error(artwork_.error());
+                report_error(artwork_->error());
             if (ok && active_mixer_stroke_) {
                 if (mixer_clean_after) mixer_reservoir_ = 0;
                 else {
-                    const auto picked = renderFrameRegion(artwork_.document(),frame_,
+                    const auto picked = renderFrameRegion(artwork_->document(),frame_,
                         {{int(std::floor(point.x)),int(std::floor(point.y))},{1,1}},{1,1});
                     if (picked.ok() && !picked.pixels.pixels.empty() && (picked.pixels.pixels.front() >> 24))
                         mixer_reservoir_ = picked.pixels.pixels.front();
@@ -1946,16 +2331,35 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
         else if (selecting_)
         {
             selecting_ = false;
-            for (const auto& value : artwork_.document().layers)
-                if (layerProperties(value).id == artwork_.selected())
+            // A single selected row may still move a multi-layer link component.
+            const auto selected = artwork_->linked_transform_layers();
+            if (snap_layer_snapshot_ && (snap_layer_snapshot_->revision != artwork_->revision() ||
+                snap_layer_snapshot_->frame != frame_ || !std::ranges::equal(snap_layer_snapshot_->excluded, selected))) {
+                report_error("The document, frame or moving layers changed during layer snapping");
+                render(); return true;
+            }
+            if (!event.shift && !event.alt) {
+                if (!event.control && !event.meta && snap_layer_snapshot_ && !snap_layer_snapshot_->targets_ready) {
+                    if (!prepare_layer_snap(selected)) { render(); return true; }
+                }
+                const auto snapped = snapped_layer_point(point, selected, event.control || event.meta);
+                if (!snapped) { report_error(snapped.error()); render(); return true; }
+                point = *snapped;
+            }
+            if (selected.size() > 1) {
+                if (event.shift || event.alt) report_error("Select one layer for this interactive transform");
+                else if (!artwork_->translate_selected_layers(point.x - down_.x, point.y - down_.y))
+                    report_error(artwork_->error());
+            } else for (const auto& value : artwork_->document().layers)
+                if (layerProperties(value).id == artwork_->selected())
                 {
                     auto transform = layerProperties(value).transform;
                     if (event.shift || event.alt)
                     {
-                        double w = artwork_.document().extent.width,
-                               h = artwork_.document().extent.height;
+                        double w = artwork_->document().extent.width,
+                               h = artwork_->document().extent.height;
                         if (auto* source = staticLayerSource(value))
-                            if (auto* asset = findAsset(artwork_.document(), source->assetId))
+                            if (auto* asset = findAsset(artwork_->document(), source->assetId))
                                 std::visit(
                                     [&](const auto& data)
                                     {
@@ -1999,7 +2403,7 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
                         transform.translationX += point.x - down_.x;
                         transform.translationY += point.y - down_.y;
                     }
-                    artwork_.transform(transform);
+                    artwork_->transform(transform);
                     break;
                 }
         }
@@ -2011,8 +2415,8 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
                 gradient.stops = gradient_stops.empty() ? std::vector<GradientStop>{{0, color}, {1, color & 0x00ffffffU}} : gradient_stops;
                 gradient.kind = gradient_kind; gradient.spread = gradient_spread;
                 gradient.opacity = opacity;
-                if (!artwork_.gradient(std::move(gradient), static_cast<FrameIndex>(frame_), gradient_blend))
-                    report_error(artwork_.error());
+                if (!artwork_->gradient(std::move(gradient), static_cast<FrameIndex>(frame_), gradient_blend))
+                    report_error(artwork_->error());
             }
         }
         else if (!was_pan && tool == "lasso")
@@ -2025,16 +2429,16 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
             lasso_path_.push_back(point);
             const auto op = event.shift && event.alt ? MaskOperation::Intersect : event.shift ? MaskOperation::Add : event.alt ? MaskOperation::Subtract : MaskOperation::Replace;
             if (lasso_path_.size() < 3) { if (status) status("The lasso needs at least three points"); }
-            else if (!artwork_.set_polygon_selection(lasso_path_, op, {selection_antialias, selection_feather}))
-                report_error(artwork_.error());
+            else if (!artwork_->set_polygon_selection(lasso_path_, op, {selection_antialias, selection_feather}))
+                report_error(artwork_->error());
             lasso_path_.clear();
         }
         else if (!was_pan && (tool == "rect-marquee" || tool == "ellipse-marquee"))
         {
             const auto shape = tool == "rect-marquee" ? SelectionGeometry::Rectangle : SelectionGeometry::Ellipse;
             const auto op = event.shift && event.alt ? MaskOperation::Intersect : event.shift ? MaskOperation::Add : event.alt ? MaskOperation::Subtract : MaskOperation::Replace;
-            if (!artwork_.set_selection(shape, down_, point, op, {selection_antialias, selection_feather}))
-                report_error(artwork_.error());
+            if (!artwork_->set_selection(shape, down_, point, op, {selection_antialias, selection_feather}))
+                report_error(artwork_->error());
         }
         else if (!was_pan && tool != "brush" && tool != "eraser" && tool != "select" &&
                  tool != "text" && tool != "fill")
@@ -2043,10 +2447,10 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
             bool applied;
             if(tool=="rectangle" || tool=="ellipse") {
                 ShapeStyle style{options.from_center,options.regular,options.fill,options.outline,options.stroke_width,options.opacity};
-                applied=artwork_.styled_shape(tool,down_,point,color,style,static_cast<FrameIndex>(frame_));
-            } else applied=artwork_.shape(tool,down_,point,color,brush_size,event.shift,options,static_cast<FrameIndex>(frame_));
+                applied=artwork_->styled_shape(tool,down_,point,color,style,static_cast<FrameIndex>(frame_));
+            } else applied=artwork_->shape(tool,down_,point,color,brush_size,event.shift,options,static_cast<FrameIndex>(frame_));
             if(!applied)
-                report_error(artwork_.error());
+                report_error(artwork_->error());
         }
         render();
         return true;

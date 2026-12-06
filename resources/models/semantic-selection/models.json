@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "runtime": "ncnn-cpu",
+  "input_format": "RGBA8",
+  "threads": 1,
+  "transparent_background": [
+    0,
+    0,
+    0
+  ],
+  "subject": {
+    "parameters": "subject.param",
+    "weights": "subject.bin",
+    "input_blob": "in0",
+    "output_blob": "out0",
+    "width": 320,
+    "height": 320,
+    "input_scaling": "maximum_channel",
+    "output_scaling": "observed_range",
+    "mean": [
+      0.485,
+      0.456,
+      0.406
+    ],
+    "standard_deviation": [
+      0.229,
+      0.224,
+      0.225
+    ],
+    "source_onnx_sha256": "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8",
+    "source": "https://github.com/xuebinqin/U-2-Net",
+    "weights_source": "https://github.com/danielgatis/rembg/releases",
+    "usage_statement": "https://github.com/xuebinqin/U-2-Net/issues/208"
+  },
+  "sky": {
+    "parameters": "sky.param",
+    "weights": "sky.bin",
+    "input_blob": "input.1",
+    "output_blob": "1959",
+    "width": 384,
+    "height": 384,
+    "input_scaling": "byte_range",
+    "output_scaling": "unit_interval",
+    "mean": [
+      0.485,
+      0.456,
+      0.406
+    ],
+    "standard_deviation": [
+      0.229,
+      0.224,
+      0.225
+    ],
+    "source": "https://github.com/xiongzhu666/Sky-Segmentation-and-Post-processing/tree/1f7811b32b64ddc957269defff84bc87a3f0b74f"
+  },
+  "sha256": {
+    "subject.param": "faf6e6aa63b8934e7077f4100deeac5f590f64931da03b0000133e5895d1dc42",
+    "subject.bin": "7e18d54080bc4560dff8f9b39f4a5b0392f6a104cf4d59b4c5d86bd24402c908",
+    "sky.param": "7af3523130445db42d94503558c08ce991932f843b92e4e921c99d732768895e",
+    "sky.bin": "ff1e18f71dc0a0cf8a56b634c59f68d296deffd015cbed27a6d5e302f991faf2",
+    "U2NET-LICENSE.txt": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+    "SKY-LICENSE.txt": "d5bf18adf43d9688ed2908a916fe707882acc844cb51a393c91213d87bbf43ca",
+    "NCNN-LICENSE.txt": "7c974bac98848df46be1af5bdaa3c3c9c01f6082a90f55caeb7f60c6208aa255"
+  },
+  "runtime_source": "https://github.com/Tencent/ncnn",
+  "runtime_release": "20261020"
+}

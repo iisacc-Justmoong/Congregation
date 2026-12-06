@@ -48,7 +48,7 @@ Tool 패널의 기존 설정 저장 기능을 사용한다.
 
 드래그는 시작점에서 4 논리 픽셀 이상 움직였을 때 이동량이 큰 축으로 고정된다.
 이후 이동량을 시작점 기준으로 계산한다. 수평 이동 1 논리 픽셀은 브러시 크기
-1px, 수직 이동 1 논리 픽셀은 경도 1%p에 해당한다. 크기 범위는 1–1024px이고
+1px, 수직 이동 1 논리 픽셀은 경도 1%p에 해당한다. 크기 범위는 1–2500px이고
 경도 범위는 0–100%이다. 조작 중 바뀌는 값은 Tool 패널의 `Size` 또는
 `Hardness`에 반영되며, 도구를 바꾸거나 포인터 조작이 취소되면 드래그가 끝난다.
 
@@ -123,3 +123,5 @@ iPadOS 호스트에는 텍스트 편집 중이 아닐 때 외장 키보드의 �
 - [Adobe Photoshop 도구 단축키](https://helpx.adobe.com/content/dam/help/en/photoshop/using/default-keyboard-shortcuts/photoshop-keyboard-shortcuts.pdf)
 - [Clip Studio Paint 도구 단축키](https://help.clip-studio.com/en-us/manual_en/780_shortcuts/Tool_Shortcuts.htm)
 - [Clip Studio Paint 조작 중 보조 키](https://help.clip-studio.com/en-us/manual_en/780_shortcuts/Shortcuts_usable_during_operation.htm)
+
+브러시 크기 슬라이더는 기존 1–128픽셀 눈금 위치를 보존하고 나머지 구간을 2,500픽셀까지 연속적으로 확장한다.

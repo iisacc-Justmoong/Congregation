@@ -1,0 +1,135 @@
+{
+  "format": "iisacc.agent-document",
+  "schema_version": 1,
+  "document_id": "urn:iisacc:document:413ea004d5f14134dc69b2ac4291c4471bd9d7bf91a4f764dfbcfdcbbd5bb5d0",
+  "project": {
+    "id": "urn:iisacc:project:Product%2FCongregation",
+    "name": "Congregation",
+    "root": "Product/Congregation",
+    "kind": "application"
+  },
+  "source": {
+    "path": "docs/LAYER_BLANK_VIDEO.md",
+    "sha256": "dfd81e71aafde156161f6f49cdcfb1b03fefcd53a3a310b1e4b516aad91f98b3",
+    "bytes": 2298,
+    "line_count": 11,
+    "encoding": "utf-8",
+    "language": "ko"
+  },
+  "document": {
+    "title": "Layer > Video Layers > New Blank Video Layer 계약",
+    "role": "guide",
+    "authority": "markdown_source"
+  },
+  "blocks": [
+    {
+      "id": "b000001",
+      "kind": "heading",
+      "start_line": 1,
+      "end_line": 1,
+      "raw": "# Layer > Video Layers > New Blank Video Layer 계약\n",
+      "level": 1,
+      "title": "Layer > Video Layers > New Blank Video Layer 계약"
+    },
+    {
+      "id": "b000002",
+      "kind": "blank",
+      "start_line": 2,
+      "end_line": 2,
+      "raw": "\n"
+    },
+    {
+      "id": "b000003",
+      "kind": "paragraph",
+      "start_line": 3,
+      "end_line": 3,
+      "raw": "상태: 데스크톱 메뉴와 독립 에이전트에 구현했으며 플랫폼별 검증을 진행 중이다. [Photoshop의 비디오 레이어](https://helpx.adobe.com/photoshop/desktop/add-video-and-animation/create-animation-frames/create-and-manage-video-layers.html)를 참고해 상세 대화상자 없이 현재 타임라인 프레임에서 새 빈 비디오 레이어를 만든다.\n"
+    },
+    {
+      "id": "b000004",
+      "kind": "blank",
+      "start_line": 4,
+      "end_line": 4,
+      "raw": "\n"
+    },
+    {
+      "id": "b000005",
+      "kind": "paragraph",
+      "start_line": 5,
+      "end_line": 5,
+      "raw": "새 레이어는 문서 크기와 해당 아트보드 소속을 따르는 투명한 동적 비트맵이며, 시작 프레임은 호출자가 명시한다. SDK의 콘텐츠 소유 프레임은 0으로 유지하며 실제 표시 범위는 명시된 프레임부터 시작한다. 지속 시간은 iiSharedCanvas의 기존 동적 레이어 기본 길이를 사용하고 필요할 때 타임라인을 연장한다. 이 길이는 제품의 기존 정책이며 Photoshop과 일치한다는 주장은 아니다. 프레임 범위 밖이거나 정수 표현을 넘는 요청은 문서·선택·Undo/Redo를 바꾸지 않는다. 정상 생성은 한 번의 Undo/Redo로 되돌릴 수 있고 저장 후 다시 열어도 프레임과 빈 콘텐츠를 보존한다.\n"
+    },
+    {
+      "id": "b000006",
+      "kind": "blank",
+      "start_line": 6,
+      "end_line": 6,
+      "raw": "\n"
+    },
+    {
+      "id": "b000007",
+      "kind": "paragraph",
+      "start_line": 7,
+      "end_line": 7,
+      "raw": "메뉴는 macOS, Windows, Linux X11 및 Wayland에 같은 명령을 게시하며 편집 중인 입력이나 사용 불가능한 문서에서는 실행하지 않는다. 소유자는 현재 프레임을 전달하고 실제 실행 전에 상태를 다시 검사한다. C++ API와 독립 Python/MCP는 명시적 프레임을 받으며 에이전트 요청은 문서 및 이력의 예상 리비전을 검사할 수 있다. 애플리케이션 창과 시스템 자원은 테스트에서 실행하지 않는다.\n"
+    },
+    {
+      "id": "b000008",
+      "kind": "blank",
+      "start_line": 8,
+      "end_line": 8,
+      "raw": "\n"
+    },
+    {
+      "id": "b000009",
+      "kind": "paragraph",
+      "start_line": 9,
+      "end_line": 9,
+      "raw": "Video Layers의 파일에서 새 비디오 레이어 만들기와 프레임 편집 명령은 별도 미구현 과제로 남긴다. 복잡한 설정 창이 필요한 기능은 별도 UI 보류 목록에 기록한다.\n"
+    },
+    {
+      "id": "b000010",
+      "kind": "blank",
+      "start_line": 10,
+      "end_line": 10,
+      "raw": "\n"
+    },
+    {
+      "id": "b000011",
+      "kind": "paragraph",
+      "start_line": 11,
+      "end_line": 11,
+      "raw": "검증: macOS iiSDKBuilder 기능 빌드, 빈 비디오 레이어 누적 자동 검사 15/15, 프레임 편집 문서·메뉴·독립 에이전트 검사를 통과했다. 프레임 편집을 포함한 누적 집중 검사와 전체 빌드·회귀, Windows·Linux 교차 빌드는 진행 중이다. 실제 앱, 대상 플랫폼 실행 및 수동 GUI 검사는 하지 않았다.\n"
+    }
+  ],
+  "outline": [
+    {
+      "block_id": "b000001",
+      "parent_id": null,
+      "level": 1,
+      "title": "Layer > Video Layers > New Blank Video Layer 계약",
+      "anchor": "layer--video-layers--new-blank-video-layer-계약",
+      "start_line": 1
+    }
+  ],
+  "indexes": {
+    "directive_candidates": [],
+    "commands": [],
+    "links": [
+      {
+        "block_id": "b000003",
+        "label": "Photoshop의 비디오 레이어",
+        "target": "https://helpx.adobe.com/photoshop/desktop/add-video-and-animation/create-animation-frames/create-and-manage-video-layers.html",
+        "kind": "external",
+        "line": 3
+      }
+    ],
+    "tables": []
+  },
+  "provenance": {
+    "generator": "workspace-docs",
+    "version": "compat-fallback-1",
+    "profile": "lossless-blocks-v1",
+    "derived": true
+  }
+}

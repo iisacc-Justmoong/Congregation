@@ -89,7 +89,7 @@ std::optional<Presence> decode_presence(std::string_view data)
     return Presence{lower(text(field(o, "session"))), online,
                     online ? static_cast<std::uint16_t>(number(field(o, "canvasPort")))
                            : std::uint16_t(0),
-                    online && boolean(field(o, "invitationsAllowed"))};
+                    online && ii::network::wire::boolean(field(o, "invitationsAllowed"))};
 }
 std::string encode_invitation(const Invitation& i)
 {

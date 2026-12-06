@@ -114,7 +114,7 @@ std::expected<Document, std::string> migrate_legacy_canvas(const RecentCanvas& c
                 return result;
             };
             p.visible = field(object, "visible").kind() == ii::core::ValueKind::null ||
-                        boolean(field(object, "visible"));
+                        ii::network::wire::boolean(field(object, "visible"));
             p.opacity = std::clamp(n("opacity", 1), 0., 1.);
             p.blendMode = blend(text(field(object, "blendMode")));
             p.transform.translationX = n("x");

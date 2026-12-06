@@ -524,7 +524,7 @@ void CanvasSession::host_frame(ii::network::Tcp* id, unsigned type, std::string_
                 reject(id, "duplicate", "This Congregation session is already connected.");
                 return;
             }
-        if (p.accepted && (!boolean(field(*h, "update")) || p.id != remote))
+        if (p.accepted && (!ii::network::wire::boolean(field(*h, "update")) || p.id != remote))
         {
             reject(id, "identity",
                    "The canvas participant identity changed or repeated its handshake.");
@@ -867,7 +867,7 @@ void CanvasSession::apply_profiles(std::string_view payload)
         auto id = text(field(p, "peer"));
         if (!canonical_uuid(id) || !ids.insert(id).second)
             return;
-        bool host = boolean(field(p, "host"));
+        bool host = ii::network::wire::boolean(field(p, "host"));
         hosts += host;
         if (id == peer_id)
         {

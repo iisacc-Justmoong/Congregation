@@ -22,7 +22,7 @@ int main() {
     int invoked=0;
     std::vector<ii::gui::AppMenuItem> input{
         {.id="file",.title="File",.children={
-            {.id="open",.title="Open",.triggered=[&]{++invoked;}},
+            {.id="open",.title="Open",.checked=true,.triggered=[&]{++invoked;}},
             {.separator=true},
             {.id="disabled",.title="Unavailable",.enabled=false},
             {.id="export",.title="Export",.children={{.id="png",.title="PNG",.checked=true,.triggered=[&]{++invoked;}}}},
@@ -46,6 +46,7 @@ int main() {
     require(invoked==2,"enabled commands or disabled state were not preserved");
     require(rows[0]->id!=rows[1]->id && rows[1]->id!=rows[2]->id,"rows require stable unique keys");
     require(menu.select("file") && menu.rows.get().size()==4,"selecting File did not expose its rows");
+    require(menu.checked_rows.get(),"A checked direct menu row must reserve the checkmark slot");
     require(!menu.select("missing") && menu.rows.get().size()==4,"an unknown menu replaced the visible rows");
     menu.opened();
     require(menu.active_rows.get().size()==4,"Opening did not create the active row generation");
@@ -54,6 +55,7 @@ int main() {
     std::vector<std::size_t> generations;
     auto observation=menu.active_rows.observe([&](const auto& values,std::uint64_t){generations.push_back(values.size());});
     menu.show_all();
+    require(!menu.checked_rows.get(),"Compact category choices must not inherit a previous page's checkmark slot");
     require(!rows[3]->submenu_content.active.get(),"Changing categories retained an old submenu activation");
     require(rows[3]->active_children.get().empty() && menu.active_rows.get().size()==2,
             "Changing categories retained child rows or missed the new active rows");

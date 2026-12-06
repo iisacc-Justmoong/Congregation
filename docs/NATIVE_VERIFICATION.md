@@ -1,5 +1,37 @@
 # Congregation Qt 독립 실행 검증
 
+## 글로벌 메뉴와 데스크톱 빌드 · 2026-12-03
+
+iiSDKBuilder로 macOS arm64 Release 제품을 빌드했다. 실행 파일과 번들 라이브러리
+20개의 동적 의존성이 번들 또는 시스템에 닫혀 있고, 모두 macOS 12.0을 최소 대상으로
+선언하며 Qt·LVRS가 없다. 로컬 임시 서명은 `codesign --verify --deep --strict`를
+통과했다. 실행 파일 SHA-256은
+`87ca6a6c6acd96ee183a6e5d5e564de799fde1c6f7f25e7d695a07c3ec259f79`이다.
+FFmpeg 8 공유 LGPL 키트와 별도 빌드한 macOS 12 SDK를 사용했다. 이 결과는 앱 실행,
+실제 OS 창 조작, 배포용 서명이나 공증이 아니다. 이 번들은 이후의 Quick Mask 가드,
+아트보드 맞춤 및 협업 수신 수정 전의 빌드이며, 현재 소스의 최종 제품 빌드는 진행 중이다.
+
+iiSharedCanvas의 변경에 대한 전체 자동 회귀는 157/157 통과했다. 이후 macOS 12와
+정적 이미지 코덱으로 다시 연결한 바이너리에서도 작업 파일·재열기·문서 코덱 등
+관련 검사 4/4가 통과했다. Congregation의 격자·Extras 렌더링, 메뉴 투영, 동영상
+가져오기와 아트보드 맞춤 관련 헤드리스 검사는 개별 실행에서 통과했다. 첫 제품 전체
+헤드리스 회귀는 139개 중 132개가 통과했다. 실패한 협업 수신·무한 캔버스 오류와
+기존 LVUI 정적 계약을 수정한 뒤 관련 협업 검사 9개와 정적 계약 검사 3개는 통과했다.
+변경된 전체 소스와 추가 헤드리스 뷰 검사를 포함한 재빌드·회귀는 진행 중이다.
+
+Windows는 MinGW로 현재 메뉴 테스트와 명령 처리 코드를 x86-64 PE 실행 파일로 교차 링크하고,
+캔버스 소스의 대상 구문을 검사했다.
+Windows용 iiSDKCore Observation import 라이브러리와 공통 SDK 헤더를 사용했으며,
+전체 Windows 앱 링크나 실행 증거는 아니다. 별도의 iiPaintEngine Windows x86-64
+키트는 iiSDKBuilder로 DLL과 Python C API를 빌드했고 독립 소비자가 `<iiPaintEngine>`의
+Cut·Clear API를 포함해 교차 링크했다. 이 명령들이 Congregation 메뉴에 연결되었다는
+뜻이나 Windows 실행 증거는 아니다.
+
+Linux x86-64는 체크섬을 확인한 격리 교차 도구로 메뉴와 캔버스 소스를 ELF 객체로
+컴파일했다. iiSDKBuilder로 별도 경로에 iiSDKCore를 빌드·설치한 뒤, 메뉴 테스트를
+해당 키트의 `libiiSDKCoreObservation.so.0`에 ELF 실행 파일로 교차 링크했다. Linux
+전체 SDK와 앱의 빌드·링크 또는 Wayland/X11에서의 실행을 입증하는 결과는 아니다.
+
 ## iPad 앱별 Society 저장소와 시작 캔버스 · 2026-11-10
 
 공유 App Group이 서명과 iOS 프로비저닝 프로필에 포함된 빌드를 기존 iPad 앱 위에
@@ -990,7 +1022,7 @@ Qt 독립화 당시 제품 검사 8개 모두 통과했다. 엔진·서비스·�
 
 macOS는 Cocoa 창과 네이티브 입력, Metal 및 MoltenVK를 통한 강제 Vulkan의 실제 실행 결과이다. macOS의 Vulkan은 Metal 위의 구현이며 독립된 하드웨어 폴백을 뜻하지 않는다. Vulkan과 Direct3D11의 블러·그림자·변환 구현은 GPU 경로이며 Vulkan의 실제 픽셀 검사를 포함한다.
 
-Windows의 Win32/Direct3D11·Vulkan, 펜·IME·클립보드·드롭·메뉴·대화상자와 Linux의 X11/XInput2/XIM·Vulkan·XDG portal/GIO 소스를 구현했다. 해당 OS에서 컴파일·실행한 증거는 없다. Linux OS 접근성 객체 노출에는 미구현 영역이 남아 있고 직접 Wayland 호스트는 없다. LVRS 전체 149개 선언을 완전히 이식한 결과도 아니다. 기준은 Congregation 자체 실행에 필요한 계약이다.
+2026-10-23 이행 검증 당시 Windows의 Win32/Direct3D11·Vulkan, 펜·IME·클립보드·드롭·메뉴·대화상자와 Linux의 X11/XInput2/XIM·Vulkan·XDG portal/GIO 소스를 구현했으며 해당 OS 컴파일·실행 증거와 직접 Wayland 호스트는 없었다. 이후 iiGUI에 Wayland 호스트가 추가되었고 2026-12-04 Linux x86_64 Wayland와 Windows x64 앱 교차 빌드가 통과했다. 대상 OS에서의 실행은 검증하지 않았으며 Linux 접근성에는 미구현 영역이 남아 있다. LVRS 전체 149개 선언을 완전히 이식한 결과도 아니다. 기준은 Congregation 자체 실행에 필요한 계약이다.
 
 물리 펜 장비, macOS 12 실기기, 실운영 계정·라이선스·업데이트 서버, 공개 배포 설치자는 이번 로컬 자동 검사와 별개의 검증이다. 이전 Qt 소스는 기존 변경과 이행 비교를 위해 보존했으며 현재 구성·컴파일·링크·리소스·배포에는 포함하지 않는다.
 
@@ -1000,3 +1032,119 @@ The native installer contract uses the private test work directory inside
 checks that the directory is a child of the real resource root; the build
 directory is not a runtime fixture location. This test inspects synthetic
 installer data and does not launch the application.
+
+2026-12-04 글로벌 메뉴 작업에서 벡터 마스크는 macOS arm64 헤드리스 메뉴·렌더링·에이전트 검사 5개를 통과했고 자원 위치 수정 후 마스크·Reveal All 통합 검사 2개도 다시 통과했다. 같은 소스의 Windows x64 PE와 Linux x86_64 ELF는 iiSDKBuilder 교차 빌드에 성공했으며 각각 개발 자원 링크 24개를 확인했다. Windows·Linux 검증 빌드는 동영상 가져오기를 끈 구성이고 ELF의 공유 라이브러리 경로는 교차 빌드 호스트를 가리킨다. Windows 빌드 디렉터리에도 필요한 SDK DLL이 함께 배치되지 않아 두 산출물은 독립 실행 패키지나 대상 OS 동작 증거가 아니다. 이력 정리는 macOS arm64 앱 빌드와 확인 화면·문서·에이전트 대상 검사 5개를 통과했으며 플랫폼 재빌드와 전체 회귀는 별도로 확인한다.
+
+2026-12-04 레이어 격리는 iiSDKBuilder의 macOS arm64 대상 빌드 후 메뉴, 헤드리스 위젯, 필터, C++ 에이전트 및 Python/MCP 검사 5/5를 통과했다. 이는 실제 GUI 앱 실행이나 Windows·Linux 대상 시스템의 런타임 검증을 뜻하지 않는다. 이력 정리를 포함한 Windows x64와 Linux x86_64 앱의 교차 빌드도 통과했으며 개발용 의존성 및 앞서 적은 실행 패키지 제약은 그대로 적용된다.
+
+2026-12-04 레이어 격리를 포함한 macOS arm64 전체 앱은 iiSDKBuilder로 빌드되어 20개 Mach-O 이미지의 폐쇄된 의존성과 로컬 임시 서명을 검증했다. 같은 기능의 Windows x64 PE와 Linux x86_64 Wayland ELF도 교차 빌드되었고 각 개발 자원 링크 24개에 끊어진 링크가 없었다. 두 교차 빌드의 동영상 가져오기, 독립 실행 의존성 및 대상 OS 런타임 검증 경계는 위의 기존 기록과 같다.
+
+2026-12-04 레이어 선택 해제는 iiSDKBuilder의 macOS arm64 빌드 후 문서·메뉴·C++ 에이전트·Python/MCP 자동 검사 4/4를 통과했다. 실제 GUI 앱 실행이나 Windows·Linux 대상 시스템의 런타임 검증은 포함하지 않는다.
+
+2026-12-04 이력 정리와 레이어 격리까지 포함한 macOS arm64 헤드리스 전체 회귀는 161개 중 159개가 처음 통과했다. 선택 픽셀 편집은 테스트 리소스의 심볼릭 링크 경로를 실제 소유 경로로 수정한 뒤 동일한 CTest가 단독 통과했다. `independent_main_window`는 과거 캔버스·타임라인 좌표를 요구하지만 현재 Figma 518:24284 기반 레이아웃과 `independent_workspace`는 22px 세로 인스펙터 레일을 검증하므로 배치 계약 충돌이 남아 있다. 이 결과를 전체 회귀 통과나 실제 GUI 실행으로 해석하지 않는다.
+
+2026-12-04 레이어 선택 해제의 macOS arm64 전체 앱은 iiSDKBuilder 빌드 후 20개 Mach-O 이미지의 폐쇄된 의존성과 로컬 임시 서명을 확인했다. 같은 소스의 Windows x64 PE와 Linux x86_64 Wayland ELF도 교차 빌드되었고 각 개발 자원 링크 24개에 끊어진 링크가 없었다. Windows·Linux의 동영상 가져오기, 독립 실행 의존성 및 대상 OS 런타임 검증 제약은 기존 기록과 같다.
+
+2026-12-04 레이어 이름 검색과 선택 해제를 함께 포함한 macOS arm64 자동 검사 8/8이 통과했다. 전체 앱은 macOS 12.0 대상 ICU 78.3을 포함해 빌드됐으며 23개 Mach-O 이미지의 폐쇄된 의존성, 두 라이선스 고지와 로컬 임시 서명을 확인했다. Windows x64 PE 및 Linux x86_64 Wayland ELF도 교차 빌드되었으나 대상 OS 실행이나 독립 배포 패키지는 검증하지 않았다.
+
+2026-12-04 선택 경계 표시를 포함한 macOS arm64 전체 앱은 iiSDKBuilder로 빌드되었고 메뉴·캔버스·선택 편집·레이어 목록·C++ 에이전트·Python/MCP를 포함한 헤드리스 검사 8/8이 통과했다. GUI 수동 실행은 수행하지 않았다.
+
+선택 경계 표시를 포함한 Windows x64 PE 및 Linux x86_64 Wayland ELF 전체 앱 교차 빌드가 2026-12-04 통과했다. 각 개발 빌드는 원본 resources를 가리키는 26개 유효 링크를 갖는다. 이는 대상 OS 실행이나 Windows·Linux 독립 배포 패키지 검증이 아니다.
+
+2026-12-04 Congregation Linux x86_64 X11 전체 앱을 iiSDKBuilder로 교차 빌드했다. 연결된 X11 iiGUI ELF에는 X11과 Xi 의존성이 있으며 개발 자원 26개 링크가 유효하다. X11 키심 변환은 별도 헤드리스 검사로 확인했다. 이 결과는 X 서버에서의 입력·메뉴 실행이나 독립 배포 패키지 검증이 아니다.
+
+2026-12-04 모든 레이어 선택의 macOS arm64 전체 앱이 iiSDKBuilder로 빌드됐고 메뉴, 캔버스 포인터, 다중 이동·병합, 격리, 픽셀 선택, C++·Python·MCP를 포함한 헤드리스 회귀 검사 11/11이 통과했다. GUI 수동 조작이나 다른 OS 실행은 하지 않았다.
+
+모든 레이어 선택을 포함한 Windows x64 PE와 Linux x86_64 Wayland·X11 ELF 전체 앱은 2026-12-04 iiSDKBuilder 교차 빌드를 통과했고 각 개발 빌드의 자원 링크 26개가 유효했다. 교차 빌드는 동영상 가져오기를 끈 구성이다. 대상 OS의 GUI 실행, Windows ICU DLL 배포와 Linux 스테이징 경로를 제거한 독립 패키지는 검증하지 않았다.
+
+2026-12-04 고정 레이어 회전·반전을 포함한 macOS arm64 전체 앱은 iiSDKBuilder 빌드와 메뉴·변형·레이어 선택·병합·캔버스·C++ 에이전트·Python/MCP 관련 헤드리스 검사 8/8을 통과했다. 다른 운영체제 실행 및 독립 배포 검증은 이 결과에 포함되지 않는다.
+
+고정 레이어 회전·반전을 포함한 Windows x64 PE와 Linux x86_64 Wayland·X11 ELF 전체 앱이 2026-12-04 iiSDKBuilder 교차 빌드를 통과했고 각 개발 자원 링크 26개가 유효했다. 동영상 가져오기는 끈 구성이다. Windows ICU DLL 배포, Linux 스테이징 경로가 없는 독립 패키지와 대상 OS GUI 실행은 이 결과로 검증되지 않았다.
+
+2026-12-04 모든 레이어 선택까지 포함한 후속 macOS arm64 헤드리스 전체 회귀는 164개 중 163개가 통과했다. 실패한 `independent_main_window`는 기존 캔버스·타임라인 좌표를 요구하지만 현재 `WorkspaceView`와 `independent_workspace`는 Figma 518:24284의 22px 인스펙터 레일을 포함한다. 해당 충돌은 소스나 테스트를 임의로 바꾸지 않은 채 남아 있으며, 이 결과는 이후 추가된 고정 레이어 변형과 보기 반전의 전체 회귀를 검증하지 않는다.
+
+보기 좌우 반전을 포함한 macOS arm64 전체 앱은 iiSDKBuilder 빌드와 번들 의존성·서명을 통과했다. 초기 연관 헤드리스 검사 9/9와 드롭 좌표·뷰모델 동기화 수정 후 영향 검사 7/7이 통과했다. 플랫폼 GUI 실행과 최신 소스의 전체 회귀는 포함하지 않는다.
+
+보기 좌우 반전을 포함한 Windows x64와 Linux x86_64 Wayland·X11 전체 앱은 iiSDKBuilder 교차 빌드를 통과했고 각각 26개 개발 리소스 링크가 유효했다. 동영상 가져오기는 끈 구성이다. Windows ICU DLL 배포, Linux 스테이징 경로가 없는 독립 패키지와 대상 OS GUI 실행은 검증하지 않았다.
+
+레이어 마스크 적용의 macOS arm64 전체 앱은 iiSDKBuilder와 번들 검증을 통과했다. 독립 세션 식별자·Undo 후 재적용을 포함한 새 통합 검사 1/1과 메뉴·마스크·C++/Python/MCP 및 기존 변형·보기 회귀 6/6이 통과했다. Windows·Linux 교차 빌드는 진행 중이다.
+
+투명도를 레이어 마스크로 옮기는 macOS arm64 전체 앱은 iiSDKBuilder와 번들 검증을 통과했다. 새 통합 검사 1/1과 메뉴·마스크·C++/Python/MCP 및 기존 변형·보기 회귀 7/7이 통과했다. Windows·Linux 교차 빌드는 아직 확인하지 않았다.
+
+레이어 마스크 적용을 포함한 Windows x64 PE와 Linux x86_64 Wayland·X11 ELF 전체 앱이 2026-12-04 iiSDKBuilder 교차 빌드를 통과했고 각 개발 자원 링크 26개가 유효했다. 동영상 가져오기는 끈 구성이다. Windows ICU DLL 배포, Linux 스테이징 경로가 없는 독립 패키지와 대상 OS GUI 실행은 이 결과로 검증되지 않았다.
+
+투명도에서 레이어 마스크 생성을 포함한 Windows x64 PE와 Linux x86_64 Wayland·X11 ELF 전체 앱이 2026-12-04 iiSDKBuilder 교차 빌드를 통과했고 각 개발 자원 링크 26개가 유효했다. 동영상 가져오기는 끈 구성이다. Windows ICU DLL 배포, Linux 스테이징 경로가 없는 독립 패키지와 대상 OS GUI 실행은 이 결과로 검증되지 않았다.
+
+픽셀 종횡비 프리셋과 표시 보정의 macOS arm64 전체 앱 iiSDKBuilder 빌드, 번들 서명 및 관련 헤드리스 테스트 11개가 통과했다. Windows x64와 Linux x86_64 Wayland·X11 전체 앱 교차 빌드가 통과했다. 대상 OS 실행은 검증하지 않았다.
+
+픽셀 종횡비 보정을 포함한 Windows PE와 Linux Wayland·X11 ELF는 개발 리소스 링크 26개씩을 확인했다. 동영상 가져오기는 끈 구성이고 Windows ICU DLL 배포 및 Linux 스테이징 경로 없는 독립 패키지는 이 교차 빌드로 검증하지 않았다.
+
+2026-12-04 픽셀 종횡비 이전 스냅샷의 헤드리스 회귀 168개 중 최초 실행에서 160개가 통과했다. 누락된 실행 파일 7개를 iiSDKBuilder로 빌드해 재실행한 결과 7개 모두 통과하여 합산 167/168이다. 나머지 independent_main_window는 기존 캔버스·타임라인 기하값 기대와 현재 레이아웃이 달라 실패했으며 테스트를 변경하지 않았다. 이 결과는 이후 픽셀 종횡비나 레이어 연결 변경의 전체 회귀 통과를 의미하지 않는다.
+
+시각 레이어 연결 변경을 포함한 macOS 전체 앱 iiSDKBuilder 빌드와 deep strict 서명 검사, 관련 헤드리스 자동 테스트 10/10이 통과했다. 같은 앱 소스의 Windows·Linux 교차 빌드는 통과했으며 대상 OS 실행은 검증하지 않았다.
+
+정렬·분포를 포함한 macOS 전체 앱 iiSDKBuilder 빌드, deep strict 서명 및 관련 헤드리스 회귀 12/12가 통과했다. 전용 FFmpeg 62를 포함하고 Qt·LVRS와 Homebrew 런타임 의존성은 없다. 같은 앱 소스의 Windows·Linux 교차 빌드는 통과했으며 대상 OS 실행은 확인하지 않았다.
+
+사본 저장·레이어 연결·정렬을 합친 macOS arm64 전체 앱은 iiSDKBuilder 빌드와 deep strict 서명을 통과했고 관련 헤드리스 자동 검사 15/15가 통과했다. 같은 앱 소스의 Windows x64 PE와 Linux x86_64 Wayland·X11 ELF 교차 빌드 및 개발 자원 링크 26개씩을 확인했다. 동영상 가져오기는 끈 구성이다. 실제 대상 OS 실행, Windows ICU DLL 배포와 Linux 스테이징 경로가 없는 독립 패키지는 확인하지 않았다. 과거 스냅샷의 전체 회귀 167/168은 이 결과와 별개다.
+
+임의 각도 회전을 포함한 macOS arm64 전체 앱은 iiSDKBuilder 빌드와 deep strict 서명 검사를 통과했다. 회전 API·선택과 Undo/Redo·메뉴·헤드리스 뷰·C++/Python/MCP 에이전트·기존 사본 저장과 레이어 변환을 포함한 자동 검사 8/8이 통과했다. 실제 OS의 메뉴와 입력 조작은 확인하지 않았다.
+
+임의 각도 회전의 같은 앱 소스로 Windows x64 PE와 Linux x86-64 Wayland·X11 ELF의 iiSDKBuilder 교차 빌드가 통과했고 각 개발 자원 링크 26개를 확인했다. 동영상 가져오기는 끈 구성이다. 실제 대상 OS 실행과 네이티브 입력, Windows ICU DLL 배포 및 Linux 독립 패키지는 확인하지 않았다.
+
+레이어 그룹과 임의 회전을 합친 macOS arm64 전체 앱은 iiSDKBuilder 빌드와 deep strict 서명을 통과했고 메뉴·계층·패널·그룹 가시성 캐시·Undo/Redo·저장·C++/Python/MCP 에이전트 및 회전 자동 검사 14/14가 통과했다. 같은 소스의 Windows x64와 Linux x86-64 Wayland·X11 교차 빌드도 통과했고 앱 입력 32개와 개발 자원 링크 26개씩을 확인했다. 실제 대상 OS 실행, Windows ICU DLL 배포 및 Linux 독립 패키지는 확인하지 않았다.
+
+레이어 그룹과 선택 영역 Feather를 합친 macOS arm64 전체 앱은 iiSDKBuilder 빌드와 deep strict 서명을 통과했다. 메뉴·LVUI·선택·레이어 그룹·Undo/Redo·저장·C++/Python/MCP를 포함한 자동 검사 16/16이 통과했다. 실제 OS UI 조작과 이 결합본의 Windows·Linux 실행은 확인하지 않았다.
+
+레이어 그룹·Feather·선택 확장과 축소를 합친 macOS arm64 전체 앱과 테스트 타깃은 iiSDKBuilder로 빌드했고 deep strict 서명을 확인했다. 메뉴·LVUI·선택·에이전트 검사는 6/6, 추가 예산 검사는 1/1 통과했다. 같은 앱 소스의 Windows x64와 Linux x86-64 Wayland·X11 교차 빌드 및 각 자원 링크 26개를 확인했다. 해당 OS의 실제 앱 실행은 확인하지 않았다.
+
+선택 확장·축소를 포함한 macOS 헤드리스 전체 회귀는 184개 중 183개가 통과했다. 기존 `Congregation.independent_main_window` 1개는 캔버스 또는 타임라인 좌표 기대값 불일치로 실패했다. 같은 항목은 이번 선택 확장·축소 이전 회귀에서도 실패했다. 1999×1080 헤드리스 진단에서 현재 캔버스는 (54,28,1571,710), 타임라인은 (54,764,1571,296)이지만 기존 검사는 캔버스 (82,46,1565,692)와 타임라인 폭 1593을 기대한다. 현재 화면은 22픽셀 인스펙터 레일을 사용하고 과거 캔버스 여백을 제거하므로 이 검사의 과거 좌표와 충돌한다. 단언을 바꾸지 않았으며 해당 회귀는 미해결이다. 실제 앱 및 운영체제 UI 실행을 요구하는 검사 9개는 사용자의 실행 제한에 따라 제외했다.
+
+사본 저장 형식과 선택 영역 Border·Smooth를 합친 macOS arm64 전체 앱은 iiSDKBuilder 빌드와 deep strict 서명을 통과했다. 관련 기능 자동 검사는 각각 6/6과 5/5다. iiVisualCodec 0.4.4는 전체 구성 요소를 포함한 macOS 자동 검사 29/29와 Windows·Linux 교차 빌드 및 내부 심볼 검사를 통과했다. 헤드리스 전체 회귀 187/188이 통과했다. 기존 `independent_main_window`는 이전 캔버스 여백과 레일 폭을 기대해 실패하며 현재 Figma 기반 작업공간 검사와 기준이 다르다. 동일 앱 소스의 Windows x64와 Linux x86-64 Wayland·X11 교차 빌드, 실행 파일 형식과 개발 자원 링크를 확인했다. 실제 대상 OS 실행과 네이티브 파일 선택기, Windows ICU DLL 및 Linux 독립 배포 패키지는 확인하지 않았다.
+
+즉시 필터를 포함한 macOS arm64 전체 앱의 iiSDKBuilder 빌드와 deep strict 서명, 기능별 C++·Python·MCP 검사, Windows x64 및 Linux x86-64 Wayland·X11 교차 빌드가 통과했다. 타일 경계와 400만 픽셀을 넘는 편집·Undo/Redo도 검사했다. 헤드리스 전체 회귀 191/192이 통과했다. 기존 `independent_main_window`는 이전 캔버스 여백과 레일 폭을 기대해 실패하며 현재 Figma 기반 작업공간 검사와 기준이 다르다. 실제 대상 OS 실행과 네이티브 메뉴 조작은 확인하지 않았다.
+
+레이어 JPG 빠른 내보내기를 포함한 macOS arm64 앱의 iiSDKBuilder 빌드와 deep strict 서명, C++·Python·MCP 기능 검사, Windows x64와 Linux x86-64 Wayland·X11 교차 빌드가 통과했다. 헤드리스 전체 회귀 195/196이 통과했다. 기존 `independent_main_window`는 이전 캔버스 여백과 레일 폭을 기대해 현재 Figma 기반 작업공간 검사와 기준이 달라 실패한다. 실제 대상 OS 실행과 네이티브 메뉴 조작은 확인하지 않았다.
+
+다중 문서 세션과 형식 지정 열기의 macOS arm64 앱 빌드·서명, 개별 문서 및 C++·Python·MCP 자동 검사, Windows x64 및 Linux x86-64 Wayland·X11 교차 빌드를 확인했다. 헤드리스 전체 회귀 208/209이 통과했다. 기존 `independent_main_window`는 이전 캔버스·타임라인 좌표를 기대해 현재 Figma 기반 작업공간 검사와 충돌한다. 프로젝트 기본 iiSDKBuilder manifest는 호스트 빌드 계획을 확인했으며 기본 설정으로 전체 빌드를 별도로 실행하지 않았다. 대상 운영체제에서 앱 실행이나 실제 네이티브 메뉴 조작은 수행하지 않았다.
+
+이미지 복제의 macOS arm64 앱 빌드·서명과 문서·에이전트·입력 뷰 자동 검사, Windows x64 및 Linux x86-64 Wayland·X11 교차 빌드를 확인했다. 헤드리스 전체 회귀 209/210이 통과했다. 기존 `independent_main_window`는 이전 캔버스·타임라인 좌표를 기대해 현재 Figma 기반 작업공간 검사와 충돌한다. 대상 운영체제에서 앱 실행이나 네이티브 메뉴의 수동 조작은 수행하지 않았다.
+
+사용자 픽셀 비율, 다중 문서 이력 정리 및 Clouds 통합본의 macOS arm64 앱 빌드·서명과 관련 자동 검사, Windows x64 및 Linux x86-64 Wayland·X11 교차 빌드를 확인했다. 헤드리스 전체 회귀 216/217이 통과했다. 기존 `independent_main_window`는 이전 작업 영역 좌표를 기대해 현재 세로 검사 도구 레일의 배치 검사와 충돌한다. 대상 운영체제에서 앱 실행이나 네이티브 메뉴의 수동 조작은 수행하지 않았다.
+
+캔버스 맞춤 통합본은 macOS arm64 앱과 관련 자동 검사 및 Windows x64·Linux x86-64 Wayland·X11 교차 빌드를 검증했다. 헤드리스 전체 회귀 222/223이 통과했다. 기존 `independent_main_window`는 이전 작업 영역 좌표를 기대해 현재 검사 도구 레일의 배치 검사와 충돌한다. 실제 대상 운영체제에서 앱 실행이나 네이티브 메뉴의 수동 조작은 수행하지 않았다.
+
+한 부 인쇄 통합본은 macOS arm64 앱 빌드와 서명, 가짜 CUPS·Windows 장치 검사 및 Windows x64·Linux x86-64 Wayland·X11 교차 빌드를 검증했다. 전체 헤드리스 회귀 250/251이 통과했다. 기존 `independent_main_window`의 작업 영역 좌표 기대값은 현재 검사 도구 레일 배치와 충돌한다. 실제 앱 실행, 대상 OS의 GUI 조작과 실제 프린터·인쇄 서비스 호출은 수행하지 않았다.
+
+표준 빌더의 인쇄 의존성은 macOS에서 iiDocumentSession·iiPrint·iiColorManager를 소스에서 조립하고 앱이 각 빌더 접두 경로를 선택하는 빌드로 검증했다. 빌드 경로와 패키지 자동 검사 13개가 통과했으며 Windows·Linux Wayland·X11은 같은 경로 검사로 교차 구성했다. 실제 앱이나 대상 OS GUI는 실행하지 않았다.
+
+레이어 대상 맞춤은 macOS 앱 빌드와 10개 집중 검사, Windows x64 및 Linux x86-64 Wayland·X11 교차 빌드로 검증했다. 전체 헤드리스 회귀 251/252이 통과했다. 기존 `independent_main_window`의 작업 영역 좌표 기대값은 현재 검사 도구 레일 배치와 충돌한다. 실제 앱 실행이나 대상 OS의 GUI 조작은 수행하지 않았다.
+
+브러시 프리셋의 캡처·충돌·복원·실제 획과 C++·Python·MCP, LVUI 목록을 자동 검사했다. Windows x64와 Linux x86-64 Wayland·X11은 앱과 검사 코드를 교차 빌드했다. 확인 화면 검사는 macOS에서 실행했으며, Windows와 Linux에서는 소스가 컴파일됐지만 iiGUI 공유 라이브러리가 비공개 WidgetState 심볼을 내보내지 않아 테스트 실행 파일을 연결하지 못했다. 전체 헤드리스 회귀 261/262이 통과했고 기존 `independent_main_window` 좌표 기대값 한 건은 현재 검사 도구 레일 배치와 충돌한다. 실제 앱 또는 대상 OS의 GUI는 실행하지 않았다.
+
+Undo 정리는 메뉴·확인 화면·다중 문서·독립 에이전트의 자동 검사 6개와 Windows x64·Linux x86-64 Wayland/X11의 앱 및 검사 코드 교차 빌드로 검증했다. 확인 화면 검사는 macOS에서 실행했으며, Windows와 Linux에서는 소스가 컴파일됐지만 iiGUI 공유 라이브러리가 비공개 WidgetState 심볼을 내보내지 않아 테스트 실행 파일을 연결하지 못했다. 전체 헤드리스 회귀에서 260/262이 통과했고 기존 `independent_main_window` 좌표 기대값은 현재 검사 도구 레일 배치와 충돌한다. `mask_agent_python`은 전체 실행에서 600초 제한에 걸렸으나 테스트를 변경하지 않은 단독 재실행에서 통과했다. 실제 앱과 대상 운영체제 GUI는 실행하지 않았다.
+
+패턴 정의와 적용: 검증: macOS arm64에서 패턴 캡처·저장·반복·이력·메뉴 및 C++·Python·MCP 자동 검사가 통과했다. Windows x64와 Linux x86-64 Wayland·X11의 앱과 관련 검사 실행 파일을 교차 빌드했다. 확인 화면 검사는 macOS에서 실행했고 Windows와 Linux에서는 소스만 컴파일했다. 이들 교차 빌드는 비디오 가져오기를 끈 구성이다. 전체 헤드리스 회귀는 271/272 통과했다. 기존 `independent_main_window` 검사는 오른쪽 22px 검사 도구 레일이 추가되기 전의 캔버스 폭을 기대해 실패했으며, 레일과 패널의 현재 배치를 검증하는 `independent_workspace`는 통과했다. 실제 앱 실행, 운영체제 GUI 조작 및 대상 플랫폼에서의 실행은 수행하지 않았다.
+
+피사체·하늘 선택: 검증: macOS arm64에서 제품에 포함된 실제 로컬 피사체·하늘 모델을 합성 장면에 적용하고 메뉴, 작업 취소와 오래된 결과, 좌표·투명도, 이력 및 C++·Python·MCP 경로를 자동 검사했다. 전체 헤드리스 회귀는 281/282 통과했다. 기존 `independent_main_window` 검사는 오른쪽 22px 도구 레일이 추가되기 전의 캔버스 폭을 기대해 실패했으며 현재 배치를 검증하는 `independent_workspace`는 통과했다. Windows x64와 Linux x86-64 Wayland·X11의 앱과 관련 검사 실행 파일은 비디오 가져오기를 끈 구성으로 교차 빌드했다. 대상 플랫폼에서의 실행, 실제 앱 실행 및 수동 GUI 조작은 수행하지 않았다.
+
+맞춤 대상 All: macOS arm64에서 메뉴·실제 맞춤 설정 및 독립 C++·Python·MCP 경로를 자동 검사했다. 최초 전체 헤드리스 회귀는 281/284 통과했고 시간 초과 2개는 변경하지 않은 동일 실행 파일을 각각 재실행해 통과했다. 기존 `independent_main_window` 검사는 오른쪽 22px 도구 레일이 추가되기 전의 캔버스 폭을 기대해 실패했으며 현재 배치를 검증하는 `independent_workspace`는 통과했다. Windows x64와 Linux x86-64 Wayland·X11의 앱과 관련 검사 실행 파일은 비디오 가져오기를 끈 구성으로 교차 빌드했다. 대상 플랫폼 실행과 실제 앱 실행 및 수동 GUI 조작은 수행하지 않았다.
+
+사용자 도형: 검증: macOS arm64에서 벡터 경로 캡처·저장·복원·레이어 삽입·마스크·이력과 메뉴 및 독립 C++·Python·MCP 경로를 자동 검사했다. 전체 헤드리스 회귀는 289/291 통과했다. 기존 `independent_main_window` 검사는 오른쪽 22px 도구 레일이 추가되기 전의 캔버스 폭을 기대해 실패했으며 현재 배치를 검증하는 `independent_workspace`는 통과했다. `tiled_selection_integration`은 원래 회귀에서 시간이 초과됐고 동일한 실행 파일의 해시를 확인한 별도 재실행에서 통과했다. Windows x64와 Linux x86-64 Wayland·X11의 앱과 관련 검사 실행 파일은 비디오 가져오기를 끈 구성으로 교차 빌드했다. 대상 플랫폼에서의 실행, 실제 앱 실행 및 수동 GUI 조작은 수행하지 않았다.
+
+누적 글로벌 메뉴 자동 검증: 검증: 현재 누적판의 macOS 집중 자동 검사 16/16을 통과했고 앞선 누적판의 macOS 전체 앱 빌드가 성공했다. 현재 누적판의 전체 빌드·회귀 및 Windows·Linux 교차 빌드는 진행 중이다. 실제 앱, 대상 플랫폼 실행과 수동 GUI 검사는 하지 않았다.
+
+Equalize 누적 자동 검증: 검증: Equalize SDK macOS 자동 검사 219/219와 제품 집중 자동 검사 8/8을 통과했다. 최신 제품 누적판의 macOS 전체 빌드·회귀와 Windows·Linux 교차 빌드는 진행 중이다. 실제 앱, 대상 플랫폼 실행 및 수동 GUI 검사는 하지 않았다.
+
+레이어 스타일 자동 검증: 검증: macOS iiSDKBuilder 집중 빌드와 자동 검사 6/6, 독립 에이전트 통합을 통과했다. 최신 누적판 전체 빌드·회귀와 이 명령을 포함한 Windows·Linux 교차 빌드는 진행 중이다. 실제 앱, 대상 플랫폼 실행 및 수동 GUI 검사는 하지 않았다.
+
+도형 결합 자동 검증: 검증: macOS iiSDKBuilder 집중 빌드와 자동 검사 10/10, 독립 에이전트 통합을 통과했다. 최신 누적판 전체 빌드·회귀와 이 명령을 포함한 Windows·Linux 교차 빌드는 진행 중이다. 실제 앱, 대상 플랫폼 실행 및 수동 GUI 검사는 하지 않았다.
+
+비디오 레이어 자동 검증: 검증: macOS iiSDKBuilder 기능 빌드와 비디오 프레임 편집까지 포함한 누적 자동 검사 20/20을 통과했다. 이 소스의 전체 빌드·회귀와 Windows·Linux 교차 빌드는 진행 중이다. 실제 앱, 대상 플랫폼 실행 및 수동 GUI 검사는 하지 않았다.
+
+비디오 파일 가져오기 자동 검증: 검증: macOS iiSDKBuilder 기능 빌드, 비디오 프레임 편집까지 포함한 누적 자동 검사 20/20, 비디오 가져오기 코덱 활성·비활성 문서 검사, 메뉴·오래된 선택 거부 및 독립 에이전트 검사를 통과했다. 파일 가져오기를 포함한 누적 집중 검사와 전체 빌드·회귀, 코덱을 켠 Windows·Linux 교차 빌드는 진행 중이다. 실제 앱, 대상 플랫폼 실행 및 수동 GUI 검사는 하지 않았다.
+
+macOS 헤드리스 전체 회귀의 즉시 이미지 보정까지 포함한 이전 누적 소스는 최초 338/344가 통과했다. 복제된 검사 소스에서 누락된 도구와 패키징 모듈 경로를 복원한 뒤 해당 기존 검사 5/5가 재통과해 343개가 확인됐다. 나머지 independent_main_window 한 건은 이전 캔버스 좌표와 현재 Figma 기반 인스펙터 레일의 기존 계약 충돌이다. 비디오 프레임 편집까지 포함한 별도 집중 회귀는 20/20이다. 코덱을 켠 iiVisualCodec은 Windows x64와 Linux x86-64 교차 빌드·링크를 통과했으며 대상 OS 실행은 하지 않았다.
+
+이미지 시퀀스 가져오기 자동 검증: 검증: macOS iiSDKBuilder 기능 빌드, 비디오 프레임 편집까지 누적 자동 검사 20/20, 이미지 순서·선택기·문서 원자성·저장·복구와 이미지 및 비디오 독립 에이전트 검사를 통과했다. 이미지 시퀀스를 포함한 누적 집중 검사와 전체 빌드·회귀, 코덱을 켠 Windows·Linux 교차 빌드는 진행 중이다. 실제 앱, 대상 플랫폼 실행 및 수동 GUI 검사는 하지 않았다.
+
+macOS 전체 헤드리스 회귀의 Equalize 누적판은 349개 중 최초 347개가 통과했다. 격리된 패키징 검사에서 실제 모듈 경로를 지정해 재검증한 결과 1/1이 추가 통과하여 348개가 확인됐다. 남은 independent_main_window 한 건은 이전 캔버스 좌표와 현재 Figma 기반 인스펙터 레일의 기존 계약 충돌이다. 이 결과는 이후 기능을 포함한 최신 전체 회귀를 뜻하지 않는다. 희소 비디오 프레임 검증: 검증: macOS iiSDKBuilder 앱·기능 빌드와 희소 프레임 문서·메뉴·독립 에이전트 자동 검사를 통과했다. 누적 집중 자동 검사 33개가 통과했으며 코덱을 켠 Windows·Linux 교차 빌드는 진행 중이다. 실제 앱, 대상 플랫폼 실행 및 수동 GUI 검사는 하지 않았다.

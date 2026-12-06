@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import os
 import pathlib
 import subprocess
@@ -11,6 +12,40 @@ module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 
 class NativePackageDirectoryTests(unittest.TestCase):
+    def test_repository_build_guard_allows_only_build_tree_with_build_leaf(self):
+        """Reject escaped or misnamed outputs without touching the real build tree."""
+        with tempfile.TemporaryDirectory(prefix='builder-root-', dir=ROOT / 'resources') as raw:
+            root = pathlib.Path(raw)
+            project = root / 'project'
+            valid = [project / 'build', project / 'build/iiSDKBuilder/kits/host/Release/app/isolated/build']
+            invalid = [project / 'other/build', project / 'build-sibling/build', project / 'build/not-a-build']
+            for path in valid + invalid:
+                path.mkdir(parents=True, exist_ok=True)
+            outside = root / 'outside/build'
+            outside.mkdir(parents=True)
+            escape = project / 'build/escape'
+            escape.symlink_to(outside, target_is_directory=True)
+            script = root / 'probe.cmake'
+            script.write_text('include("${MODULE}")\ncongregation_require_repository_build("${SOURCE}" "${BINARY}")\n')
+            for path in valid + invalid + [escape]:
+                result = subprocess.run(['cmake', '-DMODULE=' + str(ROOT / 'cmake/BuildRootGuard.cmake'),
+                    '-DSOURCE=' + str(project), '-DBINARY=' + str(path), '-P', str(script)],
+                    text=True, capture_output=True)
+                with self.subTest(path=path):
+                    self.assertEqual(result.returncode == 0, path in valid, result.stdout + result.stderr)
+
+    def test_standard_builder_composes_print_and_current_color_sdks(self):
+        """Require the standard app manifest to stage both new SDK dependencies."""
+        manifest = json.loads((ROOT / 'iiSDKBuilder.json').read_text(encoding='utf-8'))
+        dependencies = set(manifest['app']['depends'])
+        self.assertTrue({'iiPrint', 'iiColorManager'} <= dependencies)
+        projects = {entry['name']: entry for entry in manifest['sdks']}
+        for name, option in (('iiPrint', 'IIPRINT_BUILD_PYTHON'),
+                             ('iiColorManager', 'IICOLORMANAGER_BUILD_PYTHON')):
+            with self.subTest(name=name):
+                self.assertEqual(projects[name]['source'], '../../SDK/' + name)
+                self.assertEqual(projects[name]['cache'][option], 'OFF')
+
     def test_build_script_forwards_explicit_sdk_prefixes(self):
         with tempfile.TemporaryDirectory(prefix='sdk-script-', dir=ROOT / 'resources') as raw:
             root = pathlib.Path(raw)
@@ -25,6 +60,7 @@ class NativePackageDirectoryTests(unittest.TestCase):
             environment = dict(os.environ, PATH=str(root) + os.pathsep + os.environ['PATH'], CAPTURE_FILE=str(capture),
                                CONGREGATION_LVUI_PREFIX=str(selected), CONGREGATION_IIGUI_PREFIX=str(root / 'gui'),
                                CONGREGATION_COLOR_MANAGER_PREFIX=str(root / 'color'), CONGREGATION_CORE_PREFIX=str(root / 'core'),
+                               CONGREGATION_DOCUMENT_SESSION_PREFIX=str(root / 'document session'),
                                LVUI_HOST_COMPILER=str(root / 'compiler'))
             result = subprocess.run(['/bin/bash', str(ROOT / 'build.sh'), '--configure-only'],
                                     cwd=root, env=environment, text=True, capture_output=True)
@@ -34,19 +70,20 @@ class NativePackageDirectoryTests(unittest.TestCase):
             self.assertIn('-DCONGREGATION_IIGUI_PREFIX=' + str(root / 'gui'), arguments)
             self.assertIn('-DCONGREGATION_COLOR_MANAGER_PREFIX=' + str(root / 'color'), arguments)
             self.assertIn('-DCONGREGATION_CORE_PREFIX=' + str(root / 'core'), arguments)
+            self.assertIn('-DCONGREGATION_DOCUMENT_SESSION_PREFIX=' + str(root / 'document session'), arguments)
             self.assertIn('-DLVUI_HOST_COMPILER=' + str(root / 'compiler'), arguments)
             self.assertIn('-DCMAKE_DISABLE_FIND_PACKAGE_LVRS=ON', arguments)
 
     def test_explicit_sdk_packages_override_the_aggregate_kit(self):
         with tempfile.TemporaryDirectory(prefix='sdk-overrides-', dir=ROOT / 'resources') as raw:
             root = pathlib.Path(raw)
-            for package in ('LVUI', 'iiGUI', 'iiColorManager', 'iiSDKCore'):
+            for package in ('LVUI', 'iiGUI', 'iiColorManager', 'iiSDKCore', 'iiDocumentSession'):
                 directory = root / package / 'lib/cmake' / package
                 directory.mkdir(parents=True)
                 (directory / (package + 'Config.cmake')).touch()
             script = root / 'probe.cmake'
             script.write_text('''include("${MODULE}")
-foreach(package IN ITEMS LVUI iiGUI iiColorManager iiSDKCore)
+foreach(package IN ITEMS LVUI iiGUI iiColorManager iiSDKCore iiDocumentSession)
   set(${package}_DIR "old-aggregate" CACHE PATH "" FORCE)
   set(prefix "${ROOT}/${package}")
   congregation_override_native_package("${prefix}" "${package}")

@@ -1,3 +1,4 @@
+#include "BrushLimits.h"
 #include "ToolSettings.h"
 #include <iiSDKCore>
 #include <algorithm>
@@ -10,8 +11,35 @@ namespace congregation::native
 namespace
 {
 using P = ToolParameter;
+// The previous logarithmic slider covered 1..1024. Its lower 70 percent
+// remains unchanged so familiar small-brush positions survive the extension;
+// the remaining travel covers the full image-defined tip range continuously.
+constexpr double previous_brush_slider_maximum = 1024.;
+constexpr double extended_brush_slider_join = .7;
+
+double extended_brush_slider_knee(const ParameterSpec& spec)
+{
+    return spec.minimum * std::pow(previous_brush_slider_maximum / spec.minimum,
+                                   extended_brush_slider_join);
+}
+double extended_brush_slider_position(const ParameterSpec& spec, double value)
+{
+    const auto knee = extended_brush_slider_knee(spec);
+    if (value <= knee)
+        return std::log(value / spec.minimum) / std::log(previous_brush_slider_maximum / spec.minimum);
+    return extended_brush_slider_join + (1. - extended_brush_slider_join) *
+        std::log(value / knee) / std::log(spec.maximum / knee);
+}
+double extended_brush_slider_value(const ParameterSpec& spec, double position)
+{
+    const auto knee = extended_brush_slider_knee(spec);
+    return position <= extended_brush_slider_join
+        ? spec.minimum * std::pow(previous_brush_slider_maximum / spec.minimum, position)
+        : knee * std::pow(spec.maximum / knee,
+                          (position - extended_brush_slider_join) / (1. - extended_brush_slider_join));
+}
 constexpr ParameterSpec parameters[]{
-    {P::size, "size", "Size", "Brush", "brush-size", " px", 1, 1024, 64, 1, true, true},
+    {P::size, "size", "Size", "Brush", "brush-size", " px", 1, brush_size_maximum, 64, 1, true, true},
     {P::hardness, "hardness", "Hardness", "Brush", "brush-hardness", "%", 0, 100, 85},
     {P::opacity, "opacity", "Opacity", "Brush", "brush-opacity", "%", 0, 100, 100},
     {P::flow, "flow", "Flow", "Brush", "brush-flow", "%", 0, 100, 90},
@@ -217,6 +245,8 @@ double ToolSettings::normalized(P id) const
 {
     const auto& s = spec(id);
     const auto v = value(id);
+    if (id == P::size && s.maximum > previous_brush_slider_maximum)
+        return extended_brush_slider_position(s, v);
     return s.logarithmic ? std::log(v / s.minimum) / std::log(s.maximum / s.minimum)
                          : (v - s.minimum) / (s.maximum - s.minimum);
 }
@@ -280,6 +310,8 @@ bool ToolSettings::set_normalized(P id, double n)
         return false;
     const auto& s = spec(id);
     n = std::clamp(n, 0., 1.);
+    if (id == P::size && s.maximum > previous_brush_slider_maximum)
+        return set(id, extended_brush_slider_value(s, n));
     return set(id, s.logarithmic ? s.minimum * std::pow(s.maximum / s.minimum, n)
                                  : s.minimum + n * (s.maximum - s.minimum));
 }

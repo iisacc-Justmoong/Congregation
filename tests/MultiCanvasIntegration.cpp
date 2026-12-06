@@ -2,6 +2,7 @@
 #include <Canvas/CanvasView.h>
 #include <iiFileProvider>
 #include <iiSharedCanvas>
+#include <cmath>
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
@@ -58,6 +59,12 @@ int main(int argc, char** argv) try {
         value = 0xff000000U | (random & 0x00ffffffU);
     }
     check(art.replace(std::move(noisy)), "cannot prepare large canvas fixture");
+    CanvasView fitted(art);
+    fitted.resize({0, 0, 400, 300});
+    const auto without_board = fitted.viewport();
+    check(!fitted.fit_artboard() && fitted.viewport().scale == without_board.scale &&
+          fitted.viewport().x == without_board.x && fitted.viewport().y == without_board.y,
+          "fitting without an active artboard changed the viewport");
     CanvasView view(art);
     view.brush_size = 10; view.color = 0xffff0000U;
     const auto unpainted = pixel(art, 30, 20);
@@ -81,6 +88,27 @@ int main(int argc, char** argv) try {
     check(pixel(art, 520, 10) == 0, "gap between canvases is not transparent");
     check(!art.has_selection() && art.history_bytes() <= budget, "addition retained an invalid selection or exceeded history budget");
     const auto after_addition = art.snapshot();
+    const auto after_addition_revision = art.revision();
+    const auto added_selected = art.selected();
+    check(fitted.fit_artboard(), "cannot fit the selected second artboard");
+    const auto projected_left = fitted.viewport().x + second.region.origin.x * fitted.viewport().scale;
+    const auto projected_top = fitted.viewport().y + second.region.origin.y * fitted.viewport().scale;
+    check(projected_left >= 0 && projected_top >= 0 &&
+          projected_left + second.region.extent.width * fitted.viewport().scale <= fitted.viewport().width &&
+          projected_top + second.region.extent.height * fitted.viewport().scale <= fitted.viewport().height &&
+          std::abs(projected_left + second.region.extent.width * fitted.viewport().scale / 2 - 200) < 1 &&
+          std::abs(projected_top + second.region.extent.height * fitted.viewport().scale / 2 - 150) < 1 &&
+          fitted.viewport().scale > 1, "fit did not center and magnify the selected artboard");
+    check(art.select(old_selected) && fitted.fit_artboard(), "cannot fit the original artboard");
+    const auto first = art.document().artboards.front().region;
+    check(fitted.viewport().x + first.origin.x * fitted.viewport().scale >= 0 &&
+          fitted.viewport().y + first.origin.y * fitted.viewport().scale >= 0 &&
+          fitted.viewport().x + (first.origin.x + first.extent.width) * fitted.viewport().scale <= fitted.viewport().width &&
+          fitted.viewport().y + (first.origin.y + first.extent.height) * fitted.viewport().scale <= fitted.viewport().height,
+          "fit used the previous artboard instead of the selected layer's owner");
+    check(art.select(added_selected) && art.snapshot() == after_addition &&
+          art.revision() == after_addition_revision && art.can_undo(),
+          "fitting an artboard changed the document, revision, or history");
     check(art.undo() && art.document().artboards.empty() && art.selected() == old_selected && art.has_selection() &&
           pixel(art, 30, 20) == original && art.snapshot() == before_addition,
           "undo did not restore original canvas, metadata and selection");

@@ -1,10 +1,29 @@
 #include "Canvas/Artwork.h"
 #include "Tools/BrushPressure.h"
+#include "Tools/BrushLimits.h"
 #include "Canvas/StartupCanvas.h"
 #include "AppMenu.h"
+#include "ClipboardImageCache.h"
+#include "LayerLinkCommands.h"
+#include "LayerGroupCommands.h"
 #include "MenuShortcuts.h"
 #include "RulerCommands.h"
+#include "TextCutRouting.h"
+#include "PurgeHistoryGuard.h"
+#include "QuickExportGuard.h"
+#include "VideoImportGuard.h"
+#include "VideoImportDialog.h"
+#include "VideoFrameMenuState.h"
+#include "Document/VideoExtensions.h"
 #include "Canvas/CanvasView.h"
+#include "Canvas/SnapSettings.h"
+#include "Canvas/SelectionEdgesPolicy.h"
+#include "Canvas/SelectionStoragePolicy.h"
+#include "Canvas/LayerContentBounds.h"
+#include "Canvas/SelectionColorExpansion.h"
+#include "Timeline/LayerSelection.h"
+#include "Timeline/LayerGroupProjection.h"
+#include "Timeline/DocumentFrame.h"
 #include "CanvasToolBindings.h"
 #include "ChildWindowGeneration.h"
 #include "Workspace/EditorBackend.h"
@@ -21,6 +40,25 @@
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
 #endif
+#if CONGREGATION_DESKTOP_DOCUMENTS
+#include "ObjectMaskTicket.h"
+#include "DocumentCloseGuard.h"
+#include "DocumentMenu.h"
+#include "DocumentWindow.h"
+#include "RecentDocumentStore.h"
+#include "PixelRatioMenu.h"
+#include "PixelRatioSession.h"
+#include "BrushPresetSession.h"
+#include "BrushPresetRuntime.h"
+#include "Canvas/SampledBrush.h"
+#include "PatternPresetSession.h"
+#include "CustomShapePresetSession.h"
+#include "Canvas/CustomShapeCapture.h"
+#include "Canvas/PatternCapture.h"
+#include "WorkspaceHistoryPurge.h"
+#include "PurgeAll.h"
+#include <Document/CanvasSampling.h>
+#endif
 #include <Application/ApplicationEngine.h>
 #include <Preferences/Preferences.h>
 #include <Account/AsyncLicenseService.h>
@@ -30,6 +68,25 @@
 #include <Collaboration/NearbyDiscovery.h>
 #include <Agent/WorkspaceAgentClient.h>
 #include <Agent/MaskAgent.h>
+#include <Shared/Data.h>
+#include <Document/LayerLayout.h>
+#include "Canvas/SelectionCropBounds.h"
+#include "Canvas/LayerCssExport.h"
+#include "Canvas/LayerSvgExport.h"
+#include "Canvas/LayerQuickExport.h"
+#include "Canvas/LayerQuickExportFiles.h"
+#if CONGREGATION_DESKTOP_SEMANTIC
+#include "ObjectMaskJob.h"
+#include "SemanticSelectionJob.h"
+#include "SemanticSelectionTicket.h"
+#include <atomic>
+#endif
+#if CONGREGATION_DESKTOP_PRINT
+#include "Print/PrintInvocation.h"
+#include "Print/PrintResources.h"
+#include "Print/PrintSnapshot.h"
+#include <atomic>
+#endif
 #include <iiGUI>
 #include <iiVisualCodec>
 #include <iiUpdateManager>
@@ -37,11 +94,19 @@
 #include <iiSocietyContainer>
 #include <iiSDKCore>
 #include <algorithm>
+#include <array>
 #include <charconv>
+#include <cctype>
 #include <cstdint>
+#include <cmath>
 #include <future>
 #include <iostream>
+#include <limits>
+#include <type_traits>
+#include <variant>
 #include <optional>
+#include <set>
+#include <string_view>
 #include <thread>
 #include <utility>
 
@@ -54,6 +119,15 @@ using CanvasSetupView = CanvasSetupWindow;
 using ui::Action;
 namespace
 {
+// This identity is derived only from the explicitly supplied clipboard
+// representation; the caller owns all operating-system IO and timing.
+std::optional<ClipboardImageFingerprint> clipboard_image_fingerprint(const ii::gui::ClipboardContent& content)
+{
+    if (content.image.empty() || content.image_mime.empty()) return std::nullopt;
+    const std::string_view bytes(reinterpret_cast<const char*>(content.image.data()), content.image.size());
+    return ClipboardImageFingerprint{content.image_mime, iiFileProvider::native::sha256(bytes), content.image.size()};
+}
+
 void check(bool value, std::string message)
 {
     if (!value)
@@ -171,6 +245,22 @@ struct State final : std::enable_shared_from_this<State>
     ii::runtime::Application& app;
     bool test = false, closed = false, device_evidence = false, placeholder = false, startup_pending = false;
     std::string storage_error;
+    // Per-window anchor for range selection; document IDs remain owned by Artwork.
+    std::string layer_selection_anchor;
+    // A folder selection is window state; its descendants remain the artwork's
+    // separately owned visual selection. Empty folders are selectable too.
+    std::string selected_group;
+    // The window owns one detached style clipboard across its document tabs.
+    // Menu rows retain only availability and weak dispatch, never this value.
+    std::optional<CopiedLayerStyle> copied_layer_style;
+    std::optional<LayerStyleMenuState> published_layer_style_state;
+    std::optional<bool> published_combine_shapes_available;
+    std::optional<bool> published_blank_video_available;
+    std::optional<bool> published_video_frames_available, published_video_frame_remove_available;
+    std::optional<bool> published_video_import_available;
+    std::optional<LayerLinkMenuState> published_layer_link_state;
+    std::optional<LayerLayoutMenuState> published_layer_layout_state;
+    std::optional<LayerGroupMenuState> published_layer_group_state;
     std::optional<SocietyFiles> mobile_files;
     std::unique_ptr<ii::runtime::Runtime> mobile_storage_worker;
     std::jthread agent_worker;
@@ -184,13 +274,133 @@ struct State final : std::enable_shared_from_this<State>
     std::filesystem::path directory, initial_file, reference_image;
     ApplicationEngine engine;
     Preferences preferences;
-    Artwork artwork;
+    // The window owns an initial document and an inert fallback separately.
+    // A workspace may later take ownership of the initial document without
+    // invalidating the view's borrow; all access stays on the owner thread.
+    std::unique_ptr<Artwork> bootstrap_artwork, empty_artwork;
+    Artwork* active_artwork = nullptr;
+#if CONGREGATION_DESKTOP_DOCUMENTS
+    // Session and persistence are owned per window; neither depends on a
+    // process-global active document or a retained UI callback.
+    DocumentWorkspaceState document_workspace;
+    DocumentCloseGuard document_close_guard;
+    struct DuplicateTicket final { std::string source_id; std::uint64_t revision = 0; };
+    std::optional<DuplicateTicket> pending_duplicate;
+    std::optional<RecentStoreSnapshot> recent_store;
+    // Page navigation belongs to this window and is clamped as documents close.
+    std::size_t document_menu_page = 0, recent_menu_page = 0, pixel_ratio_menu_page = 0;
+    // The owner injects its settings path and serializes every catalog edit.
+    // Pending choices carry only a generation, never a mutable preset pointer.
+    PixelRatioSessionState pixel_ratios;
+    // The catalog and selected brush are window-owned; choices only carry
+    // detached metadata and callbacks to the owner thread.
+    BrushPresetSessionState brush_presets;
+    std::shared_ptr<ui::SavedBrushList> saved_brush_model = std::make_shared<ui::SavedBrushList>();
+    ii::core::ObservableSubscription brush_choice_subscription, brush_label_subscription;
+    bool setting_sampled_preset_label = false;
+    std::optional<BrushPreset> active_sampled_brush;
+    std::string active_sampled_brush_id;
+    struct BrushDefinitionTicket final {
+        std::string document_id;
+        std::uint64_t revision = 0, history_generation = 0, catalog_generation = 0;
+        int frame = 0;
+        PixelSelectionIdentity selection;
+    };
+    std::optional<BrushDefinitionTicket> pending_brush_definition;
+    std::optional<bool> published_brush_available;
+    // The window owns the catalog and mediates row requests. Views retain
+    // detached identities and revisions, never pointers to catalog entries.
+    PatternPresetSessionState pattern_presets;
+    std::shared_ptr<ui::SavedPatternList> saved_pattern_model = std::make_shared<ui::SavedPatternList>();
+    ii::core::ObservableSubscription pattern_select_subscription, pattern_apply_subscription;
+    std::string active_pattern_id;
+    struct PatternDefinitionTicket final {
+        std::string document_id, selected_layer;
+        std::uint64_t revision = 0, history_generation = 0, catalog_generation = 0;
+        int frame = 0;
+        PixelSelectionIdentity selection;
+        CanvasRegion active_canvas;
+    };
+    std::optional<PatternDefinitionTicket> pending_pattern_definition;
+    std::optional<bool> published_pattern_available;
+    // The shape catalog is window-owned; views carry only stable identities
+    // and generation tokens, never mutable geometry or document references.
+    CustomShapePresetSessionState shape_presets;
+    std::shared_ptr<ui::SavedShapeList> saved_shape_model = std::make_shared<ui::SavedShapeList>();
+    ii::core::ObservableSubscription shape_select_subscription, shape_apply_subscription;
+    std::string active_shape_id;
+    struct ShapeDefinitionTicket final {
+        std::string document_id, selected_layer;
+        std::uint64_t revision = 0, history_generation = 0, catalog_generation = 0;
+        int frame = 0;
+    };
+    std::optional<ShapeDefinitionTicket> pending_shape_definition;
+    std::optional<bool> published_shape_available;
+    std::optional<bool> published_rasterize_shape_available, published_rasterize_video_available;
+    std::optional<bool> published_rasterize_vector_mask_available;
+    std::optional<std::uint64_t> pending_pixel_ratio_custom, pending_pixel_ratio_reset;
+    std::optional<std::string> pending_pixel_ratio_selection;
+    std::optional<WorkspaceHistoryPurgeTicket> pending_workspace_history_purge;
+    // The confirmation holds detached identities only. The owner serializes
+    // document, cache and decision changes on the same window thread.
+    std::optional<PurgeAllTicket> pending_purge_all;
+    std::vector<WorkspaceDocument> detached_documents;
+    std::uint64_t next_document_id = 0, pending_document_effect = 0;
+    struct SaveReplacement final {
+        std::string id, digest;
+        std::filesystem::path destination, society_root;
+        std::uint64_t revision = 0, token = 0;
+    };
+    std::optional<SaveReplacement> pending_save_replacement;
+    // The pending Equalize choice carries identities, not authority or a
+    // mutable document pointer; the owner revalidates before publication.
+    std::optional<ObjectMaskTicket> pending_equalize;
+#endif
+#if CONGREGATION_DESKTOP_PRINT
+    // The window owns at most one detached print job. Cancellation data is
+    // shared with the worker; the worker never borrows a live document or UI.
+    std::filesystem::path print_resource_directory;
+    std::shared_ptr<std::atomic_bool> print_stop;
+    std::jthread print_worker;
+    bool print_pending = false;
+#endif
+#if CONGREGATION_DESKTOP_SEMANTIC
+    // At most one worker uses a detached snapshot per window. Its cancellation
+    // flag outlives the window, while its callback retains only a weak owner.
+    std::filesystem::path semantic_resource_directory;
+    std::shared_ptr<std::atomic_bool> semantic_stop;
+    std::shared_ptr<std::stop_source> object_mask_stop;
+    std::optional<bool> published_object_mask_available;
+    // A number-entry sheet borrows no live document; the ticket records the
+    // original selection, frame and layer until confirmation or cancellation.
+    std::optional<ObjectMaskTicket> pending_defringe_ticket;
+    std::optional<bool> published_defringe_available;
+    bool semantic_pending = false;
+#endif
     CanvasView canvas;
     std::unique_ptr<CanvasToolBindings> canvas_tool_bindings;
     ToolShortcuts tool_shortcuts;
+    // A window-owned sequence supplies a distinct deterministic seed to each
+    // cloud command without accessing process-global random state.
+    std::uint32_t cloud_seed_sequence = 0;
     ii::command::Registry command_registry;
     // One owner-thread snapshot supplies native menus, LVUI and Wayland keys.
     std::vector<ii::gui::AppMenuItem> global_menu_items;
+    // This app session owns only its retained raster copy, never the OS
+    // clipboard. The owner serializes copy, paste, replacement and purge.
+    ClipboardImageCache clipboard_image;
+    std::optional<HistoryPurgeTicket> pending_history_purge;
+    // Pending input is tied to a document and selection generation, not to a
+    // retained selection pointer or authority to mutate an old document.
+    std::optional<HistoryPurgeTicket> pending_selection_feather;
+    std::optional<bool> published_feather_available;
+    // This request records only identity and generation; it does not retain a
+    // mutable selection or authority over a document that is later replaced.
+    std::optional<HistoryPurgeTicket> pending_selection_resize;
+    std::optional<SelectionResize> selection_resize_operation;
+    std::optional<SelectionRefinement> selection_refinement_operation;
+    // A sheet may outlive its originating document or selection.
+    std::optional<HistoryPurgeTicket> pending_arbitrary_rotation;
     std::shared_ptr<ii::gui::Host> host, preferences_host, setup_host;
     ChildWindowGeneration preferences_generation, setup_generation;
     std::shared_ptr<CanvasSetupView> setup_view;
@@ -207,6 +417,12 @@ struct State final : std::enable_shared_from_this<State>
     ii::core::ObservableSubscription paint_presentation_subscription;
     ii::core::ObservableSubscription ruler_visibility_subscription;
     ii::core::ObservableSubscription grid_visibility_subscription;
+    ii::core::ObservableSubscription snap_settings_subscription;
+    ii::core::ObservableSubscription extras_visibility_subscription;
+    ii::core::ObservableSubscription selection_edges_visibility_subscription;
+    ii::core::ObservableSubscription view_flip_subscription;
+    ii::core::ObservableSubscription pixel_aspect_correction_subscription;
+    ii::core::ObservableSubscription layer_isolation_subscription;
     ui::EditorBackend* main = nullptr;
     ui::EditorBackend* secondary = nullptr;
     ui::ErrorNotificationQueue error_notifications;
@@ -232,7 +448,17 @@ struct State final : std::enable_shared_from_this<State>
         : app(application), test(self_test), directory(std::move(data)), engine(app.event_loop()),
           preferences(test ? directory / "preferences.ini" : std::filesystem::path{},
                       directory / "recovery"),
-          artwork(directory / "recovery"), canvas(artwork),
+          bootstrap_artwork(std::make_unique<Artwork>(directory / "recovery")),
+          empty_artwork(std::make_unique<Artwork>(directory / "recovery")),
+          active_artwork(bootstrap_artwork.get()),
+#if CONGREGATION_DESKTOP_DOCUMENTS
+          document_workspace(directory / "recovery"),
+          pixel_ratios{std::filesystem::absolute(directory / "pixel-ratios.json"), default_pixel_ratio_catalog()},
+          brush_presets{std::filesystem::absolute(directory / "brush-presets.json")},
+          pattern_presets{std::filesystem::absolute(directory / "pattern-presets.json")},
+          shape_presets{std::filesystem::absolute(directory / "shape-presets.json")},
+#endif
+          canvas(*active_artwork),
           license(app.event_loop(), !test, account_authority(),
                   [path=directory,self_test,ui=app.event_loop().sender()] { return account_options(path,self_test,ui); },
                   account_store(test)),
@@ -240,16 +466,17 @@ struct State final : std::enable_shared_from_this<State>
           image_http(app.event_loop()),
           discovery(app.event_loop(), {}), session(app.event_loop(), discovery.id)
     {
+        check(empty_artwork->create_startup_placeholder(), empty_artwork->error());
         check(register_rulers_command(command_registry), "Cannot register the Rulers command");
         good(color->set_color({.36, .18, 1, 1}));
         if (test) {
-            check(artwork.create(128, 96), artwork.error());
+            check(current_artwork().create(128, 96), current_artwork().error());
         } else {
             // The actual screen is known only after the native window opens.
             // This private inert document cannot receive user edits.
             placeholder = startup_pending = true;
             storage_error = "Waiting for the window display";
-            check(artwork.create_startup_placeholder(), artwork.error());
+            check(current_artwork().create_startup_placeholder(), current_artwork().error());
         }
         const auto program = std::filesystem::absolute(native_path(app.arguments().front()));
 #if defined(__APPLE__) && TARGET_OS_IOS
@@ -259,8 +486,1825 @@ struct State final : std::enable_shared_from_this<State>
 #else
         view->set_assets(program.parent_path() / "resources");
 #endif
+#if CONGREGATION_DESKTOP_PRINT
+#if defined(__APPLE__)
+        print_resource_directory=program.parent_path().parent_path()/"Resources";
+#else
+        print_resource_directory=program.parent_path()/"resources";
+#endif
+#endif
+#if CONGREGATION_DESKTOP_SEMANTIC
+#if defined(__APPLE__)
+        semantic_resource_directory=program.parent_path().parent_path()/"Resources"/"models"/"semantic-selection";
+#else
+        semantic_resource_directory=program.parent_path()/"resources"/"models"/"semantic-selection";
+#endif
+#endif
     }
-    ~State() { (void)airbrush_timer.cancel(); (void)startup_retry.cancel(); (void)first_presentation_fallback.cancel(); }
+    ~State() {
+#if CONGREGATION_DESKTOP_PRINT
+        if (print_stop) print_stop->store(true,std::memory_order_relaxed);
+#endif
+#if CONGREGATION_DESKTOP_SEMANTIC
+        if (semantic_stop) semantic_stop->store(true,std::memory_order_relaxed);
+        if (object_mask_stop) object_mask_stop->request_stop();
+#endif
+        (void)airbrush_timer.cancel(); (void)startup_retry.cancel(); (void)first_presentation_fallback.cancel();
+    }
+    // Borrow only the active document; the window owns its lifetime.
+    Artwork& current_artwork() noexcept { return *active_artwork; }
+    const Artwork& current_artwork() const noexcept { return *active_artwork; }
+    // Commands edit the frame displayed by the canvas, including when the
+    // playhead is positioned exactly at the end of the document duration.
+    [[nodiscard]] FrameIndex editing_frame() const noexcept {
+        return displayed_document_frame(timeline_model->frame(), current_artwork().document().timeline.frameCount);
+    }
+#if CONGREGATION_DESKTOP_DOCUMENTS
+    // Capture the displayed frame and immutable selection identities on the
+    // window thread. This works independently of optional vision support.
+    std::optional<ObjectMaskTicket> equalize_ticket() {
+        if (!timeline_model || document_workspace.active_index >= document_workspace.documents.size())
+            return std::nullopt;
+        const auto& owner=document_workspace.documents[document_workspace.active_index];
+        if (!owner.artwork || owner.artwork.get()!=active_artwork) return std::nullopt;
+        const auto frame=editing_frame();
+        if (frame>static_cast<FrameIndex>(std::numeric_limits<int>::max())) return std::nullopt;
+        return ObjectMaskTicket{{owner.id,current_artwork().revision(),current_artwork().history_generation(),
+            static_cast<int>(frame),{current_artwork().selection_mask_handle(),current_artwork().tiled_selection_handle()},
+            current_artwork().active_canvas_region()},current_artwork().selected()};
+    }
+    // Snapshot only the app-owned image identity; no OS clipboard is read.
+    std::optional<ClipboardImageFingerprint> purge_all_clipboard_identity() const {
+        if (!clipboard_image.image) return std::nullopt;
+        return clipboard_image.image->fingerprint;
+    }
+    // All decisions have to settle before the owner grants destructive
+    // history access. The pending Purge All ticket itself is not a conflict.
+    bool purge_all_decision_pending() const noexcept {
+        return document_close_guard.pending || pending_document_effect || pending_save_replacement || pending_duplicate ||
+            pending_brush_definition || pending_pattern_definition || pending_shape_definition || pending_pixel_ratio_custom ||
+            pending_pixel_ratio_reset || pending_workspace_history_purge || pending_history_purge ||
+            pending_selection_feather || pending_selection_resize || pending_arbitrary_rotation;
+    }
+    // A video cache can be released only while its canvas and every document
+    // are idle. Workspace ownership and active view must agree before access.
+    bool purge_all_interaction_active() {
+        auto* owner = active_workspace_artwork(document_workspace);
+        return canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() || canvas.quick_mask_active() ||
+            (!document_workspace.documents.empty() && (!owner || owner != active_artwork)) ||
+            (owner && owner->stroke_active());
+    }
+#endif
+    // Retention is optional: failure or a budget rejection preserves the
+    // successful OS copy and merely leaves the internal cache empty.
+    void remember_clipboard_image(::RasterLayer pixels, const ii::gui::ClipboardContent& content,
+                                  std::optional<ClipboardImageOffset> origin = std::nullopt) noexcept
+    {
+        try {
+            // Avoid hashing a large exported image when its owned pixels
+            // cannot fit the caller's existing editing-memory budget.
+            if (pixels.pixels.capacity() > current_artwork().history_budget() / sizeof(std::uint32_t)) {
+                (void)purge_clipboard_image(clipboard_image);
+                return;
+            }
+            auto fingerprint = clipboard_image_fingerprint(content);
+            clipboard_image.image = fingerprint
+                ? prepare_clipboard_image(std::move(pixels), std::move(*fingerprint), current_artwork().history_budget(), origin)
+                : std::nullopt;
+        } catch (...) {
+            (void)purge_clipboard_image(clipboard_image);
+        }
+    }
+    // The returned data is borrowed only until the next cache mutation. A
+    // different native representation invalidates the stale internal copy.
+    const ::RasterLayer* cached_clipboard_image(const ii::gui::ClipboardContent& content) noexcept
+    {
+        if (!clipboard_image.image) return nullptr;
+        const auto& previous = clipboard_image.image->fingerprint;
+        if (content.image.empty() || content.image_mime != previous.media_type || content.image.size() != previous.byte_count) {
+            (void)purge_clipboard_image(clipboard_image);
+            return nullptr;
+        }
+        try { return resolve_cached_clipboard_image(clipboard_image, clipboard_image_fingerprint(content)); }
+        catch (...) { (void)purge_clipboard_image(clipboard_image); return nullptr; }
+    }
+#if CONGREGATION_DESKTOP_SEMANTIC
+    // Values in a ticket are observed only on the serialized window thread.
+    // They retain immutable selection identities, never a mutable document.
+    std::optional<SemanticSelectionTicket> semantic_selection_ticket() {
+        if (!timeline_model || document_workspace.active_index >= document_workspace.documents.size()) return std::nullopt;
+        const auto frame = timeline_model->frame();
+        if (frame < 0) return std::nullopt;
+        const auto& owner = document_workspace.documents[document_workspace.active_index];
+        if (!owner.artwork || owner.artwork.get() != active_artwork) return std::nullopt;
+        return SemanticSelectionTicket{owner.id, current_artwork().revision(), current_artwork().history_generation(),
+            frame, {current_artwork().selection_mask_handle(), current_artwork().tiled_selection_handle()},
+            current_artwork().active_canvas_region()};
+    }
+    // Conflicting interactions and document decisions must finish before a
+    // selection may be replaced. The same check is repeated at publication.
+    bool semantic_selection_interacting() {
+        return placeholder || pending_document_effect || pending_save_replacement || document_close_guard.pending ||
+            canvas.interaction_active() || canvas.crop_active() ||
+            canvas.polygon_active() || canvas.quick_mask_active() || current_artwork().stroke_active();
+    }
+    // Eligibility is recomputed on the window thread whenever layer, frame,
+    // document or interaction state changes. It does not open model files.
+    bool object_mask_available() {
+        if (semantic_pending || !selected_group.empty() || semantic_selection_interacting() ||
+            current_artwork().layer_mask_selected() || !semantic_selection_ticket()) return false;
+        const auto selected=current_artwork().selected_layers();
+        if (selected.size()!=1 || selected.front()!=current_artwork().selected()) return false;
+        const auto& document=current_artwork().document();
+        const auto* layer=findLayer(document,selected.front());
+        if (!layer || !layerProperties(*layer).visible || layerRole(*layer)!=LayerRole::Artwork ||
+            hasLayerLock(document.relations.locks.effective(document,selected.front()),LayerLock::Structure)) return false;
+        auto parent=document.relations.groups.groupOf(selected.front());
+        for (std::size_t depth=0;!parent.empty();++depth) {
+            const auto* group=document.relations.groups.find(parent);
+            if (!group || !group->visible || depth>=document.relations.groups.groups().size()) return false;
+            parent=group->parentId;
+        }
+        return true;
+    }
+    // Defringe additionally requires a dense editable bitmap and pixel-write
+    // authority. This is a read-only owner-thread projection for both menus.
+    bool defringe_available() {
+        if (!object_mask_available()) return false;
+        const auto& document=current_artwork().document();
+        const auto* layer=findLayer(document,current_artwork().selected());
+        if (!layer || (!std::holds_alternative<StaticBitmapLayer>(*layer) &&
+                       !std::holds_alternative<DynamicBitmapLayer>(*layer)) ||
+            hasLayerLock(document.relations.locks.effective(document,current_artwork().selected()),LayerLock::Pixels)) return false;
+        const auto ticket=semantic_selection_ticket();
+        const auto* asset=ticket ? resolveAssetAt(document,*layer,static_cast<FrameIndex>(ticket->frame)) : nullptr;
+        return asset && std::holds_alternative<RasterAsset>(*asset);
+    }
+    // Publish one owner-thread value to the native and LVUI menu snapshots.
+    // Retained callbacks are harmless after close because they use a weak owner
+    // and start_semantic_selection repeats all authority and state checks.
+    void publish_semantic_menu() {
+        if (!main || global_menu_items.empty()) return;
+        const auto weak = weak_from_this();
+        const bool available = !semantic_pending && !placeholder && !pending_document_effect &&
+            !pending_save_replacement && bool(semantic_selection_ticket());
+        configure_semantic_selection_menu(global_menu_items, [weak](Action action) {
+            if (auto owner = weak.lock(); owner && !owner->closed) owner->act(action);
+        }, available);
+        const bool object_available=available && object_mask_available();
+        configure_object_mask_menu(global_menu_items,[weak](Action action) {
+            if (auto owner=weak.lock();owner && !owner->closed) owner->act(action);
+        },object_available);
+        published_object_mask_available=object_available;
+        const bool defringe=defringe_available();
+        configure_defringe_menu(global_menu_items,[weak](Action action) {
+            if (auto owner=weak.lock();owner && !owner->closed) owner->act(action);
+        },defringe);
+        published_defringe_available=defringe;
+        main->global_menu.replace(global_menu_items);
+        if (host) install_menu();
+    }
+    // The document owner makes a bounded synchronous detached copy. Rendering,
+    // model verification and inference then run without borrowing that owner;
+    // the event loop applies the result only if the original ticket is current.
+    void start_semantic_selection(SemanticSelectionKind kind) {
+        if (semantic_pending) { status("A selection is already being prepared"); return; }
+        if (!host || !main || semantic_selection_interacting()) {
+            status("Open a document and finish the current interaction first"); return;
+        }
+        if (!test && !license.local_edits_allowed()) { status("Sign in to verify your Congregation license"); return; }
+        const auto ticket = semantic_selection_ticket();
+        if (!ticket) { status("Open a document before selecting a subject or sky"); return; }
+        const ii::visual::vision::Limits limits;
+        auto snapshot = prepare_semantic_selection_snapshot({current_artwork().document(),
+            static_cast<FrameIndex>(ticket->frame), ticket->active_canvas, limits.image.dimension,
+            limits.image.pixel_bytes / 4, limits.image.pixel_bytes});
+        if (!snapshot) { report_error(std::string(snapshot.error())); return; }
+        const auto& document = current_artwork().document();
+        const bool tiled = selection_uses_tiled_storage(document.canvasMode, document.extent);
+        auto cancel = std::make_shared<std::atomic_bool>(false);
+        const auto weak = weak_from_this();
+        const auto executor = host->executor();
+        auto model_directory = semantic_resource_directory;
+        semantic_pending = true; semantic_stop = cancel; publish_semantic_menu();
+        status(kind == SemanticSelectionKind::subject ? "Selecting subject…" : "Selecting sky…");
+        try {
+            auto outcome = std::make_shared<std::expected<SemanticSelectionMask, std::string>>(
+                std::unexpected(std::string{"The selection job could not be completed"}));
+            std::thread worker([weak, executor, cancel, outcome, ticket = *ticket, kind, tiled, limits,
+                                model_directory = std::move(model_directory), snapshot = std::move(*snapshot)]() mutable {
+                // The detached thread owns its entire working set. Closing the
+                // window requests cancellation without waiting for an inference
+                // backend that does not itself support interruption.
+                try {
+                    *outcome = execute_semantic_selection_job({kind, snapshot, model_directory, tiled, limits, {}});
+                } catch (...) {
+                    // The already allocated error is published on the owner
+                    // thread and leaves the current selection untouched.
+                }
+                try {
+                    while (!cancel->load(std::memory_order_relaxed) && !weak.expired()) {
+                        auto submitted = executor.post([weak, ticket, outcome] {
+                            auto owner = weak.lock();
+                            if (!owner || owner->closed) return;
+                            owner->semantic_pending = false; owner->semantic_stop.reset(); owner->publish_semantic_menu();
+                            if (!*outcome) { owner->report_error(outcome->error()); return; }
+                            const auto current = owner->semantic_selection_ticket();
+                            if (!current || (!owner->test && !owner->license.local_edits_allowed()) ||
+                                !semantic_selection_ticket_is_current(ticket, *current, owner->semantic_selection_interacting())) {
+                                owner->status("The document or selection changed; request the selection again"); return;
+                            }
+                            auto& mask = **outcome;
+                            if (mask.dense) owner->result(owner->current_artwork().apply_selection_mask(std::move(*mask.dense)), "Selection created");
+                            else if (mask.tiled) owner->result(owner->current_artwork().apply_tiled_selection_mask(std::move(*mask.tiled)), "Selection created");
+                            else owner->report_error("The selection result is empty");
+                        });
+                        if (submitted || (submitted.error != ii::runtime::SubmitError::full &&
+                                          submitted.error != ii::runtime::SubmitError::overloaded)) return;
+                        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                    }
+                } catch (...) {
+                    // A closed executor cannot accept a callback. The worker
+                    // still has no authority to change the live document.
+                }
+            });
+            worker.detach();
+        } catch (const std::exception&) {
+            semantic_pending = false; semantic_stop.reset(); publish_semantic_menu();
+            report_error("Could not start the selection job");
+        }
+    }
+
+    // The worker owns a bounded immutable snapshot and only returns a detached
+    // group plan. The owner checks all ticket identities before publishing it.
+    void start_object_masking() {
+        if (!host || !main || !object_mask_available()) {
+            status("Select one visible, unlocked layer and finish the current interaction");return;
+        }
+        if (!test && !license.local_edits_allowed()) {status("Sign in to verify your Congregation license");return;}
+        const auto selection=semantic_selection_ticket();
+        if (!selection) {status("Open a document before detecting objects");return;}
+        const ObjectMaskTicket ticket{*selection,current_artwork().selected()};
+        const ii::visual::vision::Limits limits;
+        auto snapshot=prepare_semantic_selection_snapshot({current_artwork().document(),
+            static_cast<FrameIndex>(selection->frame),selection->active_canvas,limits.image.dimension,
+            limits.image.pixel_bytes/4,limits.image.pixel_bytes});
+        if (!snapshot) {report_error(std::string(snapshot.error()));return;}
+        auto cancel=std::make_shared<std::atomic_bool>(false);
+        auto stop=std::make_shared<std::stop_source>();
+        const auto weak=weak_from_this();const auto executor=host->executor();
+        auto model_directory=semantic_resource_directory.parent_path()/"instance-segmentation";
+        semantic_pending=true;semantic_stop=cancel;object_mask_stop=stop;publish_semantic_menu();
+        status("Detecting objects…");
+        try {
+            auto outcome=std::make_shared<std::expected<ObjectMaskJobResult,std::string>>(
+                std::unexpected(std::string{"The object detection job could not be completed"}));
+            std::thread worker([weak,executor,cancel,stop,outcome,ticket,limits,
+                                model_directory=std::move(model_directory),snapshot=std::move(*snapshot)]() mutable {
+                try {
+                    *outcome=execute_object_mask_job({snapshot.document,ticket.layer_id,snapshot.frame,snapshot.region,
+                        model_directory,limits,{},stop->get_token()});
+                } catch (...) {}
+                try {
+                    while (!cancel->load(std::memory_order_relaxed) && !weak.expired()) {
+                        auto submitted=executor.post([weak,ticket,outcome,limits] {
+                            auto owner=weak.lock();if (!owner || owner->closed) return;
+                            owner->semantic_pending=false;owner->semantic_stop.reset();owner->object_mask_stop.reset();
+                            owner->publish_semantic_menu();
+                            if (!*outcome) {owner->report_error(outcome->error());return;}
+                            const auto selection=owner->semantic_selection_ticket();
+                            if (!selection || (!owner->test && !owner->license.local_edits_allowed()) ||
+                                !object_mask_ticket_is_current(ticket,{*selection,owner->current_artwork().selected()},
+                                    owner->semantic_selection_interacting() || !owner->selected_group.empty() ||
+                                    owner->current_artwork().layer_mask_selected())) {
+                                owner->status("The document or layer changed; detect objects again");return;
+                            }
+                            auto& result=**outcome;
+                            if (!result.object_count) {owner->status("No objects detected");return;}
+                            owner->result(owner->current_artwork().apply_object_mask_groups(ticket.layer_id,
+                                ticket.selection.revision,ticket.selection.history_generation,std::move(result.relations),
+                                limits.objects),"Object masks created");
+                        });
+                        if (submitted || (submitted.error!=ii::runtime::SubmitError::full &&
+                                          submitted.error!=ii::runtime::SubmitError::overloaded)) return;
+                        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                    }
+                } catch (...) {}
+            });
+            worker.detach();
+        } catch (const std::exception&) {
+            semantic_pending=false;semantic_stop.reset();object_mask_stop.reset();publish_semantic_menu();
+            report_error("Could not start object detection");
+        }
+    }
+#endif
+#if CONGREGATION_DESKTOP_PRINT
+    // Project this window's job state into both native and LVUI menus; no
+    // device or document is retained by the menu callback itself.
+    void publish_print_menu() {
+        if (!main || global_menu_items.empty()) return;
+        const bool available=!print_pending && !placeholder && !pending_document_effect &&
+            document_workspace.active_index<document_workspace.documents.size();
+        (void)set_menu_command_state(global_menu_items,"print-one-copy","Print One Copy",available);
+        main->global_menu.replace(global_menu_items);
+        if (host) install_menu();
+    }
+    // The owner thread validates resources and detaches the current frame.
+    // A worker then owns every byte needed for at most one device submission.
+    void start_print_one_copy() {
+        if (print_pending) { status("A print job is already being submitted");return; }
+        if (!host || !main || document_workspace.active_index>=document_workspace.documents.size()) {
+            status("Open a document before printing");return;
+        }
+        if (canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() ||
+            canvas.quick_mask_active() || current_artwork().stroke_active() || pending_document_effect) {
+            status("Finish the current document interaction before printing");return;
+        }
+        auto resources=load_print_resources(print_resource_directory);
+        if (!resources) { report_error(resources.error());return; }
+        const auto frame=timeline_model->frame();
+        if (frame<0) { report_error("The current frame cannot be printed");return; }
+        auto snapshot=prepare_print_snapshot({current_artwork().document(),static_cast<FrameIndex>(frame),
+            canvasRegion(current_artwork().document()),resources->defaults.maximum_pixels,
+            resources->defaults.maximum_snapshot_bytes});
+        if (!snapshot) { report_error(std::string(snapshot.error()));return; }
+        const auto& owner=document_workspace.documents[document_workspace.active_index];
+        auto title=!owner.identity.empty() ? path_text(owner.identity.filename()) :
+            !owner.display_name.empty() ? owner.display_name : std::string{"Untitled"};
+        auto cancel=std::make_shared<std::atomic_bool>(false);
+        const auto weak=weak_from_this();
+        const auto executor=host->executor();
+        print_pending=true;print_stop=cancel;publish_print_menu();
+        status("Submitting one print copy…");
+        try {
+            print_worker=std::jthread([weak,executor,cancel,snapshot=std::move(*snapshot),
+                                       resources=std::move(*resources),title=std::move(title)]() mutable {
+                const auto outcome=execute_desktop_print({snapshot.document,snapshot.frame,snapshot.region,
+                    resources.defaults,resources.profile_bytes,{},title,true,true,cancel.get()});
+                // A saturated event loop may accept the result later. The
+                // worker exits promptly when the owning window is closing.
+                while (!cancel->load(std::memory_order_relaxed) && !weak.expired()) {
+                    auto submitted=executor.post([weak,outcome] {
+                        if (auto owner=weak.lock();owner && !owner->closed) {
+                            owner->print_pending=false;owner->print_stop.reset();owner->publish_print_menu();
+                            const auto id=outcome.job_id>0 ? " (job " + std::to_string(outcome.job_id) + ")" : std::string{};
+                            if (outcome.status==DesktopPrintStatus::accepted)
+                                owner->status("Print job accepted"+id);
+                            else if (outcome.status==DesktopPrintStatus::uncertain)
+                                owner->report_error("Print result is uncertain"+id+". Check the printer before retrying.");
+                            else owner->report_error(std::string(outcome.message));
+                        }
+                    });
+                    if (submitted || (submitted.error!=ii::runtime::SubmitError::full &&
+                                      submitted.error!=ii::runtime::SubmitError::overloaded)) return;
+                    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                }
+            });
+        } catch (const std::exception&) {
+            print_pending=false;print_stop.reset();publish_print_menu();
+            report_error("Could not start the print job");
+        }
+    }
+#endif
+#if CONGREGATION_DESKTOP_DOCUMENTS
+    // Rebuild only retained presentation rows. Each row can publish an
+    // identity and generation, never a pointer into the application catalog.
+    void publish_saved_brushes()
+    {
+        std::vector<std::shared_ptr<ui::SavedBrushChoice>> rows;
+        rows.reserve(brush_presets.entries.size());
+        const auto generation = brush_presets.generation;
+        for (const auto& entry : brush_presets.entries) {
+            auto row = std::make_shared<ui::SavedBrushChoice>(entry.id, entry.preset.name,
+                                                             generation, saved_brush_model->request);
+            row->selected.set(entry.id == active_sampled_brush_id);
+            rows.push_back(std::move(row));
+        }
+        const bool has_entries = !rows.empty();
+        saved_brush_model->entries.set(std::move(rows));
+        saved_brush_model->has_entries.set(has_entries);
+    }
+
+    // Selection is a tool preference, never a document edit. The retained
+    // row's generation rejects stale choices after another catalog update.
+    void select_saved_brush(const std::string& id, std::uint64_t generation)
+    {
+        if (!main || !brush_presets.loaded || generation != brush_presets.generation) {
+            status("The brush catalog changed; choose the brush again"); return;
+        }
+        if (!test && !license.local_edits_allowed()) { status("Sign in to verify your Congregation license"); return; }
+        if (pending_brush_definition || placeholder || canvas.interaction_active() || canvas.crop_active() ||
+            canvas.polygon_active() || canvas.quick_mask_active() || current_artwork().stroke_active()) {
+            status("Finish the current interaction before selecting a brush"); return;
+        }
+        const auto found = std::ranges::find_if(brush_presets.entries, [&](const auto& entry) { return entry.id == id; });
+        if (found == brush_presets.entries.end()) { status("The brush preset is no longer available"); return; }
+        if (auto checked = apply_sampled_brush_tip(BrushState{}, found->preset); !checked) {
+            report_error(checked.error()); return;
+        }
+        active_sampled_brush = found->preset;
+        active_sampled_brush_id = id;
+        {
+            setting_sampled_preset_label = true;
+            ScopeExit restore([this] { setting_sampled_preset_label = false; });
+            main->preset.set(found->preset.name);
+        }
+        select_native_tool("brush");
+        main->set_brush_size(std::min(double(found->preset.size), main->brush_size_limit.get()));
+        apply_brush(*main);
+        publish_saved_brushes();
+        status("Brush preset selected");
+    }
+
+    void load_brush_presets()
+    {
+        const auto loaded = execute_brush_preset_session(brush_presets, {});
+        if (!loaded) report_error("Cannot load brush presets: " + loaded.error());
+        publish_saved_brushes();
+        refresh_feather_menu();
+    }
+
+    // The ticket owns only data snapshots and explicit generation tokens.
+    // Rendering and storage occur after the user has supplied one name.
+    void request_brush_definition()
+    {
+        if (!main || pending_brush_definition || !brush_presets.loaded) return;
+        if (placeholder || session.state != CanvasSession::State::idle || canvas.interaction_active() ||
+            canvas.crop_active() || canvas.polygon_active() || canvas.quick_mask_active() || current_artwork().stroke_active()) {
+            status("Finish the current interaction or collaboration first"); return;
+        }
+        const auto dense = current_artwork().selection_mask_handle();
+        const auto tiled = current_artwork().tiled_selection_handle();
+        const auto frame = timeline_model->frame();
+        if ((!dense && !tiled) || frame < 0) { status("Select an image area before defining a brush"); return; }
+        WorkspaceRequest sync; sync.operation = WorkspaceOperation::synchronize;
+        const auto snapshot = transition_document(sync);
+        const auto document = std::ranges::find(snapshot.session.documents, snapshot.session.active, &ii::document::Document::id);
+        if (!snapshot.error.empty() || document == snapshot.session.documents.end()) {
+            status("Open a document before defining a brush"); return;
+        }
+        pending_brush_definition = BrushDefinitionTicket{document->id, document->revision,
+            current_artwork().history_generation(), brush_presets.generation, frame, {dense, tiled}};
+        main->brush_preset_name.set("Sampled Brush");
+        main->brush_preset_error.set("");
+        main->brush_preset_open.set(true);
+    }
+
+    void finish_brush_definition(bool confirm)
+    {
+        if (!main || !pending_brush_definition) return;
+        if (!confirm) { pending_brush_definition.reset(); main->brush_preset_open.set(false); return; }
+        if (!test && !license.local_edits_allowed()) {
+            pending_brush_definition.reset(); main->brush_preset_open.set(false);
+            status("Sign in to verify your Congregation license"); return;
+        }
+        const auto ticket = *pending_brush_definition;
+        const bool interacting = placeholder || session.state != CanvasSession::State::idle || canvas.interaction_active() ||
+            canvas.crop_active() || canvas.polygon_active() || canvas.quick_mask_active() || current_artwork().stroke_active();
+        WorkspaceRequest sync; sync.operation = WorkspaceOperation::synchronize;
+        const auto snapshot = transition_document(sync);
+        const auto document = std::ranges::find(snapshot.session.documents, ticket.document_id, &ii::document::Document::id);
+        if (interacting || !snapshot.error.empty() || document == snapshot.session.documents.end() ||
+            snapshot.session.active != ticket.document_id || document->revision != ticket.revision ||
+            current_artwork().history_generation() != ticket.history_generation || timeline_model->frame() != ticket.frame ||
+            current_artwork().selection_mask_handle() != ticket.selection.dense ||
+            current_artwork().tiled_selection_handle() != ticket.selection.tiled ||
+            brush_presets.generation != ticket.catalog_generation) {
+            pending_brush_definition.reset(); main->brush_preset_open.set(false);
+            status("The document, selection or brush catalog changed; request the operation again"); return;
+        }
+        const auto raw = main->brush_preset_name.get();
+        const auto first = raw.find_first_not_of(" \t\r\n"), last = raw.find_last_not_of(" \t\r\n");
+        if (first == std::string::npos || last - first + 1 > 1024) {
+            main->brush_preset_error.set("Enter a brush name"); return;
+        }
+        const auto name = raw.substr(first, last - first + 1);
+        BrushPreset base;
+        auto sampled = capture_sampled_brush({current_artwork().document(), ticket.selection.dense.get(),
+            ticket.selection.tiled.get(), static_cast<FrameIndex>(ticket.frame), base, name, sampled_brush_tip_maximum, 64ULL * 1024 * 1024});
+        if (!sampled) { main->brush_preset_error.set(sampled.error()); return; }
+        std::string id;
+        for (std::size_t number = 1; number <= 129; ++number) {
+            auto candidate = "brush-" + std::to_string(number);
+            if (std::ranges::none_of(brush_presets.entries, [&](const auto& entry) { return entry.id == candidate; })) {
+                id = std::move(candidate); break;
+            }
+        }
+        if (id.empty()) { main->brush_preset_error.set("The brush catalog is full"); return; }
+        BrushPresetSessionRequest request;
+        request.operation = BrushPresetSessionOperation::define;
+        request.expected_generation = ticket.catalog_generation;
+        request.entry = {id, std::move(sampled->preset)};
+        const auto saved = execute_brush_preset_session(brush_presets, request);
+        if (!saved) { main->brush_preset_error.set(saved.error()); return; }
+        pending_brush_definition.reset(); main->brush_preset_open.set(false);
+        publish_saved_brushes();
+        select_saved_brush(saved->id, saved->generation);
+        status("Brush preset saved");
+    }
+
+    // Publish immutable row identities. All catalog and document operations
+    // remain serialized by the owning window on its UI thread.
+    void publish_saved_patterns()
+    {
+        std::vector<std::shared_ptr<ui::SavedPatternChoice>> rows;
+        rows.reserve(pattern_presets.entries.size());
+        const auto generation = pattern_presets.generation;
+        bool found = false;
+        for (const auto& entry : pattern_presets.entries) {
+            auto row = std::make_shared<ui::SavedPatternChoice>(entry.id, entry.name, generation,
+                                                               saved_pattern_model->select_request);
+            const bool selected = entry.id == active_pattern_id;
+            row->selected.set(selected); found = found || selected;
+            rows.push_back(std::move(row));
+        }
+        if (!found) active_pattern_id.clear();
+        saved_pattern_model->selected_id.set(active_pattern_id);
+        saved_pattern_model->selected_generation.set(found ? generation : 0);
+        saved_pattern_model->has_selection.set(found);
+        saved_pattern_model->has_entries.set(!rows.empty());
+        saved_pattern_model->entries.set(std::move(rows));
+    }
+
+    void select_saved_pattern(const std::string& id, std::uint64_t generation)
+    {
+        if (!main || !pattern_presets.loaded || generation != pattern_presets.generation) {
+            status("The pattern catalog changed; choose the pattern again"); return;
+        }
+        if (std::ranges::none_of(pattern_presets.entries, [&](const auto& entry) { return entry.id == id; })) {
+            status("The pattern preset is no longer available"); return;
+        }
+        active_pattern_id = id;
+        publish_saved_patterns();
+        status("Pattern selected");
+    }
+
+    void apply_saved_pattern(const std::string& id, std::uint64_t generation)
+    {
+        if (!main || !pattern_presets.loaded || generation != pattern_presets.generation || id != active_pattern_id) {
+            status("The pattern catalog changed; choose the pattern again"); return;
+        }
+        if (!test && !license.local_edits_allowed()) { status("Sign in to verify your Congregation license"); return; }
+        if (placeholder || pending_document_effect || pending_brush_definition || pending_pattern_definition || pending_shape_definition ||
+            session.state != CanvasSession::State::idle || canvas.interaction_active() || canvas.crop_active() ||
+            canvas.polygon_active() || canvas.quick_mask_active() || current_artwork().stroke_active()) {
+            status("Finish the current interaction or collaboration first"); return;
+        }
+        const auto found = std::ranges::find_if(pattern_presets.entries, [&](const auto& entry) { return entry.id == id; });
+        const auto frame = timeline_model->frame();
+        if (found == pattern_presets.entries.end() || frame < 0) { status("The pattern or frame is unavailable"); return; }
+        result(current_artwork().apply_pattern(found->tile, static_cast<FrameIndex>(frame), pattern_catalog_maximum_pixels),
+               "Pattern applied");
+    }
+
+    void load_pattern_presets()
+    {
+        const auto loaded = execute_pattern_preset_session(pattern_presets, {});
+        if (!loaded) report_error("Cannot load pattern presets: " + loaded.error());
+        publish_saved_patterns();
+        refresh_feather_menu();
+    }
+
+    // The name sheet is backed by a revision ticket. It does not retain any
+    // mutable document, and stale input can never overwrite a changed catalog.
+    void request_pattern_definition()
+    {
+        if (!main || pending_pattern_definition || !pattern_presets.loaded) return;
+        if (placeholder || session.state != CanvasSession::State::idle || canvas.interaction_active() ||
+            canvas.crop_active() || canvas.polygon_active() || canvas.quick_mask_active() || current_artwork().stroke_active()) {
+            status("Finish the current interaction or collaboration first"); return;
+        }
+        const auto dense = current_artwork().selection_mask_handle();
+        const auto tiled = current_artwork().tiled_selection_handle();
+        const auto frame = timeline_model->frame();
+        if (frame < 0 || (!dense && !tiled && current_artwork().document().canvasMode != CanvasMode::Finite)) {
+            status("Select a rectangular area before defining a pattern"); return;
+        }
+        WorkspaceRequest sync; sync.operation = WorkspaceOperation::synchronize;
+        const auto snapshot = transition_document(sync);
+        const auto document = std::ranges::find(snapshot.session.documents, snapshot.session.active, &ii::document::Document::id);
+        if (!snapshot.error.empty() || document == snapshot.session.documents.end()) {
+            status("Open a document before defining a pattern"); return;
+        }
+        pending_pattern_definition = PatternDefinitionTicket{document->id, current_artwork().selected(), document->revision,
+            current_artwork().history_generation(), pattern_presets.generation, frame, {dense, tiled},
+            current_artwork().active_canvas_region()};
+        main->pattern_preset_name.set("Pattern");
+        main->pattern_preset_error.set("");
+        main->pattern_preset_open.set(true);
+    }
+
+    void finish_pattern_definition(bool confirm)
+    {
+        if (!main || !pending_pattern_definition) return;
+        if (!confirm) { pending_pattern_definition.reset(); main->pattern_preset_open.set(false); return; }
+        if (!test && !license.local_edits_allowed()) {
+            pending_pattern_definition.reset(); main->pattern_preset_open.set(false);
+            status("Sign in to verify your Congregation license"); return;
+        }
+        const auto ticket = *pending_pattern_definition;
+        const bool interacting = placeholder || session.state != CanvasSession::State::idle || canvas.interaction_active() ||
+            canvas.crop_active() || canvas.polygon_active() || canvas.quick_mask_active() || current_artwork().stroke_active();
+        WorkspaceRequest sync; sync.operation = WorkspaceOperation::synchronize;
+        const auto snapshot = transition_document(sync);
+        const auto document = std::ranges::find(snapshot.session.documents, ticket.document_id, &ii::document::Document::id);
+        if (interacting || !snapshot.error.empty() || document == snapshot.session.documents.end() ||
+            snapshot.session.active != ticket.document_id || document->revision != ticket.revision ||
+            current_artwork().history_generation() != ticket.history_generation || timeline_model->frame() != ticket.frame ||
+            current_artwork().selected() != ticket.selected_layer || current_artwork().active_canvas_region() != ticket.active_canvas ||
+            current_artwork().selection_mask_handle() != ticket.selection.dense ||
+            current_artwork().tiled_selection_handle() != ticket.selection.tiled ||
+            pattern_presets.generation != ticket.catalog_generation) {
+            pending_pattern_definition.reset(); main->pattern_preset_open.set(false);
+            status("The document, selection or pattern catalog changed; request the operation again"); return;
+        }
+        const auto raw = main->pattern_preset_name.get();
+        const auto first = raw.find_first_not_of(" \t\r\n"), last = raw.find_last_not_of(" \t\r\n");
+        if (first == std::string::npos || last - first + 1 > 1024) {
+            main->pattern_preset_error.set("Enter a pattern name"); return;
+        }
+        auto captured = capture_pattern({current_artwork().document(), ticket.selection.dense.get(),
+            ticket.selection.tiled.get(), static_cast<FrameIndex>(ticket.frame),
+            std::numeric_limits<std::uint32_t>::max(), pattern_catalog_maximum_pixels,
+            ticket.selection.dense || ticket.selection.tiled ? std::nullopt : std::optional<CanvasRegion>{ticket.active_canvas}});
+        if (!captured) { main->pattern_preset_error.set(captured.error()); return; }
+        std::string id;
+        for (std::size_t number = 1; number <= 129; ++number) {
+            auto candidate = "pattern-" + std::to_string(number);
+            if (std::ranges::none_of(pattern_presets.entries, [&](const auto& entry) { return entry.id == candidate; })) {
+                id = std::move(candidate); break;
+            }
+        }
+        if (id.empty()) { main->pattern_preset_error.set("The pattern catalog is full"); return; }
+        PatternPresetSessionRequest request;
+        request.operation = PatternPresetSessionOperation::define;
+        request.expected_generation = ticket.catalog_generation;
+        request.entry = {id, raw.substr(first, last - first + 1), std::move(captured->tile)};
+        const auto saved = execute_pattern_preset_session(pattern_presets, request);
+        if (!saved) { main->pattern_preset_error.set(saved.error()); return; }
+        pending_pattern_definition.reset(); main->pattern_preset_open.set(false);
+        select_saved_pattern(saved->id, saved->generation);
+        status("Pattern preset saved");
+    }
+
+    // Eligibility is a cheap owner-thread projection. The full path contract
+    // is checked again before the name sheet opens and when it is confirmed.
+    bool custom_shape_available()
+    {
+        if (!shape_presets.loaded || placeholder || pending_document_effect ||
+            current_artwork().layer_mask_selected()) return false;
+        const auto frame = timeline_model->frame();
+        if (frame < 0) return false;
+        const auto& document = current_artwork().document();
+        const auto* layer = findLayer(document, current_artwork().selected());
+        const auto* resolved = layer ? resolveAssetAt(document, *layer, static_cast<FrameIndex>(frame)) : nullptr;
+        const auto* vector = resolved ? std::get_if<VectorAsset>(resolved) : nullptr;
+        return vector && !vector->paths.empty();
+    }
+
+    // This inexpensive projection only grants the menu callback. The actual
+    // operation revalidates geometry, locks and resource budgets on execution.
+    bool rasterize_shape_available()
+    {
+        if (placeholder || pending_document_effect || current_artwork().layer_mask_selected()) return false;
+        const auto& document = current_artwork().document();
+        const auto selected = current_artwork().selected_layers();
+        if (selected.empty()) return false;
+        for (const auto& id : selected) {
+            const auto* layer = findLayer(document, id);
+            const auto* vector = layer ? std::get_if<StaticVectorLayer>(layer) : nullptr;
+            if (!vector || document.relations.locks.effective(document, id) != LayerLock::None ||
+                !vector->properties.motion.empty()) return false;
+            const auto* asset = findVectorAsset(document, vector->content.assetId);
+            if (!asset || asset->paths.empty() ||
+                std::ranges::any_of(vector->properties.appearance.filters, [](const auto& filter) { return filter.enabled; }) ||
+                std::ranges::any_of(vector->properties.appearance.styles.effects, [](const auto& effect) { return effect.enabled; }))
+                return false;
+        }
+        return true;
+    }
+
+    // Availability is only a cheap owner-thread projection. The transaction
+    // revalidates frame timing, locks, source data and memory before editing.
+    bool rasterize_video_available()
+    {
+        if (placeholder || pending_document_effect || current_artwork().layer_mask_selected()) return false;
+        const auto& document = current_artwork().document();
+        const auto selected = current_artwork().selected_layers();
+        const auto frame = timeline_model->frame();
+        if (selected.empty() || frame < 0 || static_cast<std::uint64_t>(frame) >= document.timeline.frameCount)
+            return false;
+        for (const auto& id : selected) {
+            const auto* layer = findLayer(document, id);
+            const auto* video = layer ? std::get_if<VideoLayer>(layer) : nullptr;
+            if (!video || document.relations.locks.effective(document, id) != LayerLock::None ||
+                !resolveVideoFrameAt(document, *video, static_cast<FrameIndex>(frame))) return false;
+        }
+        return true;
+    }
+
+    // The menu projection is intentionally cheap; geometry, all mask
+    // controls and resource limits are revalidated by the transaction.
+    bool rasterize_vector_mask_available()
+    {
+        if (placeholder || pending_document_effect) return false;
+        const auto& document = current_artwork().document();
+        const auto selected = current_artwork().selected_layers();
+        if (selected.empty()) return false;
+        for (const auto& id : selected) {
+            const auto* layer = findLayer(document, id);
+            if (!layer || layerRole(*layer) != LayerRole::Artwork ||
+                document.relations.locks.effective(document, id) != LayerLock::None) return false;
+            const auto& appearance = layerProperties(*layer).appearance;
+            if (!appearance.vectorMask || !findVectorAsset(document, appearance.vectorMask->assetId) ||
+                (appearance.rasterMask && (!appearance.maskStackEnabled || appearance.maskStack.size() >= 4096))) return false;
+        }
+        return true;
+    }
+
+    void publish_saved_shapes()
+    {
+        std::vector<std::shared_ptr<ui::SavedShapeChoice>> rows;
+        rows.reserve(shape_presets.entries.size());
+        const auto generation = shape_presets.generation;
+        bool found = false;
+        for (const auto& entry : shape_presets.entries) {
+            auto row = std::make_shared<ui::SavedShapeChoice>(entry.id, entry.name, generation,
+                                                             saved_shape_model->select_request);
+            const bool selected = entry.id == active_shape_id;
+            row->selected.set(selected); found = found || selected;
+            rows.push_back(std::move(row));
+        }
+        if (!found) active_shape_id.clear();
+        saved_shape_model->selected_id.set(active_shape_id);
+        saved_shape_model->selected_generation.set(found ? generation : 0);
+        saved_shape_model->has_selection.set(found);
+        saved_shape_model->has_entries.set(!rows.empty());
+        saved_shape_model->entries.set(std::move(rows));
+    }
+
+    void select_saved_shape(const std::string& id, std::uint64_t generation)
+    {
+        if (!main || !shape_presets.loaded || generation != shape_presets.generation ||
+            std::ranges::none_of(shape_presets.entries, [&](const auto& entry) { return entry.id == id; })) {
+            status("The shape catalog changed; choose the shape again"); return;
+        }
+        active_shape_id = id;
+        publish_saved_shapes();
+        status("Shape selected");
+    }
+
+    void apply_saved_shape(const std::string& id, std::uint64_t generation)
+    {
+        if (!main || !shape_presets.loaded || generation != shape_presets.generation || id != active_shape_id) {
+            status("The shape catalog changed; choose the shape again"); return;
+        }
+        if (!test && !license.local_edits_allowed()) { status("Sign in to verify your Congregation license"); return; }
+        if (placeholder || pending_document_effect || pending_brush_definition || pending_pattern_definition ||
+            pending_shape_definition || session.state != CanvasSession::State::idle || canvas.interaction_active() ||
+            canvas.crop_active() || canvas.polygon_active() || canvas.quick_mask_active() || current_artwork().stroke_active()) {
+            status("Finish the current interaction or collaboration first"); return;
+        }
+        const auto found = std::ranges::find_if(shape_presets.entries, [&](const auto& entry) { return entry.id == id; });
+        const auto frame = timeline_model->frame();
+        if (found == shape_presets.entries.end() || frame < 0) { status("The shape or frame is unavailable"); return; }
+        const auto region = current_artwork().active_canvas_region();
+        if (region.extent.width <= 0 || region.extent.height <= 0) { status("The active canvas is unavailable"); return; }
+        const auto& shape = found->shape;
+        const auto& transform = shape.transform;
+        const double width = shape.asset.viewport.width, height = shape.asset.viewport.height;
+        const std::array<double, 4> xs{0, transform.m11 * width, transform.m21 * height,
+                                       transform.m11 * width + transform.m21 * height};
+        const std::array<double, 4> ys{0, transform.m12 * width, transform.m22 * height,
+                                       transform.m12 * width + transform.m22 * height};
+        const auto [min_x, max_x] = std::minmax_element(xs.begin(), xs.end());
+        const auto [min_y, max_y] = std::minmax_element(ys.begin(), ys.end());
+        const Point origin{region.origin.x + region.extent.width / 2.0 - (*min_x + *max_x) / 2.0,
+                           region.origin.y + region.extent.height / 2.0 - (*min_y + *max_y) / 2.0};
+        const auto current = main->current_color.get();
+        if (!std::isfinite(origin.x) || !std::isfinite(origin.y) || !std::isfinite(current.red) ||
+            !std::isfinite(current.green) || !std::isfinite(current.blue) || !std::isfinite(current.alpha)) {
+            status("The shape location or current color is invalid"); return;
+        }
+        const auto channel = [](double value) { return std::uint32_t(std::lround(std::clamp(value, 0., 1.) * 255)); };
+        const auto color = (channel(current.alpha) << 24) | (channel(current.red) << 16) |
+                           (channel(current.green) << 8) | channel(current.blue);
+        result(current_artwork().insert_custom_shape(shape, origin, color, static_cast<FrameIndex>(frame)), "Shape inserted");
+    }
+
+    void load_shape_presets()
+    {
+        const auto loaded = execute_custom_shape_preset_session(shape_presets, {});
+        if (!loaded) report_error("Cannot load shape presets: " + loaded.error());
+        publish_saved_shapes();
+        refresh_feather_menu();
+    }
+
+    void request_custom_shape_definition()
+    {
+        if (!main || pending_shape_definition || !custom_shape_available()) return;
+        if (session.state != CanvasSession::State::idle || canvas.interaction_active() || canvas.crop_active() ||
+            canvas.polygon_active() || canvas.quick_mask_active() || current_artwork().stroke_active()) {
+            status("Finish the current interaction or collaboration first"); return;
+        }
+        const auto frame = timeline_model->frame();
+        const auto captured = capture_custom_shape({current_artwork().document(), current_artwork().selected(),
+            static_cast<FrameIndex>(frame), CustomShapePresetLimits::paths, CustomShapePresetLimits::commands});
+        if (!captured) { status(captured.error()); return; }
+        WorkspaceRequest sync; sync.operation = WorkspaceOperation::synchronize;
+        const auto snapshot = transition_document(sync);
+        const auto document = std::ranges::find(snapshot.session.documents, snapshot.session.active, &ii::document::Document::id);
+        if (!snapshot.error.empty() || document == snapshot.session.documents.end()) {
+            status("Open a document before defining a shape"); return;
+        }
+        pending_shape_definition = ShapeDefinitionTicket{document->id, current_artwork().selected(), document->revision,
+            current_artwork().history_generation(), shape_presets.generation, frame};
+        main->shape_preset_name.set("Shape");
+        main->shape_preset_error.set("");
+        main->shape_preset_open.set(true);
+    }
+
+    void finish_custom_shape_definition(bool confirm)
+    {
+        if (!main || !pending_shape_definition) return;
+        if (!confirm) { pending_shape_definition.reset(); main->shape_preset_open.set(false); return; }
+        if (!test && !license.local_edits_allowed()) {
+            pending_shape_definition.reset(); main->shape_preset_open.set(false);
+            status("Sign in to verify your Congregation license"); return;
+        }
+        const auto ticket = *pending_shape_definition;
+        const bool interacting = placeholder || session.state != CanvasSession::State::idle || canvas.interaction_active() ||
+            canvas.crop_active() || canvas.polygon_active() || canvas.quick_mask_active() || current_artwork().stroke_active();
+        WorkspaceRequest sync; sync.operation = WorkspaceOperation::synchronize;
+        const auto snapshot = transition_document(sync);
+        const auto document = std::ranges::find(snapshot.session.documents, snapshot.session.active, &ii::document::Document::id);
+        if (interacting || !snapshot.error.empty() || document == snapshot.session.documents.end() ||
+            snapshot.session.active != ticket.document_id || document->revision != ticket.revision ||
+            current_artwork().history_generation() != ticket.history_generation || timeline_model->frame() != ticket.frame ||
+            current_artwork().selected() != ticket.selected_layer || current_artwork().layer_mask_selected() ||
+            shape_presets.generation != ticket.catalog_generation) {
+            pending_shape_definition.reset(); main->shape_preset_open.set(false);
+            status("The document, selected path or shape catalog changed; request the operation again"); return;
+        }
+        const auto raw = main->shape_preset_name.get();
+        const auto first = raw.find_first_not_of(" \t\r\n"), last = raw.find_last_not_of(" \t\r\n");
+        if (first == std::string::npos || last - first + 1 > 1024) {
+            main->shape_preset_error.set("Enter a shape name"); return;
+        }
+        auto captured = capture_custom_shape({current_artwork().document(), ticket.selected_layer,
+            static_cast<FrameIndex>(ticket.frame), CustomShapePresetLimits::paths, CustomShapePresetLimits::commands});
+        if (!captured) { main->shape_preset_error.set(captured.error()); return; }
+        std::string id;
+        for (std::size_t number = 1; number <= CustomShapePresetLimits::entries + 1; ++number) {
+            auto candidate = "shape-" + std::to_string(number);
+            if (std::ranges::none_of(shape_presets.entries, [&](const auto& entry) { return entry.id == candidate; })) {
+                id = std::move(candidate); break;
+            }
+        }
+        if (id.empty()) { main->shape_preset_error.set("The shape catalog is full"); return; }
+        CustomShapePresetSessionRequest request;
+        request.operation = CustomShapePresetSessionOperation::define;
+        request.expected_generation = ticket.catalog_generation;
+        request.entry = {id, raw.substr(first, last - first + 1), std::move(*captured)};
+        const auto saved = execute_custom_shape_preset_session(shape_presets, request);
+        if (!saved) { main->shape_preset_error.set(saved.error()); return; }
+        pending_shape_definition.reset(); main->shape_preset_open.set(false);
+        select_saved_shape(saved->id, saved->generation);
+        status("Shape preset saved");
+    }
+
+    // The store is explicitly owned by this window. An unreadable or newer
+    // format disables persistence instead of overwriting data it cannot read.
+    void load_recent_documents()
+    {
+        RecentStoreRequest request;
+        request.store = std::filesystem::absolute(directory / "recent-documents.json");
+        auto loaded = execute_recent_store(request);
+        if (!loaded) { report_error(loaded.error()); return; }
+        WorkspaceRequest restore;
+        restore.operation = WorkspaceOperation::restore_recent;
+        restore.recent = loaded->paths;
+        auto result = execute_document_workspace(document_workspace, restore);
+        if (!result.error.empty() || result.session.status != ii::document::Status::ok) {
+            report_error(result.error.empty() ? "Cannot restore recent documents" : result.error);
+            return;
+        }
+        recent_store = std::move(*loaded);
+    }
+
+    // Project a single owner-thread catalog to every desktop menu backend.
+    // A delayed menu callback rechecks both the catalog generation and the
+    // active document before it is allowed to enter the normal action route.
+    void project_pixel_ratio_menu()
+    {
+        if (global_menu_items.empty()) return;
+        const auto& ratio = current_artwork().document().pixelAspectRatio;
+        const bool ready = !placeholder && !pending_document_effect && !pending_save_replacement;
+        PixelRatioMenuState state{pixel_ratios.loaded ? pixel_ratios.entries : pixel_ratios.defaults,
+                                  ratio.numerator, ratio.denominator, ready, ready && pixel_ratios.loaded};
+        state.page_size = pixel_ratio_menu_page_size;
+        const auto pages = state.entries.empty() ? 1 : 1 + (state.entries.size() - 1) / state.page_size;
+        pixel_ratio_menu_page = std::min(pixel_ratio_menu_page, pages - 1);
+        state.page = pixel_ratio_menu_page;
+        const auto reserve = document_menu_reserved_capacity(global_menu_items);
+        if (!reserve) { report_error("Cannot reserve document menu capacity"); return; }
+        state.reserved_menu_items = *reserve;
+        const auto generation = pixel_ratios.generation;
+        const auto weak = weak_from_this();
+        if (!update_pixel_ratio_menu(global_menu_items, state, [weak, generation](std::string id) {
+            if (auto owner = weak.lock(); owner && owner->host && !owner->closed) {
+                const auto target = owner->current_artwork().recovery();
+                const auto queued = owner->host->executor().post([weak, generation, target, id = std::move(id)] {
+                    if (auto current = weak.lock(); current && !current->closed) {
+                        if (current->pixel_ratios.generation != generation || current->current_artwork().recovery() != target) {
+                            current->status("The document or pixel ratio list changed; choose again"); return;
+                        }
+                        current->pending_pixel_ratio_selection = id;
+                        current->act(Action::pixel_aspect_catalog_apply);
+                    }
+                });
+                if (!queued) owner->report_error("Cannot apply the pixel ratio");
+            }
+        }, [weak, generation](std::size_t page) {
+            if (auto owner = weak.lock(); owner && owner->host && !owner->closed) {
+                const auto queued = owner->host->executor().post([weak, generation, page] {
+                    if (auto current = weak.lock(); current && !current->closed && current->pixel_ratios.generation == generation) {
+                        current->pixel_ratio_menu_page = page;
+                        current->publish_pixel_ratio_menu();
+                    }
+                });
+                if (!queued) owner->report_error("Cannot change the pixel ratio menu page");
+            }
+        })) report_error("Cannot update the pixel ratio menu");
+    }
+
+    void publish_pixel_ratio_menu()
+    {
+        project_pixel_ratio_menu();
+        if (main) main->global_menu.replace(global_menu_items);
+        if (host) install_menu();
+    }
+
+    // A missing file means documented defaults. An unreadable or newer file
+    // leaves it untouched and disables catalog changes for this window.
+    void load_pixel_ratios()
+    {
+        auto loaded = execute_pixel_ratio_session(pixel_ratios, {});
+        if (!loaded) report_error("Cannot load pixel ratios: " + loaded.error());
+        publish_pixel_ratio_menu();
+    }
+
+    // Validate the resulting full menu before writing the settings file.
+    // This uses the same detached catalog proposal as the session, so a
+    // platform menu limit cannot leave a newly saved preset inaccessible.
+    std::expected<void, std::string> preflight_pixel_ratio_change(const PixelRatioSessionRequest& request)
+    {
+        if (!pixel_ratios.loaded || request.expected_generation != pixel_ratios.generation)
+            return std::unexpected("The pixel ratio list changed; request the operation again");
+        PixelRatioRequest proposed;
+        switch (request.operation) {
+        case PixelRatioSessionOperation::define: proposed.operation = PixelRatioOperation::define; break;
+        case PixelRatioSessionOperation::erase: proposed.operation = PixelRatioOperation::erase; break;
+        case PixelRatioSessionOperation::reset_append: proposed.operation = PixelRatioOperation::reset_append; break;
+        case PixelRatioSessionOperation::reset_replace: proposed.operation = PixelRatioOperation::reset_replace; break;
+        default: return std::unexpected("Unsupported pixel ratio menu change");
+        }
+        proposed.id = request.id; proposed.name = request.name; proposed.factor = request.factor;
+        const auto ratio = current_artwork().document().pixelAspectRatio;
+        PixelRatioMenuState menu{pixel_ratios.entries, ratio.numerator, ratio.denominator, true, true};
+        menu.page_size = pixel_ratio_menu_page_size;
+        menu.page = pixel_ratio_menu_page;
+        const auto reserve = document_menu_reserved_capacity(global_menu_items);
+        if (!reserve) return std::unexpected("Cannot reserve document menu capacity");
+        menu.reserved_menu_items = *reserve;
+        return preflight_pixel_ratio_menu_change(global_menu_items, menu, pixel_ratios.defaults, proposed);
+    }
+
+    void request_custom_pixel_ratio()
+    {
+        if (!main || !pixel_ratios.loaded || pending_pixel_ratio_custom || pending_pixel_ratio_reset) return;
+        pending_pixel_ratio_custom = pixel_ratios.generation;
+        const auto ratio = current_artwork().document().pixelAspectRatio;
+        main->pixel_ratio_name.set("");
+        main->pixel_ratio_factor.set(ii::core::format_decimal(double(ratio.numerator) / ratio.denominator));
+        main->pixel_ratio_error.set("");
+        main->pixel_ratio_custom_open.set(true);
+    }
+
+    // The name and factor remain view-owned until a checked settings write
+    // succeeds. The locally generated identity is explicit and collision-free
+    // in both the current and default catalog snapshots.
+    void finish_custom_pixel_ratio(bool confirm)
+    {
+        if (!main || !pending_pixel_ratio_custom) return;
+        if (!confirm) { pending_pixel_ratio_custom.reset(); main->pixel_ratio_custom_open.set(false); return; }
+        if (!test && !license.local_edits_allowed()) {
+            pending_pixel_ratio_custom.reset(); main->pixel_ratio_custom_open.set(false);
+            status("Sign in to verify your Congregation license"); return;
+        }
+        const auto trim = [](std::string value) {
+            const auto first = value.find_first_not_of(" \t\r\n"), last = value.find_last_not_of(" \t\r\n");
+            return first == std::string::npos ? std::string{} : value.substr(first, last - first + 1);
+        };
+        PixelRatioSessionRequest request;
+        request.operation = PixelRatioSessionOperation::define;
+        request.expected_generation = *pending_pixel_ratio_custom;
+        request.name = trim(main->pixel_ratio_name.get());
+        request.factor = trim(main->pixel_ratio_factor.get());
+        for (std::uint64_t serial = 1;; ++serial) {
+            request.id = "custom-pixel-ratio-" + std::to_string(serial);
+            const auto used = [&](const PixelRatioEntry& value) { return value.id == request.id; };
+            if (!std::ranges::any_of(pixel_ratios.entries, used) && !std::ranges::any_of(pixel_ratios.defaults, used)) break;
+            if (serial == std::numeric_limits<std::uint64_t>::max()) {
+                main->pixel_ratio_error.set("Cannot allocate a pixel ratio identity"); return;
+            }
+        }
+        if (auto valid = preflight_pixel_ratio_change(request); !valid) {
+            main->pixel_ratio_error.set(valid.error()); return;
+        }
+        auto saved = execute_pixel_ratio_session(pixel_ratios, request);
+        if (!saved) { main->pixel_ratio_error.set(saved.error()); return; }
+        pending_pixel_ratio_custom.reset(); main->pixel_ratio_custom_open.set(false);
+        publish_pixel_ratio_menu(); status("Pixel ratio saved");
+    }
+
+    // Removing a preset never edits document metadata. The generation ticket
+    // rejects a row retained by an older native or LVUI menu snapshot.
+    void delete_pixel_ratio(std::string id, std::uint64_t generation)
+    {
+        if (closed || pending_pixel_ratio_custom || pending_pixel_ratio_reset ||
+            pending_document_effect || pending_save_replacement) return;
+        if (!test && !license.local_edits_allowed()) { status("Sign in to verify your Congregation license"); return; }
+        PixelRatioSessionRequest request;
+        request.operation = PixelRatioSessionOperation::erase;
+        request.expected_generation = generation; request.id = std::move(id);
+        auto saved = execute_pixel_ratio_session(pixel_ratios, request);
+        if (!saved) { report_error(saved.error()); return; }
+        publish_pixel_ratio_menu(); status("Pixel ratio deleted");
+    }
+
+    void show_pixel_ratio_delete_choices()
+    {
+        if (!main || !view || !host || closed || !pixel_ratios.loaded) return;
+        std::vector<ui::GlobalApplicationMenu::Entry> choices;
+        const auto generation = pixel_ratios.generation;
+        const auto weak = weak_from_this();
+        const auto pages = pixel_ratios.entries.empty() ? 1 : 1 + (pixel_ratios.entries.size() - 1) / pixel_ratio_menu_page_size;
+        pixel_ratio_menu_page = std::min(pixel_ratio_menu_page, pages - 1);
+        const auto first = pixel_ratio_menu_page * pixel_ratio_menu_page_size;
+        const auto end = std::min(pixel_ratios.entries.size(), first + pixel_ratio_menu_page_size);
+        for (std::size_t index = first; index < end; ++index) {
+            const auto& preset = pixel_ratios.entries[index];
+            auto row = std::make_shared<ui::GlobalApplicationMenuEntry>();
+            row->id = "pixel-ratio-delete-entry-" + std::to_string(index); row->label = preset.name;
+            row->command = [weak, generation, id = preset.id] {
+                if (auto owner = weak.lock(); owner && owner->host && !owner->closed) {
+                    const auto queued = owner->host->executor().post([weak, generation, id] {
+                        if (auto current = weak.lock()) current->delete_pixel_ratio(id, generation);
+                    });
+                    if (!queued) owner->report_error("Cannot delete the pixel ratio");
+                }
+            };
+            choices.push_back(std::move(row));
+        }
+        if (choices.empty()) { status("There are no pixel ratios to delete"); return; }
+        // Page commands retain only a generation and index; reopening happens
+        // on the owner executor after the current popup has closed.
+        const auto add_page = [&](std::string id, std::string label, std::size_t target) {
+            auto row = std::make_shared<ui::GlobalApplicationMenuEntry>();
+            row->id = std::move(id); row->label = std::move(label);
+            row->command = [weak, generation, target] {
+                if (auto owner = weak.lock(); owner && owner->host && !owner->closed) {
+                    const auto queued = owner->host->executor().post([weak, generation, target] {
+                        if (auto current = weak.lock(); current && !current->closed && current->pixel_ratios.generation == generation) {
+                            current->pixel_ratio_menu_page = target;
+                            current->publish_pixel_ratio_menu();
+                            current->show_pixel_ratio_delete_choices();
+                        }
+                    });
+                    if (!queued) owner->report_error("Cannot change the pixel ratio delete page");
+                }
+            };
+            choices.push_back(std::move(row));
+        };
+        if (pixel_ratio_menu_page > 0) add_page("pixel-ratio-delete-previous", "Previous Pixel Ratios", pixel_ratio_menu_page - 1);
+        if (pixel_ratio_menu_page + 1 < pages) add_page("pixel-ratio-delete-next", "Next Pixel Ratios", pixel_ratio_menu_page + 1);
+        main->pixel_ratio_delete_choices.set(std::move(choices));
+        auto popup = view->widgets().find("pixel-ratio-delete-menu");
+        if (!popup) { report_error("Cannot show pixel ratios"); return; }
+        if (auto opened = popup->open_at(Metric::space16, Metric::space40); !opened)
+            report_error(opened.error().message);
+    }
+
+    void request_pixel_ratio_reset()
+    {
+        if (!main || !pixel_ratios.loaded || pending_pixel_ratio_custom || pending_pixel_ratio_reset) return;
+        pending_pixel_ratio_reset = pixel_ratios.generation;
+        main->pixel_ratio_reset_open.set(true);
+    }
+
+    void finish_pixel_ratio_reset(std::optional<PixelRatioSessionOperation> operation)
+    {
+        if (!main || !pending_pixel_ratio_reset) return;
+        const auto generation = *pending_pixel_ratio_reset;
+        pending_pixel_ratio_reset.reset(); main->pixel_ratio_reset_open.set(false);
+        if (!operation) return;
+        if (!test && !license.local_edits_allowed()) { status("Sign in to verify your Congregation license"); return; }
+        PixelRatioSessionRequest request;
+        request.operation = *operation; request.expected_generation = generation;
+        if (auto valid = preflight_pixel_ratio_change(request); !valid) { report_error(valid.error()); return; }
+        auto saved = execute_pixel_ratio_session(pixel_ratios, request);
+        if (!saved) { report_error(saved.error()); return; }
+        publish_pixel_ratio_menu(); status("Pixel ratios restored");
+    }
+
+    // FileProvider's checked publication preserves another process's update.
+    // A conflict is reported once and later writes stay disabled this session.
+    void persist_recent_documents(const std::vector<std::string>& paths)
+    {
+        if (!recent_store || recent_store->paths == paths) return;
+        RecentStoreRequest request;
+        request.operation = RecentStoreOperation::write;
+        request.store = std::filesystem::absolute(directory / "recent-documents.json");
+        request.paths = paths;
+        request.original = recent_store->original;
+        auto saved = execute_recent_store(request);
+        if (!saved) {
+            recent_store.reset();
+            report_error("Cannot update recent documents: " + saved.error());
+            return;
+        }
+        recent_store = std::move(*saved);
+    }
+
+    // An unsaved duplicate has a display name but intentionally no path.
+    // Existing files are always labeled from the actual opened path.
+    std::string document_display_name(const ii::document::Document& document) const
+    {
+        if (!document.path.empty()) return path_text(native_path(document.path).filename());
+        const auto owner = std::ranges::find(document_workspace.documents, document.id, &WorkspaceDocument::id);
+        return owner != document_workspace.documents.end() && !owner->display_name.empty()
+            ? owner->display_name : std::string{"Untitled"};
+    }
+
+    // Project the same value snapshot to both native and LVUI menu owners.
+    // Captured callbacks hold only a weak window and copied IDs or paths.
+    void refresh_document_menus(const ii::document::Result& session_state)
+    {
+        if (!main || global_menu_items.empty()) return;
+        DocumentMenuState menu;
+        menu.recent = session_state.recent;
+        menu.busy = session_state.effect.kind != ii::document::EffectKind::none;
+        for (const auto& document : session_state.documents) {
+            auto title = document_display_name(document);
+            if (title.empty()) title = document.id;
+            if (document.dirty) title += " •";
+            menu.documents.push_back({document.id, std::move(title), document.id == session_state.active});
+        }
+        const auto page_count = menu.documents.empty() ? 1 : 1 + (menu.documents.size() - 1) / document_menu_page_size;
+        document_menu_page = std::min(document_menu_page, page_count - 1);
+        menu.document_page = document_menu_page;
+        const auto recent_pages = menu.recent.empty() ? 1 : 1 + (menu.recent.size() - 1) / document_menu_page_size;
+        recent_menu_page = std::min(recent_menu_page, recent_pages - 1);
+        menu.recent_page = recent_menu_page;
+        const auto weak = weak_from_this();
+        if (!update_document_menu(global_menu_items, menu,
+                [weak](std::string path) { if (auto owner = weak.lock()) owner->open_document_path(native_path(path)); },
+                [weak](std::string id) { if (auto owner = weak.lock()) owner->activate_document(std::move(id)); },
+                [weak](std::size_t page) {
+                    if (auto owner = weak.lock(); owner && owner->host && !owner->closed) {
+                        const auto queued = owner->host->executor().post([weak, page] {
+                            if (auto current = weak.lock(); current && !current->closed && !current->pending_document_effect) {
+                                current->document_menu_page = page;
+                                current->refresh_document_menus(execute_document_workspace(current->document_workspace, {}).session);
+                            }
+                        });
+                        if (!queued) owner->report_error("Cannot change the document menu page");
+                    }
+                }, [weak](std::size_t page) {
+                    if (auto owner = weak.lock(); owner && owner->host && !owner->closed) {
+                        const auto queued = owner->host->executor().post([weak, page] {
+                            if (auto current = weak.lock(); current && !current->closed && !current->pending_document_effect) {
+                                current->recent_menu_page = page;
+                                current->refresh_document_menus(execute_document_workspace(current->document_workspace, {}).session);
+                            }
+                        });
+                        if (!queued) owner->report_error("Cannot change the recent document menu page");
+                    }
+                })) {
+            report_error("Cannot update the document menus");
+            return;
+        }
+        const bool available = !menu.busy && !menu.documents.empty();
+        configure_paste_special_menu(global_menu_items, [weak](Action action) {
+            if (auto owner = weak.lock(); owner && !owner->closed) owner->act(action);
+        }, available && !placeholder, current_artwork().has_selection());
+        configure_immediate_adjustments_menu(global_menu_items, [weak](Action action) {
+            if (auto owner = weak.lock(); owner && !owner->closed) owner->act(action);
+        }, available && !placeholder);
+        const bool brush_available = available && brush_presets.loaded && !placeholder && current_artwork().has_selection();
+        (void)set_menu_command_state(global_menu_items, "define-brush-preset", "Define Brush Preset…", brush_available);
+        published_brush_available = brush_available;
+        const bool pattern_available = available && pattern_presets.loaded && !placeholder &&
+            (current_artwork().has_selection() || current_artwork().document().canvasMode == CanvasMode::Finite);
+        (void)set_menu_command_state(global_menu_items, "define-pattern", "Define Pattern…", pattern_available);
+        published_pattern_available = pattern_available;
+        const bool shape_available = available && custom_shape_available();
+        configure_custom_shape_menu(global_menu_items, [weak](Action action) {
+            if (auto owner = weak.lock(); owner && !owner->closed) owner->act(action);
+        }, shape_available);
+        published_shape_available = shape_available;
+        const bool rasterize_available = available && rasterize_shape_available();
+        configure_rasterize_shape_menu(global_menu_items, [weak](Action action) {
+            if (auto owner = weak.lock(); owner && !owner->closed) owner->act(action);
+        }, rasterize_available);
+        published_rasterize_shape_available = rasterize_available;
+        const bool video_available = available && rasterize_video_available();
+        configure_rasterize_video_menu(global_menu_items, [weak](Action action) {
+            if (auto owner = weak.lock(); owner && !owner->closed) owner->act(action);
+        }, video_available);
+        published_rasterize_video_available = video_available;
+        const bool vector_mask_available = available && rasterize_vector_mask_available();
+        configure_rasterize_vector_mask_menu(global_menu_items, [weak](Action action) {
+            if (auto owner = weak.lock(); owner && !owner->closed) owner->act(action);
+        }, vector_mask_available);
+        published_rasterize_vector_mask_available = vector_mask_available;
+        (void)set_menu_command_state(global_menu_items, "close", "Close", available);
+        (void)set_menu_command_state(global_menu_items, "close-all", "Close All", available);
+        (void)set_menu_command_state(global_menu_items, "close-others", "Close Others", available && menu.documents.size() > 1);
+#if CONGREGATION_DESKTOP_PRINT
+        (void)set_menu_command_state(global_menu_items, "print-one-copy", "Print One Copy", available && !print_pending);
+#endif
+#if CONGREGATION_DESKTOP_SEMANTIC
+        configure_semantic_selection_menu(global_menu_items, [weak](Action action) {
+            if (auto owner = weak.lock(); owner && !owner->closed) owner->act(action);
+        }, available && !semantic_pending && !placeholder && bool(semantic_selection_ticket()));
+        const bool object_available=available && object_mask_available();
+        configure_object_mask_menu(global_menu_items,[weak](Action action) {
+            if (auto owner=weak.lock();owner && !owner->closed) owner->act(action);
+        },object_available);
+        published_object_mask_available=object_available;
+        const bool defringe=available && defringe_available();
+        configure_defringe_menu(global_menu_items,[weak](Action action) {
+            if (auto owner=weak.lock();owner && !owner->closed) owner->act(action);
+        },defringe);
+        published_defringe_available=defringe;
+#endif
+        project_pixel_ratio_menu();
+        main->global_menu.replace(global_menu_items);
+        if (host) install_menu();
+    }
+
+    // A new monotonically increasing local ID is never a path or a global
+    // handle. Exhaustion is reported rather than reusing an existing ID.
+    std::string allocate_document_id()
+    {
+        if (next_document_id == std::numeric_limits<std::uint64_t>::max()) return {};
+        return "document-" + std::to_string(++next_document_id);
+    }
+
+    // The controller returns closed owners until the borrowed canvas has been
+    // rebound. If presentation fails before rebinding, retain those owners so
+    // no pointer can outlive its storage and surface the failure to the user.
+    WorkspaceResult transition_document(const WorkspaceRequest& request)
+    {
+        const bool cancellation = (request.operation == WorkspaceOperation::decide && request.decision == ii::document::Decision::cancel) ||
+            (request.operation == WorkspaceOperation::complete && request.outcome != ii::document::Outcome::success);
+        const bool modifies_binding = !cancellation && request.operation != WorkspaceOperation::snapshot &&
+            request.operation != WorkspaceOperation::synchronize && request.operation != WorkspaceOperation::mark_saved &&
+            request.operation != WorkspaceOperation::restore_recent &&
+            !(request.operation == WorkspaceOperation::save && request.token == 0);
+        if (modifies_binding && session.state != CanvasSession::State::idle) {
+            auto result = execute_document_workspace(document_workspace, {});
+            result.error = "End the current collaboration before changing documents";
+            return result;
+        }
+        auto* previous = active_artwork;
+        auto result = execute_document_window(document_workspace, request, canvas, *empty_artwork, active_artwork);
+        if (active_artwork != previous) {
+            bind_artwork(*active_artwork);
+            placeholder = active_artwork == empty_artwork.get();
+            startup_pending = false;
+            storage_error = placeholder ? "Open or create a document" : std::string{};
+            ++selection_document_generation;
+            layer_selection_anchor.clear();
+            set_selected_group({});
+            {
+                applying_document_timing = true;
+                const ScopeExit release([&] { applying_document_timing = false; });
+                timeline_model->playing(false);
+                timeline_model->scrub(0);
+            }
+            refresh();
+            detached_documents.clear();
+        } else if (!result.error.empty() && !result.closed_documents.empty()) {
+            detached_documents.reserve(detached_documents.size() + result.closed_documents.size());
+            for (auto& document : result.closed_documents) detached_documents.push_back(std::move(document));
+            result.closed_documents.clear();
+        }
+        persist_recent_documents(result.session.recent);
+        refresh_document_menus(result.session);
+        return result;
+    }
+
+    // Transfer the existing startup/recovery owner without moving the object
+    // itself, so the already mounted canvas keeps a valid borrow. Recovery is
+    // dirty and is deliberately not recorded as an original recent document.
+    void adopt_startup_document()
+    {
+        if (!bootstrap_artwork || placeholder || startup_pending || !document_workspace.documents.empty()) return;
+        WorkspaceRequest request;
+        request.operation = WorkspaceOperation::adopt;
+        request.id = allocate_document_id();
+        request.adopted_artwork = &bootstrap_artwork;
+        request.adopted_dirty = true;
+        if (!initial_file.empty() && !current_artwork().opened_source().empty()) {
+            request.path = std::filesystem::absolute(initial_file);
+            request.adopted_dirty = false;
+        }
+        auto result = execute_document_window(document_workspace, request, canvas, *empty_artwork, active_artwork);
+        if (!result.error.empty() || result.session.status != ii::document::Status::ok) {
+            report_error(result.error.empty() ? "Cannot register the initial document" : result.error);
+            return;
+        }
+        persist_recent_documents(result.session.recent);
+        refresh_document_menus(result.session);
+    }
+
+    bool prepare_empty_document_window()
+    {
+        if (!document_workspace.documents.empty() || active_artwork == empty_artwork.get()) return true;
+        if (!placeholder || !canvas.switch_document(*empty_artwork)) return false;
+        active_artwork = empty_artwork.get();
+        bootstrap_artwork.reset();
+        bind_artwork(*active_artwork);
+        startup_pending = false;
+        storage_error = "Open or create a document";
+        (void)startup_retry.cancel();
+        return true;
+    }
+
+    void open_document_path(const std::filesystem::path& path, std::string format = {})
+    {
+        if (!prepare_empty_document_window()) { status("Finish the current canvas interaction first"); return; }
+        WorkspaceRequest request;
+        request.operation = format.empty() ? WorkspaceOperation::open : WorkspaceOperation::open_as;
+        request.format = std::move(format);
+        request.id = allocate_document_id();
+        request.path = path;
+        auto result = transition_document(request);
+        if (!result.error.empty()) report_error(result.error);
+        else if (result.session.status != ii::document::Status::ok) report_error("The document could not be opened");
+        else status("Document opened");
+    }
+
+    // Open As offers the SDK's current readable formats without deriving the
+    // decoder from the selected filename. The host owns the asynchronous file
+    // selection; cancellation and a stale window leave every document intact.
+    void choose_open_as_file(std::string format)
+    {
+        if (!host || closed || pending_document_effect || pending_save_replacement) return;
+        auto label = format;
+        std::ranges::transform(label, label.begin(), [](unsigned char value) { return static_cast<char>(std::toupper(value)); });
+        ii::gui::FileDialogOptions options;
+        options.mode = ii::gui::FileDialogMode::open;
+        options.title = "Open as " + label;
+        // Do not filter by extension: a differently named file is precisely
+        // why an explicit decoder can be needed.
+        const auto weak = weak_from_this();
+        auto selected = host->choose_file(std::move(options), [weak, format = std::move(format)](auto choice) {
+            const auto owner = weak.lock();
+            if (!owner || owner->closed) return;
+            if (!choice) { owner->report_error(choice.error().message); return; }
+            if (choice->canceled || choice->paths.empty()) return;
+            owner->open_document_path(std::filesystem::absolute(native_path(choice->paths.front())), format);
+        });
+        if (!selected) report_error(selected.error().message);
+    }
+
+    // The list is projected from actual SDK capabilities and belongs to this
+    // window. Each weak callback carries only the chosen format, then posts
+    // the native chooser after the LVUI menu has retired its current row.
+    void show_open_as_formats()
+    {
+        if (!main || !view || !host || closed) return;
+        std::vector<ui::GlobalApplicationMenu::Entry> choices;
+        std::set<std::string> seen;
+        const auto weak = weak_from_this();
+        const auto append = [&](std::string format) {
+            if (format.empty() || !seen.insert(format).second) return;
+            auto row = std::make_shared<ui::GlobalApplicationMenuEntry>();
+            row->id = format;
+            row->label = format;
+            std::ranges::transform(row->label, row->label.begin(),
+                [](unsigned char value) { return static_cast<char>(std::toupper(value)); });
+            row->command = [weak, format = std::move(format)] {
+                if (auto owner = weak.lock(); owner && owner->host && !owner->closed) {
+                    const auto queued = owner->host->executor().post([weak, format] {
+                        if (auto current = weak.lock(); current && !current->closed) current->choose_open_as_file(format);
+                    });
+                    if (!queued) owner->report_error("Cannot open the file chooser");
+                }
+            };
+            choices.push_back(std::move(row));
+        };
+        append("iisc");
+        for (const auto& capability : iiSharedCanvas::layeredDocumentFormats()) if (capability.canRead) append(capability.name);
+        for (const auto& capability : iiSharedCanvas::bitmapFormats()) if (capability.canRead) append(capability.name);
+        main->open_as_formats.set(std::move(choices));
+        auto popup = view->widgets().find("open-as-format-menu");
+        if (!popup) { report_error("Cannot show available document formats"); return; }
+        auto opened = popup->open_at(Metric::space16, Metric::space40);
+        if (!opened) report_error(opened.error().message);
+    }
+
+    void activate_document(std::string id)
+    {
+        WorkspaceRequest request;
+        request.operation = WorkspaceOperation::activate;
+        request.id = std::move(id);
+        auto result = transition_document(request);
+        if (!result.error.empty()) report_error(result.error);
+        else if (result.session.status != ii::document::Status::ok) report_error("The document is no longer available");
+    }
+
+    // Capture the exact active source and session revision before presenting
+    // the two simple choices. No copy, file or recent entry exists yet.
+    void request_image_duplicate()
+    {
+        if (!main || pending_duplicate) return;
+        if (placeholder || session.state != CanvasSession::State::idle || canvas.interaction_active() ||
+            canvas.crop_active() || canvas.polygon_active() || canvas.quick_mask_active() || current_artwork().stroke_active()) {
+            status("Finish the current interaction or collaboration first"); return;
+        }
+        WorkspaceRequest request; request.operation = WorkspaceOperation::synchronize;
+        const auto state = transition_document(request);
+        if (!state.error.empty()) { report_error(state.error); return; }
+        const auto document = std::ranges::find(state.session.documents, state.session.active, &ii::document::Document::id);
+        if (document == state.session.documents.end()) { status("Open a document before duplicating it"); return; }
+        pending_duplicate = DuplicateTicket{document->id, document->revision};
+        auto name = document->path.empty() ? document_display_name(*document) : path_text(native_path(document->path).stem());
+        if (name.empty()) name = document_display_name(*document);
+        main->duplicate_name.set(name + " copy");
+        main->duplicate_error.set("");
+        main->duplicate_merged.set(false);
+        main->duplicate_dialog_open.set(true);
+    }
+
+    // The caller owns both the source ticket and the UI. A changed source,
+    // current interaction or failed detached copy never publishes a document.
+    void finish_image_duplicate(bool confirm)
+    {
+        if (!main || !pending_duplicate) return;
+        if (!confirm) {
+            pending_duplicate.reset(); main->duplicate_dialog_open.set(false); return;
+        }
+        if (!test && !license.local_edits_allowed()) {
+            pending_duplicate.reset(); main->duplicate_dialog_open.set(false);
+            status("Sign in to verify your Congregation license"); return;
+        }
+        const bool interacting = placeholder || session.state != CanvasSession::State::idle || canvas.interaction_active() ||
+            canvas.crop_active() || canvas.polygon_active() || canvas.quick_mask_active() || current_artwork().stroke_active();
+        WorkspaceRequest sync; sync.operation = WorkspaceOperation::synchronize;
+        const auto current = transition_document(sync);
+        const auto metadata = std::ranges::find(current.session.documents, pending_duplicate->source_id, &ii::document::Document::id);
+        if (interacting || !current.error.empty() || metadata == current.session.documents.end() ||
+            current.session.active != pending_duplicate->source_id || metadata->revision != pending_duplicate->revision) {
+            pending_duplicate.reset(); main->duplicate_dialog_open.set(false);
+            status("The source document changed; request duplication again"); return;
+        }
+        const auto raw = main->duplicate_name.get();
+        const auto first = raw.find_first_not_of(" \t\r\n"), last = raw.find_last_not_of(" \t\r\n");
+        if (first == std::string::npos || last - first + 1 > 1024) {
+            main->duplicate_error.set("Enter a name for the duplicate"); return;
+        }
+        WorkspaceRequest request;
+        request.operation = WorkspaceOperation::duplicate;
+        request.id = allocate_document_id(); request.source_id = pending_duplicate->source_id;
+        request.expected_revision = pending_duplicate->revision;
+        request.display_name = raw.substr(first, last - first + 1); request.merge_visible = main->duplicate_merged.get();
+        auto result = transition_document(request);
+        if (!result.error.empty()) { main->duplicate_error.set(result.error); return; }
+        if (result.session.status != ii::document::Status::ok) {
+            pending_duplicate.reset(); main->duplicate_dialog_open.set(false);
+            status("The source document changed; request duplication again"); return;
+        }
+        pending_duplicate.reset(); main->duplicate_dialog_open.set(false);
+        status("Image duplicated");
+    }
+
+    // Present SDK effects as a three-choice confirmation or a separate save
+    // operation. Tokens are consumed once; an old dialog cannot decide a
+    // later document's close request.
+    void present_document_result(const WorkspaceResult& result)
+    {
+        if (document_close_guard.pending) {
+            const auto action = execute_document_close_guard(document_close_guard, DocumentCloseEvent::progress, result);
+            if (action == DocumentCloseAction::allow) {
+                pending_document_effect = 0;
+                if (main) main->close_document_confirmation.set(false);
+                const auto weak = weak_from_this();
+                const auto queued = host->executor().post([weak] {
+                    if (auto owner = weak.lock(); owner && !owner->closed && owner->host) {
+                        auto closed = owner->host->request_close();
+                        if (!closed) owner->report_error(closed.error().message);
+                    }
+                });
+                if (!queued) report_error("Cannot complete the window close request");
+                return;
+            }
+        }
+        if (!result.error.empty()) report_error(result.error);
+        else if (result.session.status == ii::document::Status::changed)
+            status("The document changed while the request was pending");
+        else if (result.session.status == ii::document::Status::stale ||
+                 result.session.status == ii::document::Status::busy ||
+                 result.session.status == ii::document::Status::invalid ||
+                 result.session.status == ii::document::Status::not_found)
+            status("The document request is no longer available");
+        const auto effect = result.session.effect;
+        if (!result.error.empty() && effect.kind == ii::document::EffectKind::save) {
+            pending_document_effect = effect.token;
+            finish_pending_save(effect.token, false);
+            return;
+        }
+        if (effect.kind == ii::document::EffectKind::decide_close) {
+            pending_document_effect = effect.token;
+            const auto found = std::ranges::find(result.session.documents, effect.document_id, &ii::document::Document::id);
+            auto name = found == result.session.documents.end() ? std::string{"Untitled"} : document_display_name(*found);
+            if (main) {
+                main->close_document_message.set("Save changes to " + name + " before closing?");
+                main->close_document_confirmation.set(true);
+            }
+            return;
+        }
+        if (main) main->close_document_confirmation.set(false);
+        if (effect.kind == ii::document::EffectKind::save) {
+            pending_document_effect = effect.token;
+            const auto weak = weak_from_this();
+            const auto queued = host->executor().post([weak, effect] {
+                if (auto owner = weak.lock(); owner && !owner->closed) owner->save_pending_document(effect);
+            });
+            if (!queued) finish_pending_save(effect.token, false, "Cannot schedule the document save");
+            return;
+        }
+        pending_document_effect = 0;
+    }
+
+    // The native close callback returns synchronously. A clean close-all can
+    // proceed immediately; pending decisions resume the close later on the
+    // UI executor. Any failure or cancellation leaves the window alive.
+    bool request_window_close()
+    {
+        if (document_close_guard.pending || pending_document_effect || pending_save_replacement || pending_duplicate ||
+            pending_brush_definition || pending_pattern_definition || pending_shape_definition || pending_pixel_ratio_custom || pending_pixel_ratio_reset || pending_workspace_history_purge || pending_purge_all) {
+            status("Complete the current document decision first");
+            return false;
+        }
+        if (document_workspace.documents.empty() && bootstrap_artwork && !placeholder && !startup_pending) {
+            adopt_startup_document();
+            if (document_workspace.documents.empty()) {
+                status("Cannot close until the current document is registered");
+                return false;
+            }
+        }
+        if (execute_document_close_guard(document_close_guard, DocumentCloseEvent::request, {}) != DocumentCloseAction::start)
+            return false;
+        WorkspaceRequest request;
+        request.operation = WorkspaceOperation::close_all;
+        auto result = transition_document(request);
+        const auto action = execute_document_close_guard(document_close_guard, DocumentCloseEvent::progress, result);
+        if (action == DocumentCloseAction::allow) return true;
+        present_document_result(result);
+        return false;
+    }
+
+    // Complete a failed or cancelled external effect without closing its
+    // document or proceeding to later members of a close-all request.
+    void finish_pending_save(std::uint64_t token, bool cancelled, std::string message = {})
+    {
+        if (!token || token != pending_document_effect) return;
+        WorkspaceRequest request;
+        request.operation = WorkspaceOperation::complete;
+        request.token = token;
+        request.outcome = cancelled ? ii::document::Outcome::cancelled : ii::document::Outcome::failure;
+        auto result = transition_document(request);
+        present_document_result(result);
+        if (!message.empty()) report_error(std::move(message));
+    }
+
+    // A selected existing file receives its own confirmation bound to the
+    // exact observed bytes. The workspace rechecks that fingerprint and all
+    // open-document identities immediately before publication.
+    void save_to_chosen_path(std::string id, std::uint64_t revision, std::uint64_t token,
+                             const std::filesystem::path& destination, const std::filesystem::path& root)
+    {
+        try {
+            const auto owner = std::ranges::find(document_workspace.documents, id, &WorkspaceDocument::id);
+            if (owner == document_workspace.documents.end()) throw std::runtime_error("The document is no longer open");
+            std::error_code error;
+            const auto destination_status = std::filesystem::symlink_status(destination, error);
+            if (error && error != std::errc::no_such_file_or_directory)
+                throw std::runtime_error("Cannot inspect the save destination");
+            const bool exists = !error && std::filesystem::exists(destination_status);
+            bool same_source = false;
+            if (exists && !owner->artwork->source().empty()) {
+                error.clear();
+                same_source = std::filesystem::equivalent(destination, owner->artwork->source(), error) && !error;
+            }
+            if (exists && !same_source) {
+                for (const auto& other : document_workspace.documents) {
+                    if (other.id == id || other.identity.empty()) continue;
+                    error.clear();
+                    if (std::filesystem::equivalent(destination, other.identity, error) && !error)
+                        throw std::runtime_error("Another open document already uses that file");
+                }
+                if (!main) throw std::runtime_error("Cannot ask whether to replace the selected file");
+                const auto bytes = iiFileProvider::native::File::read(destination);
+                pending_save_replacement = SaveReplacement{std::move(id), iiFileProvider::native::sha256(bytes),
+                                                          destination, root, revision, token};
+                main->replace_document_message.set("Replace " + path_text(destination.filename()) + "?");
+                main->replace_document_confirmation.set(true);
+                return;
+            }
+            WorkspaceRequest request;
+            request.operation = WorkspaceOperation::save;
+            request.id = std::move(id); request.path = destination;
+            request.expected_revision = revision; request.token = token;
+            auto result = transition_document(request);
+            present_document_result(result);
+            if (result.error.empty() && result.session.status == ii::document::Status::completed && !token)
+                status("Canvas saved");
+        } catch (const std::exception& error) {
+            if (token) finish_pending_save(token, false, error.what());
+            else report_error(error.what());
+        }
+    }
+
+    void decide_document_replacement(bool replace)
+    {
+        if (!pending_save_replacement) return;
+        auto ticket = std::move(*pending_save_replacement);
+        pending_save_replacement.reset();
+        if (main) main->replace_document_confirmation.set(false);
+        if (!replace) {
+            if (ticket.token) finish_pending_save(ticket.token, true);
+            return;
+        }
+        const auto current = execute_document_workspace(document_workspace, {}).session;
+        const bool valid = ticket.token
+            ? current.effect.kind == ii::document::EffectKind::save && current.effect.token == ticket.token &&
+              current.effect.document_id == ticket.id
+            : current.effect.kind == ii::document::EffectKind::none && current.active == ticket.id;
+        const auto files = society_files();
+        if (!valid || !files || files->root() != ticket.society_root || !files->destination(ticket.destination)) {
+            if (ticket.token) finish_pending_save(ticket.token, false, "The document or storage changed before replacement");
+            else status("The document or storage changed before replacement");
+            return;
+        }
+        WorkspaceRequest request;
+        request.operation = WorkspaceOperation::save;
+        request.id = ticket.id; request.path = ticket.destination;
+        request.expected_revision = ticket.revision; request.token = ticket.token;
+        request.allow_replace = true; request.replacement_digest = std::move(ticket.digest);
+        auto result = transition_document(request);
+        present_document_result(result);
+        if (result.error.empty() && result.session.status == ii::document::Status::completed && !ticket.token)
+            status("Canvas saved");
+    }
+
+    // The selected path is tied to the original document and session revision.
+    // Until the user chooses a filename, no destination is changed. Replacing
+    // another existing file requires a separate fingerprint-bound decision.
+    void choose_document_save_path(std::string id, std::uint64_t revision, std::uint64_t token)
+    {
+        const auto files = society_files();
+        if (!files) {
+            if (token) finish_pending_save(token, false, files.error());
+            else report_error(files.error());
+            return;
+        }
+        const auto root = files->root();
+        ii::gui::FileDialogOptions options;
+        options.mode = ii::gui::FileDialogMode::save;
+        options.title = "Save canvas";
+        options.filename = "Canvas.iisc";
+        options.initial_directory = path_text(root);
+        options.filters = {{"Congregation canvas", {"iisc"}}};
+        const auto weak = weak_from_this();
+        auto chosen = host->choose_file(std::move(options), [weak, id = std::move(id), revision, token, root](auto selected) {
+            auto owner = weak.lock();
+            if (!owner || owner->closed) return;
+            if (token && token != owner->pending_document_effect) return;
+            if (!selected) {
+                if (token) owner->finish_pending_save(token, false, selected.error().message);
+                else owner->report_error(selected.error().message);
+                return;
+            }
+            if (selected->canceled || selected->paths.empty()) {
+                if (token) owner->finish_pending_save(token, true);
+                return;
+            }
+            const auto current = execute_document_workspace(owner->document_workspace, {}).session;
+            if ((!token && (current.active != id || current.effect.kind != ii::document::EffectKind::none)) ||
+                (token && (current.effect.token != token || current.effect.document_id != id ||
+                           current.effect.kind != ii::document::EffectKind::save))) {
+                if (token) owner->finish_pending_save(token, true);
+                else owner->status("The active document changed while choosing a path");
+                return;
+            }
+            const auto files_now = owner->society_files();
+            if (!files_now || files_now->root() != root) {
+                const auto message = files_now ? std::string{"Society storage changed while choosing a path"} : files_now.error();
+                if (token) owner->finish_pending_save(token, false, message);
+                else owner->report_error(message);
+                return;
+            }
+            const auto destination = files_now->destination(native_path(selected->paths.front()));
+            if (!destination) {
+                if (token) owner->finish_pending_save(token, false, destination.error());
+                else owner->report_error(destination.error());
+                return;
+            }
+            owner->save_to_chosen_path(id, revision, token, *destination, root);
+        });
+        if (!chosen) {
+            if (token) finish_pending_save(token, false, chosen.error().message);
+            else report_error(chosen.error().message);
+        }
+    }
+
+    void save_pending_document(const ii::document::Effect& effect)
+    {
+        if (!effect.token || effect.token != pending_document_effect) return;
+        const auto current = execute_document_workspace(document_workspace, {}).session;
+        if (current.effect.kind != ii::document::EffectKind::save || current.effect.token != effect.token ||
+            current.effect.document_id != effect.document_id) return;
+        const auto owner = std::ranges::find(document_workspace.documents, effect.document_id, &WorkspaceDocument::id);
+        if (owner == document_workspace.documents.end()) {
+            finish_pending_save(effect.token, false, "The document is no longer open");
+            return;
+        }
+        const auto files = society_files();
+        if (!files) { finish_pending_save(effect.token, false, files.error()); return; }
+        if (owner->artwork->source().empty() || !files->destination(owner->artwork->source())) {
+            choose_document_save_path(effect.document_id, effect.revision, effect.token);
+            return;
+        }
+        WorkspaceRequest request;
+        request.operation = WorkspaceOperation::save;
+        request.id = effect.document_id; request.token = effect.token; request.expected_revision = effect.revision;
+        auto result = transition_document(request);
+        present_document_result(result);
+    }
+
+    void save_active_document(bool choose_path)
+    {
+        if (canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() ||
+            canvas.quick_mask_active() || current_artwork().stroke_active()) {
+            status("Finish the current canvas interaction before saving");
+            return;
+        }
+        WorkspaceRequest sync; sync.operation = WorkspaceOperation::synchronize;
+        auto result = transition_document(sync);
+        if (!result.error.empty()) { report_error(result.error); return; }
+        const auto metadata = std::ranges::find(result.session.documents, result.session.active, &ii::document::Document::id);
+        if (metadata == result.session.documents.end()) { status("Open a document before saving"); return; }
+        const auto files = society_files();
+        if (!files) { report_error(files.error()); return; }
+        if (choose_path || current_artwork().source().empty() || !files->destination(current_artwork().source())) {
+            choose_document_save_path(metadata->id, metadata->revision, 0);
+            return;
+        }
+        WorkspaceRequest request;
+        request.operation = WorkspaceOperation::save;
+        request.id = metadata->id; request.expected_revision = metadata->revision;
+        auto saved = transition_document(request);
+        present_document_result(saved);
+        if (saved.error.empty() && saved.session.status == ii::document::Status::completed) status("Canvas saved");
+    }
+
+    void close_documents(WorkspaceOperation operation)
+    {
+        WorkspaceRequest request;
+        request.operation = operation;
+        request.id = execute_document_workspace(document_workspace, {}).session.active;
+        auto result = transition_document(request);
+        present_document_result(result);
+    }
+
+    void decide_document_close(ii::document::Decision decision)
+    {
+        if (!pending_document_effect) return;
+        WorkspaceRequest request;
+        request.operation = WorkspaceOperation::decide;
+        request.decision = decision;
+        request.token = std::exchange(pending_document_effect, 0);
+        if (main) main->close_document_confirmation.set(false);
+        auto result = transition_document(request);
+        present_document_result(result);
+    }
+#endif
     std::expected<SocietyFiles,std::string> society_files() const {
 #if (defined(__APPLE__) && TARGET_OS_IOS) || defined(__ANDROID__)
         if(mobile_files && mobile_files->available())return *mobile_files;
@@ -294,13 +2338,16 @@ struct State final : std::enable_shared_from_this<State>
         if (!files) {
             startup_pending=false;storage_error=files.error();report_error(storage_error);return;
         }
-        if (!artwork.create_in_society(*definition,*files)) {
-            startup_pending=false;storage_error=artwork.error();report_error(storage_error);return;
+        if (!current_artwork().create_in_society(*definition,*files)) {
+            startup_pending=false;storage_error=current_artwork().error();report_error(storage_error);return;
         }
         startup_pending=false;
         placeholder=false;
         canvas.fit();
         update_document_info();
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        adopt_startup_document();
+#endif
     }
     void finish_document_startup()
     {
@@ -308,18 +2355,28 @@ struct State final : std::enable_shared_from_this<State>
         if (!test && preferences.start_recent && initial_file.empty() && startup_pending) {
             const auto path=preferences.existing_canvas();
             if(!path.empty()) {
-                const bool recovered=artwork.recover(path);
+                const bool recovered=current_artwork().recover(path);
                 result(recovered);
                 if(recovered) {placeholder=false;startup_pending=false;}
             }
         }
         if (!initial_file.empty() && startup_pending) {
-            const bool opened=artwork.open(initial_file);
+#if CONGREGATION_DESKTOP_DOCUMENTS
+            // The workspace performs a fresh, checked open instead of first
+            // replacing the bootstrap owner and then guessing its saved state.
+            open_document_path(std::filesystem::absolute(initial_file));
+#else
+            const bool opened=current_artwork().open(initial_file);
             result(opened);
             if(opened) {placeholder=false;startup_pending=false;}
             canvas.fit();update_document_info();
+#endif
         }
         if(startup_pending)initialize_startup_canvas();
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        if (!placeholder && !startup_pending) adopt_startup_document();
+        refresh_document_menus(execute_document_workspace(document_workspace, {}).session);
+#endif
         if(placeholder)status(storage_error);
     }
     bool prepare_mobile_storage()
@@ -492,7 +2549,7 @@ struct State final : std::enable_shared_from_this<State>
     void result(bool ok, std::string success = {})
     {
         if (!ok) {
-            report_error(artwork.error().empty() ? "The operation could not be completed" : artwork.error());
+            report_error(current_artwork().error().empty() ? "The operation could not be completed" : current_artwork().error());
         }
         else if (!success.empty())
             status(std::move(success));
@@ -505,7 +2562,7 @@ struct State final : std::enable_shared_from_this<State>
     }
     void update_timing()
     {
-        const auto& timing = artwork.document().timeline;
+        const auto& timing = current_artwork().document().timeline;
         const auto rate = double(timing.frameRate.numerator) / std::max(1u, timing.frameRate.denominator);
         timeline_model->set_rate(rate);
         timeline_model->set_duration(double(timing.frameCount) / timeline_model->state.get().rate);
@@ -513,19 +2570,19 @@ struct State final : std::enable_shared_from_this<State>
     void update_layer_rows()
     {
         std::vector<ui::PresentationRow> rows;
-        for (auto it = artwork.document().layers.rbegin(); it != artwork.document().layers.rend();
+        for (auto it = current_artwork().document().layers.rbegin(); it != current_artwork().document().layers.rend();
              ++it)
         {
             const auto& p = layerProperties(*it);
             rows.push_back({p.id, p.name, "", true, true, p.visible, true});
         }
-        for (auto it = artwork.document().audioTracks.rbegin(); it != artwork.document().audioTracks.rend(); ++it)
+        for (auto it = current_artwork().document().audioTracks.rbegin(); it != current_artwork().document().audioTracks.rend(); ++it)
             rows.push_back({it->id, it->name, "", true, true, !it->muted, true});
         publish_rows(layer_source, std::move(rows));
     }
     void update_layer_rows(const iiSharedCanvas::IiscEditImpact& impact)
     {
-        const auto& doc = artwork.document();
+        const auto& doc = current_artwork().document();
         std::vector<std::string> order;
         std::vector<ui::PresentationRow> edits;
         order.reserve(doc.layers.size() + doc.audioTracks.size());
@@ -547,14 +2604,14 @@ struct State final : std::enable_shared_from_this<State>
     void update_document_info()
     {
         const auto title =
-            artwork.source().empty() ? "Untitled" : path_text(artwork.source().filename());
+            current_artwork().source().empty() ? "Untitled" : path_text(current_artwork().source().filename());
         if (main)
             main->title.set(title);
         if (secondary)
             secondary->title.set(title);
         if (main)
-            main->document_info.set(std::to_string(artwork.document().extent.width) + " × " +
-                                    std::to_string(artwork.document().extent.height) +
+            main->document_info.set(std::to_string(current_artwork().document().extent.width) + " × " +
+                                    std::to_string(current_artwork().document().extent.height) +
                                     " · RGB / 8-bit · sRGB");
         if (main)
             main->zoom.set(
@@ -564,7 +2621,7 @@ struct State final : std::enable_shared_from_this<State>
     void publish_selection(const DocumentChange* change = nullptr)
     {
         const auto before = selected_content->current.get();
-        auto after = describe_selected_content(artwork, static_cast<iiSharedCanvas::FrameIndex>(timeline_model->frame()),
+        auto after = describe_selected_content(current_artwork(), static_cast<iiSharedCanvas::FrameIndex>(timeline_model->frame()),
                                                selection_document_generation);
         selected_content->publish(after);
         if (!change || !(before == after) || change->kind == DocumentChangeKind::selection ||
@@ -578,24 +2635,56 @@ struct State final : std::enable_shared_from_this<State>
         update_layer_rows();
         update_document_info();
         canvas.initialize_document();
-        view->refresh_document(artwork.document(), artwork.selected());
+        view->refresh_document(current_artwork().document(), current_artwork().selected());
+        view->select_layers(current_artwork().selected(), current_artwork().selected_layers());
     }
     bool applying_document_timing = false;
     void changed(const DocumentChange& change)
     {
-        if (main) main->layer_mask_editing.set(artwork.layer_mask_selected());
-        if (secondary) secondary->layer_mask_editing.set(artwork.layer_mask_selected());
+        if (change.kind == DocumentChangeKind::selection || change.kind == DocumentChangeKind::reset ||
+            change.kind == DocumentChangeKind::structure || change.kind == DocumentChangeKind::properties)
+            refresh_feather_menu();
+        if (change.kind == DocumentChangeKind::selection || change.kind == DocumentChangeKind::reset ||
+            (change.kind == DocumentChangeKind::structure && !selected_group.empty() &&
+             !current_artwork().document().relations.groups.find(selected_group)))
+            set_selected_group({});
+        if (change.kind == DocumentChangeKind::selection || change.kind == DocumentChangeKind::reset ||
+            change.kind == DocumentChangeKind::structure || change.kind == DocumentChangeKind::properties)
+            refresh_layer_menus();
+        // Undo, redo, recovery, and imported documents can all change the
+        // stored ratio without originating from a menu command.
+        if ((change.geometry || change.kind == DocumentChangeKind::reset) && main && !global_menu_items.empty()) {
+#if CONGREGATION_DESKTOP_DOCUMENTS
+            project_pixel_ratio_menu();
+#else
+            set_pixel_aspect_menu_checked(global_menu_items, current_artwork().document().pixelAspectRatio);
+#endif
+            main->global_menu.replace(global_menu_items);
+            if (host) install_menu();
+        }
+        if (change.kind == DocumentChangeKind::reset && main) {
+            main->isolated_layer_filter.set(false);
+            main->layer_name_search_active.set(false);
+            main->layer_name_search_query.set(std::string{});
+            layer_selection_anchor.clear();
+        }
+        if (main) main->layer_mask_editing.set(current_artwork().layer_mask_selected());
+        if (secondary) secondary->layer_mask_editing.set(current_artwork().layer_mask_selected());
         if (change.kind == DocumentChangeKind::reset) ++selection_document_generation;
+        const auto& previous = selected_content->current.get();
+        const PixelSelectionIdentity before{previous.dense_mask, previous.tiled_mask};
+        const PixelSelectionIdentity after{current_artwork().selection_mask_handle(), current_artwork().tiled_selection_handle()};
+        if (main && selection_edges_should_restore(before, after)) main->selection_edges_visible.set(true);
         publish_selection(&change);
         if (collaboration) collaboration->local_change(change);
         if (change.kind == DocumentChangeKind::selection) {
-            view->select_layer(artwork.selected());
+            view->select_layers(current_artwork().selected(), current_artwork().selected_layers());
             canvas.render();
             return;
         }
         if (change.kind == DocumentChangeKind::reset) {
             refresh();
-            if (!test) preferences.record_recovery(artwork.recovery());
+            if (!test) preferences.record_recovery(current_artwork().recovery());
             return;
         }
         const int previous_frame = timeline_model->frame();
@@ -608,11 +2697,12 @@ struct State final : std::enable_shared_from_this<State>
         if (change.impact && (!change.impact->layers.empty() || !change.impact->audioTracks.empty()))
             update_layer_rows(*change.impact);
         canvas.refresh_change(change);
-        view->apply_document_change(artwork.document(), artwork.selected(), change);
+        view->apply_document_change(current_artwork().document(), current_artwork().selected(), change);
+        view->select_layers(current_artwork().selected(), current_artwork().selected_layers());
         if (previous_frame != timeline_model->frame()) {
             canvas.set_frame(timeline_model->frame());
             publish_selection();
-            view->refresh_frame(artwork.document(), timeline_model->frame());
+            view->refresh_frame(current_artwork().document(), timeline_model->frame());
         }
     }
     void request_new_layer(NewLayerType type)
@@ -620,21 +2710,72 @@ struct State final : std::enable_shared_from_this<State>
         if (placeholder || mobile_storage_pending) { status(storage_error.empty() ? "Preparing Society storage…" : storage_error); return; }
         const auto option = std::ranges::find(layer_creation_options, type, &NewLayerOption::type);
         if (option == layer_creation_options.end()) { status("Unknown layer type"); return; }
-        if (option->source == LayerSourceRequirement::none) { result(artwork.add_layer(type)); return; }
+        if (option->source == LayerSourceRequirement::none) { result(current_artwork().add_layer(type)); return; }
         ii::gui::FileDialogOptions options;
         options.title = "Choose a document containing the layer";
         options.filters = {{"iiSharedCanvas documents", {"iisc"}}};
-        const auto target = artwork.recovery();
+        const auto target = current_artwork().recovery();
         const auto weak = weak_from_this();
         good(host->choose_file(std::move(options), [weak, target, type](auto choice) {
             if (auto p = weak.lock(); p && choice && !choice->canceled && !choice->paths.empty()) {
-                if (p->artwork.recovery() != target) {
+                if (p->current_artwork().recovery() != target) {
                     p->status("The active document changed; choose the source again"); return;
                 }
-                p->result(p->artwork.add_layer_from_file(type, native_path(choice->paths.front())));
+                p->result(p->current_artwork().add_layer_from_file(type, native_path(choice->paths.front())));
             }
         }));
     }
+#if CONGREGATION_DESKTOP_DOCUMENTS
+    // The owner captures only values before opening the normal file picker.
+    // The callback does not retain the document or acquire any file authority
+    // until the same live document, frame and canvas have been revalidated.
+    std::optional<VideoImportTicket> video_import_ticket() {
+        if (placeholder || current_artwork().recovery().empty() || !timeline_model ||
+            timeline_model->frame()<0 || !current_artwork().document().timeline.frameCount) return std::nullopt;
+        return VideoImportTicket{current_artwork().recovery(),current_artwork().revision(),
+            current_artwork().history_generation(),editing_frame(),current_artwork().active_canvas_region(),
+            current_artwork().selected()};
+    }
+    bool video_import_interacting() {
+        return placeholder || mobile_storage_pending || pending_document_effect || pending_save_replacement ||
+            pending_equalize || pending_purge_all || document_close_guard.pending || canvas.interaction_active() ||
+            canvas.crop_active() || canvas.polygon_active() || canvas.quick_mask_active() || current_artwork().stroke_active();
+    }
+    void request_video_import() {
+        const auto ticket=video_import_ticket();
+        if (!video_import_supported()) { status("Video import is unavailable in this build"); return; }
+        if (!host || !ticket || video_import_interacting()) { status("Finish the current interaction before importing video"); return; }
+        auto options=video_import_dialog_options(current_artwork().source().empty() ? std::string{} :
+            path_text(current_artwork().source().parent_path()));
+        const auto weak=weak_from_this();
+        good(host->choose_file(std::move(options),[weak,ticket=*ticket](auto chosen) {
+            auto owner=weak.lock();if (!owner || owner->closed) return;
+            if (!chosen) { owner->report_error(chosen.error().message); return; }
+            if (chosen->canceled || chosen->paths.empty()) return;
+            if (!owner->test && !owner->license.local_edits_allowed()) {
+                owner->status("Sign in to verify your Congregation license"); return;
+            }
+            const auto current=owner->video_import_ticket();
+            if (!current || !video_import_ticket_is_current(ticket,*current,owner->video_import_interacting())) {
+                owner->status("The document, frame or canvas changed; choose the video again"); return;
+            }
+            try {
+                std::vector<std::filesystem::path> paths;paths.reserve(chosen->paths.size());
+                for (const auto& path : chosen->paths) paths.push_back(native_path(path));
+                auto selection=plan_video_import_selection(std::move(paths));
+                if (!selection) { owner->report_error(selection.error()); return; }
+                std::string warning;
+                const bool video=selection->kind==VideoImportSelectionKind::video;
+                const bool imported=video ? owner->current_artwork().import_video(selection->paths.front(),
+                    ticket.canvas.origin.x,ticket.canvas.origin.y,ticket.frame,&warning)
+                    : owner->current_artwork().import_image_sequence(std::move(selection->paths),
+                    ticket.canvas.origin.x,ticket.canvas.origin.y,ticket.frame,&warning);
+                const std::string message=video ? "Video layer imported" : "Image sequence imported";
+                owner->result(imported,warning.empty() ? message : message+": "+warning);
+            } catch (const std::exception& error) { owner->report_error(error.what()); }
+        }));
+    }
+#endif
     // The primary host and its LVUI view may attach in either order. Both
     // receive one shared menu snapshot whose callbacks do not own the State.
     void prepare_global_menu()
@@ -643,7 +2784,225 @@ struct State final : std::enable_shared_from_this<State>
         const auto owner = weak_from_this();
         global_menu_items = application_menu([owner](Action action) {
             if (auto state = owner.lock()) state->act(action);
-        });
+        }, ii::gui::host_capabilities().backend);
+        configure_blank_video_menu(global_menu_items, [owner](Action action) {
+            if (auto state = owner.lock(); state && !state->closed) state->act(action);
+        }, false);
+        configure_video_import_menu(global_menu_items, [owner](Action action) {
+            if (auto state=owner.lock(); state && !state->closed) state->act(action);
+        }, false);
+        configure_video_frames_menu(global_menu_items, [owner](Action action) {
+            if (auto state=owner.lock(); state && !state->closed) state->act(action);
+        }, false);
+        configure_combine_shapes_menu(global_menu_items, [owner](Action action) {
+            if (auto state=owner.lock(); state && !state->closed) state->act(action);
+        }, false);
+        configure_layer_style_menu(global_menu_items, [owner](Action action) {
+            if (auto state = owner.lock(); state && !state->closed) state->act(action);
+        }, {});
+        configure_immediate_adjustments_menu(global_menu_items, [owner](Action action) {
+            if (auto state = owner.lock(); state && !state->closed) state->act(action);
+        }, false);
+        configure_paste_special_menu(global_menu_items, [owner](Action action) {
+            if (auto state = owner.lock(); state && !state->closed) state->act(action);
+        }, false, false);
+        configure_purge_video_cache_menu(global_menu_items, [owner](Action action) {
+            if (auto state = owner.lock(); state && !state->closed) state->act(action);
+        }, true);
+        configure_purge_clipboard_menu(global_menu_items, [owner](Action action) {
+            if (auto state = owner.lock(); state && !state->closed) state->act(action);
+        }, true);
+        configure_remove_matte_menu(global_menu_items, [owner](Action action) {
+            if (auto state = owner.lock(); state && !state->closed) state->act(action);
+        }, true);
+#if CONGREGATION_DESKTOP_SEMANTIC
+        configure_defringe_menu(global_menu_items, [owner](Action action) {
+            if (auto state=owner.lock();state && !state->closed) state->act(action);
+        }, false);
+#endif
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        configure_purge_all_menu(global_menu_items, [owner](Action action) {
+            if (auto state = owner.lock(); state && !state->closed) state->act(action);
+        }, true);
+        configure_snap_all_menu(global_menu_items, [owner](Action action) {
+            if (auto state = owner.lock(); state && !state->closed) state->act(action);
+        }, true);
+        (void)set_menu_command_state(global_menu_items, "define-brush-preset", "Define Brush Preset…", false);
+        (void)set_menu_command_state(global_menu_items, "define-pattern", "Define Pattern…", false);
+        (void)set_menu_command_state(global_menu_items, "close", "Close", false);
+        (void)set_menu_command_state(global_menu_items, "close-all", "Close All", false);
+        (void)set_menu_command_state(global_menu_items, "close-others", "Close Others", false);
+#if CONGREGATION_DESKTOP_PRINT
+        (void)set_menu_command_state(global_menu_items, "print-one-copy", "Print One Copy", false);
+#endif
+#endif
+    }
+    // Reconcile the active layer set after selection, undo, redo or document
+    // replacement; the command is a link/unlink toggle like the Layers panel.
+    void set_selected_group(std::string id)
+    {
+        if (selected_group == id) return;
+        selected_group = std::move(id);
+        if (main) main->selected_group.set(selected_group);
+        if (secondary) secondary->selected_group.set(selected_group);
+        refresh_layer_menus();
+#if CONGREGATION_DESKTOP_SEMANTIC
+        refresh_feather_menu();
+#endif
+    }
+    void refresh_layer_menus()
+    {
+        if (!main || global_menu_items.empty()) return;
+        const auto selected = current_artwork().selected_layers();
+        const auto state = layer_link_menu_state(current_artwork().document(), selected);
+        const auto layout = layer_layout_menu_state(selected.size(), current_artwork().has_selection(),
+                                                     current_artwork().layer_mask_selected());
+        const auto grouping = layer_group_menu_state(current_artwork().document(), selected, selected_group,
+                                                      current_artwork().layer_mask_selected());
+        bool style_idle = !placeholder && !mobile_storage_pending && !canvas.interaction_active() && !canvas.crop_active() &&
+                          !canvas.polygon_active() && !canvas.quick_mask_active() && !current_artwork().stroke_active();
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        style_idle = style_idle && !pending_document_effect && !pending_save_replacement && !pending_equalize;
+#endif
+        const auto style = layer_style_menu_state(current_artwork().document(), selected, !selected_group.empty(),
+                                                  current_artwork().layer_mask_selected(), copied_layer_style.has_value(), style_idle);
+        const auto& document=current_artwork().document();
+        const bool blank_video_available = style_idle && !current_artwork().recovery().empty() &&
+            timeline_model->frame() >= 0 && document.timeline.frameCount != 0;
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        const bool video_import_available=blank_video_available && video_import_supported();
+#else
+        const bool video_import_available=false;
+#endif
+        const auto video_frame_state=blank_video_available
+            ? video_frame_menu_state(document,selected,editing_frame(),true,
+                                     !selected_group.empty(),current_artwork().layer_mask_selected())
+            : VideoFrameMenuState{};
+        const bool video_frames_available=video_frame_state.edit;
+        const bool video_frame_remove_available=video_frame_state.remove;
+        bool combine_available=style_idle && selected_group.empty() && !current_artwork().layer_mask_selected() &&
+            selected.size()>=2 && document.canvasMode==CanvasMode::Finite && document.artboards.empty() &&
+            document.relations.groups.groups().empty();
+        for (const auto& id : selected) {
+            const auto* layer=findLayer(document,id);
+            const auto* vector=layer ? std::get_if<StaticVectorLayer>(layer) : nullptr;
+            if (!vector || layerRole(*layer)!=LayerRole::Artwork || !vector->properties.visible ||
+                vector->properties.opacity!=1 || vector->properties.blendMode!=RasterBlendMode::SourceOver ||
+                vector->properties.appearance!=LayerAppearance{} || vector->properties.frameRange ||
+                !vector->properties.motion.empty() || vector->properties.artboardId ||
+                document.relations.locks.effective(document,id)!=LayerLock::None) combine_available=false;
+        }
+        if (published_layer_link_state == state && published_layer_layout_state == layout &&
+            published_layer_group_state == grouping && published_layer_style_state == style &&
+            published_combine_shapes_available == combine_available && published_blank_video_available == blank_video_available &&
+            published_video_frames_available == video_frames_available &&
+            published_video_frame_remove_available == video_frame_remove_available &&
+            published_video_import_available == video_import_available) return;
+        const auto weak = weak_from_this();
+        configure_layer_style_menu(global_menu_items, [weak](Action action) {
+            if (auto owner = weak.lock(); owner && !owner->closed) owner->act(action);
+        }, style);
+        configure_combine_shapes_menu(global_menu_items, [weak](Action action) {
+            if (auto owner=weak.lock(); owner && !owner->closed) owner->act(action);
+        }, combine_available);
+        configure_blank_video_menu(global_menu_items, [weak](Action action) {
+            if (auto owner=weak.lock(); owner && !owner->closed) owner->act(action);
+        }, blank_video_available);
+        configure_video_import_menu(global_menu_items, [weak](Action action) {
+            if (auto owner=weak.lock(); owner && !owner->closed) owner->act(action);
+        }, video_import_available);
+        configure_video_frames_menu(global_menu_items, [weak](Action action) {
+            if (auto owner=weak.lock(); owner && !owner->closed) owner->act(action);
+        }, video_frames_available, video_frame_remove_available);
+        (void)set_menu_command_state(global_menu_items, "link-layers",
+                                     state.unlink ? "Unlink Layers" : "Link Layers", state.enabled);
+        (void)set_menu_command_state(global_menu_items, "select-linked-layers", "Select Linked Layers", state.selectable);
+        set_layer_layout_menu_state(global_menu_items, layout);
+        (void)set_menu_command_state(global_menu_items, "group-layers", "Group Layers", grouping.group);
+        (void)set_menu_command_state(global_menu_items, "ungroup-layers", "Ungroup Layers", grouping.ungroup);
+        main->global_menu.replace(global_menu_items);
+        if (host) install_menu();
+        published_layer_link_state = state;
+        published_layer_layout_state = layout;
+        published_layer_group_state = grouping;
+        published_layer_style_state = style;
+        published_combine_shapes_available = combine_available;
+        published_blank_video_available = blank_video_available;
+        published_video_frames_available = video_frames_available;
+        published_video_frame_remove_available = video_frame_remove_available;
+        published_video_import_available = video_import_available;
+    }
+    // Keep the native and LVUI menu copies consistent with the selected mask.
+    void refresh_feather_menu()
+    {
+        if (!main || global_menu_items.empty()) return;
+        const bool available = current_artwork().has_selection();
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        const bool brush_available = available && brush_presets.loaded && !placeholder && !pending_document_effect;
+        const bool pattern_available = pattern_presets.loaded && !placeholder && !pending_document_effect &&
+            (available || current_artwork().document().canvasMode == CanvasMode::Finite);
+        const bool shape_available = custom_shape_available();
+        const bool rasterize_available = rasterize_shape_available();
+        const bool video_available = rasterize_video_available();
+        const bool vector_mask_available = rasterize_vector_mask_available();
+#if CONGREGATION_DESKTOP_SEMANTIC
+        const bool object_available=object_mask_available();
+        const bool defringe=defringe_available();
+#endif
+        if (published_feather_available == available && published_brush_available == brush_available &&
+            published_pattern_available == pattern_available && published_shape_available == shape_available &&
+            published_rasterize_shape_available == rasterize_available &&
+            published_rasterize_video_available == video_available &&
+            published_rasterize_vector_mask_available == vector_mask_available
+#if CONGREGATION_DESKTOP_SEMANTIC
+            && published_object_mask_available == object_available && published_defringe_available == defringe
+#endif
+            ) return;
+        (void)set_menu_command_state(global_menu_items, "define-brush-preset", "Define Brush Preset…", brush_available);
+        (void)set_menu_command_state(global_menu_items, "define-pattern", "Define Pattern…", pattern_available);
+        const auto weak = weak_from_this();
+        configure_paste_special_menu(global_menu_items, [weak](Action action) {
+            if (auto owner = weak.lock(); owner && !owner->closed) owner->act(action);
+        }, !placeholder && !pending_document_effect && !pending_save_replacement, available);
+        configure_custom_shape_menu(global_menu_items, [weak](Action action) {
+            if (auto owner = weak.lock(); owner && !owner->closed) owner->act(action);
+        }, shape_available);
+        configure_rasterize_shape_menu(global_menu_items, [weak](Action action) {
+            if (auto owner = weak.lock(); owner && !owner->closed) owner->act(action);
+        }, rasterize_available);
+        published_brush_available = brush_available;
+        published_pattern_available = pattern_available;
+        published_shape_available = shape_available;
+        published_rasterize_shape_available = rasterize_available;
+        configure_rasterize_video_menu(global_menu_items, [weak](Action action) {
+            if (auto owner = weak.lock(); owner && !owner->closed) owner->act(action);
+        }, video_available);
+        published_rasterize_video_available = video_available;
+        configure_rasterize_vector_mask_menu(global_menu_items, [weak](Action action) {
+            if (auto owner = weak.lock(); owner && !owner->closed) owner->act(action);
+        }, vector_mask_available);
+        published_rasterize_vector_mask_available = vector_mask_available;
+#if CONGREGATION_DESKTOP_SEMANTIC
+        configure_object_mask_menu(global_menu_items,[weak](Action action) {
+            if (auto owner=weak.lock();owner && !owner->closed) owner->act(action);
+        },object_available);
+        published_object_mask_available=object_available;
+        configure_defringe_menu(global_menu_items,[weak](Action action) {
+            if (auto owner=weak.lock();owner && !owner->closed) owner->act(action);
+        },defringe);
+        published_defringe_available=defringe;
+#endif
+#else
+        if (published_feather_available == available) return;
+#endif
+        (void)set_menu_command_state(global_menu_items, "select-modify-feather", "Feather…", available);
+        (void)set_menu_command_state(global_menu_items, "select-modify-border", "Border…", available);
+        (void)set_menu_command_state(global_menu_items, "select-modify-smooth", "Smooth…", available);
+        (void)set_menu_command_state(global_menu_items, "select-modify-expand", "Expand…", available);
+        (void)set_menu_command_state(global_menu_items, "select-modify-contract", "Contract…", available);
+        main->global_menu.replace(global_menu_items);
+        if (host) install_menu();
+        published_feather_available = available;
     }
     void bind(ui::EditorBackend& backend, bool auxiliary)
     {
@@ -651,7 +3010,45 @@ struct State final : std::enable_shared_from_this<State>
             secondary = &backend;
         else
             main = &backend;
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        backend.saved_brushes = saved_brush_model;
+        backend.saved_patterns = saved_pattern_model;
+        backend.saved_shapes = saved_shape_model;
+        if (!auxiliary) {
+            const auto weak = weak_from_this();
+            shape_select_subscription = saved_shape_model->select_request->observe([weak](const auto& choice, auto) {
+                if (auto owner = weak.lock(); owner && !owner->closed && !choice.id.empty())
+                    owner->select_saved_shape(choice.id, choice.generation);
+            });
+            shape_apply_subscription = saved_shape_model->apply_request->observe([weak](const auto& choice, auto) {
+                if (auto owner = weak.lock(); owner && !owner->closed && !choice.id.empty())
+                    owner->apply_saved_shape(choice.id, choice.generation);
+            });
+            pattern_select_subscription = saved_pattern_model->select_request->observe([weak](const auto& choice, auto) {
+                if (auto owner = weak.lock(); owner && !owner->closed && !choice.id.empty())
+                    owner->select_saved_pattern(choice.id, choice.generation);
+            });
+            pattern_apply_subscription = saved_pattern_model->apply_request->observe([weak](const auto& choice, auto) {
+                if (auto owner = weak.lock(); owner && !owner->closed && !choice.id.empty())
+                    owner->apply_saved_pattern(choice.id, choice.generation);
+            });
+            brush_choice_subscription = saved_brush_model->request->observe([weak](const auto& choice, auto) {
+                if (auto owner = weak.lock(); owner && !owner->closed && !choice.id.empty())
+                    owner->select_saved_brush(choice.id, choice.generation);
+            });
+            // Choosing an existing built-in preset releases the sampled tip;
+            // the normal brush-change callback then rebuilds the tool state.
+            brush_label_subscription = backend.preset.observe([weak](const auto&, auto) {
+                if (auto owner = weak.lock(); owner && !owner->closed && !owner->setting_sampled_preset_label &&
+                    owner->active_sampled_brush) {
+                    owner->active_sampled_brush.reset(); owner->active_sampled_brush_id.clear();
+                    owner->publish_saved_brushes();
+                }
+            });
+        }
+#endif
         backend.selected_content = selected_content;
+        backend.selected_group.set(selected_group);
         backend.set_presentation_lists(layer_source, member_source);
         const auto new_layer_owner = weak_from_this();
         backend.new_layer_requested = [new_layer_owner](NewLayerType type) {
@@ -670,6 +3067,11 @@ struct State final : std::enable_shared_from_this<State>
         if (!auxiliary) {
             canvas.rulers = backend.rulers_visible.get();
             canvas.grid = backend.grid_visible.get();
+            canvas.snap_settings = backend.snap_settings.get();
+            canvas.extras = backend.extras_visible.get();
+            canvas.selection_edges = backend.selection_edges_visible.get();
+            backend.view_flipped.set(canvas.view_flipped());
+            backend.pixel_aspect_correction.set(canvas.pixel_aspect_correction());
             const auto owner = weak_from_this();
             ruler_visibility_subscription = backend.rulers_visible.observe([owner](const bool& visible, std::uint64_t) {
                 if (auto state = owner.lock(); state && !state->closed) {
@@ -686,6 +3088,120 @@ struct State final : std::enable_shared_from_this<State>
                     state->prepare_global_menu();
                     if (!set_menu_checked(state->global_menu_items, "view-show-grid", visible)) {
                         state->report_error("Grid menu command is unavailable");
+                        return;
+                    }
+                    if (state->main)
+                        set_snap_menu_state(state->global_menu_items, state->main->snap_settings.get(),
+                                            visible && state->main->extras_visible.get());
+                    if (state->main) state->main->global_menu.replace(state->global_menu_items);
+                    if (state->host) state->install_menu();
+                }
+            });
+            // The view model owns this window's settings; publication updates
+            // the canvas and both menu surfaces without editing a document.
+            snap_settings_subscription = backend.snap_settings.observe([owner](const CanvasSnapSettings& settings, std::uint64_t) {
+                if (auto state = owner.lock(); state && !state->closed && state->main) {
+                    if (state->canvas.interaction_active() || state->canvas.crop_active() ||
+                        state->canvas.polygon_active() || state->current_artwork().stroke_active()) {
+                        state->main->snap_settings.set(state->canvas.snap_settings);
+                        state->status("Finish the current canvas interaction before changing snapping");
+                        return;
+                    }
+                    state->canvas.snap_settings = settings;
+                    state->prepare_global_menu();
+                    set_snap_menu_state(state->global_menu_items, settings,
+                                        state->main->grid_visible.get() && state->main->extras_visible.get());
+                    state->main->global_menu.replace(state->global_menu_items);
+                    if (state->host) state->install_menu();
+                }
+            });
+            // A window's view model is the single source of truth for canvas
+            // reflection and both menu presentations. A rejected in-flight
+            // gesture restores the property through Observable's queued update.
+            view_flip_subscription = backend.view_flipped.observe([owner](const bool& flipped, std::uint64_t) {
+                if (auto state = owner.lock(); state && !state->closed && state->main) {
+                    try {
+                        if (!state->canvas.set_view_flipped(flipped)) {
+                            state->main->view_flipped.set(state->canvas.view_flipped());
+                            state->status("Finish the current canvas interaction before flipping the view");
+                            return;
+                        }
+                    } catch (...) {
+                        state->main->view_flipped.set(state->canvas.view_flipped());
+                        throw;
+                    }
+                    state->prepare_global_menu();
+                    if (!set_menu_checked(state->global_menu_items, "view-flip-horizontal", flipped)) {
+                        state->report_error("View flip menu command is unavailable");
+                        return;
+                    }
+                    state->main->global_menu.replace(state->global_menu_items);
+                    if (state->host) state->install_menu();
+                }
+            });
+            // This belongs to the window rather than its document. Restore the
+            // model if an active gesture or rendering failure rejects a toggle.
+            pixel_aspect_correction_subscription = backend.pixel_aspect_correction.observe([owner](const bool& enabled, std::uint64_t) {
+                if (auto state = owner.lock(); state && !state->closed && state->main) {
+                    try {
+                        if (!state->canvas.set_pixel_aspect_correction(enabled)) {
+                            state->main->pixel_aspect_correction.set(state->canvas.pixel_aspect_correction());
+                            state->status("Finish the current canvas interaction before changing pixel aspect correction");
+                            return;
+                        }
+                    } catch (...) {
+                        state->main->pixel_aspect_correction.set(state->canvas.pixel_aspect_correction());
+                        throw;
+                    }
+                    state->prepare_global_menu();
+                    if (!set_menu_checked(state->global_menu_items, "view-pixel-aspect-correction", enabled)) {
+                        state->report_error("Pixel aspect correction menu command is unavailable");
+                        return;
+                    }
+                    state->main->global_menu.replace(state->global_menu_items);
+                    if (state->host) state->install_menu();
+                }
+            });
+            // Extras hides available non-printing overlays without changing
+            // their settings or the current document and selection.
+            extras_visibility_subscription = backend.extras_visible.observe([owner](const bool& visible, std::uint64_t) {
+                if (auto state = owner.lock(); state && !state->closed) {
+                    state->canvas.extras = visible;
+                    state->canvas.render();
+                    state->prepare_global_menu();
+                    if (!set_menu_checked(state->global_menu_items, "view-extras", visible)) {
+                        state->report_error("Extras menu command is unavailable");
+                        return;
+                    }
+                    if (state->main)
+                        set_snap_menu_state(state->global_menu_items, state->main->snap_settings.get(),
+                                            visible && state->main->grid_visible.get());
+                    if (state->main) state->main->global_menu.replace(state->global_menu_items);
+                    if (state->host) state->install_menu();
+                }
+            });
+            // One window-owned preference drives canvas visibility and both
+            // menu presentations. It never mutates the selection or document.
+            selection_edges_visibility_subscription = backend.selection_edges_visible.observe([owner](const bool& visible, std::uint64_t) {
+                if (auto state = owner.lock(); state && !state->closed) {
+                    state->canvas.selection_edges = visible;
+                    state->canvas.render();
+                    state->prepare_global_menu();
+                    if (!set_menu_checked(state->global_menu_items, "view-show-selection-edges", visible)) {
+                        state->report_error("Selection Edges menu command is unavailable");
+                        return;
+                    }
+                    if (state->main) state->main->global_menu.replace(state->global_menu_items);
+                    if (state->host) state->install_menu();
+                }
+            });
+            // The same session-only state drives both the timeline projection
+            // and the native/LVUI menu checkmark on the owner thread.
+            layer_isolation_subscription = backend.isolated_layer_filter.observe([owner](const bool& enabled, std::uint64_t) {
+                if (auto state = owner.lock(); state && !state->closed) {
+                    state->prepare_global_menu();
+                    if (!set_menu_checked(state->global_menu_items, "isolate-layers", enabled)) {
+                        state->report_error("Layer isolation menu command is unavailable");
                         return;
                     }
                     if (state->main) state->main->global_menu.replace(state->global_menu_items);
@@ -717,6 +3233,39 @@ struct State final : std::enable_shared_from_this<State>
             backend.global_menu_visible.set(ui::windowed_global_application_menu(platform));
             prepare_global_menu();
             (void)set_menu_checked(global_menu_items, "view-show-grid", backend.grid_visible.get());
+            set_snap_menu_state(global_menu_items, backend.snap_settings.get(),
+                                backend.grid_visible.get() && backend.extras_visible.get());
+            (void)set_menu_checked(global_menu_items, "view-extras", backend.extras_visible.get());
+            (void)set_menu_checked(global_menu_items, "view-show-selection-edges", backend.selection_edges_visible.get());
+            (void)set_menu_checked(global_menu_items, "view-flip-horizontal", backend.view_flipped.get());
+            (void)set_menu_checked(global_menu_items, "view-pixel-aspect-correction", backend.pixel_aspect_correction.get());
+#if CONGREGATION_DESKTOP_DOCUMENTS
+            project_pixel_ratio_menu();
+#else
+            set_pixel_aspect_menu_checked(global_menu_items, current_artwork().document().pixelAspectRatio);
+#endif
+            (void)set_menu_checked(global_menu_items, "isolate-layers", backend.isolated_layer_filter.get());
+            const auto link_state = layer_link_menu_state(current_artwork().document(), current_artwork().selected_layers());
+            (void)set_menu_command_state(global_menu_items, "link-layers",
+                                         link_state.unlink ? "Unlink Layers" : "Link Layers", link_state.enabled);
+            (void)set_menu_command_state(global_menu_items, "select-linked-layers", "Select Linked Layers", link_state.selectable);
+            published_layer_link_state = link_state;
+            const auto layout_state = layer_layout_menu_state(current_artwork().selected_layers().size(),
+                                                               current_artwork().has_selection(), current_artwork().layer_mask_selected());
+            set_layer_layout_menu_state(global_menu_items, layout_state);
+            published_layer_layout_state = layout_state;
+            const bool feather_available = current_artwork().has_selection();
+            (void)set_menu_command_state(global_menu_items, "select-modify-feather", "Feather…", feather_available);
+            (void)set_menu_command_state(global_menu_items, "select-modify-border", "Border…", feather_available);
+            (void)set_menu_command_state(global_menu_items, "select-modify-smooth", "Smooth…", feather_available);
+            (void)set_menu_command_state(global_menu_items, "select-modify-expand", "Expand…", feather_available);
+            (void)set_menu_command_state(global_menu_items, "select-modify-contract", "Contract…", feather_available);
+            published_feather_available = feather_available;
+            const auto group_state = layer_group_menu_state(current_artwork().document(), current_artwork().selected_layers(),
+                                                             selected_group, current_artwork().layer_mask_selected());
+            (void)set_menu_command_state(global_menu_items, "group-layers", "Group Layers", group_state.group);
+            (void)set_menu_command_state(global_menu_items, "ungroup-layers", "Ungroup Layers", group_state.ungroup);
+            published_layer_group_state = group_state;
             const auto menu_owner=weak_from_this();
             backend.global_menu.replace(global_menu_items);
             backend.global_menu_open=[menu_owner](const std::string& id) {
@@ -793,7 +3342,7 @@ struct State final : std::enable_shared_from_this<State>
         {
             if (auto p = weak.lock())
             {
-                p->result(p->artwork.import_image(path));
+                p->result(p->current_artwork().import_image(path));
             }
         };
         backend.builtin_asset_inserted = [weak](std::string key)
@@ -804,17 +3353,17 @@ struct State final : std::enable_shared_from_this<State>
         backend.layer_opacity_changed = [weak](std::string key, double value)
         {
             if (auto p = weak.lock())
-                p->result(p->artwork.opacity(std::move(key), value));
+                p->result(p->current_artwork().opacity(std::move(key), value));
         };
         backend.layer_mode_changed = [weak](std::string key)
         {
             if (auto p = weak.lock())
-                p->result(p->artwork.cycle_blend(std::move(key)));
+                p->result(p->current_artwork().cycle_blend(std::move(key)));
         };
         backend.frame_rate_changed = [weak](int rate)
         {
             if (auto p = weak.lock())
-                p->result(p->artwork.timing(
+                p->result(p->current_artwork().timing(
                     rate, int(std::round(p->timeline_model->state.get().duration * rate))));
         };
         backend.command = [weak](std::string name)
@@ -831,21 +3380,78 @@ struct State final : std::enable_shared_from_this<State>
         {
             if (auto p = weak.lock())
             {
-                const bool was_mask = p->artwork.layer_mask_selected();
-                p->result(p->artwork.select(std::move(key)), was_mask ? "Layer content selected" : "");
+                const bool was_mask = p->current_artwork().layer_mask_selected();
+                auto anchor = key;
+                const bool selected = p->current_artwork().select(std::move(key));
+                p->result(selected, was_mask ? "Layer content selected" : "");
+                if (selected) { p->layer_selection_anchor = std::move(anchor); p->set_selected_group({}); }
+            }
+        };
+        backend.layer_selection_requested = [weak](std::string key, bool shift, bool toggle, std::vector<std::string> visible)
+        {
+            if (auto p = weak.lock()) {
+                if (p->canvas.quick_mask_active() || p->canvas.interaction_active() || p->canvas.crop_active() ||
+                    p->canvas.polygon_active() || p->current_artwork().stroke_active()) {
+                    p->status("Finish the current canvas interaction before selecting layers"); return;
+                }
+                auto selected_ids = p->current_artwork().selected_layers();
+                auto active = p->current_artwork().selected();
+                // Audio can be the active timeline target while the visual
+                // selection is empty. A visual click must still select a row.
+                if (std::ranges::find(selected_ids, active) == selected_ids.end()) active.clear();
+                auto anchor = active.empty() ? std::string{} : p->layer_selection_anchor;
+                auto plan = plan_layer_selection({std::move(visible), std::move(selected_ids),
+                    std::move(active), std::move(anchor), std::move(key), shift, toggle});
+                if (!plan) { p->report_error("The layer selection changed; try again"); return; }
+                anchor = plan->anchor;
+                const bool selected = p->current_artwork().select_layers(std::move(plan->ids), std::move(plan->active));
+                p->result(selected);
+                if (selected) { p->layer_selection_anchor = std::move(anchor); p->set_selected_group({}); }
+            }
+        };
+        backend.group_selection_requested = [weak](std::string id)
+        {
+            if (auto p = weak.lock()) {
+                if (p->canvas.quick_mask_active() || p->canvas.interaction_active() || p->canvas.crop_active() ||
+                    p->canvas.polygon_active() || p->current_artwork().stroke_active()) {
+                    p->status("Finish the current canvas interaction before selecting a group"); return;
+                }
+                if (!p->current_artwork().document().relations.groups.find(id)) {
+                    p->status("The layer group is no longer available"); return;
+                }
+                auto layers = descendant_layer_ids(p->current_artwork().document(), id);
+                const auto active = layers.empty() ? std::string{} : layers.front();
+                const bool selected = p->current_artwork().select_layers(std::move(layers), active);
+                p->result(selected);
+                if (selected) { p->layer_selection_anchor = active; p->set_selected_group(std::move(id)); }
+            }
+        };
+        backend.group_visibility_requested = [weak](std::string id, bool visible)
+        {
+            if (auto p = weak.lock()) {
+                if (!p->test && !p->license.local_edits_allowed()) {
+                    p->status("Sign in to verify your Congregation license"); return;
+                }
+                if (p->canvas.quick_mask_active() || p->canvas.interaction_active() || p->canvas.crop_active() ||
+                    p->canvas.polygon_active() || p->current_artwork().stroke_active()) {
+                    p->status("Finish the current canvas interaction before changing group visibility"); return;
+                }
+                p->result(p->current_artwork().set_group_visible(std::move(id), visible));
             }
         };
         backend.mask_selected = [weak](std::string key)
         {
             if (auto p = weak.lock()) {
                 if (p->canvas.quick_mask_active()) { p->status("Apply or cancel quick mask before selecting a layer mask"); return; }
-                p->result(p->artwork.select_layer_mask(std::move(key)), "Layer mask selected for painting");
+                const bool selected = p->current_artwork().select_layer_mask(std::move(key));
+                p->result(selected, "Layer mask selected for painting");
+                if (selected) p->set_selected_group({});
             }
         };
         backend.renamed = [weak](std::string key, std::string name)
         {
             if (auto p = weak.lock())
-                p->result(p->artwork.rename(std::move(key), std::move(name)));
+                p->result(p->current_artwork().rename(std::move(key), std::move(name)));
         };
         backend.moved = [weak](std::string key, std::string parent, std::string before)
         {
@@ -853,16 +3459,16 @@ struct State final : std::enable_shared_from_this<State>
             {
                 if (!parent.empty())
                 {
-                    p->status("Canvas layers form a flat compositing stack");
+                    p->result(p->current_artwork().move_layer_into_group(std::move(key),std::move(parent)));
                     return;
                 }
-                p->result(p->artwork.move(std::move(key), std::move(before)));
+                p->result(p->current_artwork().move(std::move(key), std::move(before)));
             }
         };
         backend.checked = [weak](std::string key, bool value)
         {
             if (auto p = weak.lock())
-                p->result(p->artwork.visible(std::move(key), value));
+                p->result(p->current_artwork().visible(std::move(key), value));
         };
         backend.member_selected = [weak](std::string key)
         {
@@ -919,9 +3525,7 @@ struct State final : std::enable_shared_from_this<State>
                     !event.content->url.empty() && event.content->image.empty() &&
                     event.content->files.empty())
                 {
-                    auto v = p->canvas.viewport();
-                    p->fetch_image(event.content->url,
-                                   {(local.x - v.x) / v.scale, (local.y - v.y) / v.scale});
+                    p->fetch_image(event.content->url, p->canvas.document_point(local.x, local.y));
                     return true;
                 }
                 const auto previous_scale = p->canvas.viewport().scale;
@@ -1073,6 +3677,11 @@ struct State final : std::enable_shared_from_this<State>
     }
     void insert_builtin_asset(const std::string& key)
     {
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        if (key == "oil" || key == "graphite") {
+            active_sampled_brush.reset(); active_sampled_brush_id.clear(); publish_saved_brushes();
+        }
+#endif
         using P = ToolParameter;
         if (key == "oil")
         {
@@ -1118,8 +3727,8 @@ struct State final : std::enable_shared_from_this<State>
                     pixels.pixels[std::size_t(y) * 2048 + x] =
                         0xff000000u | (shade << 16) | (shade << 8) | shade;
                 }
-            const auto origin = artwork.active_canvas_origin();
-            result(artwork.import_pixels(std::move(pixels),
+            const auto origin = current_artwork().active_canvas_origin();
+            result(current_artwork().import_pixels(std::move(pixels),
                                          key == "linen" ? "Linen grain" : "Paper fibers", origin.x, origin.y));
         }
     }
@@ -1133,6 +3742,11 @@ struct State final : std::enable_shared_from_this<State>
         if (name == "grid")
         {
             main->grid_visible.set(!main->grid_visible.get());
+            return;
+        }
+        if (name == "snap")
+        {
+            act(Action::toggle_snap);
             return;
         }
         if (name == "update-view")
@@ -1152,8 +3766,8 @@ struct State final : std::enable_shared_from_this<State>
             auto& symmetry = canvas.settings.engineState->rasterizer.symmetry;
             symmetry.mode = symmetry.mode == BrushSymmetryMode::None ? BrushSymmetryMode::Vertical
                                                                      : BrushSymmetryMode::None;
-            symmetry.center = {double(artwork.document().extent.width) / 2,
-                               double(artwork.document().extent.height) / 2};
+            symmetry.center = {double(current_artwork().document().extent.width) / 2,
+                               double(current_artwork().document().extent.height) / 2};
             status(symmetry.mode == BrushSymmetryMode::None ? "Symmetry off" : "Vertical symmetry");
             return;
         }
@@ -1164,7 +3778,7 @@ struct State final : std::enable_shared_from_this<State>
             {"rotate-right", LayerTransform::rotate_right}};
         if (const auto found = transforms.find(name); found != transforms.end())
         {
-            result(artwork.transform(found->second));
+            result(current_artwork().transform(found->second));
             return;
         }
         status("The " + name + " command requires an editable compatible layer");
@@ -1200,8 +3814,14 @@ struct State final : std::enable_shared_from_this<State>
         canvas.settings.spacingRatio = backend.spacing.get();
         canvas.settings.pressureToOpacityEnabled = backend.pressure_enabled.get();
         BrushState engine = *canvas.settings.engineState;
-        engine.rasterizer.symmetry.center = {double(artwork.document().extent.width) / 2,
-                                              double(artwork.document().extent.height) / 2};
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        if (active_sampled_brush && backend.selected_tool.get() == "brush") {
+            if (auto sampled = apply_sampled_brush_tip(engine, *active_sampled_brush)) engine = std::move(*sampled);
+            else { active_sampled_brush.reset(); active_sampled_brush_id.clear(); report_error(sampled.error()); publish_saved_brushes(); }
+        }
+#endif
+        engine.rasterizer.symmetry.center = {double(current_artwork().document().extent.width) / 2,
+                                              double(current_artwork().document().extent.height) / 2};
         engine.rasterizer.smoothing = backend.stabilizer.get();
         configure_pressure_opacity(engine,backend.pressure_enabled.get(),backend.pressure_min.get(),
                                    backend.pressure_mid.get(),backend.pressure_max.get(),
@@ -1235,7 +3855,7 @@ struct State final : std::enable_shared_from_this<State>
         request.follow_redirects = true;
         request.maximum_redirects = 3;
         request.timeout = std::chrono::seconds(15);
-        const auto document = artwork.recovery();
+        const auto document = current_artwork().recovery();
         auto weak = weak_from_this();
         if (!image_http.start(
                 std::move(request),
@@ -1243,7 +3863,7 @@ struct State final : std::enable_shared_from_this<State>
                 {
                     if (auto p = weak.lock(); p && !p->closed)
                     {
-                        if (p->artwork.recovery() != document)
+                        if (p->current_artwork().recovery() != document)
                             return;
                         if (!response.ok())
                         {
@@ -1259,11 +3879,11 @@ struct State final : std::enable_shared_from_this<State>
                             p->report_error(decoded.result.message);
                             return;
                         }
-                        if (!p->artwork.select_canvas_at(point, p->timeline_model->state.get().frame)) {
-                            p->report_error(p->artwork.error());
+                        if (!p->current_artwork().select_canvas_at(point, p->timeline_model->state.get().frame)) {
+                            p->report_error(p->current_artwork().error());
                             return;
                         }
-                        p->result(p->artwork.import_pixels(std::move(decoded.asset.pixels),
+                        p->result(p->current_artwork().import_pixels(std::move(decoded.asset.pixels),
                                                            "Dropped web image", point.x, point.y));
                     }
                 }))
@@ -1309,7 +3929,10 @@ struct State final : std::enable_shared_from_this<State>
         publish_avatar();
         status("Profile photo updated");
     }
-    void open_setup(bool add_to_document = false)
+    // The default action creates a document; the overload also supports the
+    // separate Add Canvas command without losing the active child mode.
+    void open_setup() { open_setup(false); }
+    void open_setup(bool add_to_document)
     {
         if (setup_host)
         {
@@ -1323,7 +3946,7 @@ struct State final : std::enable_shared_from_this<State>
             }
         }
         setup_add_canvas = add_to_document;
-        setup_target_document = add_to_document ? artwork.recovery() : std::filesystem::path{};
+        setup_target_document = add_to_document ? current_artwork().recovery() : std::filesystem::path{};
         const auto generation = setup_generation.begin();
         setup = nullptr;
         // Detach both slots before releasing either previous owner.
@@ -1392,36 +4015,56 @@ struct State final : std::enable_shared_from_this<State>
         good(std::move(shown));
     }
 
+    // Each Artwork owns its callbacks. Inactive documents retain their own
+    // history but must not refresh or publish edits through the active view.
+    // The weak window reference does not extend either owner's lifetime.
+    void bind_artwork(Artwork& document)
+    {
+        const auto weak = weak_from_this();
+        auto* identity = &document;
+        document.document_prepared = [weak, identity](const auto& change, const auto& before, const auto& after) {
+            if (auto p = weak.lock(); p && p->active_artwork == identity) p->canvas.prepare_change(change, before, after);
+        };
+        document.document_changed = [weak, identity](const DocumentChange& change) {
+            if (auto p = weak.lock(); p && p->active_artwork == identity) {
+                try { p->changed(change); }
+                catch (const std::exception& error) { p->report_error(error.what()); }
+            }
+        };
+        document.pixel_selection_applied = [weak, identity] {
+            if (auto p = weak.lock(); p && p->active_artwork == identity && p->main) {
+                try { p->main->selection_edges_visible.set(true); }
+                catch (const std::exception& error) { p->report_error(error.what()); }
+            }
+        };
+    }
+
     void start()
     {
         const auto weak = weak_from_this();
         selected_content->set_resolver([weak](const SelectedContent& selection, const SelectedContentVisitor& visitor) {
             auto owner = weak.lock();
             if (!owner || owner->closed || selection.frame != static_cast<iiSharedCanvas::FrameIndex>(owner->timeline_model->frame())) return false;
-            return visit_selected_content(owner->artwork, selection, visitor, owner->selection_document_generation);
+            return visit_selected_content(owner->current_artwork(), selection, visitor, owner->selection_document_generation);
         });
         collaboration = std::make_unique<CanvasCollaboration>(session, CanvasCollaboration::DocumentPort{
-            [weak] { if (auto p = weak.lock()) return p->artwork.snapshot(); return std::string{}; },
-            [weak](std::string_view bytes) { if (auto p = weak.lock()) return p->artwork.receive(bytes); return false; },
-            [weak](std::string_view bytes) { if (auto p = weak.lock()) return p->artwork.receive_edit(bytes); return false; }
+            [weak] { if (auto p = weak.lock()) return p->current_artwork().snapshot(); return std::string{}; },
+            [weak](std::string_view bytes) { if (auto p = weak.lock()) return p->current_artwork().receive(bytes); return false; },
+            [weak](std::string_view bytes) { if (auto p = weak.lock()) return p->current_artwork().receive_edit(bytes); return false; }
         });
         collaboration->received = [weak](bool received) {
             if (auto p = weak.lock()) {
                 p->result(received);
-                if (received) { p->placeholder = false; p->startup_pending = false; }
+                if (received) {
+                    p->placeholder = false; p->startup_pending = false;
+#if CONGREGATION_DESKTOP_DOCUMENTS
+                    p->adopt_startup_document();
+#endif
+                }
             }
         };
         collaboration->status = [weak](std::string message) { if (auto p = weak.lock()) p->status(std::move(message)); };
-        artwork.document_prepared = [weak](const auto& change, const auto& before, const auto& after) {
-            if (auto p = weak.lock()) p->canvas.prepare_change(change, before, after);
-        };
-        artwork.document_changed = [weak](const DocumentChange& change)
-        {
-            if (auto p = weak.lock()) {
-                try { p->changed(change); }
-                catch (const std::exception& error) { p->report_error(error.what()); }
-            }
-        };
+        bind_artwork(current_artwork());
         canvas.status = [weak](std::string message)
         {
             if (auto p = weak.lock())
@@ -1466,7 +4109,9 @@ struct State final : std::enable_shared_from_this<State>
                 if (auto p = weak.lock(); p && !p->applying_document_timing) {
                     p->canvas.set_frame(value.frame);
                     p->publish_selection();
-                    p->view->refresh_frame(p->artwork.document(), value.frame);
+                    p->view->refresh_frame(p->current_artwork().document(), value.frame);
+                    p->refresh_feather_menu();
+                    p->refresh_layer_menus();
                 }
             });
         canvas.attach(take(mounted.find("canvas")), take(mounted.find("canvas-paint-layers")));
@@ -1598,6 +4243,13 @@ struct State final : std::enable_shared_from_this<State>
             });
             check(bool(capture), "Cannot schedule device startup evidence");
         }
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        load_recent_documents();
+        load_pixel_ratios();
+        load_brush_presets();
+        load_pattern_presets();
+        load_shape_presets();
+#endif
         if(!prepare_mobile_storage())finish_document_startup();
         if (test)
         {
@@ -1718,11 +4370,18 @@ struct State final : std::enable_shared_from_this<State>
         }
         good(std::move(shown));
     }
-    void choose(bool export_file, bool save_as = false)
+    // A single choice identifies the dialog contract and its completion
+    // behavior; the caller retains document and storage ownership.
+    enum class FileChoice { open, export_image, save_as, save_copy };
+    void choose(FileChoice choice)
     {
+        const bool export_file = choice == FileChoice::export_image;
+        const bool save_as = choice == FileChoice::save_as;
+        const bool save_copy = choice == FileChoice::save_copy;
+        const bool save_document = save_as || save_copy;
         ii::gui::FileDialogOptions options;
         std::filesystem::path selected_root;
-        if (save_as) {
+        if (save_document) {
 #if defined(__APPLE__) && TARGET_OS_IOS
             // The current UIKit adapter asks only for a folder and silently
             // appends Canvas.iisc. That cannot satisfy an explicit filename.
@@ -1735,11 +4394,14 @@ struct State final : std::enable_shared_from_this<State>
             options.initial_directory = path_text(selected_root);
         }
         options.mode =
-            export_file || save_as ? ii::gui::FileDialogMode::save : ii::gui::FileDialogMode::open;
-        options.title = export_file ? "Export canvas" : save_as ? "Save canvas" : "Open canvas";
-        options.filename = export_file ? "Canvas.png" : save_as ? "Canvas.iisc" : "";
+            export_file || save_document ? ii::gui::FileDialogMode::save : ii::gui::FileDialogMode::open;
+        options.title = export_file ? "Export canvas" : save_copy ? "Save a copy" : save_as ? "Save canvas" : "Open canvas";
+        options.filename = export_file ? "Canvas.png" : save_copy ? "Canvas copy.iisc" : save_as ? "Canvas.iisc" : "";
         options.filters =
-            save_as ? std::vector<ii::gui::FileFilter>{{"Congregation canvas", {"iisc"}}}
+            save_copy ? std::vector<ii::gui::FileFilter>{
+                            {"Congregation canvas", {"iisc"}}, {"Photoshop", {"psd"}},
+                            {"Images", {"png", "jpg", "jpeg", "bmp", "tga", "webp", "tif", "tiff"}}}
+            : save_as ? std::vector<ii::gui::FileFilter>{{"Congregation canvas", {"iisc"}}}
             : export_file ? std::vector<ii::gui::FileFilter>{{"Images",
                                                             {"png", "jpg", "jpeg", "bmp", "tga",
                                                              "webp", "tif", "tiff", "psd"}}}
@@ -1748,10 +4410,10 @@ struct State final : std::enable_shared_from_this<State>
                                {"vrc", "iisc", "psd", "ora", "png", "jpg", "jpeg", "bmp", "gif",
                                 "tga", "webp", "tif", "tiff"}}};
         auto weak = weak_from_this();
-        const auto document = artwork.recovery();
+        const auto document = current_artwork().recovery();
         auto result =
             host->choose_file(std::move(options),
-                              [weak, export_file, save_as, selected_root, document](auto result)
+                              [weak, export_file, save_as, save_copy, selected_root, document](auto result)
                               {
                                   if (auto p = weak.lock(); p && !p->closed)
                                   {
@@ -1768,29 +4430,43 @@ struct State final : std::enable_shared_from_this<State>
                                           auto extension = lower(path.extension().string());
                                           if (!extension.empty())
                                               extension.erase(0, 1);
-                                          p->result(p->artwork.export_image(path, extension),
+                                          p->result(p->current_artwork().export_image(path, extension),
                                                     "Exported " + path_text(path.filename()));
                                       }
-                                      else if (save_as)
+                                      else if (save_as || save_copy)
                                       {
                                           const auto files = p->society_files();
-                                          if (!files || files->root() != selected_root || p->artwork.recovery() != document) {
+                                          if (!files || files->root() != selected_root || p->current_artwork().recovery() != document) {
                                               p->status("The canvas or Society storage changed while choosing a path");
                                               return;
                                           }
-                                          const auto destination = files->destination(path);
+                                          const auto destination = files->destination(path, save_copy ? SocietyDestination::copy : SocietyDestination::document);
                                           if (!destination) { p->report_error(destination.error()); return; }
-                                          p->result(p->artwork.has_society_temporary()
-                                                        ? p->artwork.save_in_society(*destination)
-                                                        : p->artwork.save(*destination), "Canvas saved");
+                                          if (save_copy) {
+                                              const auto format=save_copy_format_for_path(*destination);
+                                              if (!format) { p->status("Choose a supported copy format"); return; }
+                                              std::vector<std::string> warnings;
+                                              const bool saved=p->current_artwork().save_copy(*destination,*format,&warnings);
+                                              std::string message="Canvas copy saved";
+                                              for (const auto& warning:warnings) message+=" — "+warning;
+                                              p->result(saved,std::move(message));
+                                          }
+                                          else
+                                              p->result(p->current_artwork().has_society_temporary()
+                                                            ? p->current_artwork().save_in_society(*destination)
+                                                            : p->current_artwork().save(*destination), "Canvas saved");
                                       }
                                       else
                                       {
-                                          const bool opened = p->artwork.open(path);
+#if CONGREGATION_DESKTOP_DOCUMENTS
+                                          p->open_document_path(std::filesystem::absolute(path));
+#else
+                                          const bool opened = p->current_artwork().open(path);
                                           p->result(opened);
                                           if (opened) { p->placeholder = false; p->startup_pending = false; }
                                           p->canvas.fit();
                                           p->update_document_info();
+#endif
                                       }
                                   }
                               });
@@ -1837,10 +4513,12 @@ struct State final : std::enable_shared_from_this<State>
         {
             // Native hosts deliver their modified menu equivalents before the
             // widget. Wayland has no such service, so permit only the resolver's
-            // explicitly text-safe display command while leaving all editing
+            // explicitly text-safe display and layer-search commands while leaving editing
             // keys and ambiguous bindings with the focused widget.
             if (ii::gui::host_capabilities().backend == ii::gui::HostBackend::wayland) {
-                auto command = resolve_menu_shortcut(global_menu_items, event, ii::gui::HostBackend::wayland);
+                const auto text_safe_commands = text_safe_menu_shortcuts();
+                auto command = resolve_menu_shortcut(global_menu_items, event, ii::gui::HostBackend::wayland,
+                                                     text_safe_commands);
                 if (command.status == MenuShortcutStatus::matched) {
                     command.action();
                     return true;
@@ -1854,7 +4532,7 @@ struct State final : std::enable_shared_from_this<State>
             event.key == ii::gui::WidgetKey::backspace)
         {
             if (canvas.polygon_active()) return canvas.input(event);
-            act(Action::delete_layer);
+            act(delete_key_action(current_artwork().has_selection()));
             return true;
         }
         if (event.key == ii::gui::WidgetKey::escape)
@@ -1920,6 +4598,10 @@ struct State final : std::enable_shared_from_this<State>
                 act(Action::select_all);
             else if (key == "i" && event.shift)
                 act(Action::invert_selection);
+            else if (key == "i" && !event.shift)
+                act(Action::image_adjust_invert);
+            else if (key == "u" && event.shift)
+                act(Action::image_adjust_desaturate);
             else if (key == "c")
                 act(Action::copy);
             else if (key == "v")
@@ -1977,6 +4659,263 @@ struct State final : std::enable_shared_from_this<State>
     }
     void act(Action action)
     {
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        if (action == Action::cancel_purge_all) {
+            pending_purge_all.reset();
+            if (main) main->purge_all_confirmation.set(false);
+            return;
+        }
+        if (action == Action::confirm_purge_all) {
+            const auto ticket = std::exchange(pending_purge_all, std::nullopt);
+            if (main) main->purge_all_confirmation.set(false);
+            if (!ticket) return;
+            try {
+                const auto current_clipboard = purge_all_clipboard_identity();
+                const auto valid = validate_purge_all(document_workspace, *ticket, current_clipboard,
+                    purge_all_interaction_active(), purge_all_decision_pending());
+                if (!valid) { report_error(valid.error()); return; }
+                // No callback or I/O occurs between this preflight and the
+                // owner-thread releases. Histories are released first.
+                const auto histories = execute_workspace_history_purge(document_workspace, ticket->history);
+                if (!histories) { report_error(histories.error()); return; }
+                if (auto* owner = active_workspace_artwork(document_workspace)) {
+                    const auto removed = canvas.purge_video_cache(owner->document(), owner->stroke_active());
+                    if (!removed) { report_error("Histories were cleared, but the video cache could not be cleared"); return; }
+                }
+                (void)purge_clipboard_image(clipboard_image);
+                copied_layer_style.reset();
+                refresh_layer_menus();
+                status("Histories and owned caches purged");
+            } catch (const std::exception& error) { report_error(error.what()); }
+            return;
+        }
+        if (action == Action::cancel_purge_histories) {
+            pending_workspace_history_purge.reset(); pending_history_purge.reset();
+            if (main) main->purge_histories_confirmation.set(false);
+            return;
+        }
+        if (action == Action::confirm_define_brush_preset) { finish_brush_definition(true); return; }
+        if (action == Action::cancel_define_brush_preset) { finish_brush_definition(false); return; }
+        if (action == Action::confirm_define_pattern_preset) { finish_pattern_definition(true); return; }
+        if (action == Action::cancel_define_pattern_preset) { finish_pattern_definition(false); return; }
+        if (action == Action::confirm_define_custom_shape_preset) { finish_custom_shape_definition(true); return; }
+        if (action == Action::cancel_define_custom_shape_preset) { finish_custom_shape_definition(false); return; }
+        if (pending_brush_definition) { status("Complete the brush name first"); return; }
+        if (pending_pattern_definition) { status("Complete the pattern name first"); return; }
+        if (pending_shape_definition) { status("Complete the shape name first"); return; }
+        if (action == Action::confirm_pixel_aspect_custom) { finish_custom_pixel_ratio(true); return; }
+        if (action == Action::cancel_pixel_aspect_custom) { finish_custom_pixel_ratio(false); return; }
+        if (action == Action::append_pixel_aspect_defaults) { finish_pixel_ratio_reset(PixelRatioSessionOperation::reset_append); return; }
+        if (action == Action::replace_pixel_aspect_defaults) { finish_pixel_ratio_reset(PixelRatioSessionOperation::reset_replace); return; }
+        if (action == Action::cancel_pixel_aspect_reset) { finish_pixel_ratio_reset(std::nullopt); return; }
+        if (action == Action::confirm_image_duplicate) { finish_image_duplicate(true); return; }
+        if (action == Action::cancel_image_duplicate) { finish_image_duplicate(false); return; }
+        if (action == Action::confirm_document_replacement) { decide_document_replacement(true); return; }
+        if (action == Action::cancel_document_replacement) { decide_document_replacement(false); return; }
+        if (action == Action::save_before_close) { decide_document_close(ii::document::Decision::save); return; }
+        if (action == Action::discard_before_close) { decide_document_close(ii::document::Decision::discard); return; }
+        if (action == Action::cancel_close_document) { decide_document_close(ii::document::Decision::cancel); return; }
+        if (action == Action::cancel_equalize || action == Action::equalize_selected_area ||
+            action == Action::equalize_entire_layer) {
+            const auto ticket=std::move(pending_equalize);
+            pending_equalize.reset();
+            if (main) main->equalize_selection_open.set(false);
+            if (action==Action::cancel_equalize || !ticket) return;
+            if (!test && !license.local_edits_allowed()) {
+                status("Sign in to verify your Congregation license"); return;
+            }
+            const auto current=equalize_ticket();
+            const bool interacting=placeholder || pending_document_effect || pending_save_replacement ||
+                document_close_guard.pending || canvas.interaction_active() || canvas.crop_active() ||
+                canvas.polygon_active() || canvas.quick_mask_active() || current_artwork().stroke_active();
+            if (!current || !object_mask_ticket_is_current(*ticket,*current,interacting)) {
+                status("The document, selection, frame or layer changed; request Equalize again"); return;
+            }
+            const auto target=action==Action::equalize_selected_area
+                ? EqualizeTarget::selected_area : EqualizeTarget::entire_layer;
+            result(current_artwork().equalize_image(target,static_cast<FrameIndex>(ticket->selection.frame)),
+                   "Equalize applied");
+            return;
+        }
+        if (pending_purge_all && (action == Action::copy_layer_style_command ||
+            action == Action::paste_layer_style_command || action == Action::clear_layer_style_command)) {
+            status("Complete the current purge decision first"); return;
+        }
+        if (pending_save_replacement) { status("Complete the current replacement decision first"); return; }
+        if (pending_document_effect) { status("Complete the current document decision first"); return; }
+#endif
+        if (action == Action::cancel_selection_resize) {
+            pending_selection_resize.reset(); selection_resize_operation.reset(); selection_refinement_operation.reset();
+#if CONGREGATION_DESKTOP_SEMANTIC
+            pending_defringe_ticket.reset();
+#endif
+            if (main) main->selection_resize_open.set(false);
+            return;
+        }
+#if CONGREGATION_DESKTOP_SEMANTIC
+        if (action==Action::confirm_selection_resize && pending_defringe_ticket) {
+            if (!main || !pending_selection_resize) return;
+            if (!test && !license.local_edits_allowed()) {
+                pending_defringe_ticket.reset();pending_selection_resize.reset();main->selection_resize_open.set(false);
+                status("Sign in to verify your Congregation license");return;
+            }
+            const auto current=semantic_selection_ticket();
+            if (!current || !defringe_available() ||
+                !object_mask_ticket_is_current(*pending_defringe_ticket,{*current,current_artwork().selected()},
+                                               semantic_selection_interacting())) {
+                pending_defringe_ticket.reset();pending_selection_resize.reset();main->selection_resize_open.set(false);
+                status("The document, frame or layer changed; request defringe again");return;
+            }
+            const auto value=main->selection_resize_radius.get();
+            const auto first=value.find_first_not_of(" \t\r\n"),last=value.find_last_not_of(" \t\r\n");
+            const auto parsed=first==std::string::npos ? std::optional<double>{} :
+                ii::core::parse_decimal(std::string_view(value).substr(first,last-first+1));
+            if (!parsed || !std::isfinite(*parsed) || *parsed<1 || *parsed>255 || std::floor(*parsed)!=*parsed) {
+                main->selection_resize_error.set("Enter a whole number from 1 to 255 pixels");return;
+            }
+            const auto frame=static_cast<FrameIndex>(pending_defringe_ticket->selection.frame);
+            if (!current_artwork().defringe_layer(static_cast<std::size_t>(*parsed),frame)) {
+                main->selection_resize_error.set(current_artwork().error());return;
+            }
+            pending_defringe_ticket.reset();pending_selection_resize.reset();main->selection_resize_open.set(false);
+            status("Layer edges defringed");return;
+        }
+#endif
+        if (action == Action::confirm_selection_resize) {
+            if (!main || !pending_selection_resize || (!selection_resize_operation && !selection_refinement_operation)) return;
+            if (!test && !license.local_edits_allowed()) {
+                pending_selection_resize.reset(); selection_resize_operation.reset(); selection_refinement_operation.reset();
+                main->selection_resize_open.set(false);
+                status("Sign in to verify your Congregation license"); return;
+            }
+            const bool interacting = placeholder || canvas.quick_mask_active() || canvas.interaction_active() ||
+                                     canvas.crop_active() || canvas.polygon_active() || current_artwork().stroke_active();
+            if (!history_purge_request_is_current(*pending_selection_resize, current_artwork().recovery(),
+                                                   current_artwork().history_generation(), interacting) || !current_artwork().has_selection()) {
+                pending_selection_resize.reset(); selection_resize_operation.reset(); selection_refinement_operation.reset();
+                main->selection_resize_open.set(false);
+                status("The document or selection changed; request the operation again"); return;
+            }
+            const auto value=main->selection_resize_radius.get();
+            const auto first=value.find_first_not_of(" \t\r\n");
+            const auto last=value.find_last_not_of(" \t\r\n");
+            const auto parsed=first==std::string::npos ? std::optional<double>{} :
+                ii::core::parse_decimal(std::string_view(value).substr(first,last-first+1));
+            const auto maximum=selection_refinement_operation==SelectionRefinement::Border ? 200 : 100;
+            if (!parsed || !std::isfinite(*parsed) || *parsed<1 || *parsed>maximum || std::floor(*parsed)!=*parsed) {
+                main->selection_resize_error.set(maximum==200 ? "Enter a whole number from 1 to 200 pixels"
+                                                              : "Enter a whole number from 1 to 100 pixels"); return;
+            }
+            const auto amount=static_cast<std::uint32_t>(*parsed);
+            const bool success=selection_refinement_operation
+                ? current_artwork().refine_selection(*selection_refinement_operation,amount)
+                : current_artwork().resize_selection(*selection_resize_operation,amount);
+            if (!success) {
+                main->selection_resize_error.set(current_artwork().error()); return;
+            }
+            const auto message=selection_refinement_operation
+                ? (*selection_refinement_operation==SelectionRefinement::Border ? "Selection border created" : "Selection smoothed")
+                : (*selection_resize_operation==SelectionResize::Expand ? "Selection expanded" : "Selection contracted");
+            pending_selection_resize.reset(); selection_resize_operation.reset(); selection_refinement_operation.reset();
+            main->selection_resize_open.set(false); status(message); return;
+        }
+        if (action == Action::cancel_selection_feather) {
+            pending_selection_feather.reset();
+            if (main) main->selection_feather_open.set(false);
+            return;
+        }
+        if (action == Action::confirm_selection_feather) {
+            if (!main || !pending_selection_feather) return;
+            if (!test && !license.local_edits_allowed()) {
+                pending_selection_feather.reset(); main->selection_feather_open.set(false);
+                status("Sign in to verify your Congregation license"); return;
+            }
+            const bool interacting = placeholder || canvas.quick_mask_active() || canvas.interaction_active() ||
+                                     canvas.crop_active() || canvas.polygon_active() || current_artwork().stroke_active();
+            if (!history_purge_request_is_current(*pending_selection_feather, current_artwork().recovery(),
+                                                   current_artwork().history_generation(), interacting) || !current_artwork().has_selection()) {
+                pending_selection_feather.reset(); main->selection_feather_open.set(false);
+                status("The document or selection changed; request feather again"); return;
+            }
+            const auto value = main->selection_feather_radius.get();
+            const auto first = value.find_first_not_of(" \t\r\n");
+            const auto last = value.find_last_not_of(" \t\r\n");
+            const auto parsed = first == std::string::npos ? std::optional<double>{} :
+                ii::core::parse_decimal(std::string_view(value).substr(first, last-first+1));
+            if (!parsed || !std::isfinite(*parsed) || *parsed < 0 || *parsed > 256) {
+                main->selection_feather_error.set("Enter a radius from 0 to 256 pixels"); return;
+            }
+            if (!current_artwork().feather_selection(*parsed)) { main->selection_feather_error.set(current_artwork().error()); return; }
+            pending_selection_feather.reset(); main->selection_feather_open.set(false);
+            status("Selection feathered"); return;
+        }
+        if (action == Action::cancel_arbitrary_rotation) {
+            pending_arbitrary_rotation.reset();
+            if (main) main->arbitrary_rotation_open.set(false);
+            return;
+        }
+        if (action == Action::confirm_arbitrary_rotation) {
+            if (!main || !pending_arbitrary_rotation) return;
+            if (!test && !license.local_edits_allowed()) {
+                pending_arbitrary_rotation.reset(); main->arbitrary_rotation_open.set(false);
+                status("Sign in to verify your Congregation license"); return;
+            }
+            const bool interacting = placeholder || canvas.quick_mask_active() || canvas.interaction_active() ||
+                                     canvas.crop_active() || canvas.polygon_active() || current_artwork().stroke_active();
+            if (!history_purge_request_is_current(*pending_arbitrary_rotation, current_artwork().recovery(),
+                                                   current_artwork().history_generation(), interacting)) {
+                pending_arbitrary_rotation.reset(); main->arbitrary_rotation_open.set(false);
+                status("The document or selection changed; request rotation again"); return;
+            }
+            const auto value = main->arbitrary_rotation_angle.get();
+            const auto first = value.find_first_not_of(" \t\r\n");
+            const auto last = value.find_last_not_of(" \t\r\n");
+            const auto parsed = first == std::string::npos ? std::optional<double>{} :
+                ii::core::parse_decimal(std::string_view(value).substr(first, last - first + 1));
+            if (!parsed || !std::isfinite(*parsed) || std::abs(*parsed) > 359.99) {
+                main->arbitrary_rotation_error.set("Enter an angle from -359.99 to 359.99 degrees"); return;
+            }
+            const double degrees = main->arbitrary_rotation_clockwise.get() ? *parsed : -*parsed;
+            if (!current_artwork().rotate_canvas(degrees)) { main->arbitrary_rotation_error.set(current_artwork().error()); return; }
+            pending_arbitrary_rotation.reset(); main->arbitrary_rotation_open.set(false);
+            canvas.fit(); status("Canvas orientation changed"); return;
+        }
+        if (action == Action::cancel_purge_histories) {
+            pending_history_purge.reset();
+#if CONGREGATION_DESKTOP_DOCUMENTS
+            pending_workspace_history_purge.reset();
+#endif
+            if (main) main->purge_histories_confirmation.set(false);
+            return;
+        }
+        if (action == Action::confirm_purge_histories) {
+#if CONGREGATION_DESKTOP_DOCUMENTS
+            const auto ticket = std::exchange(pending_workspace_history_purge, std::nullopt);
+#else
+            const auto ticket = std::exchange(pending_history_purge, std::nullopt);
+#endif
+            if (main) main->purge_histories_confirmation.set(false);
+            if (!ticket) return;
+            if (!test && !license.local_edits_allowed()) {
+                status("Sign in to verify your Congregation license");
+                return;
+            }
+            const bool interacting = placeholder || canvas.quick_mask_active() || canvas.interaction_active() ||
+                                     canvas.crop_active() || canvas.polygon_active() || current_artwork().stroke_active();
+#if CONGREGATION_DESKTOP_DOCUMENTS
+            if (interacting) { status("Finish the current canvas interaction before purging histories"); return; }
+            const auto purged = execute_workspace_history_purge(document_workspace, *ticket);
+            if (!purged) { report_error(purged.error()); return; }
+            status("Undo and redo histories purged for all open documents");
+#else
+            if (!history_purge_request_is_current(*ticket, current_artwork().recovery(), current_artwork().history_generation(), interacting)) {
+                status("The document or history changed; request history purge again");
+                return;
+            }
+            result(current_artwork().purge_histories(), "Undo and redo histories purged");
+#endif
+            return;
+        }
         if (menu_action_respects_text_focus(action))
         {
             for (const auto& current :
@@ -1988,6 +4927,19 @@ struct State final : std::enable_shared_from_this<State>
                     for (const auto& widget : *snapshots)
                         if (widget.focused && widget.text_input)
                         {
+                            if (action == Action::cut) {
+                                auto routed = route_text_cut(widget,
+                                    [this](const ii::gui::ClipboardContent& content) {
+                                        auto written = ii::gui::write_clipboard(content);
+                                        if (written) (void)purge_clipboard_image(clipboard_image);
+                                        return written;
+                                    },
+                                    [&](const ii::gui::WidgetInput& input) {
+                                        return current.dispatch_input(input);
+                                    });
+                                if (!routed) report_error(routed.error().message);
+                                return;
+                            }
                             if (auto input = text_input_for_menu_action(action)) {
                                 auto forwarded = current.dispatch_input(*input);
                                 if (!forwarded) report_error(forwarded.error().message);
@@ -1996,6 +4948,19 @@ struct State final : std::enable_shared_from_this<State>
                         }
             }
         }
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        if (action == Action::purge_all) {
+            if (!main || pending_purge_all) return;
+            try {
+                auto ticket = prepare_purge_all(document_workspace, purge_all_clipboard_identity(),
+                    purge_all_interaction_active(), purge_all_decision_pending());
+                if (!ticket) { report_error(ticket.error()); return; }
+                pending_purge_all = std::move(*ticket);
+                main->purge_all_confirmation.set(true);
+            } catch (const std::exception& error) { report_error(error.what()); }
+            return;
+        }
+#endif
         if (action == Action::quit)
         {
             good(app.quit());
@@ -2027,6 +4992,69 @@ struct State final : std::enable_shared_from_this<State>
             if (main) main->toggle_grid();
             return;
         }
+        if (action == Action::toggle_snap || action == Action::snap_to_grid ||
+            action == Action::snap_to_document_bounds || action == Action::snap_to_layers ||
+            action == Action::snap_to_all || action == Action::snap_to_none)
+        {
+            if (!main) return;
+            const auto operation = action == Action::toggle_snap ? SnapSettingsAction::toggle :
+                action == Action::snap_to_grid ? SnapSettingsAction::grid :
+                action == Action::snap_to_layers ? SnapSettingsAction::layers :
+                action == Action::snap_to_all ? SnapSettingsAction::all :
+                action == Action::snap_to_document_bounds ? SnapSettingsAction::document_bounds : SnapSettingsAction::none;
+            const auto next = update_snap_settings({main->snap_settings.get(), operation,
+                main->grid_visible.get() && main->extras_visible.get()});
+            if (!next) { status(std::string(next.error())); return; }
+            main->snap_settings.set(*next);
+            return;
+        }
+        if (action == Action::view_flip_horizontal)
+        {
+            if (main) main->view_flipped.set(!main->view_flipped.get());
+            return;
+        }
+        if (action == Action::toggle_pixel_aspect_correction)
+        {
+            if (main) main->pixel_aspect_correction.set(!main->pixel_aspect_correction.get());
+            return;
+        }
+        if (action == Action::toggle_extras)
+        {
+            if (main) main->extras_visible.set(!main->extras_visible.get());
+            return;
+        }
+        if (action == Action::toggle_selection_edges)
+        {
+            if (main) {
+                const bool visible = !main->selection_edges_visible.get();
+                if (visible && !main->extras_visible.get()) main->extras_visible.set(true);
+                main->selection_edges_visible.set(visible);
+            }
+            return;
+        }
+        if (action == Action::isolate_layers)
+        {
+            if (!main || placeholder) return;
+            const bool enabled = main->isolated_layer_filter.get();
+            if (!enabled && !iiSharedCanvas::findLayer(current_artwork().document(), current_artwork().selected())) {
+                status("Select a layer before isolating layers");
+                return;
+            }
+            if (!enabled) {
+                main->layer_name_search_active.set(false);
+                main->layer_name_search_query.set(std::string{});
+            }
+            main->isolated_layer_filter.set(!enabled);
+            return;
+        }
+        if (action == Action::find_layers)
+        {
+            if (!main || placeholder) return;
+            main->isolated_layer_filter.set(false);
+            main->layer_name_search_active.set(true);
+            main->layer_name_search_focus.set(main->layer_name_search_focus.get() + 1);
+            return;
+        }
         if(action==Action::activate) { license.sign_in(); return; }
         if(action==Action::open_society) { license.open_society(); return; }
         if(action==Action::restore_license) { license.retry(); return; }
@@ -2035,6 +5063,16 @@ struct State final : std::enable_shared_from_this<State>
         if (action == Action::profile)
         {
             license.open_society();
+            return;
+        }
+        // Releasing app-owned clipboard memory never edits a document and is
+        // safe even while a text field or quick mask owns interaction.
+        if (action == Action::purge_clipboard) {
+            const auto released = purge_clipboard_image(clipboard_image);
+            const bool style_released = copied_layer_style.has_value();
+            copied_layer_style.reset();
+            refresh_layer_menus();
+            status(released || style_released ? "Copied content memory cleared" : "No copied content memory to clear");
             return;
         }
         if (!test && !license.local_edits_allowed())
@@ -2059,10 +5097,133 @@ struct State final : std::enable_shared_from_this<State>
             if (main) main->choose_tool_quick_mask();
             return;
         }
-        if (canvas.quick_mask_active() && action != Action::brush && action != Action::eraser &&
-            action != Action::pan && action != Action::zoom_tool && action != Action::zoom_in &&
-            action != Action::zoom_out && action != Action::fit && action != Action::undo && action != Action::redo &&
-            action != Action::save_tool_settings) { status("Apply or cancel quick mask before editing the document"); return; }
+        if (canvas.quick_mask_active() && !quick_mask_allows_action(action)) {
+            status("Apply or cancel quick mask before editing the document");
+            return;
+        }
+#if CONGREGATION_DESKTOP_SEMANTIC
+        if (action == Action::mask_all_objects) {start_object_masking();return;}
+        if (action==Action::defringe_layer) {
+            if (!main || !defringe_available()) {status("Select one editable bitmap layer before defringing");return;}
+            const auto ticket=semantic_selection_ticket();
+            if (!ticket) {status("Open a document before defringing");return;}
+            if (!main->selection_resize_open.get()) {
+                pending_selection_resize=HistoryPurgeTicket{current_artwork().recovery(),current_artwork().history_generation()};
+                pending_defringe_ticket=ObjectMaskTicket{*ticket,current_artwork().selected()};
+                selection_resize_operation.reset();selection_refinement_operation.reset();
+                main->selection_resize_sheet_title.set("Defringe");
+                main->selection_resize_input_accessibility.set("Defringe width in pixels");
+                main->selection_resize_title.set("Width");main->selection_resize_radius.set("1");
+                main->selection_resize_error.set("");main->selection_resize_open.set(true);
+            }
+            return;
+        }
+        if (action == Action::select_subject || action == Action::select_sky) {
+            start_semantic_selection(action == Action::select_subject ? SemanticSelectionKind::subject : SemanticSelectionKind::sky);
+            return;
+        }
+#endif
+        if (action == Action::expand_selection || action == Action::contract_selection ||
+            action == Action::border_selection || action == Action::smooth_selection) {
+            if (!main) { status("The editor is unavailable"); return; }
+            if (!current_artwork().has_selection()) { status("Make a pixel selection before resizing it"); return; }
+            if (canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() || current_artwork().stroke_active()) {
+                status("Finish the current canvas interaction before resizing the selection"); return;
+            }
+            if (!main->selection_resize_open.get()) {
+                pending_selection_resize=HistoryPurgeTicket{current_artwork().recovery(),current_artwork().history_generation()};
+                selection_resize_operation.reset(); selection_refinement_operation.reset();
+                main->selection_resize_sheet_title.set("Modify Selection");
+                main->selection_resize_input_accessibility.set("Selection distance in pixels");
+                if (action==Action::expand_selection || action==Action::contract_selection)
+                    selection_resize_operation=action==Action::expand_selection ? SelectionResize::Expand : SelectionResize::Contract;
+                else selection_refinement_operation=action==Action::border_selection ? SelectionRefinement::Border : SelectionRefinement::Smooth;
+                main->selection_resize_title.set(action==Action::expand_selection ? "Expand Selection" :
+                    action==Action::contract_selection ? "Contract Selection" :
+                    action==Action::border_selection ? "Border Selection" : "Smooth Selection");
+                main->selection_resize_radius.set("1"); main->selection_resize_error.set("");
+                main->selection_resize_open.set(true);
+            }
+            return;
+        }
+        if (action == Action::feather_selection) {
+            if (!main) { status("The editor is unavailable"); return; }
+            if (!current_artwork().has_selection()) { status("Make a pixel selection before feathering"); return; }
+            if (canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() || current_artwork().stroke_active()) {
+                status("Finish the current canvas interaction before feathering"); return;
+            }
+            if (!main->selection_feather_open.get()) {
+                pending_selection_feather = HistoryPurgeTicket{current_artwork().recovery(), current_artwork().history_generation()};
+                main->selection_feather_radius.set("1"); main->selection_feather_error.set("");
+                main->selection_feather_open.set(true);
+            }
+            return;
+        }
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        if (action == Action::pixel_aspect_catalog_apply) {
+            const auto identity = std::exchange(pending_pixel_ratio_selection, std::nullopt);
+            if (!identity) return;
+            const auto& choices = pixel_ratios.loaded ? pixel_ratios.entries : pixel_ratios.defaults;
+            const auto selected = std::ranges::find(choices, *identity, &PixelRatioEntry::id);
+            if (selected == choices.end()) { status("The pixel ratio is no longer available"); return; }
+            if (canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() || current_artwork().stroke_active()) {
+                status("Finish the current canvas interaction before changing pixel aspect ratio"); return;
+            }
+            result(current_artwork().set_pixel_aspect_ratio({selected->numerator, selected->denominator}), "Pixel aspect ratio changed");
+            return;
+        }
+#endif
+        if (const auto ratio = pixel_aspect_ratio_for_action(action)) {
+            if (canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() || current_artwork().stroke_active()) {
+                status("Finish the current canvas interaction before changing pixel aspect ratio");
+                return;
+            }
+            result(current_artwork().set_pixel_aspect_ratio(*ratio), "Pixel aspect ratio changed");
+            return;
+        }
+        if (const auto layout = layer_layout_command_for_action(action)) {
+            if (canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() || current_artwork().stroke_active()) {
+                status("Finish the current canvas interaction before arranging layers"); return;
+            }
+            result(current_artwork().layout_selected_layers(*layout, static_cast<FrameIndex>(timeline_model->frame())));
+            return;
+        }
+        if (action == Action::group_layers || action == Action::ungroup_layers) {
+            if (canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() || current_artwork().stroke_active()) {
+                status("Finish the current canvas interaction before editing groups"); return;
+            }
+            const auto state = layer_group_menu_state(current_artwork().document(), current_artwork().selected_layers(),
+                                                       selected_group, current_artwork().layer_mask_selected());
+            if (action == Action::group_layers) {
+                if (!state.group) { status("Select compatible layers to group"); return; }
+                const auto identity = next_layer_group_identity(current_artwork().document());
+                const bool grouped = current_artwork().group_selected_layers(identity.id, identity.name);
+                result(grouped, "Layers grouped");
+                if (grouped) set_selected_group(identity.id);
+            } else {
+                if (!state.ungroup) { status("Select a compatible group to ungroup"); return; }
+                const auto id = selected_group;
+                const bool ungrouped = current_artwork().ungroup_layer(id);
+                result(ungrouped, "Layers ungrouped");
+                if (ungrouped) set_selected_group({});
+            }
+            return;
+        }
+        if (action == Action::link_layers || action == Action::select_linked_layers) {
+            if (canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() || current_artwork().stroke_active()) {
+                status("Finish the current canvas interaction before editing layer links"); return;
+            }
+            const auto state = layer_link_menu_state(current_artwork().document(), current_artwork().selected_layers());
+            if (action == Action::select_linked_layers) {
+                if (!state.selectable) { status("Select a linked layer first"); return; }
+                result(current_artwork().select_linked_layers());
+            } else {
+                if (!state.enabled) { status("Select at least two layers to link"); return; }
+                result(current_artwork().set_selected_layers_linked(!state.unlink),
+                       state.unlink ? "Layers unlinked" : "Layers linked");
+            }
+            return;
+        }
         const std::map<Action, const char*> active_tools{{Action::brush, "brush"},
                                                          {Action::eraser, "eraser"},
                                                          {Action::fill, "paint-bucket"},
@@ -2084,11 +5245,43 @@ struct State final : std::enable_shared_from_this<State>
             }
         switch (action)
         {
+#if CONGREGATION_DESKTOP_PRINT
+        case Action::print_one_copy:
+            start_print_one_copy();break;
+#endif
         case Action::save_tool_settings:
             if (const auto saved=save_tool_preferences(); saved)
                 status("Tool settings saved");
             else
                 report_error("Could not save tool settings: " + saved.error());
+            break;
+        case Action::purge_video_cache: {
+            if (!main) { status("The editor is unavailable"); break; }
+            const auto& document = current_artwork();
+            const auto removed = canvas.purge_video_cache(document.document(), document.stroke_active());
+            if (!removed) status("Finish the current canvas interaction before purging the video cache");
+            else if (*removed == 0) status("No video preview cache to purge");
+            else status("Video preview cache purged");
+            break;
+        }
+        case Action::purge_histories:
+            if (!main) { status("The editor is unavailable"); break; }
+            if (canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() || current_artwork().stroke_active()) {
+                status("Finish the current canvas interaction before purging histories");
+                break;
+            }
+            if (!main->purge_histories_confirmation.get()) {
+#if CONGREGATION_DESKTOP_DOCUMENTS
+                auto ticket = prepare_workspace_history_purge(document_workspace);
+                if (!ticket) { report_error(ticket.error()); break; }
+                if (!ticket->any_history) { status("No histories to purge"); break; }
+                pending_workspace_history_purge = std::move(*ticket);
+#else
+                if (!current_artwork().can_undo() && !current_artwork().can_redo()) { status("No histories to purge"); break; }
+                pending_history_purge = HistoryPurgeTicket{current_artwork().recovery(), current_artwork().history_generation()};
+#endif
+                main->purge_histories_confirmation.set(true);
+            }
             break;
         case Action::choose_texture:
         {
@@ -2132,9 +5325,10 @@ struct State final : std::enable_shared_from_this<State>
             present_error();
             break;
         case Action::toggle_layer_visibility:
-            for(const auto& layer:artwork.document().layers)if(layerProperties(layer).id==artwork.selected()) {
-                const auto key=artwork.selected();const bool visible=layerProperties(layer).visible;
-                result(artwork.visible(key,!visible));break;
+            if (current_artwork().selected_layers().size() > 1) { status("Select one layer to change visibility"); break; }
+            for(const auto& layer:current_artwork().document().layers)if(layerProperties(layer).id==current_artwork().selected()) {
+                const auto key=current_artwork().selected();const bool visible=layerProperties(layer).visible;
+                result(current_artwork().visible(key,!visible));break;
             }
             break;
         case Action::open_join:
@@ -2154,7 +5348,7 @@ struct State final : std::enable_shared_from_this<State>
             break;
         case Action::size_minus: main->set_brush_size(std::max(1.,main->brush_size.get()-1));break;
         case Action::size_plus:
-            main->set_brush_size(std::min(1024., main->brush_size.get() + 1));
+            main->set_brush_size(std::min(main->brush_size_limit.get(), main->brush_size.get() + 1));
             break;
         case Action::open_shapes: popup("shape-menu","shape");break;
         case Action::zoom_tool: canvas.tool="zoom";break;
@@ -2202,17 +5396,51 @@ struct State final : std::enable_shared_from_this<State>
             const auto definition = setup->specification();
             if (!definition) { setup->creation_error(definition.error()); break; }
             if (setup_add_canvas) {
-                if (setup_target_document != artwork.recovery()) {
+                if (setup_target_document != current_artwork().recovery()) {
                     setup->creation_error("The active document changed. Reopen Add canvas for the current document.");
                     break;
                 }
-                if (!artwork.add_canvas(*definition)) { setup->creation_error(artwork.error()); break; }
-            } else if (test) {
-                if (!artwork.create(*definition)) { setup->creation_error(artwork.error()); break; }
+                if (!current_artwork().add_canvas(*definition)) { setup->creation_error(current_artwork().error()); break; }
             } else {
+#if CONGREGATION_DESKTOP_DOCUMENTS
+                if (!prepare_empty_document_window() || session.state != CanvasSession::State::idle ||
+                    canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() ||
+                    canvas.quick_mask_active() || current_artwork().stroke_active()) {
+                    setup->creation_error("Finish the current interaction or collaboration first");
+                    break;
+                }
+                if (execute_document_workspace(document_workspace, {}).session.effect.kind != ii::document::EffectKind::none) {
+                    setup->creation_error("Complete the current document decision first");
+                    break;
+                }
+                auto owner = std::make_unique<Artwork>(directory / "recovery");
+                bool created = false;
+                if (test) created = owner->create(*definition);
+                else {
+                    const auto files = society_files();
+                    if (!files) { setup->creation_error(files.error()); break; }
+                    created = owner->create_in_society(*definition, *files);
+                }
+                if (!created) { setup->creation_error(owner->error()); break; }
+                WorkspaceRequest request;
+                request.operation = WorkspaceOperation::adopt;
+                request.id = allocate_document_id();
+                request.adopted_artwork = &owner;
+                request.adopted_dirty = true;
+                auto opened = transition_document(request);
+                if (!opened.error.empty() || opened.session.status != ii::document::Status::ok) {
+                    setup->creation_error(opened.error.empty() ? "Cannot open the new document" : opened.error);
+                    break;
+                }
+#else
+                if (test) {
+                    if (!current_artwork().create(*definition)) { setup->creation_error(current_artwork().error()); break; }
+                } else {
                 const auto files = society_files();
                 if (!files) { setup->creation_error(files.error()); break; }
-                if (!artwork.create_in_society(*definition, *files)) { setup->creation_error(artwork.error()); break; }
+                if (!current_artwork().create_in_society(*definition, *files)) { setup->creation_error(current_artwork().error()); break; }
+                }
+#endif
             }
             placeholder = false;
             startup_pending = false;
@@ -2266,61 +5494,432 @@ struct State final : std::enable_shared_from_this<State>
             canvas.tool = "ellipsebubble";
             break;
         case Action::open:
-            choose(false);
+            choose(FileChoice::open);
+            break;
+        case Action::open_as:
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        {
+            // The menu callback can be executing inside another popup. Post
+            // the next popup after that menu's active rows have been retired.
+            const auto weak = weak_from_this();
+            const auto queued = host->executor().post([weak] {
+                if (auto owner = weak.lock(); owner && !owner->closed) owner->show_open_as_formats();
+            });
+            if (!queued) report_error("Cannot show available document formats");
+            break;
+        }
+#else
+            status("Open As is available on desktop");
+            break;
+#endif
+        case Action::close_document:
+#if CONGREGATION_DESKTOP_DOCUMENTS
+            close_documents(WorkspaceOperation::close);
+#endif
+            break;
+        case Action::close_all_documents:
+#if CONGREGATION_DESKTOP_DOCUMENTS
+            close_documents(WorkspaceOperation::close_all);
+#endif
+            break;
+        case Action::close_other_documents:
+#if CONGREGATION_DESKTOP_DOCUMENTS
+            close_documents(WorkspaceOperation::close_others);
+#endif
             break;
         case Action::save:
-            if (artwork.source().empty())
-                choose(false, true);
+#if CONGREGATION_DESKTOP_DOCUMENTS
+            save_active_document(false);
+#else
+            if (current_artwork().source().empty())
+                choose(FileChoice::save_as);
             else {
                 const auto files = society_files();
                 if (!files) report_error(files.error());
-                else if (!files->destination(artwork.source())) choose(false, true);
-                else result(artwork.has_society_temporary()
-                                ? artwork.save_in_society(artwork.source())
-                                : artwork.save(artwork.source()), "Canvas saved");
+                else if (!files->destination(current_artwork().source())) choose(FileChoice::save_as);
+                else result(current_artwork().has_society_temporary()
+                                ? current_artwork().save_in_society(current_artwork().source())
+                                : current_artwork().save(current_artwork().source()), "Canvas saved");
             }
+#endif
             break;
         case Action::save_as:
-            choose(false, true);
+#if CONGREGATION_DESKTOP_DOCUMENTS
+            save_active_document(true);
+#else
+            choose(FileChoice::save_as);
+#endif
             break;
+        case Action::save_copy_document:
+            if (canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() || current_artwork().stroke_active())
+                status("Finish the current canvas interaction before saving a copy");
+            else
+                choose(FileChoice::save_copy);
+            break;
+        case Action::revert_document:
+        {
+            if (canvas.interaction_active() || canvas.crop_active() || current_artwork().stroke_active()) {
+                status("Finish the current canvas interaction before reverting");
+                break;
+            }
+            const auto before = canvasRegion(current_artwork().document());
+            if (current_artwork().revert_to_saved()) {
+                if (before != canvasRegion(current_artwork().document())) canvas.fit();
+                status("Canvas reverted to its saved state");
+            } else report_error(current_artwork().error());
+            break;
+        }
         case Action::export_document:
-            choose(true);
+            choose(FileChoice::export_image);
             break;
         case Action::undo:
             if (canvas.quick_mask_active()) { if (!canvas.quick_mask_undo()) status("No quick mask undo available"); }
-            else result(artwork.undo());
+            else result(current_artwork().undo());
             break;
         case Action::redo:
             if (canvas.quick_mask_active()) { if (!canvas.quick_mask_redo()) status("No quick mask redo available"); }
-            else result(artwork.redo());
+            else result(current_artwork().redo());
             break;
         case Action::toggle_last_state:
             if (canvas.quick_mask_active()) { if (!canvas.quick_mask_toggle_last_state()) status("No quick mask history state available"); }
-            else result(artwork.toggle_last_state());
+            else result(current_artwork().toggle_last_state());
             break;
         case Action::apply_crop:
             canvas.apply_crop();
             break;
+        case Action::image_reveal_all:
+        {
+            if (canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() || current_artwork().stroke_active()) {
+                status("Finish the current canvas interaction before revealing all content");
+                break;
+            }
+            if (current_artwork().reveal_all()) { canvas.fit(); status("All supported content revealed"); }
+            else report_error(current_artwork().error());
+            break;
+        }
+        case Action::pixel_aspect_custom:
+#if CONGREGATION_DESKTOP_DOCUMENTS
+            request_custom_pixel_ratio();
+#endif
+            break;
+        case Action::pixel_aspect_delete:
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        {
+            const auto weak = weak_from_this();
+            const auto queued = host->executor().post([weak] {
+                if (auto owner = weak.lock(); owner && !owner->closed) owner->show_pixel_ratio_delete_choices();
+            });
+            if (!queued) report_error("Cannot show pixel ratios");
+            break;
+        }
+#else
+            break;
+#endif
+        case Action::pixel_aspect_reset:
+#if CONGREGATION_DESKTOP_DOCUMENTS
+            request_pixel_ratio_reset();
+#endif
+            break;
+        case Action::define_brush_preset:
+#if CONGREGATION_DESKTOP_DOCUMENTS
+            request_brush_definition();
+#else
+            status("Defining a brush preset is available on desktop");
+#endif
+            break;
+        case Action::define_pattern_preset:
+#if CONGREGATION_DESKTOP_DOCUMENTS
+            request_pattern_definition();
+#else
+            status("Defining a pattern preset is available on desktop");
+#endif
+            break;
+        case Action::define_custom_shape_preset:
+#if CONGREGATION_DESKTOP_DOCUMENTS
+            request_custom_shape_definition();
+#else
+            status("Defining a shape preset is available on desktop");
+#endif
+            break;
+        case Action::image_duplicate:
+#if CONGREGATION_DESKTOP_DOCUMENTS
+            request_image_duplicate();
+#else
+            status("Image duplication is available on desktop");
+#endif
+            break;
+        case Action::image_auto_tone:
+        case Action::image_auto_contrast:
+        case Action::image_auto_color:
+        {
+            if (canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() || current_artwork().stroke_active()) {
+                status("Finish the current canvas interaction before automatic adjustment");
+                break;
+            }
+            const auto operation = action == Action::image_auto_tone ? AutoAdjustment::tone :
+                action == Action::image_auto_contrast ? AutoAdjustment::contrast : AutoAdjustment::color;
+            result(current_artwork().auto_adjust(operation, static_cast<FrameIndex>(timeline_model->frame())), "Automatic adjustment applied");
+            break;
+        }
+        case Action::filter_sharpen:
+        case Action::filter_sharpen_more:
+        case Action::filter_sharpen_edges:
+        {
+            if (canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() || current_artwork().stroke_active()) {
+                status("Finish the current canvas interaction before sharpening");
+                break;
+            }
+            const auto operation = action == Action::filter_sharpen ? SharpenFilter::sharpen :
+                action == Action::filter_sharpen_more ? SharpenFilter::more : SharpenFilter::edges;
+            result(current_artwork().sharpen(operation, static_cast<FrameIndex>(timeline_model->frame())), "Sharpening applied");
+            break;
+        }
+        case Action::filter_clouds:
+        case Action::filter_difference_clouds:
+        {
+            if (canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() || current_artwork().stroke_active()) {
+                status("Finish the current canvas interaction before applying a filter");
+                break;
+            }
+            if (!main) { report_error("The current color is unavailable"); break; }
+            const auto current = main->current_color.get();
+            if (!std::isfinite(current.red) || !std::isfinite(current.green) ||
+                !std::isfinite(current.blue) || !std::isfinite(current.alpha)) {
+                report_error("The current color is invalid"); break;
+            }
+            const auto channel = [](double value) {
+                return std::uint32_t(std::lround(std::clamp(value, 0., 1.) * 255));
+            };
+            const auto foreground = (channel(current.alpha) << 24) | (channel(current.red) << 16) |
+                                    (channel(current.green) << 8) | channel(current.blue);
+            const CloudRenderRequest request{
+                action == Action::filter_clouds ? CloudRenderKind::clouds : CloudRenderKind::difference_clouds,
+                foreground, tool_settings->background(), ++cloud_seed_sequence};
+            result(current_artwork().render_clouds(request, static_cast<FrameIndex>(timeline_model->frame())),
+                   "Cloud filter applied");
+            break;
+        }
+        case Action::image_adjust_equalize:
+        {
+            if (canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() ||
+                current_artwork().stroke_active()) {
+                status("Finish the current canvas interaction before Equalize"); break;
+            }
+            const bool selected=bool(current_artwork().selection_mask_handle()) ||
+                                bool(current_artwork().tiled_selection_handle());
+            if (!selected) {
+                result(current_artwork().equalize_image(EqualizeTarget::entire_layer,editing_frame()),
+                       "Equalize applied");
+                break;
+            }
+#if CONGREGATION_DESKTOP_DOCUMENTS
+            if (!main) { report_error("The Equalize choice is unavailable"); break; }
+            if (!main->equalize_selection_open.get()) {
+                const auto ticket=equalize_ticket();
+                if (!ticket) { status("Open an editable document before Equalize"); break; }
+                pending_equalize=*ticket;
+                main->equalize_selection_open.set(true);
+            }
+#else
+            status("Equalize with a selection is unavailable on this platform");
+#endif
+            break;
+        }
+        case Action::filter_average:
+        case Action::filter_blur:
+        case Action::filter_blur_more:
+        case Action::filter_despeckle:
+        case Action::filter_facet:
+        case Action::filter_fragment:
+        case Action::filter_find_edges:
+        case Action::filter_solarize:
+        case Action::filter_ntsc_colors:
+        case Action::remove_black_matte:
+        case Action::remove_white_matte:
+        case Action::image_adjust_invert:
+        case Action::image_adjust_desaturate:
+        {
+            if (canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() || current_artwork().stroke_active()) {
+                status("Finish the current canvas interaction before applying a filter");
+                break;
+            }
+            auto operation = ImmediateRasterFilter::blur;
+            switch (action) {
+            case Action::filter_average: operation = ImmediateRasterFilter::average; break;
+            case Action::filter_blur: operation = ImmediateRasterFilter::blur; break;
+            case Action::filter_blur_more: operation = ImmediateRasterFilter::blur_more; break;
+            case Action::filter_despeckle: operation = ImmediateRasterFilter::despeckle; break;
+            case Action::filter_facet: operation = ImmediateRasterFilter::facet; break;
+            case Action::filter_fragment: operation = ImmediateRasterFilter::fragment; break;
+            case Action::filter_find_edges: operation = ImmediateRasterFilter::find_edges; break;
+            case Action::filter_solarize: operation = ImmediateRasterFilter::solarize; break;
+            case Action::filter_ntsc_colors: operation = ImmediateRasterFilter::ntsc_colors; break;
+            case Action::remove_black_matte: operation = ImmediateRasterFilter::remove_black_matte; break;
+            case Action::remove_white_matte: operation = ImmediateRasterFilter::remove_white_matte; break;
+            case Action::image_adjust_invert: operation = ImmediateRasterFilter::invert; break;
+            case Action::image_adjust_desaturate: operation = ImmediateRasterFilter::desaturate; break;
+            default: break;
+            }
+            result(current_artwork().apply_immediate_filter(operation, editing_frame()),
+                   action == Action::remove_black_matte || action == Action::remove_white_matte ? "Matte removed" :
+                   action == Action::image_adjust_invert || action == Action::image_adjust_desaturate ? "Color adjustment applied" :
+                   "Filter applied");
+            break;
+        }
+        case Action::crop_to_selection:
+        {
+            if (canvas.interaction_active() || canvas.crop_active() || current_artwork().stroke_active()) {
+                status("Finish the current canvas interaction before cropping");
+                break;
+            }
+            const auto dense = current_artwork().selection_mask_handle();
+            const auto tiled = current_artwork().tiled_selection_handle();
+            const auto bounds = selection_crop_bounds({{canvasOrigin(current_artwork().document()), current_artwork().document().extent},
+                                                       dense.get(), tiled.get()});
+            if (!bounds) { report_error(bounds.error()); break; }
+            if (current_artwork().reframe_canvas(*bounds)) {
+                canvas.fit();
+                status("Canvas cropped to selection");
+            } else report_error(current_artwork().error());
+            break;
+        }
+        case Action::transform_fixed_180:
+        case Action::transform_fixed_clockwise:
+        case Action::transform_fixed_counterclockwise:
+        case Action::transform_fixed_horizontal:
+        case Action::transform_fixed_vertical:
+        {
+            if (canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() || current_artwork().stroke_active()) {
+                status("Finish the current canvas interaction before transforming layers");
+                break;
+            }
+            const auto operation = action == Action::transform_fixed_180 ? FixedLayerTransform::rotate_180 :
+                action == Action::transform_fixed_clockwise ? FixedLayerTransform::rotate_clockwise :
+                action == Action::transform_fixed_counterclockwise ? FixedLayerTransform::rotate_counterclockwise :
+                action == Action::transform_fixed_horizontal ? FixedLayerTransform::flip_horizontal : FixedLayerTransform::flip_vertical;
+            result(current_artwork().transform_fixed_layers(operation, static_cast<FrameIndex>(timeline_model->frame())),
+                   "Selected layers transformed");
+            break;
+        }
+        case Action::image_rotate_arbitrary:
+            if (!main) { status("The editor is unavailable"); break; }
+            if (canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() || current_artwork().stroke_active()) {
+                status("Finish the current canvas interaction before changing orientation"); break;
+            }
+            if (!main->arbitrary_rotation_open.get()) {
+                pending_arbitrary_rotation = HistoryPurgeTicket{current_artwork().recovery(), current_artwork().history_generation()};
+                main->arbitrary_rotation_angle.set("0"); main->arbitrary_rotation_error.set("");
+                main->arbitrary_rotation_clockwise.set(true); main->arbitrary_rotation_open.set(true);
+            }
+            break;
+        case Action::image_rotate_180:
+        case Action::image_rotate_clockwise:
+        case Action::image_rotate_counterclockwise:
+        case Action::image_flip_horizontal:
+        case Action::image_flip_vertical:
+        {
+            if (canvas.interaction_active() || canvas.crop_active() || current_artwork().stroke_active()) {
+                status("Finish the current canvas interaction before changing orientation");
+                break;
+            }
+            const auto operation = action == Action::image_rotate_180 ? CanvasOrientation::rotate_180 :
+                action == Action::image_rotate_clockwise ? CanvasOrientation::rotate_clockwise :
+                action == Action::image_rotate_counterclockwise ? CanvasOrientation::rotate_counterclockwise :
+                action == Action::image_flip_horizontal ? CanvasOrientation::flip_horizontal : CanvasOrientation::flip_vertical;
+            if (current_artwork().orient_canvas(operation)) { canvas.fit(); status("Canvas orientation changed"); }
+            else report_error(current_artwork().error());
+            break;
+        }
         case Action::cancel_crop:
             canvas.cancel_crop();
             break;
         case Action::clear_selection:
-            result(artwork.clear_selection());
+            result(current_artwork().clear_selection());
             break;
         case Action::select_all:
             if (canvas.quick_mask_active()) status("Finish Quick Mask before changing the selection");
-            else result(artwork.select_all());
+            else result(current_artwork().select_all());
             break;
+        case Action::select_all_layers:
+            if (canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active())
+                status("Finish the current canvas interaction before selecting layers");
+            else result(current_artwork().select_all_layers());
+            break;
+        case Action::deselect_layers:
+            if (canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() || current_artwork().stroke_active()) {
+                status("Finish the current canvas interaction before deselecting layers");
+                break;
+            }
+            result(current_artwork().deselect_layers());
+            break;
+        case Action::grow_selection:
+        case Action::select_similar:
+        {
+            if (current_artwork().stroke_active()) { status("Finish the current stroke before changing the selection"); break; }
+            const auto dense = current_artwork().selection_mask_handle();
+            const auto tiled = current_artwork().tiled_selection_handle();
+            auto expanded = expand_selection_colors({current_artwork().document(), current_artwork().selected(),
+                static_cast<FrameIndex>(timeline_model->frame()), dense.get(), tiled.get(), canvas.wand_tolerance,
+                canvas.wand_current_layer, canvas.selection_antialias, action == Action::grow_selection});
+            if (!expanded) { report_error(expanded.error()); break; }
+            result(std::visit([&](auto&& value) {
+                using T = std::decay_t<decltype(value)>;
+                if constexpr (std::is_same_v<T, RasterMask>) return current_artwork().apply_selection_mask(std::move(value));
+                else return current_artwork().apply_tiled_selection_mask(std::move(value));
+            }, std::move(*expanded)));
+            break;
+        }
         case Action::reselect:
             if (canvas.quick_mask_active()) status("Finish Quick Mask before changing the selection");
-            else result(artwork.reselect());
+            else result(current_artwork().reselect());
             break;
         case Action::invert_selection:
-            result(artwork.invert_selection());
+            result(current_artwork().invert_selection());
             break;
         case Action::add_layer:
-            result(artwork.add_layer());
+            result(current_artwork().add_layer());
             break;
+        case Action::new_blank_video_layer:
+            if (mobile_storage_pending || current_artwork().recovery().empty() || timeline_model->frame() < 0 ||
+                canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() ||
+                canvas.quick_mask_active() || current_artwork().stroke_active()) {
+                status("Finish the current interaction before creating a video layer"); break;
+            }
+#if CONGREGATION_DESKTOP_DOCUMENTS
+            if (pending_equalize || pending_save_replacement || pending_document_effect) {
+                status("Complete the current document decision first"); break;
+            }
+#endif
+            result(current_artwork().add_blank_video_layer(editing_frame()),
+                   "Blank video layer created");
+            break;
+        case Action::new_video_layer_from_file:
+#if CONGREGATION_DESKTOP_DOCUMENTS
+            request_video_import();
+#else
+            status("Video import is unavailable in this build");
+#endif
+            break;
+        case Action::insert_blank_video_frame:
+        case Action::duplicate_video_frame:
+        case Action::delete_video_frame:
+        {
+            if (mobile_storage_pending || !selected_group.empty() || current_artwork().recovery().empty() ||
+                timeline_model->frame()<0 || canvas.interaction_active() || canvas.crop_active() ||
+                canvas.polygon_active() || canvas.quick_mask_active() || current_artwork().stroke_active()) {
+                status("Select a video layer and finish the current interaction"); break;
+            }
+#if CONGREGATION_DESKTOP_DOCUMENTS
+            if (pending_equalize || pending_save_replacement || pending_document_effect) {
+                status("Complete the current document decision first"); break;
+            }
+#endif
+            const auto operation=action==Action::insert_blank_video_frame ? VideoFrameOperation::insert_blank :
+                action==Action::duplicate_video_frame ? VideoFrameOperation::duplicate : VideoFrameOperation::remove;
+            result(current_artwork().edit_video_frame(operation,editing_frame()),
+                   "Video frame updated");
+            break;
+        }
         case Action::open_new_layer_menu:
         {
             auto mount = view->widgets();
@@ -2330,24 +5929,258 @@ struct State final : std::enable_shared_from_this<State>
             break;
         }
         case Action::duplicate_layer:
-            result(artwork.duplicate_layer());
+            result(current_artwork().duplicate_layer());
             break;
         case Action::delete_layer:
-            result(artwork.remove_layer());
+            result(current_artwork().remove_layer());
             break;
+        case Action::combine_shapes_union:
+        case Action::combine_shapes_subtract:
+        case Action::combine_shapes_intersect:
+        case Action::combine_shapes_xor:
+        {
+            if (!selected_group.empty() || canvas.interaction_active() || canvas.crop_active() ||
+                canvas.polygon_active() || canvas.quick_mask_active() || current_artwork().stroke_active()) {
+                status("Select shape layers and finish the current interaction"); break;
+            }
+            const auto operation=action==Action::combine_shapes_union ? ShapeBooleanOperation::Union :
+                action==Action::combine_shapes_subtract ? ShapeBooleanOperation::Subtract :
+                action==Action::combine_shapes_intersect ? ShapeBooleanOperation::Intersect : ShapeBooleanOperation::ExclusiveOr;
+            result(current_artwork().combine_selected_shapes(operation),"Shapes combined");
+            break;
+        }
+        case Action::copy_layer_style_command:
+        case Action::paste_layer_style_command:
+        case Action::clear_layer_style_command:
+        {
+            const bool idle = !canvas.interaction_active() && !canvas.crop_active() && !canvas.polygon_active() &&
+                              !canvas.quick_mask_active() && !current_artwork().stroke_active();
+            const auto selection = current_artwork().selected_layers();
+            const auto allowed = layer_style_menu_state(current_artwork().document(), selection, !selected_group.empty(),
+                current_artwork().layer_mask_selected(), copied_layer_style.has_value(), idle);
+            if (action == Action::copy_layer_style_command) {
+                if (!allowed.copy) { status("Select one layer and finish the current interaction"); break; }
+                auto copied = current_artwork().copy_layer_style();
+                if (!copied) { report_error(copied.error()); break; }
+                copied_layer_style = std::move(*copied);
+                refresh_layer_menus(); status("Layer style copied");
+            } else if (action == Action::paste_layer_style_command) {
+                if (!allowed.paste || !copied_layer_style) { status("Copy a style and select unlocked layers"); break; }
+                result(current_artwork().paste_layer_style(*copied_layer_style), "Layer style pasted");
+            } else {
+                if (!allowed.clear) { status("Select unlocked layers with effects"); break; }
+                result(current_artwork().clear_layer_style(), "Layer style cleared");
+            }
+            break;
+        }
+        case Action::rasterize_shape:
+            if (canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() || current_artwork().stroke_active())
+                status("Finish the current canvas interaction before rasterizing shapes");
+            else result(current_artwork().rasterize_selected_shapes(), "Shapes rasterized");
+            break;
+        case Action::rasterize_video:
+            if (canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() || current_artwork().stroke_active())
+                status("Finish the current canvas interaction before rasterizing videos");
+            else result(current_artwork().rasterize_selected_videos(static_cast<FrameIndex>(timeline_model->frame())),
+                        "Video frames rasterized");
+            break;
+        case Action::rasterize_vector_mask:
+            if (canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() || current_artwork().stroke_active())
+                status("Finish the current canvas interaction before rasterizing masks");
+            else result(current_artwork().rasterize_selected_vector_masks(), "Vector masks rasterized");
+            break;
+        case Action::flatten_image:
+            if (canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() || current_artwork().stroke_active())
+                status("Finish the current canvas interaction before flattening");
+            else result(current_artwork().flatten_image(), "Image flattened");
+            break;
+        case Action::merge_layers:
+        case Action::merge_visible_layers:
+            if (canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() || current_artwork().stroke_active())
+                status("Finish the current canvas interaction before merging layers");
+            else result(action == Action::merge_layers ? current_artwork().merge_selected_layers() : current_artwork().merge_visible(), "Layers merged");
+            break;
+        case Action::quick_export_jpg:
+        {
+            if (canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() || current_artwork().stroke_active()) {
+                status("Finish the current canvas interaction before exporting");
+                break;
+            }
+            const auto selection = current_artwork().selected_layers();
+            auto targets = quick_export_targets(current_artwork().document(), selection, selected_group);
+            if (!targets) { report_error(targets.error()); break; }
+            const auto frame = static_cast<FrameIndex>(timeline_model->frame());
+            const QuickExportTicket ticket{current_artwork().recovery(), current_artwork().revision(), selection, selected_group, frame};
+            const auto configured = preferences.quick_export;
+            const QuickExportSettings settings{.quality = configured.quality, .matte_argb = configured.matte_argb};
+            auto weak = weak_from_this();
+            auto complete = [weak, ticket, frame, settings,
+                             targets = std::move(*targets)](const std::filesystem::path& directory) {
+                    const auto p = weak.lock();
+                    if (!p || p->closed) return;
+                    const auto current_selection = p->current_artwork().selected_layers();
+                    const bool interacting = p->canvas.interaction_active() || p->canvas.crop_active() ||
+                                             p->canvas.polygon_active() || p->current_artwork().stroke_active();
+                    if (!quick_export_request_is_current(ticket, p->current_artwork().recovery(), p->current_artwork().revision(),
+                                                         current_selection, p->selected_group,
+                                                         static_cast<FrameIndex>(p->timeline_model->frame()), interacting)) {
+                        p->status("The document or layer selection changed while choosing a folder");
+                        return;
+                    }
+                    auto images = quick_export_jpg(p->current_artwork().document(), frame, targets, settings);
+                    if (!images) { p->report_error(images.error()); return; }
+                    const auto published = publish_quick_export(directory, *images);
+                    if (!published.ok()) {
+                        std::string message = published.error;
+                        for (const auto& path : published.written) message += " — already exported: " + path_text(path);
+                        p->report_error(std::move(message));
+                        return;
+                    }
+                    std::string message = "Exported " + std::to_string(published.written.size()) + " layer JPG file(s)";
+                    if (!images->empty()) for (const auto& warning : images->front().warnings) message += " — " + warning;
+                    p->status(std::move(message));
+                };
+            if (!configured.directory.empty()) {
+                complete(configured.directory);
+                break;
+            }
+            ii::gui::FileDialogOptions options;
+            options.mode = ii::gui::FileDialogMode::directory;
+            options.title = "Choose a folder for layer JPG files";
+            if (!current_artwork().source().empty()) options.initial_directory = path_text(current_artwork().source().parent_path());
+            auto chosen = host->choose_file(std::move(options),
+                [weak, complete = std::move(complete)](auto choice) {
+                    const auto p = weak.lock();
+                    if (!p || p->closed) return;
+                    if (!choice) { p->report_error(choice.error().message); return; }
+                    if (choice->canceled || choice->paths.empty()) return;
+                    complete(native_path(choice->paths.front()));
+                });
+            if (!chosen) report_error(chosen.error().message);
+            break;
+        }
+        case Action::copy_layer_css:
+        {
+            if (canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() || current_artwork().stroke_active()) {
+                status("Finish the current canvas interaction before copying CSS");
+                break;
+            }
+            if (current_artwork().selected_layers().size() > 1) { status("Select one layer for this export"); break; }
+            auto css = layer_css_export(current_artwork().document(), current_artwork().selected(),
+                                        static_cast<FrameIndex>(timeline_model->frame()));
+            if (!css) { report_error(css.error()); break; }
+            const auto written = ii::gui::write_clipboard({.text = css->declarations});
+            if (!written) { report_error(written.error().message); break; }
+            (void)purge_clipboard_image(clipboard_image);
+            if (css->losses.empty()) status("Layer CSS copied");
+            else {
+                std::string message = "Layer CSS copied with limitations: ";
+                for (std::size_t i = 0; i < css->losses.size(); ++i) {
+                    if (i) message += ", ";
+                    message += css->losses[i];
+                }
+                status(std::move(message));
+            }
+            break;
+        }
+        case Action::copy_layer_svg:
+        {
+            if (canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() || current_artwork().stroke_active()) {
+                status("Finish the current canvas interaction before copying SVG");
+                break;
+            }
+            if (current_artwork().selected_layers().size() > 1) { status("Select one layer for this export"); break; }
+            auto svg = layer_svg_export(current_artwork().document(), current_artwork().selected(),
+                                        static_cast<FrameIndex>(timeline_model->frame()), current_artwork().active_canvas_region());
+            if (!svg) { report_error(svg.error()); break; }
+            const auto written = ii::gui::write_clipboard({.text = svg->svg});
+            if (!written) { report_error(written.error().message); break; }
+            (void)purge_clipboard_image(clipboard_image);
+            status(svg->rasterized ? "Layer SVG copied with embedded raster content" : "Layer SVG copied");
+            break;
+        }
+        case Action::rename_layer_command:
+            if (canvas.interaction_active() || canvas.crop_active() || current_artwork().stroke_active())
+                status("Finish the current canvas interaction before renaming a layer");
+            else if (current_artwork().selected_layers().size() > 1) status("Select one layer to rename");
+            else if (!view->begin_layer_rename()) status("Select a layer to rename");
+            break;
+        case Action::layer_arrange_front:
+        case Action::layer_arrange_forward:
+        case Action::layer_arrange_backward:
+        case Action::layer_arrange_back:
+        {
+            if (current_artwork().stroke_active()) { status("Finish the current stroke before arranging layers"); break; }
+            const auto direction = action == Action::layer_arrange_front ? LayerArrangement::Front :
+                action == Action::layer_arrange_forward ? LayerArrangement::Forward :
+                action == Action::layer_arrange_backward ? LayerArrangement::Backward : LayerArrangement::Back;
+            const auto revision = current_artwork().revision();
+            const auto selected = current_artwork().selected();
+            const auto plan = LayerArrangementPlanner{}(current_artwork().document(),
+                current_artwork().selected_layers(), direction);
+            if (!plan.ok()) { report_error(plan.error); break; }
+            result(current_artwork().apply_layer_order(plan.order, revision, selected));
+            break;
+        }
         case Action::create_layer_mask:
-            result(artwork.create_layer_mask(static_cast<iiSharedCanvas::FrameIndex>(timeline_model->frame())),
+            result(current_artwork().create_layer_mask(static_cast<iiSharedCanvas::FrameIndex>(timeline_model->frame())),
                    "Layer mask selected for painting");
             break;
+        case Action::layer_mask_reveal_all:
+        case Action::layer_mask_hide_all:
+        case Action::layer_mask_reveal_selection:
+        case Action::layer_mask_hide_selection:
+        {
+            const auto mode = action == Action::layer_mask_reveal_all ? LayerMaskInitialization::reveal_all :
+                action == Action::layer_mask_hide_all ? LayerMaskInitialization::hide_all :
+                action == Action::layer_mask_reveal_selection ? LayerMaskInitialization::reveal_selection :
+                    LayerMaskInitialization::hide_selection;
+            result(current_artwork().create_layer_mask(static_cast<FrameIndex>(timeline_model->frame()), mode),
+                   "Layer mask created");
+            break;
+        }
+        case Action::layer_mask_delete:
+            result(current_artwork().remove_layer_mask(), "Layer mask removed");
+            break;
+        case Action::layer_mask_from_transparency:
+            result(current_artwork().create_mask_from_transparency(), "Layer transparency converted to a mask");
+            break;
+        case Action::layer_mask_apply:
+            result(current_artwork().apply_layer_mask(), "Layer mask applied");
+            break;
+        case Action::layer_mask_disable:
+        case Action::layer_mask_enable:
+            result(current_artwork().set_layer_mask_enabled(action == Action::layer_mask_enable), "Layer mask updated");
+            break;
+        case Action::vector_mask_reveal_all:
+        case Action::vector_mask_hide_all:
+        case Action::vector_mask_delete:
+        case Action::vector_mask_disable:
+        case Action::vector_mask_enable:
+        {
+            if (canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() || current_artwork().stroke_active()) {
+                status("Finish the current canvas interaction before changing a vector mask");
+                break;
+            }
+            if (action == Action::vector_mask_reveal_all || action == Action::vector_mask_hide_all) {
+                const auto mode = action == Action::vector_mask_reveal_all ? VectorMaskInitialization::reveal_all
+                                                                          : VectorMaskInitialization::hide_all;
+                result(current_artwork().create_vector_mask(mode, congregation::uuid()), "Vector mask created");
+            } else if (action == Action::vector_mask_delete)
+                result(current_artwork().remove_vector_mask(), "Vector mask removed");
+            else
+                result(current_artwork().set_vector_mask_enabled(action == Action::vector_mask_enable), "Vector mask updated");
+            break;
+        }
         case Action::create_clipping_mask:
-            result(artwork.set_clipping_mask(true), "Clipping mask applied");
+            result(current_artwork().set_clipping_mask(true), "Clipping mask applied");
             break;
         case Action::toggle_clipping_mask:
-            result(artwork.toggle_clipping_mask(), "Clipping mask updated");
+            result(current_artwork().toggle_clipping_mask(), "Clipping mask updated");
             break;
         case Action::delete_timeline_target:
-            if (artwork.layer_mask_selected()) result(artwork.remove_layer_mask(), "Layer mask removed");
-            else result(artwork.remove_layer());
+            if (current_artwork().layer_mask_selected()) result(current_artwork().remove_layer_mask(), "Layer mask removed");
+            else result(current_artwork().remove_layer());
             break;
         case Action::brush:
             main->option_tab.set(0);
@@ -2402,6 +6235,17 @@ struct State final : std::enable_shared_from_this<State>
         case Action::fit:
             canvas.fit();
             break;
+        case Action::fit_layer:
+        {
+            const auto bounds = selected_layer_content_bounds(current_artwork().document(), current_artwork().selected(),
+                static_cast<FrameIndex>(timeline_model->frame()), current_artwork().active_canvas_region(), 64ULL * 1024 * 1024);
+            if (!bounds.ok() || !bounds.bounds || !canvas.fit_layer(*bounds.bounds))
+                status(bounds.error.empty() ? "Cannot fit the selected layer in the current view" : bounds.error);
+            break;
+        }
+        case Action::fit_artboard:
+            if (!canvas.fit_artboard()) status("Select a layer on an available artboard to fit it on screen");
+            break;
         case Action::image:
         {
             ii::gui::FileDialogOptions options;
@@ -2415,13 +6259,53 @@ struct State final : std::enable_shared_from_this<State>
                 {
                     if (auto p = weak.lock();
                         p && result && !result->canceled && !result->paths.empty())
-                        p->result(p->artwork.import_image(native_path(result->paths[0])));
+                        p->result(p->current_artwork().import_image(native_path(result->paths[0])));
                 }));
+            break;
+        }
+        case Action::cut:
+        {
+            auto prepared = current_artwork().prepare_selected_pixels(editing_frame(), true);
+            if (!prepared) { result(false); break; }
+            const bool has_pixels = prepared->clipboard.width > 0 && prepared->clipboard.height > 0;
+            if (has_pixels) {
+                auto png = encodeBitmap(prepared->clipboard);
+                if (!png.ok()) { report_error(png.result.message); break; }
+                ii::gui::ClipboardContent content{.image_mime = "image/png", .image = std::move(png.bytes)};
+                auto written = ii::gui::write_clipboard(content);
+                if (!written) { report_error(written.error().message); break; }
+                const auto origin = clipboard_relative_origin(prepared->clipboard_origin,
+                                                               current_artwork().active_canvas_region().origin);
+                remember_clipboard_image(std::move(prepared->clipboard), content, origin);
+            }
+            result(current_artwork().commit_selected_pixels(std::move(*prepared)), has_pixels ? "Pixels cut" : "");
+            break;
+        }
+        case Action::clear_pixels:
+        {
+            auto prepared = current_artwork().prepare_selected_pixels(editing_frame(), false);
+            if (!prepared) { result(false); break; }
+            result(current_artwork().commit_selected_pixels(std::move(*prepared)));
             break;
         }
         case Action::copy:
         {
-            auto rendered = renderFrame(artwork.document(), 0);
+            auto copied = current_artwork().copy_selected_pixels(editing_frame());
+            if (!copied) { result(false); break; }
+            auto png = encodeBitmap(copied->pixels);
+            if (!png.ok()) { report_error(png.result.message); break; }
+            ii::gui::ClipboardContent content{.image_mime = "image/png", .image = std::move(png.bytes)};
+            auto written = ii::gui::write_clipboard(content);
+            if (!written) { report_error(written.error().message); break; }
+            const auto origin = clipboard_relative_origin(copied->origin,
+                                                           current_artwork().active_canvas_region().origin);
+            remember_clipboard_image(std::move(copied->pixels), content, origin);
+            status("Selected pixels copied");
+            break;
+        }
+        case Action::copy_merged:
+        {
+            auto rendered = renderFrame(current_artwork().document(), editing_frame());
             if (!rendered.ok())
             {
                 report_error(rendered.message);
@@ -2433,27 +6317,77 @@ struct State final : std::enable_shared_from_this<State>
                 report_error(png.result.message);
                 break;
             }
-            good(ii::gui::write_clipboard(
-                {.image_mime = "image/png", .image = std::move(png.bytes)}));
+            ii::gui::ClipboardContent content{.image_mime = "image/png", .image = std::move(png.bytes)};
+            auto written = ii::gui::write_clipboard(content);
+            if (!written) { report_error(written.error().message); break; }
+            const auto origin = clipboard_relative_origin(canvasOrigin(current_artwork().document()),
+                                                           current_artwork().active_canvas_region().origin);
+            remember_clipboard_image(std::move(rendered.pixels), content, origin);
             status("Canvas copied");
+            break;
+        }
+        case Action::paste_in_place:
+        case Action::paste_into:
+        case Action::paste_outside:
+        {
+            if (canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() ||
+                current_artwork().stroke_active() || session.state != CanvasSession::State::idle) {
+                status("Finish the current interaction before pasting");
+                break;
+            }
+            const auto mode = action == Action::paste_in_place ? PasteSpecialMode::in_place :
+                              action == Action::paste_into ? PasteSpecialMode::into_selection :
+                                                           PasteSpecialMode::outside_selection;
+            if (mode != PasteSpecialMode::in_place && !current_artwork().has_selection()) {
+                status("Select pixels before pasting into or outside a selection");
+                break;
+            }
+            auto content = take(ii::gui::read_clipboard());
+            const auto* retained = cached_clipboard_image(content);
+            if (content.image.empty()) { status("Copy an image before pasting"); break; }
+            ::RasterLayer pixels;
+            if (retained) pixels = *retained;
+            else {
+                auto decoded = decodeBitmap(content.image);
+                if (!decoded.ok()) { report_error(decoded.result.message); break; }
+                pixels = std::move(decoded.asset.pixels);
+            }
+            const auto region = current_artwork().active_canvas_region();
+            Point position{double(region.origin.x), double(region.origin.y)};
+            if (mode == PasteSpecialMode::in_place && retained && clipboard_image.image &&
+                clipboard_image.image->relative_origin) {
+                const auto origin = clipboard_absolute_origin(*clipboard_image.image->relative_origin, region.origin);
+                if (!origin) { status("The copied position exceeds the document coordinate range"); break; }
+                position = {double(origin->x), double(origin->y)};
+            } else if (mode != PasteSpecialMode::in_place) {
+                const auto bounds = current_artwork().selected_pixel_bounds();
+                if (!bounds) { status("Select pixels before pasting into or outside a selection"); break; }
+                position.x = std::floor(double(bounds->origin.x) + (double(bounds->extent.width) - pixels.width) / 2);
+                position.y = std::floor(double(bounds->origin.y) + (double(bounds->extent.height) - pixels.height) / 2);
+            }
+            result(current_artwork().paste_special_pixels(std::move(pixels), "Pasted image", position, mode));
             break;
         }
         case Action::paste:
         {
             auto content = take(ii::gui::read_clipboard());
+            const auto* retained = cached_clipboard_image(content);
             if (!content.image.empty())
             {
-                auto decoded = decodeBitmap(content.image);
-                if (decoded.ok()) {
-                    const auto origin = artwork.active_canvas_origin();
-                    result(artwork.import_pixels(std::move(decoded.asset.pixels), "Pasted image", origin.x,
-                                                 origin.y));
+                if (retained) {
+                    const auto origin = current_artwork().active_canvas_origin();
+                    result(current_artwork().import_pixels(*retained, "Pasted image", origin.x, origin.y));
+                } else {
+                    auto decoded = decodeBitmap(content.image);
+                    if (decoded.ok()) {
+                        const auto origin = current_artwork().active_canvas_origin();
+                        result(current_artwork().import_pixels(std::move(decoded.asset.pixels), "Pasted image", origin.x,
+                                                     origin.y));
+                    } else report_error(decoded.result.message);
                 }
-                else
-                    report_error(decoded.result.message);
             }
             for (const auto& path : content.files)
-                result(artwork.import_image(native_path(path)));
+                result(current_artwork().import_image(native_path(path)));
             break;
         }
         case Action::check_update:
@@ -2470,7 +6404,7 @@ struct State final : std::enable_shared_from_this<State>
             if (session.host(secondary ? secondary->display_name.get() : "Host"))
             {
                 session.set_invitations(true);
-                if (session.initialize(artwork.snapshot()))
+                if (session.initialize(current_artwork().snapshot()))
                     status("Canvas sharing is active on port " + std::to_string(session.port()));
                 else if (session.error.empty())
                     report_error("The canvas could not be shared.");
@@ -2525,6 +6459,7 @@ struct State final : std::enable_shared_from_this<State>
                     }
                 auto address = session.session + "@" + lan + ":" + std::to_string(session.port());
                 good(ii::gui::write_clipboard({.text = address}));
+                (void)purge_clipboard_image(clipboard_image);
                 status("Invitation copied");
             }
             else
@@ -2549,8 +6484,8 @@ struct State final : std::enable_shared_from_this<State>
         }
         if (main)
         {
-            main->title.set(artwork.source().empty() ? (artwork.creation() ? artwork.creation()->name : "Untitled")
-                                                     : path_text(artwork.source().filename()));
+            main->title.set(current_artwork().source().empty() ? (current_artwork().creation() ? current_artwork().creation()->name : "Untitled")
+                                                     : path_text(current_artwork().source().filename()));
             if (main->tool.set(canvas.tool)) canvas.refresh_pointer();
             paint_tools();
             main->zoom.set(
@@ -2601,9 +6536,9 @@ struct State final : std::enable_shared_from_this<State>
             const auto* c=image.rgba.data()+i*4;
             pixels.pixels[i]=(std::uint32_t(c[3])<<24)|(std::uint32_t(c[0])<<16)|(std::uint32_t(c[1])<<8)|c[2];
         }
-        check(artwork.create(image.width,image.height),artwork.error());
-        check(artwork.import_pixels(std::move(pixels), "Base painting", 0, 0), artwork.error());
-        auto document = artwork.document();
+        check(current_artwork().create(image.width,image.height),current_artwork().error());
+        check(current_artwork().import_pixels(std::move(pixels), "Base painting", 0, 0), current_artwork().error());
+        auto document = current_artwork().document();
         const auto image_id = staticLayerSource(document.layers.back())->assetId;
         document.assets.emplace_back(RasterAsset{"reference-empty", makeRasterLayer(1, 1, 0)});
         document.layers.clear();
@@ -2627,8 +6562,8 @@ struct State final : std::enable_shared_from_this<State>
                 std::move(properties), StaticSource{index == 5 ? image_id : "reference-empty"}});
         }
         document.timeline = {{24, 1}, 48};
-        check(artwork.replace(std::move(document)), artwork.error());
-        check(artwork.select("reference-2"), artwork.error());
+        check(current_artwork().replace(std::move(document)), current_artwork().error());
+        check(current_artwork().select("reference-2"), current_artwork().error());
         timeline_model->set_rate(24);
         timeline_model->set_duration(2);
         timeline_model->scrub(1);
@@ -2649,8 +6584,8 @@ struct State final : std::enable_shared_from_this<State>
               "Toolbar-only workspace geometry changed");
         capture(*host, "editor-initial.png");
         iiFileProvider::native::File::create(directory/"layout.json", "{\"canvasX\":"+std::to_string(canvas_bounds.x)+",\"canvasY\":"+std::to_string(canvas_bounds.y)+",\"canvasWidth\":"+std::to_string(canvas_bounds.width)+",\"canvasHeight\":"+std::to_string(canvas_bounds.height)+",\"toolbarHeight\":"+std::to_string(toolbar_bounds.height)+",\"paperX\":"+std::to_string(canvas.viewport().x)+",\"paperY\":"+std::to_string(canvas.viewport().y)+",\"scale\":"+std::to_string(canvas.viewport().scale)+"}\n");
-        const auto revision=artwork.revision();
-        const auto saved = artwork.snapshot();
+        const auto revision=current_artwork().revision();
+        const auto saved = current_artwork().snapshot();
         using K = ii::gui::WidgetInputKind;
         const auto size = bounds("brush-size");
         const double x = size.x + 9 + (size.width - 18) * .7, y = size.y + size.height / 2;
@@ -2689,7 +6624,7 @@ struct State final : std::enable_shared_from_this<State>
         check(timeline_model->frame() == 30 &&
                   take(take(mount.find("timeline-time")).snapshot()).text == "00:01.250",
               "Timeline did not snap time to frame ticks");
-        check(artwork.revision() == revision && artwork.snapshot() == saved,
+        check(current_artwork().revision() == revision && current_artwork().snapshot() == saved,
               "Tool, panel or timeline navigation changed saved document data");
         good(mount.dispatch_input(
             {.kind = K::pointer_down, .x = tick_x, .y = ruler.y + 30, .alt = true, .buttons = 1}));
@@ -2697,10 +6632,10 @@ struct State final : std::enable_shared_from_this<State>
             {.kind = K::pointer_move, .x = tick_x, .y = ruler.y + 6, .alt = true, .buttons = 1}));
         good(mount.dispatch_input(
             {.kind = K::pointer_up, .x = tick_x, .y = ruler.y + 6, .alt = true}));
-        check(artwork.document().timeline.frameRate.numerator == 30 &&
-                  artwork.revision() == revision + 1,
+        check(current_artwork().document().timeline.frameRate.numerator == 30 &&
+                  current_artwork().revision() == revision + 1,
               "Timeline tick rate adjustment did not commit one document edit");
-        check(artwork.undo(), artwork.error());
+        check(current_artwork().undo(), current_artwork().error());
         timeline_model->set_rate(24);
         timeline_model->scrub(1);
         refresh();
@@ -2714,12 +6649,12 @@ struct State final : std::enable_shared_from_this<State>
         good(mount.dispatch_input({.kind = K::text, .text = "Verified layer"}));
         good(take(mount.find("commit-layer-name")).activate());
         const auto renamed =
-            std::ranges::find_if(artwork.document().layers, [](const auto& layer)
+            std::ranges::find_if(current_artwork().document().layers, [](const auto& layer)
                                  { return layerProperties(layer).id == "reference-2"; });
-        check(renamed != artwork.document().layers.end() &&
+        check(renamed != current_artwork().document().layers.end() &&
                   layerProperties(*renamed).name == "Verified layer",
               "Timeline rename did not commit to the document");
-        check(artwork.undo(), artwork.error());
+        check(current_artwork().undo(), current_artwork().error());
         const auto layer_bounds = bounds("layers");
         good(mount.dispatch_input({.kind = K::pointer_down,
                                    .x = layer_bounds.x + 100,
@@ -2731,12 +6666,12 @@ struct State final : std::enable_shared_from_this<State>
                                    .buttons = 1}));
         good(mount.dispatch_input(
             {.kind = K::pointer_up, .x = layer_bounds.x + 100, .y = layer_bounds.y + 4 * 22 + 11}));
-        check(layerProperties(artwork.document().layers[5]).id == "reference-2",
+        check(layerProperties(current_artwork().document().layers[5]).id == "reference-2",
               "Timeline layer drag did not preserve the displayed compositing order");
-        check(artwork.undo(), artwork.error());
+        check(current_artwork().undo(), current_artwork().error());
         capture(*host, "editor.png");
         const auto before_play = timeline_model->frame();
-        const auto play_revision = artwork.revision();
+        const auto play_revision = current_artwork().revision();
         good(host->window_action(ii::gui::WindowAction::raise));
         good(take(mount.find("timeline-play")).activate());
         verify_reference_playback(before_play, play_revision,
@@ -2745,7 +6680,7 @@ struct State final : std::enable_shared_from_this<State>
     void verify_reference_playback(int before_play, std::uint64_t revision,
                                    ii::runtime::Clock::time_point limit)
     {
-        check(artwork.revision() == revision, "Playback changed the saved document revision");
+        check(current_artwork().revision() == revision, "Playback changed the saved document revision");
         if (timeline_model->frame() != before_play)
         {
             timeline_model->playing(false);
@@ -2791,15 +6726,15 @@ struct State final : std::enable_shared_from_this<State>
     void self_test()
     {
         check(test && main, "Isolated self-test state missing");
-        const auto license_revision = artwork.revision();
+        const auto license_revision = current_artwork().revision();
         main->licensed.set(false);
         main->needs_license.set(true);
-        view->refresh_document(artwork.document(), artwork.selected());
+        view->refresh_document(current_artwork().document(), current_artwork().selected());
         capture_evidence(*host, "unlicensed");
         main->licensed.set(true);
         main->needs_license.set(false);
-        view->refresh_document(artwork.document(), artwork.selected());
-        check(artwork.revision() == license_revision, "License screen changed the document");
+        view->refresh_document(current_artwork().document(), current_artwork().selected());
+        check(current_artwork().revision() == license_revision, "License screen changed the document");
 #if defined(__APPLE__) && TARGET_OS_IOS
         check(iisacc::updates::native::platform_key() == "ios-arm64", "Wrong iPad update platform");
 #endif
@@ -2817,9 +6752,9 @@ struct State final : std::enable_shared_from_this<State>
                                                       ? ii::gui::GraphicsApi::vulkan
                                                       : primary_api),
               "Requested renderer was not used");
-        const auto original = artwork.snapshot();
-        result(artwork.open(directory/"missing-ui-test.iisc"));
-        check(take(take(mount.find("status-notice")).snapshot()).opened&&artwork.snapshot()==original,"Rejected file open must report an error without altering the canvas");
+        const auto original = current_artwork().snapshot();
+        result(current_artwork().open(directory/"missing-ui-test.iisc"));
+        check(take(take(mount.find("status-notice")).snapshot()).opened&&current_artwork().snapshot()==original,"Rejected file open must report an error without altering the canvas");
         act(Action::close_notice);
         auto weak = weak_from_this();
         after_setup = [weak, original]
@@ -2833,7 +6768,7 @@ struct State final : std::enable_shared_from_this<State>
                 p->setup->custom_size();
                 p->setup->set_background("Black");
                 p->act(Action::cancel_canvas);
-                check(take(child->snapshot()).closed && p->artwork.snapshot() == original,
+                check(take(child->snapshot()).closed && p->current_artwork().snapshot() == original,
                       "Cancel changed the existing document");
                 p->after_setup = [weak, original] {
                     if (auto next = weak.lock()) next->self_test_editor(original);
@@ -2856,18 +6791,18 @@ struct State final : std::enable_shared_from_this<State>
         setup->set_new_width("0");
         check(!take(take(setup_view->widgets().find("create-canvas")).snapshot()).enabled,"Invalid canvas size did not disable Create");
         act(Action::create_canvas);
-        check(artwork.snapshot() == original && !take(setup_host->snapshot()).closed,
+        check(current_artwork().snapshot() == original && !take(setup_host->snapshot()).closed,
               "Rejected canvas setup changed the document");
         setup->set_new_width("128");
         setup->set_new_height("96");
         check(take(take(setup_view->widgets().find("create-canvas")).snapshot()).enabled,"Valid canvas size did not enable Create");
         act(Action::create_canvas);
-        check(artwork.document().extent == CanvasExtent{128, 96} &&
+        check(current_artwork().document().extent == CanvasExtent{128, 96} &&
                   take(setup_host->snapshot()).closed,
               "Native canvas setup failed");
-        check(artwork.creation() && artwork.creation()->background == "White" &&
-                  artwork.document().layers.size() == 2, "New canvas did not apply its default background");
-        const auto initial_layers = artwork.document().layers.size();
+        check(current_artwork().creation() && current_artwork().creation()->background == "White" &&
+                  current_artwork().document().layers.size() == 2, "New canvas did not apply its default background");
+        const auto initial_layers = current_artwork().document().layers.size();
         good(take(mount.find("brush-color")).activate());
         check(take(take(mount.find("color-popup")).snapshot()).opened,
               "Native color picker did not open");
@@ -2877,7 +6812,7 @@ struct State final : std::enable_shared_from_this<State>
         good(take(mount.find("brush-popup")).close_popup());
         main->set_brush_size(12);
         good(color->set_color({.1, .2, 1, 1}));
-        const auto revision = artwork.revision();
+        const auto revision = current_artwork().revision();
         auto bounds = take(take(mount.find("canvas")).snapshot()).bounds;
         auto point = [&](double x, double y, ii::gui::WidgetInputKind kind)
         {
@@ -2922,7 +6857,7 @@ struct State final : std::enable_shared_from_this<State>
               "Upward drag did not decrease only the brush hardness");
         adjust_brush(0, 25);
         check(main->hardness.get() == .5 && main->brush_size.get() == 12 &&
-                  !canvas.interaction_active() && artwork.revision() == revision,
+                  !canvas.interaction_active() && current_artwork().revision() == revision,
               "Downward drag did not restore brush hardness without a canvas edit");
         main->set_parameter(ToolParameter::hardness, original_hardness);
         std::cout << "NATIVE_BRUSH_POINTER_OK size_px=12,36,12 hardness_pct=50,25,50" << std::endl;
@@ -2946,28 +6881,28 @@ struct State final : std::enable_shared_from_this<State>
                   << " status_revision_delta=" << status_after.revision - status_before.revision
                   << " status_pending=" << status_after.pending
                   << " status_dispatching=" << status_after.dispatching << std::endl;
-        check(artwork.revision() == revision + 1,
+        check(current_artwork().revision() == revision + 1,
               "Native pen stroke did not produce one durable edit");
-        auto pixels = renderFrame(artwork.document(), 0).pixels.pixels;
+        auto pixels = renderFrame(current_artwork().document(), 0).pixels.pixels;
         check(std::ranges::any_of(pixels, [](auto p) { return p != 0xffffffffU; }),
               "Native canvas did not paint over its white background");
-        const auto stroke_pixels=renderFrame(artwork.document(),0).pixels;
+        const auto stroke_pixels=renderFrame(current_artwork().document(),0).pixels;
         check(stroke_pixels.pixels[12*stroke_pixels.width+12] != 0xffffffffU,"Surface coordinates were not mapped to the canvas stroke origin");
         check(stroke_pixels.pixels[21*stroke_pixels.width+30] != 0xffffffffU,"Repeated pen input did not paint along the stroke");
-        auto canceled = artwork.snapshot();
-        auto canceled_revision = artwork.revision();
+        auto canceled = current_artwork().snapshot();
+        auto canceled_revision = current_artwork().revision();
         good(mount.dispatch_input(point(60, 35, ii::gui::WidgetInputKind::pointer_down)));
         good(mount.dispatch_input({.kind = ii::gui::WidgetInputKind::focus_lost}));
-        check(artwork.snapshot() == canceled && artwork.revision() == canceled_revision,
+        check(current_artwork().snapshot() == canceled && current_artwork().revision() == canceled_revision,
               "Native focus cancellation persisted preview pixels");
         popup("text-popup","text");
         good(take(mount.find("text-value")).focus());
         act(Action::undo);
-        check(artwork.snapshot() == canceled, "Text editing menu action undid the canvas");
+        check(current_artwork().snapshot() == canceled, "Text editing menu action undid the canvas");
         good(take(mount.find("text-popup")).close_popup());
         good(take(mount.find("brush")).focus());
-        auto saved = artwork.snapshot();
-        const auto before_pan = artwork.revision();
+        auto saved = current_artwork().snapshot();
+        const auto before_pan = current_artwork().revision();
         good(take(mount.find("pan")).activate());
         auto down = point(20, 20, ii::gui::WidgetInputKind::pointer_down);
         good(mount.dispatch_input(down));
@@ -2978,7 +6913,7 @@ struct State final : std::enable_shared_from_this<State>
         down.kind = ii::gui::WidgetInputKind::pointer_up;
         good(mount.dispatch_input(down));
         act(Action::zoom_in);
-        check(artwork.revision() == before_pan && artwork.snapshot() == saved,
+        check(current_artwork().revision() == before_pan && current_artwork().snapshot() == saved,
               "Navigation changed saved artwork");
         const auto before_gesture = canvas.viewport().scale;
         good(mount.dispatch_input({.kind = ii::gui::WidgetInputKind::key_down,
@@ -2994,24 +6929,24 @@ struct State final : std::enable_shared_from_this<State>
         good(mount.dispatch_input(gesture));
         good(mount.dispatch_input(
             {.kind = ii::gui::WidgetInputKind::key_up, .key = ii::gui::WidgetKey::space}));
-        check(canvas.viewport().scale != before_gesture && artwork.snapshot() == saved,
+        check(canvas.viewport().scale != before_gesture && current_artwork().snapshot() == saved,
               "Temporary zoom changed saved artwork or did not zoom");
         good(mount.dispatch_input({.kind = ii::gui::WidgetInputKind::key_down,
                                    .key = ii::gui::WidgetKey::character,
                                    .text = "z",
                                    .meta = true}));
-        check(renderFrame(artwork.document(), 0).pixels.pixels != pixels,
+        check(renderFrame(current_artwork().document(), 0).pixels.pixels != pixels,
               "Native Undo action failed");
         good(mount.dispatch_input({.kind = ii::gui::WidgetInputKind::key_down,
                                    .key = ii::gui::WidgetKey::character,
                                    .shift = true,
                                    .text = "z",
                                    .meta = true}));
-        check(renderFrame(artwork.document(), 0).pixels.pixels == pixels,
+        check(renderFrame(current_artwork().document(), 0).pixels.pixels == pixels,
               "Native Redo action failed");
         act(Action::add_layer);
-        check(artwork.document().layers.size() == initial_layers + 1, "Layer action failed");
-        result(artwork.rename(artwork.selected(), "검증 레이어"));
+        check(current_artwork().document().layers.size() == initial_layers + 1, "Layer action failed");
+        result(current_artwork().rename(current_artwork().selected(), "검증 레이어"));
         check(!layer_source->rows()->empty() && layer_source->rows()->front().label == "검증 레이어",
               "Reactive layer list did not update");
         auto placed = encodeBitmap(makeRasterLayer(2, 2, 0xff22cc66));
@@ -3022,26 +6957,26 @@ struct State final : std::enable_shared_from_this<State>
         auto drop = point(90, 70, ii::gui::WidgetInputKind::drop);
         drop.content = std::move(dropped);
         good(mount.dispatch_input(drop));
-        check(layerProperties(artwork.document().layers.back()).name == "Dropped image",
+        check(layerProperties(current_artwork().document().layers.back()).name == "Dropped image",
               "Native image drop was not placed");
         main->text_value.set("한글\nNative");
         act(Action::text);
         good(take(mount.find("text-popup")).close_popup());
         good(mount.dispatch_input(point(8, 65, ii::gui::WidgetInputKind::pointer_down)));
-        check(layerProperties(artwork.document().layers.back()).name.starts_with("Text: 한글"),
+        check(layerProperties(current_artwork().document().layers.back()).name.starts_with("Text: 한글"),
               "Native multiline text was not placed");
-        const auto picked_revision = artwork.revision();
+        const auto picked_revision = current_artwork().revision();
         canvas.tool = "eyedropper";
         good(mount.dispatch_input(point(90, 70, ii::gui::WidgetInputKind::pointer_down)));
-        check(artwork.revision() == picked_revision && canvas.tool == "brush",
+        check(current_artwork().revision() == picked_revision && canvas.tool == "brush",
               "Color sampling modified the saved document");
-        check(artwork.shape("ellipse", {20, 20}, {70, 60}, 0xffee4400, 2, false), artwork.error());
-        check(artwork.save(directory / "native.iisc"), artwork.error());
-        check(artwork.export_image(directory / "native.png", "png"), artwork.error());
-        check(artwork.export_image(directory / "native.psd", "psd"), artwork.error());
-        auto expected = renderFrame(artwork.document(), 0).pixels.pixels;
-        check(artwork.open(directory / "native.iisc"), artwork.error());
-        check(renderFrame(artwork.document(), 0).pixels.pixels == expected,
+        check(current_artwork().shape("ellipse", {20, 20}, {70, 60}, 0xffee4400, 2, false), current_artwork().error());
+        check(current_artwork().save(directory / "native.iisc"), current_artwork().error());
+        check(current_artwork().export_image(directory / "native.png", "png"), current_artwork().error());
+        check(current_artwork().export_image(directory / "native.psd", "psd"), current_artwork().error());
+        auto expected = renderFrame(current_artwork().document(), 0).pixels.pixels;
+        check(current_artwork().open(directory / "native.iisc"), current_artwork().error());
+        check(renderFrame(current_artwork().document(), 0).pixels.pixels == expected,
               "Save/reopen changed final pixels");
         refresh();
         auto weak = weak_from_this();
@@ -3055,7 +6990,7 @@ struct State final : std::enable_shared_from_this<State>
     void self_test_finish()
     {
         check(bool(preferences_host) && secondary, "Secondary native window did not open");
-        const auto preferences_revision = artwork.revision();
+        const auto preferences_revision = current_artwork().revision();
         secondary->set_name("Native Artist 한글");
         secondary->set_flow(.7);
         secondary->set_stabilizer(.2);
@@ -3063,7 +6998,7 @@ struct State final : std::enable_shared_from_this<State>
         check(avatar && avatar->rgba()[3] == 0 &&
                   preferences.profile_name == "Native Artist 한글" && canvas.settings.flow == .7,
               "Native profile or brush preferences failed");
-        check(artwork.revision() == preferences_revision, "Preferences changed saved artwork");
+        check(current_artwork().revision() == preferences_revision, "Preferences changed saved artwork");
         ++self_test_preference_round;
         if (self_test_preference_round < 6)
         {
@@ -3203,9 +7138,23 @@ ii::core::Result<void> ii::runtime::configure_application(Application& app)
                                  },
                                  .resized = [weak](ii::gui::Size size) { if(auto p=weak.lock();p&&p->view) { if(auto root=p->view->widgets().find("root"))good(root->set_extent(size)); p->update_global_menu_size(size); p->present_error(true); } },
                                  .close_requested =
-                                     []
+                                     [weak]
                                  {
+#if CONGREGATION_DESKTOP_DOCUMENTS
+                                     if (auto p = weak.lock()) {
+                                         try { return p->request_window_close(); }
+                                         catch (const std::exception& error) {
+                                             p->document_close_guard.pending = false;
+                                             try { p->report_error(error.what()); } catch (...) {}
+                                         } catch (...) {
+                                             p->document_close_guard.pending = false;
+                                         }
+                                     }
+                                     // A failing close callback must never authorize destruction.
+                                     return false;
+#else
                                      return true;
+#endif
                                  },
                                  .closed =
                                      [weak]
@@ -3213,11 +7162,14 @@ ii::core::Result<void> ii::runtime::configure_application(Application& app)
                                      if (auto p = weak.lock())
                                      {
                                          p->closed = true;
+#if CONGREGATION_DESKTOP_PRINT
+                                         if (p->print_stop) p->print_stop->store(true,std::memory_order_relaxed);
+#endif
                                          p->selected_content->set_resolver({});
                                          p->selected_content->publish({});
                                          p->agent_worker.request_stop();
-                                         p->artwork.close_temporary();
-                                         p->artwork.cancel();
+                                         p->current_artwork().close_temporary();
+                                         p->current_artwork().cancel();
                                          p->session.stop();
                                          p->discovery.stop();
                                          p->updater.cancelUpdate();
@@ -3229,11 +7181,20 @@ ii::core::Result<void> ii::runtime::configure_application(Application& app)
                                  {
                                      if (auto p = weak.lock(); p && !p->test && !paths.empty())
                                      {
-                                         const bool opened = p->artwork.open(native_path(paths.front()));
+#if CONGREGATION_DESKTOP_DOCUMENTS
+                                         // OS file-open events use the same owner-preserving
+                                         // path as the File menu, including multiple files.
+                                         try {
+                                             for (const auto& path : paths)
+                                                 p->open_document_path(std::filesystem::absolute(native_path(path)));
+                                         } catch (const std::exception& error) { p->report_error(error.what()); }
+#else
+                                         const bool opened = p->current_artwork().open(native_path(paths.front()));
                                          p->result(opened);
                                          if (opened) { p->placeholder = false; p->startup_pending = false; }
                                          p->canvas.fit();
                                          p->update_document_info();
+#endif
                                      }
                                  }}));
     auto cleanup =

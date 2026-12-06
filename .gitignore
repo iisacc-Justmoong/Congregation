@@ -133,6 +133,51 @@ resources/
 # These small Figma-authored illustrations are packaged inputs, not runtime cache.
 !/resources/
 /resources/*
+# Shipped local inference models and their provenance are product resources.
+!/resources/models/
+/resources/models/*
+!/resources/models/semantic-selection/
+/resources/models/semantic-selection/*
+!/resources/models/semantic-selection/models.json
+!/resources/models/semantic-selection/subject.param
+!/resources/models/semantic-selection/subject.bin
+!/resources/models/semantic-selection/sky.param
+!/resources/models/semantic-selection/sky.bin
+!/resources/models/semantic-selection/U2NET-LICENSE.txt
+!/resources/models/semantic-selection/SKY-LICENSE.txt
+!/resources/models/semantic-selection/NCNN-LICENSE.txt
+!/resources/models/semantic-selection/NOTICE.txt
+!/resources/models/instance-segmentation/
+/resources/models/instance-segmentation/*
+!/resources/models/instance-segmentation/model.json
+!/resources/models/instance-segmentation/model.param
+!/resources/models/instance-segmentation/model.bin
+!/resources/models/instance-segmentation/provenance.json
+!/resources/models/instance-segmentation/YOLACT-LICENSE.txt
+!/resources/models/instance-segmentation/NCNN-LICENSE.txt
+!/resources/models/instance-segmentation/NOTICE.txt
+# This compact public-domain photo is a headless instance-mask test fixture.
+!/resources/fixtures/
+/resources/fixtures/*
+!/resources/fixtures/instance-objects/
+/resources/fixtures/instance-objects/*
+!/resources/fixtures/instance-objects/two-cats-384.rgb
+!/resources/fixtures/instance-objects/provenance.json
 !/resources/figma/
 /resources/figma/*
 !/resources/figma/brush-study-*.png
+# Desktop print configuration, profiles and dependency notices are product
+# inputs; test-only Win32 declarations live under tests/fakes/.
+!/resources/print-one-copy.json
+!/resources/color/
+/resources/color/*
+!/resources/color/print-srgb.icc
+!/resources/color/print-srgb-v4-test.icc
+!/resources/licenses/
+/resources/licenses/*
+!/resources/licenses/iiColorManager-MIT.txt
+!/resources/licenses/iiTextServices-Apache-2.0.txt
+!/resources/licenses/ICU-Unicode-3.0.txt
+!/resources/licenses/iiDocumentSession-Apache-2.0.txt
+!/resources/licenses/iiPrint-Apache-2.0.txt
+!/resources/licenses/LittleCMS2-MIT.txt

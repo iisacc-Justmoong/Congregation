@@ -101,6 +101,175 @@ ApplicationWindow(title: "Congregation", windowChrome: .custom, width: Metric.wi
                 },
             },
         },
+        Sheet(id: "duplicate-dialog", title: "Duplicate Image", open: vm.duplicate_dialog_open,
+              presentation: .desktop, preferredWidth: Metric.size320, preferredHeight: Metric.size200,
+              contentPadding: Metric.space16, scrollContent: false, motionEnabled: false,
+              onCanceled: vm.cancel_image_duplicate, accessibilityName: "Duplicate Image") {
+            VStack(spacing: Metric.space12, alignment: .stretch) {
+                HStack(spacing: Metric.space8, alignment: .center) {
+                    Label(text: "Name") {},
+                    InputField(id: "duplicate-name", text: vm.duplicate_name, onEdited: vm.set_duplicate_name,
+                               width: Metric.size200, accessibilityName: "Duplicate name") {},
+                },
+                HStack(spacing: Metric.space8, alignment: .center) {
+                    ToggleSwitch(id: "duplicate-merged", checked: vm.duplicate_merged,
+                                 onToggled: vm.set_duplicate_merged, accessibilityName: "Duplicate merged layers only") {},
+                    Label(text: "Duplicate merged layers only") {},
+                },
+                Label(id: "duplicate-error", text: vm.duplicate_error, style: .caption) {},
+                HStack(spacing: Metric.space8, alignment: .center) {
+                    Spacer() {},
+                    PushButton(id: "duplicate-cancel", text: "Cancel", onClick: vm.cancel_image_duplicate) {},
+                    PushButton(id: "duplicate-confirm", text: "Duplicate", onClick: vm.confirm_image_duplicate) {},
+                },
+            },
+        },
+        Sheet(id: "brush-preset-sheet", title: "Brush Name", open: vm.brush_preset_open,
+              presentation: .desktop, preferredWidth: Metric.size320, preferredHeight: Metric.size200,
+              contentPadding: Metric.space16, scrollContent: false, motionEnabled: false,
+              onCanceled: vm.cancel_brush_preset, accessibilityName: "Brush Name") {
+            VStack(spacing: Metric.space12, alignment: .stretch) {
+                HStack(spacing: Metric.space8, alignment: .center) {
+                    Label(text: "Name") {},
+                    InputField(id: "brush-preset-name", text: vm.brush_preset_name,
+                               onEdited: vm.set_brush_preset_name, width: Metric.size200,
+                               accessibilityName: "Brush preset name") {},
+                },
+                Label(id: "brush-preset-error", text: vm.brush_preset_error, style: .caption) {},
+                HStack(spacing: Metric.space8, alignment: .center) {
+                    Spacer() {},
+                    PushButton(id: "brush-preset-cancel", text: "Cancel", onClick: vm.cancel_brush_preset) {},
+                    PushButton(id: "brush-preset-confirm", text: "Save", onClick: vm.confirm_brush_preset) {},
+                },
+            },
+        },
+        Sheet(id: "pattern-preset-sheet", title: "Pattern Name", open: vm.pattern_preset_open,
+              presentation: .desktop, preferredWidth: Metric.size320, preferredHeight: Metric.size200,
+              contentPadding: Metric.space16, scrollContent: false, motionEnabled: false,
+              onCanceled: vm.cancel_pattern_preset, accessibilityName: "Pattern Name") {
+            VStack(spacing: Metric.space12, alignment: .stretch) {
+                HStack(spacing: Metric.space8, alignment: .center) {
+                    Label(text: "Name") {},
+                    InputField(id: "pattern-preset-name", text: vm.pattern_preset_name,
+                               onEdited: vm.set_pattern_preset_name, width: Metric.size200,
+                               accessibilityName: "Pattern preset name") {},
+                },
+                Label(id: "pattern-preset-error", text: vm.pattern_preset_error, style: .caption) {},
+                HStack(spacing: Metric.space8, alignment: .center) {
+                    Spacer() {},
+                    PushButton(id: "pattern-preset-cancel", text: "Cancel", onClick: vm.cancel_pattern_preset) {},
+                    PushButton(id: "pattern-preset-confirm", text: "Save", onClick: vm.confirm_pattern_preset) {},
+                },
+            },
+        },
+        Sheet(id: "shape-preset-sheet", title: "Shape Name", open: vm.shape_preset_open,
+              presentation: .desktop, preferredWidth: Metric.size320, preferredHeight: Metric.size200,
+              contentPadding: Metric.space16, scrollContent: false, motionEnabled: false,
+              onCanceled: vm.cancel_shape_preset, accessibilityName: "Shape Name") {
+            VStack(spacing: Metric.space12, alignment: .stretch) {
+                HStack(spacing: Metric.space8, alignment: .center) {
+                    Label(text: "Name") {},
+                    InputField(id: "shape-preset-name", text: vm.shape_preset_name,
+                               onEdited: vm.set_shape_preset_name, width: Metric.size200,
+                               accessibilityName: "Shape preset name") {},
+                },
+                Label(id: "shape-preset-error", text: vm.shape_preset_error, style: .caption) {},
+                HStack(spacing: Metric.space8, alignment: .center) {
+                    Spacer() {},
+                    PushButton(id: "shape-preset-cancel", text: "Cancel", onClick: vm.cancel_shape_preset) {},
+                    PushButton(id: "shape-preset-confirm", text: "Save", onClick: vm.confirm_shape_preset) {},
+                },
+            },
+        },
+        Sheet(id: "pixel-ratio-custom-sheet", title: "Custom Pixel Aspect Ratio", open: vm.pixel_ratio_custom_open,
+              presentation: .desktop, preferredWidth: Metric.size320, preferredHeight: Metric.size200,
+              contentPadding: Metric.space16, scrollContent: false, motionEnabled: false,
+              onCanceled: vm.cancel_pixel_ratio, accessibilityName: "Custom Pixel Aspect Ratio") {
+            VStack(spacing: Metric.space12, alignment: .stretch) {
+                HStack(spacing: Metric.space8, alignment: .center) {
+                    Label(text: "Name") {},
+                    InputField(id: "pixel-ratio-name", text: vm.pixel_ratio_name, onEdited: vm.set_pixel_ratio_name,
+                               width: Metric.size200, accessibilityName: "Pixel aspect ratio name") {},
+                },
+                HStack(spacing: Metric.space8, alignment: .center) {
+                    Label(text: "Factor") {},
+                    InputField(id: "pixel-ratio-factor", text: vm.pixel_ratio_factor, onEdited: vm.set_pixel_ratio_factor,
+                               width: Metric.size200, accessibilityName: "Pixel aspect ratio factor") {},
+                },
+                Label(id: "pixel-ratio-error", text: vm.pixel_ratio_error, style: .caption) {},
+                HStack(spacing: Metric.space8, alignment: .center) {
+                    Spacer() {},
+                    PushButton(id: "pixel-ratio-cancel", text: "Cancel", onClick: vm.cancel_pixel_ratio) {},
+                    PushButton(id: "pixel-ratio-confirm", text: "Save", onClick: vm.confirm_pixel_ratio) {},
+                },
+            },
+        },
+        Sheet(id: "arbitrary-rotation-sheet", title: "Rotate Canvas", open: vm.arbitrary_rotation_open,
+              presentation: .desktop, preferredWidth: Metric.size320, preferredHeight: Metric.size200,
+              contentPadding: Metric.space16, scrollContent: false, motionEnabled: false,
+              onCanceled: vm.cancel_rotation, accessibilityName: "Rotate Canvas") {
+            VStack(spacing: Metric.space12, alignment: .stretch) {
+                HStack(spacing: Metric.space8, alignment: .center) {
+                    Label(text: "Angle") {},
+                    InputField(id: "rotation-angle", text: vm.arbitrary_rotation_angle,
+                               onEdited: vm.set_arbitrary_rotation_angle, width: Metric.size148,
+                               accessibilityName: "Rotation angle in degrees") {},
+                    Label(text: "°") {},
+                },
+                HStack(spacing: Metric.space12, alignment: .center) {
+                    RadioButton(id: "rotation-clockwise", text: "Clockwise", group: "rotation-direction",
+                                checked: vm.arbitrary_rotation_clockwise, onToggled: vm.choose_rotation_clockwise) {},
+                    RadioButton(id: "rotation-counterclockwise", text: "Counterclockwise", group: "rotation-direction",
+                                checked: !vm.arbitrary_rotation_clockwise, onToggled: vm.choose_rotation_counterclockwise) {},
+                },
+                Label(id: "rotation-error", text: vm.arbitrary_rotation_error, style: .caption) {},
+                HStack(spacing: Metric.space8, alignment: .center) {
+                    Spacer() {},
+                    PushButton(id: "rotation-cancel", text: "Cancel", onClick: vm.cancel_rotation) {},
+                    PushButton(id: "rotation-confirm", text: "Rotate", onClick: vm.confirm_rotation) {},
+                },
+            },
+        },
+        Sheet(id: "selection-feather-sheet", title: "Feather Selection", open: vm.selection_feather_open,
+              presentation: .desktop, preferredWidth: Metric.size320, preferredHeight: Metric.size160,
+              contentPadding: Metric.space16, scrollContent: false, motionEnabled: false,
+              onCanceled: vm.cancel_feather, accessibilityName: "Feather Selection") {
+            VStack(spacing: Metric.space12, alignment: .stretch) {
+                HStack(spacing: Metric.space8, alignment: .center) {
+                    Label(text: "Radius") {},
+                    InputField(id: "selection-feather-radius", text: vm.selection_feather_radius,
+                               onEdited: vm.set_selection_feather_radius, width: Metric.size148,
+                               accessibilityName: "Feather radius in pixels") {},
+                    Label(text: "px") {},
+                },
+                Label(id: "selection-feather-error", text: vm.selection_feather_error, style: .caption) {},
+                HStack(spacing: Metric.space8, alignment: .center) {
+                    Spacer() {},
+                    PushButton(id: "selection-feather-cancel", text: "Cancel", onClick: vm.cancel_feather) {},
+                    PushButton(id: "selection-feather-confirm", text: "OK", onClick: vm.confirm_feather) {},
+                },
+            },
+        },
+        Sheet(id: "selection-resize-sheet", title: vm.selection_resize_sheet_title, open: vm.selection_resize_open,
+              presentation: .desktop, preferredWidth: Metric.size320, preferredHeight: Metric.size200,
+              contentPadding: Metric.space16, scrollContent: false, motionEnabled: false,
+              onCanceled: vm.cancel_selection_resize, accessibilityName: vm.selection_resize_sheet_title) {
+            VStack(spacing: Metric.space12, alignment: .stretch) {
+                Label(text: vm.selection_resize_title) {},
+                HStack(spacing: Metric.space8, alignment: .center) {
+                    Label(text: "Pixels") {},
+                    InputField(id: "selection-resize-radius", text: vm.selection_resize_radius,
+                               onEdited: vm.set_selection_resize_radius, width: Metric.size148,
+                               accessibilityName: vm.selection_resize_input_accessibility) {},
+                },
+                Label(id: "selection-resize-error", text: vm.selection_resize_error, style: .caption) {},
+                HStack(spacing: Metric.space8, alignment: .center) {
+                    Spacer() {},
+                    PushButton(id: "selection-resize-cancel", text: "Cancel", onClick: vm.cancel_selection_resize) {},
+                    PushButton(id: "selection-resize-confirm", text: "OK", onClick: vm.confirm_selection_resize) {},
+                },
+            },
+        },
         VStack(id: "workspace-screen", spacing: Metric.space0, alignment: .stretch, flex: 1) {
             VStack(id: "toolbar", visible: vm.chrome_visible, spacing: Metric.space0, height: Metric.toolbarHeight) {
                 HStack(height: Metric.toolbarHeight - Metric.stroke1, spacing: Metric.space0, alignment: .stretch) {
@@ -260,7 +429,41 @@ ApplicationWindow(title: "Congregation", windowChrome: .custom, width: Metric.wi
                 },
             },
         },
-        Menu(id: "global-application-menu-popup", itemWidth: Metric.size240, showIconSlot: false,
+        Alert(id: "close-document-confirmation", open: vm.close_document_confirmation,
+              title: "Save changes?", message: vm.close_document_message,
+              buttonCount: 3, primaryText: "Save", secondaryText: "Don't Save", tertiaryText: "Cancel",
+              secondaryDestructive: true, dismissOnBackground: false, closeOnEscape: false, motionEnabled: false,
+              button1Method: vm.save_document_before_close, button2Method: vm.discard_document_before_close,
+              button3Method: vm.cancel_document_close) {},
+        Alert(id: "replace-document-confirmation", open: vm.replace_document_confirmation,
+              title: "Replace file?", message: vm.replace_document_message,
+              buttonCount: 2, primaryText: "Replace", secondaryText: "Cancel",
+              dismissOnBackground: false, closeOnEscape: false, motionEnabled: false,
+              button1Method: vm.confirm_document_replace, button2Method: vm.cancel_document_replace) {},
+        Alert(id: "equalize-selection-confirmation", open: vm.equalize_selection_open,
+              title: "Equalize", message: "Use the selected area as the reference for this adjustment.",
+              buttonCount: 3, primaryText: "Selected Area", secondaryText: "Entire Image", tertiaryText: "Cancel",
+              dismissOnBackground: false, closeOnEscape: false, motionEnabled: false,
+              button1Method: vm.equalize_selected_area, button2Method: vm.equalize_entire_layer,
+              button3Method: vm.cancel_equalize) {},
+        Alert(id: "pixel-ratio-reset-confirmation", open: vm.pixel_ratio_reset_open,
+              title: "Reset Pixel Aspect Ratios?",
+              message: "Append keeps custom ratios. Replace removes them and restores the defaults.",
+              buttonCount: 3, primaryText: "Append", secondaryText: "Replace", tertiaryText: "Cancel",
+              secondaryDestructive: true, dismissOnBackground: false, closeOnEscape: false, motionEnabled: false,
+              button1Method: vm.append_pixel_ratios, button2Method: vm.replace_pixel_ratios,
+              button3Method: vm.cancel_pixel_ratio_reset) {},
+        Alert(id: "purge-histories-confirmation", open: vm.purge_histories_confirmation,
+              title: "Purge Undo and Histories?", message: "Undo and redo histories for all open documents will be permanently removed.",
+              buttonCount: 2, primaryText: "Purge", secondaryText: "Cancel", motionEnabled: false,
+              button1Method: vm.confirm_history_purge, button2Method: vm.cancel_history_purge,
+              onDismissed: vm.cancel_history_purge) {},
+        Alert(id: "purge-all-confirmation", open: vm.purge_all_confirmation,
+              title: "Purge All?", message: "Undo and redo histories for all open documents will be permanently removed. Copied image and video preview caches will also be cleared.",
+              buttonCount: 2, primaryText: "Purge", secondaryText: "Cancel", motionEnabled: false,
+              button1Method: vm.confirm_all_purge, button2Method: vm.cancel_all_purge,
+              onDismissed: vm.cancel_all_purge) {},
+        Menu(id: "global-application-menu-popup", itemWidth: Metric.size240, showIconSlot: vm.global_menu_checked_rows,
              onOpened: vm.global_menu_opened, onClosed: vm.global_menu_closed) {
             for (item in vm.global_menu_active_rows, key: item.id, id: "global-menu-rows") {
                 if (item.separator) {
@@ -298,6 +501,24 @@ ApplicationWindow(title: "Congregation", windowChrome: .custom, width: Metric.wi
                              keyVisible: item.has_shortcut, showChevron: false, hasChildItems: false, keepOpen: item.keep_open, onClick: item.activate) {}
                 }
             }
+        },
+        ContextMenu(id: "open-as-format-menu", itemWidth: Metric.size240, showIconSlot: false,
+                    onOpened: vm.open_as_menu_content.opened, onClosed: vm.open_as_menu_content.closed) {
+          if (vm.open_as_menu_content.active) {
+            for (item in vm.open_as_formats, key: item.id, id: "open-as-format-choices") {
+                MenuItem(id: "open-as-format-choice", label: item.label, keyVisible: false,
+                         showChevron: false, onClick: item.activate) {}
+            }
+          }
+        },
+        ContextMenu(id: "pixel-ratio-delete-menu", itemWidth: Metric.size240, showIconSlot: false,
+                    onOpened: vm.pixel_ratio_delete_content.opened, onClosed: vm.pixel_ratio_delete_content.closed) {
+          if (vm.pixel_ratio_delete_content.active) {
+            for (item in vm.pixel_ratio_delete_choices, key: item.id, id: "pixel-ratio-delete-choices") {
+                MenuItem(id: "pixel-ratio-delete-choice", label: item.label, keyVisible: false,
+                         showChevron: false, onClick: item.activate) {}
+            }
+          }
         },
         ContextMenu(id: "shape-menu", itemWidth: Metric.size180,
                     onOpened: vm.shape_menu_content.opened, onClosed: vm.shape_menu_content.closed) {

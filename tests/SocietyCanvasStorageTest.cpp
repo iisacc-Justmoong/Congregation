@@ -59,6 +59,13 @@ int main() try {
     const auto discovered=SocietyFiles::discover();
     check(discovered && discovered->root()==storage->root(),"selected Society storage was not discovered");
     check(storage->root()==fs::canonical(files),"wrong Society Files root");
+    check(!storage->destination(files/"Art/image.png"),"ordinary Save accepted an image path");
+    check(bool(storage->destination(files/"Art/image.png",SocietyDestination::copy)) &&
+          bool(storage->destination(files/"Art/image.PSD",SocietyDestination::copy)) &&
+          !storage->destination(files/"Art/image.unknown",SocietyDestination::copy) &&
+          !storage->destination(fixture.path()/"outside.png",SocietyDestination::copy) &&
+          !storage->destination(files/"../escape.png",SocietyDestination::copy),
+          "copy destination did not enforce format and Society containment");
     check(!storage->destination(fixture.path()/"outside.iisc"),"save escaped Society Files");
     check(!storage->destination(files/"../escape.iisc"),"save accepted parent traversal");
 #ifndef _WIN32

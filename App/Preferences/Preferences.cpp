@@ -2,7 +2,9 @@
 #include "Shared/Data.h"
 #include "Collaboration/NearbyDiscovery.h"
 #include <iiFileProvider>
+#include <charconv>
 #include <cstdlib>
+#include <optional>
 #include <sstream>
 #ifdef __APPLE__
 #include <CoreFoundation/CoreFoundation.h>
@@ -40,6 +42,17 @@ bool as_bool(std::string s, bool fallback)
     if (s == "false" || s == "0")
         return false;
     return fallback;
+}
+
+// Parse a whole decimal value without locale, truncation, or implicit sign
+// conversion. Invalid stored input is represented as absence, leaving the
+// caller's explicit SDK defaults intact.
+template<class T> std::optional<T> decimal(std::string_view value)
+{
+    T result{};
+    const auto parsed = std::from_chars(value.data(), value.data() + value.size(), result);
+    if (parsed.ec != std::errc{} || parsed.ptr != value.data() + value.size()) return std::nullopt;
+    return result;
 }
 } // namespace
 fs::path application_data()
@@ -171,6 +184,22 @@ Preferences::Preferences(fs::path settings, fs::path storage)
                           ? as_bool(values_.at("General/discoverNearbyCongregationUsers"), true)
                           : true;
     if(auto value=values_.find("Profile/invitationsAllowed");value!=values_.end()) invitations_allowed=as_bool(value->second,false);
+    if (const auto value = values_.find("Export/quickJpegQuality"); value != values_.end()) {
+        const auto parsed = decimal<int>(value->second);
+        if (parsed && *parsed >= -1 && *parsed <= 100) quick_export.quality = *parsed;
+    }
+    if (const auto value = values_.find("Export/quickJpegMatte"); value != values_.end()) {
+        const auto parsed = decimal<std::uint32_t>(value->second);
+        if (parsed && (*parsed >> 24) == 255) quick_export.matte_argb = *parsed;
+    }
+    if (const auto value = values_.find("Export/quickJpegDirectory"); value != values_.end()) {
+        try {
+            const auto path = fs::u8path(value->second);
+            if (path.is_absolute()) quick_export.directory = path;
+        } catch (const std::exception&) {
+            // Malformed platform encodings are treated as an absent setting.
+        }
+    }
     const auto removed = values_.erase("General/recentCanvasUrl");
     if(auto name=values_.find("Profile/name");name!=values_.end())profile_name=congregation::profile_name(name->second);
     if (!storage_.empty())

@@ -20,6 +20,7 @@ class CanvasPointerDrawing final
     struct Tip final {
         double diameter, roundness, angle;
         BrushTipShape shape;
+        double horizontal_scale = 1;
         friend bool operator==(const Tip&, const Tip&) = default;
     };
 
@@ -32,7 +33,8 @@ class CanvasPointerDrawing final
     std::optional<ii::gui::ImageRun> brush(Tip tip, ii::gui::WidgetPoint point, ii::gui::Size viewport)
     {
         if (!std::isfinite(tip.diameter) || tip.diameter <= 0 ||
-            !std::isfinite(tip.roundness) || !std::isfinite(tip.angle))
+            !std::isfinite(tip.roundness) || !std::isfinite(tip.angle) ||
+            !std::isfinite(tip.horizontal_scale) || tip.horizontal_scale <= 0)
             return std::nullopt;
         if (tip != tip_key_) {
             tip_image_ = outline(tip);
@@ -119,8 +121,8 @@ class CanvasPointerDrawing final
         const auto stroke = [&](ii::gui::WidgetColor color, double width) {
             return shape + " stroke='" + rgb(color) + "' stroke-width='" + number(width) + "'/>";
         };
-        return rasterize(2 * (half_width + Metric::stroke2), 2 * (half_height + Metric::stroke2),
-                         "<g transform='rotate(" + number(tip.angle * 180 / std::numbers::pi) +
+        return rasterize(2 * tip.horizontal_scale * (half_width + Metric::stroke2), 2 * (half_height + Metric::stroke2),
+                         "<g transform='scale(" + number(tip.horizontal_scale) + " 1) rotate(" + number(tip.angle * 180 / std::numbers::pi) +
                          ")' fill='none' stroke-linejoin='round'>" +
                          stroke(Color::canvas, Metric::stroke2 + Metric::stroke1) +
                          stroke(Color::textBase, Metric::stroke1) + "</g>");

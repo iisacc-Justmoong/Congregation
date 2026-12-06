@@ -53,6 +53,50 @@ void custom_titlebar() {
         };
         view.backend_0.perform=[&](auto action){invoked=action;};
     },&scope);}));
+    scope->backend_0.needs_license.set(false);
+    scope->backend_0.arbitrary_rotation_open.set(true);
+    (void)take(tree->drawing_snapshot({1999,1080}));
+    require(take(widget(tree,"/arbitrary-rotation-sheet").snapshot()).opened,
+            "Arbitrary rotation sheet did not open");
+    good(widget(tree,"/rotation-counterclockwise").activate());
+    require(!scope->backend_0.arbitrary_rotation_clockwise.get(), "Rotation direction did not update");
+    scope->backend_0.set_arbitrary_rotation_angle("30.5");
+    const auto rotation_field=widget(tree,"/rotation-angle");
+    const auto rotation_snapshot=take(rotation_field.snapshot());
+    require(take(rotation_field.text_content({0,rotation_snapshot.text_length})).text=="30.5",
+            "Rotation angle was not bound");
+    good(widget(tree,"/rotation-confirm").activate());
+    require(invoked==congregation::ui::Action::confirm_arbitrary_rotation, "Rotation confirmation did not reach the owner");
+    scope->backend_0.arbitrary_rotation_open.set(false);
+    (void)take(tree->drawing_snapshot({1999,1080}));
+    scope->backend_0.selection_feather_open.set(true);
+    (void)take(tree->drawing_snapshot({1999,1080}));
+    require(take(widget(tree,"/selection-feather-sheet").snapshot()).opened,
+            "Selection feather sheet did not open");
+    scope->backend_0.set_selection_feather_radius("3.5");
+    const auto feather_field=widget(tree,"/selection-feather-radius");
+    const auto feather_snapshot=take(feather_field.snapshot());
+    require(take(feather_field.text_content({0,feather_snapshot.text_length})).text=="3.5",
+            "Selection feather radius was not bound");
+    good(widget(tree,"/selection-feather-confirm").activate());
+    require(invoked==congregation::ui::Action::confirm_selection_feather,
+            "Selection feather confirmation did not reach the owner");
+    scope->backend_0.selection_feather_open.set(false);
+    (void)take(tree->drawing_snapshot({1999,1080}));
+    scope->backend_0.selection_resize_title.set("Expand Selection");
+    scope->backend_0.selection_resize_open.set(true);
+    (void)take(tree->drawing_snapshot({1999,1080}));
+    require(take(widget(tree,"/selection-resize-sheet").snapshot()).opened,
+            "Selection resize sheet did not open");
+    scope->backend_0.set_selection_resize_radius("4");
+    const auto size_field=widget(tree,"/selection-resize-radius");
+    const auto size_snapshot=take(size_field.snapshot());
+    require(take(size_field.text_content({0,size_snapshot.text_length})).text=="4",
+            "Selection resize radius was not bound");
+    good(widget(tree,"/selection-resize-confirm").activate());
+    require(invoked==congregation::ui::Action::confirm_selection_resize,
+            "Selection resize confirmation did not reach the owner");
+    scope->backend_0.selection_resize_open.set(false);
     (void)take(tree->drawing_snapshot({1999,1080}));
     const auto bar=take(widget(tree,"/application-titlebar").snapshot()).bounds;
     const auto controls=take(widget(tree,"/native-window-controls-space").snapshot()).bounds;
@@ -148,7 +192,8 @@ void custom_titlebar() {
             {.id="deep",.title="Deep submenu",.children={{.id="deep-leaf",.title="Deep leaf"}}}
         }},
         {.id="second",.title="Second submenu",.children={{.id="second-leaf",.title="Second leaf"}}},
-        {.id="keep",.title="Keep open",.triggered=[&]{++keep_open_clicks;}}
+        {.id="keep",.title="Keep open",.triggered=[&]{++keep_open_clicks;}},
+        {.id="checked-root",.title="Checked root",.checked=true,.triggered=[] {}}
     }}});
     scope->backend_0.global_menu_heads.get()[0]->children[2]->keep_open=true;
     (void)take(tree->drawing_snapshot({1999,1080}));
@@ -163,6 +208,20 @@ void custom_titlebar() {
         return std::ranges::find_if(nodes,[&](const auto& node){return node.text==label&&node.visible;})!=nodes.end();
     };
     auto current=take(tree->snapshots());
+    const auto checked_root=std::ranges::find_if(current,[](const auto& node){return node.text=="Checked root"&&node.visible;});
+    require(checked_root!=current.end(),"The checked direct menu item was not visible");
+    const auto root_bounds=checked_root->visual_bounds;
+    const auto root_frame=take(tree->drawing_snapshot({1999,1080}));
+    const auto is_root_check=[&](const auto& run) {
+        return run.image && run.bounds.width>0 && run.bounds.height>0 &&
+               run.bounds.x>=root_bounds.x && run.bounds.y>=root_bounds.y &&
+               run.bounds.x+run.bounds.width<=root_bounds.x+root_bounds.width &&
+               run.bounds.y+run.bounds.height<=root_bounds.y+root_bounds.height;
+    };
+    require(std::ranges::any_of(root_frame.images,is_root_check) ||
+            std::ranges::any_of(root_frame.overlays,[&](const auto& layer) {
+                return std::ranges::any_of(layer.images,is_root_check);
+            }),"A checked direct menu command did not draw its LVUI checkmark");
     auto first=std::ranges::find_if(current,[](const auto& node){return node.text=="First submenu"&&node.visible;});
     require(first!=current.end(),"The first submenu item was not visible");
     const auto retired_first_item=take(tree->find(first->id));
@@ -379,6 +438,20 @@ int main() {
         },&scope);
     }));
     (void)take(tree->drawing_snapshot({800,600}));
+    auto purge_confirmation = widget(tree, "/purge-histories-confirmation");
+    scope->backend_0.purge_histories_confirmation.set(true);
+    (void)take(tree->drawing_snapshot({800,600}));
+    require(take(purge_confirmation.snapshot()).opened, "History purge did not request confirmation");
+    good(take(purge_confirmation.popup_content("purge-histories-confirmation.action-1")).activate());
+    require(invoked == congregation::ui::Action::cancel_purge_histories,
+            "History purge cancel did not reach its owner");
+    scope->backend_0.purge_histories_confirmation.set(false);
+    scope->backend_0.purge_histories_confirmation.set(true);
+    (void)take(tree->drawing_snapshot({800,600}));
+    good(take(purge_confirmation.popup_content("purge-histories-confirmation.action-0")).activate());
+    require(invoked == congregation::ui::Action::confirm_purge_histories,
+            "History purge confirmation did not reach its owner");
+    scope->backend_0.purge_histories_confirmation.set(false);
     scope->backend_0.needs_license.set(true);
     const auto gated=take(tree->drawing_snapshot({800,600}));
     const auto workspace=widget(tree,"/workspace-screen");

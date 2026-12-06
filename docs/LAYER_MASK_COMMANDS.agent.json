@@ -1,0 +1,219 @@
+{
+  "format": "iisacc.agent-document",
+  "schema_version": 1,
+  "document_id": "urn:iisacc:document:2aed6fbb0559d9b3611cb36c99823096017475fd7f12774d8ce3f04d3bc24f9d",
+  "project": {
+    "id": "urn:iisacc:project:Product%2FCongregation",
+    "name": "Congregation",
+    "root": "Product/Congregation",
+    "kind": "application"
+  },
+  "source": {
+    "path": "docs/LAYER_MASK_COMMANDS.md",
+    "sha256": "dd87f303c9aa690869fb2a78b692d599c75bdd7dafd4cf49c88f709dba4dd446",
+    "bytes": 5119,
+    "line_count": 42,
+    "encoding": "utf-8",
+    "language": "ko"
+  },
+  "document": {
+    "title": "레이어 마스크 명령",
+    "role": "guide",
+    "authority": "markdown_source"
+  },
+  "blocks": [
+    {
+      "id": "b000001",
+      "kind": "heading",
+      "start_line": 1,
+      "end_line": 1,
+      "raw": "# 레이어 마스크 명령\n",
+      "level": 1,
+      "title": "레이어 마스크 명령"
+    },
+    {
+      "id": "b000002",
+      "kind": "blank",
+      "start_line": 2,
+      "end_line": 2,
+      "raw": "\n"
+    },
+    {
+      "id": "b000003",
+      "kind": "heading",
+      "start_line": 3,
+      "end_line": 3,
+      "raw": "## 동작 계약\n",
+      "level": 2,
+      "title": "동작 계약"
+    },
+    {
+      "id": "b000004",
+      "kind": "blank",
+      "start_line": 4,
+      "end_line": 4,
+      "raw": "\n"
+    },
+    {
+      "id": "b000005",
+      "kind": "paragraph",
+      "start_line": 5,
+      "end_line": 8,
+      "raw": "상태: 구현 및 헤드리스 자동 검사 완료. `Layer > Layer Mask`에서 Reveal All과 Hide All은\n현재 픽셀 선택과 관계없이 전체 레이어를 각각 드러내거나 가리는 마스크를\n만든다. Reveal Selection과 Hide Selection은 현재 캔버스 선택의 피복값과\n그 반대값으로 마스크를 만든다. 선택이 없으면 선택 기반 명령은 거부한다.\n"
+    },
+    {
+      "id": "b000006",
+      "kind": "blank",
+      "start_line": 9,
+      "end_line": 9,
+      "raw": "\n"
+    },
+    {
+      "id": "b000007",
+      "kind": "paragraph",
+      "start_line": 10,
+      "end_line": 14,
+      "raw": "선택과 현재 프레임의 레이어 변환을 문서 좌표에서 레이어 좌표로 변환해\n회색조 마스크를 만든다. 마스크의 바깥 영역도 명령의 드러냄 또는 숨김\n의도에 맞게 유지한다. 이미 마스크가 있으면 메뉴의 생성 명령은 거부하고\n기존 마스크를 보존한다. 기존 타임라인 버튼은 선택이 있으면 그 선택을,\n없으면 전체 표시를 사용하며 기존 마스크가 있을 때는 편집 대상으로 선택한다.\n"
+    },
+    {
+      "id": "b000008",
+      "kind": "blank",
+      "start_line": 15,
+      "end_line": 15,
+      "raw": "\n"
+    },
+    {
+      "id": "b000009",
+      "kind": "paragraph",
+      "start_line": 16,
+      "end_line": 21,
+      "raw": "Delete는 마스크만 제거하고 다른 레이어가 공유하는 마스크 자산은 보존한다.\nEnable과 Disable은 마스크 픽셀을 보존하면서 렌더링 참여만 바꾼다. 변경은\n각각 실행 취소할 수 있고 재실행할 수 있으며, 이미 요청한 상태인 명령은\n이력과 리비전을 바꾸지 않는다. Quick Mask나 페인트 획 진행 중에는 문서\n마스크를 변경하지 않는다. Apply는 지원되는 래스터 마스크를 적용하고\nFrom Transparency는 픽셀 알파를 새 마스크로 옮긴다.\n"
+    },
+    {
+      "id": "b000010",
+      "kind": "blank",
+      "start_line": 22,
+      "end_line": 22,
+      "raw": "\n"
+    },
+    {
+      "id": "b000011",
+      "kind": "paragraph",
+      "start_line": 23,
+      "end_line": 25,
+      "raw": "C++ 편집 경계, 독립 에이전트 CLI, Python과 MCP는 같은 초기화 방식과\n활성화 명령을 사용한다. 독립 에이전트는 명시적으로 저장하기 전 원본을\n수정하지 않는다.\n"
+    },
+    {
+      "id": "b000012",
+      "kind": "blank",
+      "start_line": 26,
+      "end_line": 26,
+      "raw": "\n"
+    },
+    {
+      "id": "b000013",
+      "kind": "paragraph",
+      "start_line": 27,
+      "end_line": 28,
+      "raw": "참고: [Adobe Photoshop 레이어 마스크 추가](https://helpx.adobe.com/photoshop/desktop/create-masks/layer-masks/add-layer-masks.html),\n[마스크 활성화](https://helpx.adobe.com/in/photoshop/desktop/create-masks/layer-masks/disable-or-enable-layer-masks.html)\n"
+    },
+    {
+      "id": "b000014",
+      "kind": "blank",
+      "start_line": 29,
+      "end_line": 29,
+      "raw": "\n"
+    },
+    {
+      "id": "b000015",
+      "kind": "paragraph",
+      "start_line": 30,
+      "end_line": 30,
+      "raw": "래스터 및 벡터 마스크 메뉴 명령은 텍스트 편집 포커스와 Quick Mask가 활성화된 동안 문서 마스크를 변경하지 않는다.\n"
+    },
+    {
+      "id": "b000016",
+      "kind": "blank",
+      "start_line": 31,
+      "end_line": 31,
+      "raw": "\n"
+    },
+    {
+      "id": "b000017",
+      "kind": "paragraph",
+      "start_line": 32,
+      "end_line": 32,
+      "raw": "`Apply`의 동작 계약: 선택된 픽셀 레이어의 마스크 피복을 원본 알파에 반영하고 마스크 참조를 제거한다. 다른 레이어와 공유한 픽셀·마스크 자산은 보존하며 전체 변경은 하나의 실행 취소 단위로 처리한다. 마스크 좌표 변환·채널·농도·반전·페더·바깥 피복과 애니메이션, 잠금, 데이터 예산은 결과의 정확성을 확인한 뒤 지원한다. 지원하지 않는 경우 원본과 이력을 바꾸지 않고 거부한다. 현재 단일 정적 비트맵의 활성·페더 0 래스터 마스크를 지원하며 복잡한 효과, 아트보드 또는 동작 키프레임 등은 변경 없이 거부한다. [Adobe 마스크 적용](https://helpx.adobe.com/uk/photoshop/desktop/create-masks/layer-masks/apply-or-delete-layer-masks.html).\n"
+    },
+    {
+      "id": "b000018",
+      "kind": "blank",
+      "start_line": 33,
+      "end_line": 33,
+      "raw": "\n"
+    },
+    {
+      "id": "b000019",
+      "kind": "paragraph",
+      "start_line": 34,
+      "end_line": 34,
+      "raw": "`From Transparency`의 동작 계약: 선택 레이어의 기존 알파를 편집 가능한 마스크 피복으로 옮기고 픽셀 색상은 유지하면서 알파를 불투명으로 만들어 보이는 합성을 보존한다. 공유 자산과 현재 선택을 보존하며 하나의 실행 취소 단위로 기록한다. 기존 마스크, 잠금, 애니메이션과 자원 예산은 명시적으로 처리해야 한다. 현재 단일 정적 비트맵을 지원하며 기존 마스크나 잠금, 활성 필터·효과, 애니메이션 비트맵은 원본을 유지하고 거부한다. [Adobe Photoshop CS6 마스크 참조](https://help.adobe.com/archive/en/photoshop/cs6/photoshop_reference.pdf#page=184).\n"
+    },
+    {
+      "id": "b000020",
+      "kind": "blank",
+      "start_line": 35,
+      "end_line": 35,
+      "raw": "\n"
+    },
+    {
+      "id": "b000021",
+      "kind": "paragraph",
+      "start_line": 36,
+      "end_line": 36,
+      "raw": "Apply는 마스크의 밝기·알파 채널, 좌표 변환, 연결 여부, 바깥 피복, 반전과 농도를 원본 픽셀 중심에서 계산한다. 복사 대상 식별자는 작업 세션과 리비전으로 구분해 독립 세션과 Undo 후 재적용의 충돌을 피한다. C++ 편집 경계와 CLI·Python·MCP `apply_layer_mask`는 동일한 작업을 호출한다. 페더·비활성 마스크·애니메이션 비트맵·아트보드 및 활성 필터나 효과는 아직 지원하지 않는다.\n"
+    },
+    {
+      "id": "b000022",
+      "kind": "blank",
+      "start_line": 37,
+      "end_line": 37,
+      "raw": "\n"
+    },
+    {
+      "id": "b000023",
+      "kind": "paragraph",
+      "start_line": 38,
+      "end_line": 38,
+      "raw": "From Transparency는 원본의 각 알파를 불투명 회색조 마스크에 기록하고 픽셀 RGB를 보존한 채 알파를 불투명으로 만든다. 복사된 픽셀과 새 마스크는 하나의 이력으로 저장되며 다른 레이어가 공유하는 자산과 현재 픽셀 선택을 보존한다. C++ 및 독립 CLI·Python·MCP의 `create_mask_from_transparency`가 같은 작업을 사용한다.\n"
+    },
+    {
+      "id": "b000024",
+      "kind": "blank",
+      "start_line": 39,
+      "end_line": 39,
+      "raw": "\n"
+    },
+    {
+      "id": "b000025",
+      "kind": "paragraph",
+      "start_line": 40,
+      "end_line": 40,
+      "raw": "2026-12-04 동일한 레이어 마스크 적용 소스의 Windows x64와 Linux x86_64 Wayland·X11 전체 앱은 iiSDKBuilder 교차 빌드를 통과했다. 대상 OS 실행 및 독립 배포 패키지 검증은 포함되지 않는다.\n"
+    },
+    {
+      "id": "b000026",
+      "kind": "blank",
+      "start_line": 41,
+      "end_line": 41,
+      "raw": "\n"
+    },
+    {
+      "id": "b000027",
+      "kind": "paragraph",
+      "start_line": 42,
+      "end_line": 42,
+      "raw": "2026-12-04 동일한 투명도에서 레이어 마스크를 생성하는 소스의 Windows x64와 Linux x86_64 Wayland·X11 전체 앱은 iiSDKBuilder 교차 빌드를 통과했다. 대상 OS 실행 및 독립 배포 패키지 검증은 포함되지 않는다.\n"
+    }
+  ]
+}

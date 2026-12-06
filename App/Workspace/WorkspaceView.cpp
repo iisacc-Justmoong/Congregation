@@ -437,8 +437,9 @@ void WorkspaceView::mount_designed_inspector(std::size_t index)
     if (index == inspector_brush_library && !brush_study_previews_)
         brush_study_previews_ = std::make_shared<BrushStudyPreviews>(load_brush_study_previews(assets_));
     auto factories = lvui::native::BackendFactories{}.with<ui::InspectorPanelBackend>(
-        [index, state = inspector_state_, name, summary, previews = brush_study_previews_] {
-            return ui::InspectorPanelBackend(static_cast<int>(index), state, name, summary, previews);
+        [index, state = inspector_state_, name, summary, previews = brush_study_previews_,
+         brushes = vm_->saved_brushes, patterns = vm_->saved_patterns, shapes = vm_->saved_shapes] {
+            return ui::InspectorPanelBackend(static_cast<int>(index), state, name, summary, previews, brushes, patterns, shapes);
         });
     if (index == inspector_brush_library) {
         std::shared_ptr<lvui_generated::BrushLibraryView::Scope> scope;
@@ -480,5 +481,13 @@ void WorkspaceView::refresh_frame(const iiSharedCanvas::Document &doc, int frame
 void WorkspaceView::select_layer(const std::string &selected)
 {
     if (timeline_) timeline_->select_layer(selected);
+}
+void WorkspaceView::select_layers(const std::string& selected, std::vector<std::string> ids)
+{
+    if (timeline_) timeline_->select_layers(selected, std::move(ids));
+}
+bool WorkspaceView::begin_layer_rename()
+{
+    return timeline_ && timeline_->begin_rename();
 }
 } // namespace congregation::native

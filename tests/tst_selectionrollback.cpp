@@ -65,6 +65,19 @@ int main(int argc, char** argv) {
             selectionIs(local,localSelection,"undo receive");
             check(local.redo(), local.error());
             selectionIs(local,remoteSelection,"redo receive");
+            // A checkpoint with different canvas bounds temporarily removes
+            // the old mask and must restore it with the document on undo.
+            check(local.set_selection(iiSharedCanvas::SelectionGeometry::Rectangle, {2, 2}, {6, 6}),
+                  "cannot create a checkpoint selection");
+            const auto priorMask = local.selection_mask_handle();
+            const auto priorDocument = local.snapshot();
+            Artwork resized(temp.path());
+            check(resized.create(16, 16), "cannot create a resized checkpoint");
+            check(local.receive(resized.snapshot()) && !local.has_selection(),
+                  "resized checkpoint retained an incompatible mask");
+            check(local.undo() && local.snapshot() == priorDocument && local.selection_mask_handle() == priorMask,
+                  "undo checkpoint did not restore the original mask and document");
+            check(local.redo() && !local.has_selection(), "redo checkpoint did not remove the incompatible mask");
             std::cout << "SELECTION_CASE_OK " << mode << '\n';
             return 0;
         }

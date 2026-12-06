@@ -23,6 +23,10 @@ class WorkspaceView final : public std::enable_shared_from_this<WorkspaceView>
     void refresh_frame(const iiSharedCanvas::Document&, int);
     void apply_document_change(const iiSharedCanvas::Document&, const std::string&, const DocumentChange&);
     void select_layer(const std::string&);
+    // Forward a borrowed selection snapshot to the owner-thread timeline.
+    void select_layers(const std::string&, std::vector<std::string>);
+    // Delegate a user request to the mounted timeline without owning a name.
+    bool begin_layer_rename();
 
   private:
     void canvas(ii::gui::WidgetBuilder&, ii::gui::Widget);

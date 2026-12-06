@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "runtime": "ncnn-cpu",
+  "id": "yolact-resnet50-coco-550",
+  "license": "MIT",
+  "input_size": [
+    550,
+    550
+  ],
+  "input": "in0",
+  "prototype": "149",
+  "location": "out0",
+  "coefficients": "out2",
+  "probabilities": "scores",
+  "mean": [
+    123.68,
+    116.78,
+    103.94
+  ],
+  "standard_deviation": [
+    58.4,
+    57.12,
+    57.38
+  ],
+  "levels": [
+    [
+      69,
+      69,
+      24
+    ],
+    [
+      35,
+      35,
+      48
+    ],
+    [
+      18,
+      18,
+      96
+    ],
+    [
+      9,
+      9,
+      192
+    ],
+    [
+      5,
+      5,
+      384
+    ]
+  ],
+  "aspect_ratios": [
+    1,
+    0.5,
+    2
+  ],
+  "square_anchors": true,
+  "center_variance": 0.1,
+  "size_variance": 0.2,
+  "score_threshold": 0.15,
+  "iou_threshold": 0.5,
+  "mask_threshold": 0.5,
+  "max_objects": 100,
+  "maximum_comparisons": 1000000,
+  "maximum_mask_work": 50000000,
+  "parameters": {
+    "path": "model.param",
+    "sha256": "5b3ea4639eda418d5d9b7b3ee48cb5b2007ddb24e9df85dff26986f5ded599bb"
+  },
+  "weights": {
+    "path": "model.bin",
+    "sha256": "a48e98359a5bf34fdacd922aaf942e2cfad6a502db1c0573f547442492d6595b"
+  },
+  "threads": 1,
+  "transparent_background": [
+    0,
+    0,
+    0
+  ]
+}

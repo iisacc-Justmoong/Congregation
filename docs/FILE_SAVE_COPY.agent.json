@@ -1,0 +1,147 @@
+{
+  "format": "iisacc.agent-document",
+  "schema_version": 1,
+  "document_id": "urn:iisacc:document:0c6f9a64eb385dbdadaec9e7d13ef8f235bb777841cb011e470f5451c2d2d452",
+  "project": {
+    "id": "urn:iisacc:project:Product%2FCongregation",
+    "name": "Congregation",
+    "root": "Product/Congregation",
+    "kind": "application"
+  },
+  "source": {
+    "path": "docs/FILE_SAVE_COPY.md",
+    "sha256": "7fa820b911065cd23f9e8608f5ee28a69a1a3ac6ba3a12f56d0f268cfdcb14ce",
+    "bytes": 3912,
+    "line_count": 17,
+    "encoding": "utf-8",
+    "language": "ko"
+  },
+  "document": {
+    "title": "다른 이름으로 사본 저장",
+    "role": "guide",
+    "authority": "markdown_source"
+  },
+  "blocks": [
+    {
+      "id": "b000001",
+      "kind": "heading",
+      "start_line": 1,
+      "end_line": 1,
+      "raw": "# 다른 이름으로 사본 저장\n",
+      "level": 1,
+      "title": "다른 이름으로 사본 저장"
+    },
+    {
+      "id": "b000002",
+      "kind": "blank",
+      "start_line": 2,
+      "end_line": 2,
+      "raw": "\n"
+    },
+    {
+      "id": "b000003",
+      "kind": "paragraph",
+      "start_line": 3,
+      "end_line": 3,
+      "raw": "상태: `.iisc`, PNG, JPEG, BMP, TGA, WebP, TIFF 및 PSD 사본 저장을 데스크톱 메뉴와 독립 에이전트에 연결했다.\n"
+    },
+    {
+      "id": "b000004",
+      "kind": "blank",
+      "start_line": 4,
+      "end_line": 4,
+      "raw": "\n"
+    },
+    {
+      "id": "b000005",
+      "kind": "paragraph",
+      "start_line": 5,
+      "end_line": 5,
+      "raw": "이 명령은 현재 문서 상태의 독립 사본을 명시적으로 선택한 파일에 저장한다. 열린 문서의 원래 경로, 선택·창 상태, 문서 이력과 이후 `Save` 및 `Revert`의 대상은 바꾸지 않는다. 파일 선택 취소나 저장 실패도 원본 문서와 이력을 바꾸지 않는다. 경로 선택은 기존 데스크톱 네이티브 파일 선택기를 재사용하며, 선택기가 열려 있는 동안 대상 문서 또는 저장 영역이 바뀌면 이전 요청을 실행하지 않는다. [Adobe 저장 계약](https://helpx.adobe.com/in/photoshop/desktop/save-and-export/save-files/save-your-work.html)을 기준으로 한다.\n"
+    },
+    {
+      "id": "b000006",
+      "kind": "blank",
+      "start_line": 6,
+      "end_line": 6,
+      "raw": "\n"
+    },
+    {
+      "id": "b000007",
+      "kind": "paragraph",
+      "start_line": 7,
+      "end_line": 7,
+      "raw": "쓰기 대상은 명시적인 경로이며 현재 원본 또는 가져온 파일과 작업·복구 파일을 사본으로 덮어쓰지 않는다. 경로 동등성과 파일 식별자를 검사하고, 심볼릭 링크와 비정규 파일은 거부한다. 기존 정규 사본은 교체할 수 있다. 데스크톱 선택기의 실제 덮어쓰기 확인 동작은 대상 OS에서 검증하지 않았다. 완전한 결과를 준비한 뒤 `iiFileProvider`의 잠금과 원자적 파일 게시를 사용한다. 진행 중인 붓질 등 확정되지 않은 편집, 유효하지 않은 문서와 지원하지 않는 형식은 오류로 반환한다. 잠금이나 쓰기 실패가 발생하면 원본과 기존 대상에 부분 결과를 남기지 않는다.\n"
+    },
+    {
+      "id": "b000008",
+      "kind": "blank",
+      "start_line": 8,
+      "end_line": 8,
+      "raw": "\n"
+    },
+    {
+      "id": "b000009",
+      "kind": "paragraph",
+      "start_line": 9,
+      "end_line": 9,
+      "raw": "`.iisc` 또는 확장자가 없는 명시적 대상은 정규 문서의 레이어와 메타데이터를 유지한다. 지원되는 비네이티브 확장자는 해당 형식으로 저장하며 지원하지 않는 형식은 오류를 반환한다. 데스크톱 메뉴, 앱 API, 독립 에이전트 및 Python 호출은 같은 저장 계약을 사용한다. 저장 형식별 상세 옵션이나 미리보기는 별도로 판단하며 기본 파일명·형식 선택만을 이유로 이 명령을 이번 목표에서 제외하지 않는다.\n"
+    },
+    {
+      "id": "b000010",
+      "kind": "blank",
+      "start_line": 10,
+      "end_line": 10,
+      "raw": "\n"
+    },
+    {
+      "id": "b000011",
+      "kind": "paragraph",
+      "start_line": 11,
+      "end_line": 11,
+      "raw": "2026-12-04 macOS 전체 앱 iiSDKBuilder 빌드와 deep strict 서명, 관련 헤드리스 검사 15/15가 통과했다. Windows x64와 Linux x86_64 Wayland·X11 교차 빌드도 통과했으며 앱 소스와 개발 자원 링크를 대조했다. 데스크톱 메뉴는 기존 Society 저장 위치 정책을 사용한다. 네이티브 선택기와 실제 대상 OS 실행, Windows ICU DLL 배포 및 Linux 독립 배포 패키지는 검증하지 않았다.\n"
+    },
+    {
+      "id": "b000012",
+      "kind": "blank",
+      "start_line": 12,
+      "end_line": 12,
+      "raw": "\n"
+    },
+    {
+      "id": "b000013",
+      "kind": "paragraph",
+      "start_line": 13,
+      "end_line": 13,
+      "raw": "SDK가 쓰기를 지원하는 PNG, JPEG, BMP, TGA, WebP, TIFF 및 PSD 사본을 지원한다. 래스터 형식은 문서의 첫 프레임과 픽셀 종횡비를 적용한 합성 결과를 사용하고 JPEG 투명도는 기본 흰색으로 합성한다. PSD는 SDK의 첫 프레임 계층 투영과 제한을 따른다. 모든 형식은 인코딩을 먼저 마친 뒤 같은 원본 보호 및 원자적 게시 정책을 적용하며, 지원하지 않는 형식이나 인코딩 실패는 기존 파일을 변경하지 않는다. 이 동작은 자동 검사로 검증했다.\n"
+    },
+    {
+      "id": "b000014",
+      "kind": "blank",
+      "start_line": 14,
+      "end_line": 14,
+      "raw": "\n"
+    },
+    {
+      "id": "b000015",
+      "kind": "paragraph",
+      "start_line": 15,
+      "end_line": 15,
+      "raw": "호출자는 비네이티브 사본 형식을 명시적으로 전달한다. 기존 `save_copy(path)` 호출은 네이티브 `.iisc` 전용 계약을 유지하며, 메뉴는 선택한 확장자를 지원 형식으로 해석한다. 일반 Save 경로의 `.iisc` 제한과 사본 경로의 허용 형식을 분리한다. 이 인터페이스를 구현했다.\n"
+    },
+    {
+      "id": "b000016",
+      "kind": "blank",
+      "start_line": 16,
+      "end_line": 16,
+      "raw": "\n"
+    },
+    {
+      "id": "b000017",
+      "kind": "paragraph",
+      "start_line": 17,
+      "end_line": 17,
+      "raw": "인코더가 제공하는 프레임·계층 변환, 메타데이터와 투명도 손실 경고는 성공 결과로 호출자에게 전달한다. 메뉴는 저장 완료 상태에 경고를 표시하고, C++·독립 에이전트·Python·MCP는 같은 경고를 반환한다. 실패 시 대상과 호출자의 경고 출력은 변경하지 않는다. 이 경고 계약을 구현했다.\n"
+    }
+  ]
+}

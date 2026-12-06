@@ -1,4 +1,6 @@
 import class InspectorRow congregation.ui.InspectorPanelRow
+import class SavedPattern congregation.ui.SavedPatternChoice
+import class SavedShape congregation.ui.SavedShapeChoice
 import panel congregation.ui.InspectorPanelBackend
 
 Window {
@@ -32,6 +34,26 @@ Window {
         ScrollView(id: "designed-inspector-scroll", width: Metric.inspectorWidth - 2 * Metric.space8,
                    height: Metric.toolScrollHeight, flex: 1) {
             VStack(spacing: Metric.space8, alignment: .stretch) {
+                if (panel.title == "Pattern" && panel.has_saved_patterns) {
+                    VStack(spacing: Metric.space4, alignment: .stretch) {
+                        Label(text: "Saved Patterns", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {},
+                        for (saved in panel.saved_patterns, key: saved.id, id: "saved-pattern-rows", spacing: Metric.space4) {
+                            ListItem(id: "saved-pattern-item", type: .Mini, label: saved.label, selected: saved.selected,
+                                     onClick: saved.activate, enabled: true, width: Metric.inspectorWidth - 2 * Metric.space8,
+                                     height: Metric.size20) {}
+                        }
+                    }
+                }
+                if (panel.title == "Shapes" && panel.has_saved_shapes) {
+                    VStack(spacing: Metric.space4, alignment: .stretch) {
+                        Label(text: "Saved Shapes", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {},
+                        for (saved in panel.saved_shapes, key: saved.id, id: "saved-shape-rows", spacing: Metric.space4) {
+                            ListItem(id: "saved-shape-item", type: .Mini, label: saved.label, selected: saved.selected,
+                                     onClick: saved.activate, enabled: true, width: Metric.inspectorWidth - 2 * Metric.space8,
+                                     height: Metric.size20) {}
+                        }
+                    }
+                }
                 for (item in panel.rows, key: item.id, id: "inspector-fields", spacing: panel.title == "Document Properties" ? Metric.space6 : Metric.space8) {
                     VStack(spacing: Metric.space4, alignment: .stretch,
                            topPadding: item.kind == "section" && !item.first_section ? (panel.title == "Document Properties" ? Metric.space10 : Metric.space8) : Metric.space0) {
@@ -104,10 +126,26 @@ Window {
                                         PushButton(id: "generation-action", text: item.action_label, enabled: item.control_enabled) {},
                                     }
                                 },
-                                if (panel.title != "Generation") {
+                                if (panel.title == "Pattern" && item.label == "Apply pattern") {
                                     HStack {
+                                        PushButton(id: "apply-saved-pattern", text: item.label, enabled: panel.has_selected_pattern,
+                                                   onClick: panel.apply_saved_pattern) {},
+                                        Spacer() {},
+                                    }
+                                },
+                                if (panel.title == "Shapes" && item.label == "Insert shape") {
+                                    HStack {
+                                        PushButton(id: "insert-saved-shape", text: item.label, enabled: panel.has_selected_shape,
+                                                   onClick: panel.apply_saved_shape) {},
+                                        Spacer() {},
+                                    }
+                                },
+                                if (panel.title != "Generation" && !(panel.title == "Pattern" && item.label == "Apply pattern") &&
+                                    !(panel.title == "Shapes" && item.label == "Insert shape")) {
+                                    HStack {
+                                        // A zero width requests the control's intrinsic sizing.
                                         PushButton(id: "inspector-action", text: item.label, enabled: item.control_enabled,
-                                                   width: item.control_width) {},
+                                                   width: item.control_width == 0 ? Metric.space0 : item.control_width) {},
                                         Spacer() {},
                                     }
                                 },

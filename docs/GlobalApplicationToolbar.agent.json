@@ -26,9 +26,9 @@
     "preferences": "The Preferences avatar menu uses the same activation lifetime.",
     "placement": "Measure newly created menu items before positioning the new-layer menu above its anchor."
   },
-  "source_sha256": "fc465f312869a65984071930bd04ef601a02570d9c1fa8ce410f39934e4ad88d",
+  "source_sha256": "59fed5fd3a9b067491a7d18ed71398f1b8b1d3b135f87400075d62ccc35d5b0e",
   "linux": "Use the same LVUI window menu on X11 and Wayland without relying on a system menu service.",
-  "wayland_shortcuts": "Resolve enabled leaves from the shared tree; while editing text allow only the grid display toggle, reject conflicting bindings, and leave editing keys to the widget.",
+  "wayland_shortcuts": "Resolve enabled leaves from the shared tree; while editing text allow grid and Extras display toggles, reject conflicting bindings, and leave editing keys to the widget.",
   "timeline_zoom": {
     "actions": [
       "Zoom In",
@@ -40,5 +40,6 @@
     "shared_with": "timeline zoom slider",
     "document_or_playback_change": false
   },
-  "unmodified_shortcuts": "Route through the window input handler only outside text editing; omit native key equivalents, so the macOS system menu does not display their hints."
+  "unmodified_shortcuts": "Route through the window input handler only outside text editing; omit native key equivalents, so the macOS system menu does not display their hints.",
+  "extras": "Toggle enabled grid and selection boundaries together without changing individual visibility, selection, document or edit history; retain Quick Mask and active tool overlays."
 }

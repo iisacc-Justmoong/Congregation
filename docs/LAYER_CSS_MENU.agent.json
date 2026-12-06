@@ -1,0 +1,91 @@
+{
+  "format": "iisacc.agent-document",
+  "schema_version": 1,
+  "document_id": "urn:iisacc:document:7123744a7b5eafb8ea7c4269d4aeb430cac0316a0d919cad6a20bfca9e838ed6",
+  "project": {
+    "id": "urn:iisacc:project:Product%2FCongregation",
+    "name": "Congregation",
+    "root": "Product/Congregation",
+    "kind": "application"
+  },
+  "source": {
+    "path": "docs/LAYER_CSS_MENU.md",
+    "sha256": "47ecdc38017cdd47644df5e01d99e162d1232d701a7059891dcbb1e11dab3582",
+    "bytes": 1397,
+    "line_count": 9,
+    "encoding": "utf-8",
+    "language": "ko"
+  },
+  "document": {
+    "title": "Layer > Copy CSS 계약",
+    "role": "guide",
+    "authority": "markdown_source"
+  },
+  "blocks": [
+    {
+      "id": "b000001",
+      "kind": "heading",
+      "start_line": 1,
+      "end_line": 1,
+      "raw": "# Layer > Copy CSS 계약\n",
+      "level": 1,
+      "title": "Layer > Copy CSS 계약"
+    },
+    {
+      "id": "b000002",
+      "kind": "blank",
+      "start_line": 2,
+      "end_line": 2,
+      "raw": "\n"
+    },
+    {
+      "id": "b000003",
+      "kind": "paragraph",
+      "start_line": 3,
+      "end_line": 3,
+      "raw": "상태: 구현 및 헤드리스 자동 검사 완료.\n"
+    },
+    {
+      "id": "b000004",
+      "kind": "blank",
+      "start_line": 4,
+      "end_line": 4,
+      "raw": "\n"
+    },
+    {
+      "id": "b000005",
+      "kind": "paragraph",
+      "start_line": 5,
+      "end_line": 5,
+      "raw": "현재 선택된 아트워크 레이어를 현재 프레임에서 CSS 선언으로 변환하고 클립보드에 텍스트로 복사한다. 원본 문서, 픽셀 선택과 Undo·Redo는 변경하지 않는다. 범위는 현재 선택된 단일 레이어이며 선택이 없거나 유효하지 않은 프레임·유한 크기가 없는 자산은 실패한다.\n"
+    },
+    {
+      "id": "b000006",
+      "kind": "blank",
+      "start_line": 6,
+      "end_line": 6,
+      "raw": "\n"
+    },
+    {
+      "id": "b000007",
+      "kind": "paragraph",
+      "start_line": 7,
+      "end_line": 7,
+      "raw": "`iiSharedCanvas::LayerCssEncoder`에 레이어의 현재 프레임 변환·불투명도·가시성, 자산 크기와 그룹을 전달한다. 단색 채우기는 CSS 색상을 포함한다. 래스터 내용, 효과, 마스크, 그룹이나 시간에 따른 동작 등 CSS가 표현하지 못하는 항목은 손실 목록으로 반환하고 메뉴에서 알려준다. 클립보드 쓰기가 실패하면 성공을 표시하지 않는다. Quick Mask, 텍스트 입력과 진행 중인 캔버스 조작 중에는 메뉴 명령을 적용하지 않는다.\n"
+    },
+    {
+      "id": "b000008",
+      "kind": "blank",
+      "start_line": 8,
+      "end_line": 8,
+      "raw": "\n"
+    },
+    {
+      "id": "b000009",
+      "kind": "paragraph",
+      "start_line": 9,
+      "end_line": 9,
+      "raw": "C++ API는 생성된 문자열과 손실 목록을 반환한다. 라인 기반 에이전트, Python과 MCP는 시스템 클립보드에 접근하지 않고 같은 값을 명시적으로 반환한다. 자동 검사는 프레임의 속성, 단색 채우기, 손실, 오류와 문서 불변성 및 메뉴·에이전트 진입점을 확인한다. 실제 플랫폼 클립보드 실행 검증은 별도이다.\n"
+    }
+  ]
+}

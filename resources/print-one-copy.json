@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "scaling": "fit",
+  "percent": 100,
+  "matte_argb": 4294967295,
+  "maximum_pixels": 16777216,
+  "maximum_raster_bytes": 67108864,
+  "maximum_pdf_bytes": 100663296,
+  "maximum_snapshot_bytes": 268435456,
+  "timeout_ms": 10000,
+  "fallback_orientation": 3,
+  "fallback_sides": "one-sided",
+  "profile_name": "print-srgb.icc",
+  "profile_sha256": "224ca87021706fbf04a06c748f8e050c6966a0bb62f04d8bd27efc1912392c2d"
+}

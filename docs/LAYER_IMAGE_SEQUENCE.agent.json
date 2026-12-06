@@ -1,0 +1,141 @@
+{
+  "format": "iisacc.agent-document",
+  "schema_version": 1,
+  "document_id": "urn:iisacc:document:f1fec1143d9c163358622d5c5a4966ea29c406cddf65253088d3a5246471db45",
+  "project": {
+    "id": "urn:iisacc:project:Product%2FCongregation",
+    "name": "Congregation",
+    "root": "Product/Congregation",
+    "kind": "application"
+  },
+  "source": {
+    "path": "docs/LAYER_IMAGE_SEQUENCE.md",
+    "sha256": "d9aab817dd7445a9157162e8c67c24e577325537acaec5ee81cfef0064dd11ef",
+    "bytes": 3176,
+    "line_count": 13,
+    "encoding": "utf-8",
+    "language": "ko"
+  },
+  "document": {
+    "title": "Layer > Video Layers > 이미지 시퀀스 계약",
+    "role": "guide",
+    "authority": "markdown_source"
+  },
+  "blocks": [
+    {
+      "id": "b000001",
+      "kind": "heading",
+      "start_line": 1,
+      "end_line": 1,
+      "raw": "# Layer > Video Layers > 이미지 시퀀스 계약\n",
+      "level": 1,
+      "title": "Layer > Video Layers > 이미지 시퀀스 계약"
+    },
+    {
+      "id": "b000002",
+      "kind": "blank",
+      "start_line": 2,
+      "end_line": 2,
+      "raw": "\n"
+    },
+    {
+      "id": "b000003",
+      "kind": "paragraph",
+      "start_line": 3,
+      "end_line": 3,
+      "raw": "상태: 데스크톱 메뉴와 독립 에이전트에 구현했으며 플랫폼별 검증을 진행 중이다. `New Video Layer from File…`은 표준 파일 선택기에서 비디오 하나 또는 이미지 여러 개를 선택할 수 있다. 상세 프레임 설정 창은 열지 않는다. 선택한 절대 경로만 읽고 디렉터리를 열거하거나 선택하지 않은 파일을 추측하지 않는다. 상대 경로는 암묵적인 작업 디렉터리 권한을 사용하지 않도록 거부한다.\n"
+    },
+    {
+      "id": "b000004",
+      "kind": "blank",
+      "start_line": 4,
+      "end_line": 4,
+      "raw": "\n"
+    },
+    {
+      "id": "b000005",
+      "kind": "paragraph",
+      "start_line": 5,
+      "end_line": 5,
+      "raw": "PNG, JPEG, BMP, GIF, TGA, PSD, WebP, TIFF, QOI 이미지를 1개부터 256개까지 명시적으로 선택한다. 파일명의 연속된 ASCII 숫자는 정수 크기 순서로 비교하고, 나머지는 경로 문자열의 결정적인 순서로 비교한다. 서로 다른 자리수와 이름, 유니코드, 중복을 안정적으로 처리하며 같은 정규화 경로의 중복이나 비디오와 이미지의 혼합은 거부한다. 여러 이미지는 모두 같은 픽셀 크기여야 한다. 읽기와 디코딩은 iiFileProvider 및 iiSharedCanvas 이미지 코덱의 제한을 사용하고, 전체 입력·디코딩 크기와 프레임 수를 제한한다. 잘못된 이미지, 크기 불일치, 용량 초과 또는 권한 오류는 원본과 문서·선택·이력을 보존한다.\n"
+    },
+    {
+      "id": "b000006",
+      "kind": "blank",
+      "start_line": 6,
+      "end_line": 6,
+      "raw": "\n"
+    },
+    {
+      "id": "b000007",
+      "kind": "paragraph",
+      "start_line": 7,
+      "end_line": 7,
+      "raw": "이미지마다 독립 래스터 자산과 키프레임을 가진 동적 비트맵 레이어를 만든다. 순서대로 문서의 현재 프레임 속도에 맞춰 한 프레임씩 노출하며 선택된 표시 프레임부터 시작하고 필요한 경우 타임라인을 늘린다. 시작 전후에는 레이어가 노출되지 않는다. 활성 캔버스 원점에 배치하며 기존 레이어와 자산을 보존한다. 성공은 한 번의 Undo·Redo로 복구되고 저장 후 다시 열어도 동일하며, 프레임별 후속 편집이 다른 프레임에 번지지 않는다. 디코더가 알린 메타데이터 보존 제한은 경고로 전달한다.\n"
+    },
+    {
+      "id": "b000008",
+      "kind": "blank",
+      "start_line": 8,
+      "end_line": 8,
+      "raw": "\n"
+    },
+    {
+      "id": "b000009",
+      "kind": "paragraph",
+      "start_line": 9,
+      "end_line": 9,
+      "raw": "선택 도중 문서·이력·프레임·캔버스·레이어 또는 상호작용이 바뀌면 응답을 버린다. C++과 독립 Python·MCP 호출은 같은 경로 목록, 표시 프레임 및 좌표 계약을 사용하며 에이전트는 예상 리비전과 이력 세대를 제공할 수 있다. 운영체제 선택기가 반환하는 경로만 파일 권한으로 사용한다.\n"
+    },
+    {
+      "id": "b000010",
+      "kind": "blank",
+      "start_line": 10,
+      "end_line": 10,
+      "raw": "\n"
+    },
+    {
+      "id": "b000011",
+      "kind": "paragraph",
+      "start_line": 11,
+      "end_line": 11,
+      "raw": "자동 검사는 숫자 파일명 순서, PNG의 픽셀과 알파, 시작·끝 프레임, 기존 레이어 보존, Undo·Redo와 저장·재개방, 치수·파일·용량 오류의 원자성, 메뉴와 독립 에이전트 경로를 검증한다. 실제 앱이나 네이티브 GUI는 실행하지 않는다.\n"
+    },
+    {
+      "id": "b000012",
+      "kind": "blank",
+      "start_line": 12,
+      "end_line": 12,
+      "raw": "\n"
+    },
+    {
+      "id": "b000013",
+      "kind": "paragraph",
+      "start_line": 13,
+      "end_line": 13,
+      "raw": "검증: macOS iiSDKBuilder 기능 빌드, 비디오 프레임 편집까지 누적 자동 검사 20/20, 이미지 순서·선택기·문서 원자성·저장·복구와 이미지 및 비디오 독립 에이전트 검사를 통과했다. 이미지 시퀀스를 포함한 누적 집중 검사와 전체 빌드·회귀, 코덱을 켠 Windows·Linux 교차 빌드는 진행 중이다. 실제 앱, 대상 플랫폼 실행 및 수동 GUI 검사는 하지 않았다.\n"
+    }
+  ],
+  "outline": [
+    {
+      "block_id": "b000001",
+      "parent_id": null,
+      "level": 1,
+      "title": "Layer > Video Layers > 이미지 시퀀스 계약",
+      "anchor": "layer--video-layers--이미지-시퀀스-계약",
+      "start_line": 1
+    }
+  ],
+  "indexes": {
+    "directive_candidates": [],
+    "commands": [],
+    "links": [],
+    "tables": []
+  },
+  "provenance": {
+    "generator": "workspace-docs",
+    "version": "compat-fallback-1",
+    "profile": "lossless-blocks-v1",
+    "derived": true
+  }
+}

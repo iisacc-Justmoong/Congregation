@@ -1,0 +1,13 @@
+{
+  "source_url": "https://media.axelera.ai/artifacts/model_cards/yolact-resnet50-coco/yolact_resnet50_coco_550.onnx",
+  "source_recipe": "https://github.com/axelera-ai-hub/voyager-sdk/blob/v1.9.0/ax_models/zoo/torch/yolact-resnet50-coco-onnx.yaml",
+  "source_license": "MIT (as listed by https://docs.axelera.ai/sdk/reference/models/model-zoo/)",
+  "original_model": "https://github.com/dbolya/yolact",
+  "source_md5": "151ec5623a183f9e1d09439def3b7af4",
+  "source_sha256": "d8b65b1110e17307f7fd1bd8a8f3c347f468b307db0ce7ac46d316530ae9c69f",
+  "converter": "pnnx 20261020 macOS universal, BSD-3-Clause",
+  "converter_sha256": "03ed124a4d9351c3bcadbd7bdef1f59851746bfcf80bd87b01aa766abb2766f7",
+  "conversion": "inputshape=[1,3,550,550], default fp16 weights; add ncnn Softmax on class logits; expose pre-permutation prototype blob 149",
+  "generated_param_sha256": "5b3ea4639eda418d5d9b7b3ee48cb5b2007ddb24e9df85dff26986f5ded599bb",
+  "generated_weights_sha256": "a48e98359a5bf34fdacd922aaf942e2cfad6a502db1c0573f547442492d6595b"
+}

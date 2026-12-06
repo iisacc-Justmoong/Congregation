@@ -1,0 +1,3 @@
+Local subject model: U2-Net family; original model and usage statement are recorded in models.json. Converted with pnnx.
+Local sky model: Sky-Segmentation-and-Post-processing, source revision recorded in models.json.
+CPU runtime: Tencent ncnn; accompanying license texts are included.

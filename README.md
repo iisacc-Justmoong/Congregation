@@ -24,15 +24,15 @@ The editor's native view model exposes LVUI-compatible, revisioned list sources 
 
 ## Build
 
-A C++23 compiler, CMake 3.31+, Python 3.9+, and an installed native iiSDK kit are required. Build the SDK packages before the app; the staged kit used by this workspace is `../../SDK/build/congregation-native/prefix`.
+A C++23 compiler, CMake 3.31+, Python 3.9+, iiSDKBuilder, and a compatible native iiSDK kit are required. The standard entry point builds iiSDKCore and iiDocumentSession before the app; select a host or explicitly configured desktop kit:
 
 ```sh
-./build.sh local
+iisdk-builder build --manifest iiSDKBuilder.json --platform host
 ```
 
-`CONGREGATION_SDK_PREFIX` selects another installed kit. All product build output stays in `build/`. The canonical macOS application is `build/Congregation.app`. Its post-build packaging step closes the runtime dependency graph, includes third-party notices, removes absolute runtime search paths, checks the macOS 12.0 deployment declarations, and verifies an ad-hoc code signature. Notarization and Store publication are separate release steps.
+`CONGREGATION_SDK_PREFIX` selects an installed aggregate kit; `CONGREGATION_DOCUMENT_SESSION_PREFIX` can select a separate iiDocumentSession installation. Configure these paths in the builder manifest when needed. All output stays in `build/`; the builder report identifies each isolated artifact. The compatibility scripts use `build/Congregation.app` for direct macOS builds. The packaging step closes the runtime dependency graph, includes third-party notices, checks the macOS 12.0 deployment declarations, and verifies an ad-hoc code signature. Notarization and Store publication are separate release steps.
 
-On Windows, use `build-windows.ps1 -SdkPrefix <native-kit>`. The source requires an appropriate native kit for the target architecture. Existing Qt-era Store/MSI authoring material remains historical and is not a verified release path for this native migration.
+The compatibility wrappers `build.sh` and `build-windows.ps1` remain available for existing configured kits. Windows and Linux builds require a kit and toolchain for the selected target architecture. Existing Qt-era Store/MSI authoring material remains historical and is not a verified release path for this native migration.
 
 For a connected iPad, build the isolated iPhoneOS SDK kit with `python3 -B tools/build_ipados_sdk.py all`, then use `python3 -B tools/build_ipados.py --device <iPad-UDID> --install --launch`. The UIKit/Metal source shares the C++ document engine and LVUI views. The independent LVUI build was installed on an iPad on 2026-11-24; its runtime behavior was not checked. The same canonical `build/Congregation.app` output slot is used; the previous macOS bundle is preserved in a verified ZIP before switching platforms. See [the iPadOS build and device checks](docs/IPADOS.md).
 

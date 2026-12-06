@@ -178,6 +178,9 @@ class ToolSettings final
     [[nodiscard]] static bool valid_persistent_state(const PersistentState&);
     bool restore_persistent_state(const PersistentState&);
     [[nodiscard]] iiSharedCanvas::BitmapBrush brush(std::string_view tool = "brush") const;
+    // The owner supplies this stored secondary color to operations that need
+    // foreground and background without copying the brush texture catalog.
+    [[nodiscard]] std::uint32_t background() const noexcept { return background_; }
     void set_texture(std::string name, int width, int height, std::vector<std::uint8_t> alpha);
     void set_background(std::uint32_t argb);
     ii::core::Observable<std::string> texture_name{"Select texture"};

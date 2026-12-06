@@ -66,6 +66,9 @@ public:
     ii::core::Observable<std::vector<Entry>> heads{std::vector<Entry>{}};
     ii::core::Observable<std::vector<Entry>> rows{std::vector<Entry>{}};
     ii::core::Observable<std::vector<Entry>> active_rows{std::vector<Entry>{}};
+    // The currently displayed page reserves an icon column only when a
+    // direct command has a checkmark; nested menus own their columns.
+    ii::core::Observable<bool> checked_rows{false};
     std::function<void(const std::string&)> on_open;
     // Rebuild the presentation from the app's authoritative menu tree.
     void replace(const std::vector<ii::gui::AppMenuItem>& source) {
@@ -131,6 +134,7 @@ private:
             retire_active_submenus();
             if (active_) active_rows.set({});
         }
+        checked_rows.set(std::ranges::any_of(next, [](const Entry& entry) { return entry && entry->checked; }));
         rows.set(next);
         if (active_) active_rows.set(std::move(next));
     }

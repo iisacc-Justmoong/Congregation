@@ -78,8 +78,9 @@ int main(int argc, char** argv) try {
     check(artwork.create(64, 64) && artwork.timing(24, 6), "cannot create canvas");
     CanvasView view(artwork);
     view.set_frame(2);
-    std::vector<std::string> messages;
+    std::vector<std::string> messages, errors;
     view.status = [&](std::string text) { messages.push_back(std::move(text)); };
+    view.error = [&](std::string text) { errors.push_back(std::move(text)); };
     const auto initial = artwork.snapshot();
     const auto initial_layers = artwork.document().layers.size();
     auto content = std::make_shared<ii::gui::ClipboardContent>();
@@ -90,6 +91,8 @@ int main(int argc, char** argv) try {
           "mixed drop must import exactly the two valid files, without duplicating the image preview");
     check(messages.size() == 1 && messages.front().find("invalid.mp4") != std::string::npos,
           "a later successful import hid the invalid file error");
+    check(errors.size() == 1 && errors.front().find("invalid.mp4") != std::string::npos,
+          "the invalid file did not emit exactly one separate error notification");
     const auto& layers = artwork.document().layers;
     const auto& image_layer = layers[layers.size() - 2];
     const auto& video_layer = layers.back();

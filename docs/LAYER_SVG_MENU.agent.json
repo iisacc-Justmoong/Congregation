@@ -1,0 +1,91 @@
+{
+  "format": "iisacc.agent-document",
+  "schema_version": 1,
+  "document_id": "urn:iisacc:document:c445b228adbc1980b55d59d753edeff742309ab878b279ba11aa0e7d7f7c17e3",
+  "project": {
+    "id": "urn:iisacc:project:Product%2FCongregation",
+    "name": "Congregation",
+    "root": "Product/Congregation",
+    "kind": "application"
+  },
+  "source": {
+    "path": "docs/LAYER_SVG_MENU.md",
+    "sha256": "6108918870ed5f98c44ab46d1c86c3d9f304285d5a0be8a3f1c7c4d65af09771",
+    "bytes": 1685,
+    "line_count": 9,
+    "encoding": "utf-8",
+    "language": "ko"
+  },
+  "document": {
+    "title": "Layer > Copy SVG 계약",
+    "role": "guide",
+    "authority": "markdown_source"
+  },
+  "blocks": [
+    {
+      "id": "b000001",
+      "kind": "heading",
+      "start_line": 1,
+      "end_line": 1,
+      "raw": "# Layer > Copy SVG 계약\n",
+      "level": 1,
+      "title": "Layer > Copy SVG 계약"
+    },
+    {
+      "id": "b000002",
+      "kind": "blank",
+      "start_line": 2,
+      "end_line": 2,
+      "raw": "\n"
+    },
+    {
+      "id": "b000003",
+      "kind": "paragraph",
+      "start_line": 3,
+      "end_line": 3,
+      "raw": "상태: 구현 및 헤드리스 자동 검사 완료.\n"
+    },
+    {
+      "id": "b000004",
+      "kind": "blank",
+      "start_line": 4,
+      "end_line": 4,
+      "raw": "\n"
+    },
+    {
+      "id": "b000005",
+      "kind": "paragraph",
+      "start_line": 5,
+      "end_line": 5,
+      "raw": "현재 선택된 단일 아트워크 레이어를 현재 프레임에서 자체 완결된 SVG로 변환하여 텍스트 클립보드에 복사한다. 가능한 벡터는 경로로 보존하고, 독립적으로 표현할 수 없는 픽셀·마스크·효과는 해당 합성 결과를 내장 PNG로 보존한다. 원본 문서, 선택 및 Undo·Redo는 변경하지 않는다. [Adobe의 Copy SVG 설명](https://helpx.adobe.com/uk/xd/desktop/integrations-and-plugins/copy-paste-assets-from-photoshop.html)을 참고한다.\n"
+    },
+    {
+      "id": "b000006",
+      "kind": "blank",
+      "start_line": 6,
+      "end_line": 6,
+      "raw": "\n"
+    },
+    {
+      "id": "b000007",
+      "kind": "paragraph",
+      "start_line": 7,
+      "end_line": 7,
+      "raw": "출력 영역은 선택 레이어가 속한 활성 캔버스 영역이며 iiSharedCanvas 선택 레이어 합성과 SVG 투영을 사용한다. 클리핑 기준이 선택되지 않았거나 레이어·프레임·영역이 유효하지 않거나 작업 예산을 초과하면 부분 결과를 복사하지 않고 오류를 보고한다. 레이어 배치와 결과의 합성 작업은 총 16M 픽셀, SVG 출력은 32MiB로 제한한다. PNG 대체로 벡터 편집성이 사라진 경우 메뉴 상태와 결과에 이를 표시한다. Quick Mask, 텍스트 입력과 진행 중인 캔버스 조작 중에는 메뉴 명령을 적용하지 않는다.\n"
+    },
+    {
+      "id": "b000008",
+      "kind": "blank",
+      "start_line": 8,
+      "end_line": 8,
+      "raw": "\n"
+    },
+    {
+      "id": "b000009",
+      "kind": "paragraph",
+      "start_line": 9,
+      "end_line": 9,
+      "raw": "C++ API는 SVG, 래스터화 여부와 경고를 반환한다. 라인 기반 에이전트, Python과 MCP는 시스템 클립보드를 변경하지 않고 같은 결과를 명시적으로 반환하며 응답은 1MiB 이내로 제한한다. 자동 검사는 벡터·래스터 출력, 프레임·경계 오류, 문서 불변성과 메뉴·에이전트 진입점을 확인한다. 실제 플랫폼 클립보드 검증은 별도이다.\n"
+    }
+  ]
+}

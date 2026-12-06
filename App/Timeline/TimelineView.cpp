@@ -1,4 +1,8 @@
 #include "TimelineView.h"
+#include "LayerGroupProjection.h"
+#if CONGREGATION_LAYER_NAME_FILTER
+#include "LayerNameFilter.h"
+#endif
 #include "Shared/EditorLayout.h"
 #include "Shared/Style.h"
 #include "Shared/OwnedWidgetStyle.h"
@@ -164,6 +168,20 @@ ii::gui::Widget TimelineView::build(ii::gui::WidgetBuilder &raw, ii::gui::Widget
     good(bindings_->bind(scale, vm_->timeline->state,
                          [model = vm_->timeline, scale](Widget, const TimelinePosition &state)
                          { return scale.set_value(model->seconds() / state.duration); }));
+#if CONGREGATION_LAYER_NAME_FILTER
+    name_search_controls_ = b.row(transport, "layer-name-search", Metric::size160 + Metric::size24 + Metric::space4,
+                                  transport_height, Metric::space4);
+    name_search_field_ = take(b.controls.input_field(
+        name_search_controls_, "layer-name-search-editor",
+        {.placeholder = "Find layers", .width = Metric::size160, .accessibility_name = "Find layers by name"},
+        [vm = vm_](std::string value) { vm->layer_name_search_query.set(std::move(value)); }));
+    b.icon(name_search_controls_, "layer-name-search-close", "generalclose",
+           [vm = vm_] {
+               vm->layer_name_search_active.set(false);
+               vm->layer_name_search_query.set(std::string{});
+           });
+    good(name_search_controls_.set_visible(false));
+#endif
     b.space(transport);
     take(b.controls.dropdown_button(transport, "add-layer",
         {.tone = ii::gui::ButtonTone::borderless, .icon_name = "new-layer",
@@ -238,6 +256,14 @@ ii::gui::Widget TimelineView::build(ii::gui::WidgetBuilder &raw, ii::gui::Widget
         good(mask.root().set_frame({Metric::size216, 0, float(row_height), float(row_height)}));
         good(mask.root().set_visible(false));
         row_masks_.push_back(mask.root());
+        auto expanded = b.icon(row, "timeline/row-expanded-" + std::to_string(i), "generalchevronDown",
+                               [weak, i] { if (auto s = weak.lock()) s->toggle_group(i); });
+        auto collapsed = b.icon(row, "timeline/row-collapsed-" + std::to_string(i), "generalchevronRight",
+                                [weak, i] { if (auto s = weak.lock()) s->toggle_group(i); });
+        good(expanded.root().set_visible(false));
+        good(collapsed.root().set_visible(false));
+        row_expand_open_.push_back(expanded.root());
+        row_expand_closed_.push_back(collapsed.root());
         row_slots_.push_back(row);
     }
     playhead_ = take(raw.absolute_stack(body_, "timeline/body-playhead", {Metric::space2, Metric::timelineBodyHeight}));
@@ -273,12 +299,56 @@ ii::gui::Widget TimelineView::build(ii::gui::WidgetBuilder &raw, ii::gui::Widget
                              if (auto s = weak.lock()) s->paint();
                              return {};
                          }));
+    good(bindings_->bind(root, vm_->selected_group,
+                         [weak](Widget, const std::string&) -> ii::core::Result<void>
+                         {
+                             if (auto s = weak.lock()) {
+                                 if (s->vm_->isolated_layer_filter.get()) s->update_visible_rows();
+                                 else s->paint();
+                             }
+                             return {};
+                         }));
     good(bindings_->bind(root, vm_->layer_mask_editing,
                          [weak](Widget, const bool&) -> ii::core::Result<void>
                          {
                              if (auto s = weak.lock()) s->paint();
                              return {};
                          }));
+    good(bindings_->bind(root, vm_->isolated_layer_filter,
+                         [weak](Widget, const bool&) -> ii::core::Result<void>
+                         {
+                             if (auto s = weak.lock()) s->update_visible_rows();
+                             return {};
+                         }));
+#if CONGREGATION_LAYER_NAME_FILTER
+    good(bindings_->bind(root, vm_->layer_name_search_active,
+                         [weak](Widget, const bool& active) -> ii::core::Result<void>
+                         {
+                             if (auto s = weak.lock()) {
+                                 good(s->name_search_controls_.set_visible(active));
+                                 if (s->name_search_field_) {
+                                     if (active) good(s->name_search_field_->focus());
+                                     else good(s->name_search_field_->set_text(std::string{}));
+                                 }
+                                 s->update_visible_rows();
+                             }
+                             return {};
+                         }));
+    good(bindings_->bind(root, vm_->layer_name_search_query,
+                         [weak](Widget, const std::string&) -> ii::core::Result<void>
+                         {
+                             if (auto s = weak.lock(); s && s->vm_->layer_name_search_active.get())
+                                 s->update_visible_rows();
+                             return {};
+                         }));
+    good(bindings_->bind(root, vm_->layer_name_search_focus,
+                         [weak](Widget, const std::int64_t&) -> ii::core::Result<void>
+                         {
+                             if (auto s = weak.lock(); s && s->vm_->layer_name_search_active.get() && s->name_search_field_)
+                                 good(s->name_search_field_->focus());
+                             return {};
+                         }));
+#endif
     good(body_.set_frame_handler(
         [weak](ii::runtime::Clock::time_point now) -> ii::core::Result<bool>
         {
@@ -324,23 +394,39 @@ ii::gui::Widget TimelineView::build(ii::gui::WidgetBuilder &raw, ii::gui::Widget
              });
     return root;
 }
-void TimelineView::begin_rename()
+bool TimelineView::begin_rename()
 {
+    if (selected_layers_.size() > 1) return false;
     const auto found = std::ranges::find(rows_, selected_, &Row::id);
-    if (found == rows_.end())
-        return;
+    if (found == rows_.end() || !rename_field_)
+        return false;
     rename_key_ = found->id;
-    rename_text_ = found->name;
+    rename_original_ = rename_text_ = found->name;
     owned_widgets::good(rename_field_->set_text(rename_text_));
     owned_widgets::good(rename_.open_for(body_));
     owned_widgets::good(rename_field_->focus());
+    return true;
+}
+// A selection or document replacement invalidates the pending input before
+// the same layer identity could be interpreted in a different context.
+void TimelineView::cancel_rename()
+{
+    if (rename_key_.empty()) return;
+    rename_key_.clear();
+    owned_widgets::good(rename_.close_popup());
 }
 void TimelineView::commit_rename()
 {
     if (rename_text_.empty())
         return;
+    const auto found = std::ranges::find(rows_, rename_key_, &Row::id);
+    if (rename_key_.empty() || selected_ != rename_key_ || found == rows_.end() || found->name != rename_original_) {
+        cancel_rename();
+        return;
+    }
+    auto key = std::exchange(rename_key_, {});
     owned_widgets::good(rename_.close_popup());
-    vm_->rename_layer(rename_key_, rename_text_);
+    vm_->rename_layer(std::move(key), rename_text_);
 }
 void TimelineView::update_layer(Row &row, const iiSharedCanvas::Document &doc, const iiSharedCanvas::Layer &layer,
                                 iiSharedCanvas::FrameIndex frame, bool force_pixels, bool update_keys)
@@ -348,6 +434,7 @@ void TimelineView::update_layer(Row &row, const iiSharedCanvas::Document &doc, c
     const auto &p = iiSharedCanvas::layerProperties(layer);
     row.id = p.id; row.name = p.name; row.opacity = p.opacity; row.visible = p.visible;
     row.has_mask = p.appearance.rasterMask.has_value();
+    row.has_group_mask = false;
     row.mode = p.blendMode == RasterBlendMode::Multiply ? "Multiply" :
                p.blendMode == RasterBlendMode::Screen ? "Screen" : "Normal";
     const auto key = layer_preview_key(doc, layer, frame);
@@ -372,25 +459,122 @@ void TimelineView::update_layer(Row &row, const iiSharedCanvas::Document &doc, c
                 row.keys.push_back(int(f.index));
     }
 }
+void TimelineView::update_group(Row& row, const iiSharedCanvas::LayerGroup& group)
+{
+    row.id = group.id;
+    row.name = group.name;
+    row.mode = group.mode == iiSharedCanvas::LayerGroupMode::PassThrough ? "Pass Through" : "Normal";
+    row.visible = group.visible;
+    row.group = true;
+    row.has_mask = false;
+    row.has_group_mask = group.mask.has_value();
+}
+void TimelineView::toggle_group(std::size_t slot)
+{
+    if (slot >= slot_rows_.size() || slot_rows_[slot] >= rows_.size()) return;
+    const auto& row = rows_[slot_rows_[slot]];
+    if (!row.group) return;
+    const auto id = row.id;
+    if (!collapsed_groups_.erase(id)) collapsed_groups_.insert(id);
+    update_visible_rows();
+}
 void TimelineView::refresh_document(const iiSharedCanvas::Document &doc,
                                     const std::string &selected)
 {
+    cancel_rename();
     rows_.clear();
+    std::erase_if(collapsed_groups_, [&](const std::string& id) { return !doc.relations.groups.find(id); });
     selected_ = selected;
+    selected_layers_ = selected.empty() ? std::vector<std::string>{} : std::vector<std::string>{selected};
     const auto frame = static_cast<iiSharedCanvas::FrameIndex>(
         std::clamp(vm_->timeline->frame(), 0, std::max(0, int(doc.timeline.frameCount) - 1)));
-    for (auto it = doc.layers.rbegin(); it != doc.layers.rend(); ++it)
-    {
-        auto &row = rows_.emplace_back();
-        update_layer(row, doc, *it, frame, false, true);
+    for (const auto& projected : project_layer_group_rows(doc, {})) {
+        auto& row = rows_.emplace_back();
+        row.depth = projected.depth;
+        row.parent = projected.parent_id;
+        if (projected.group) {
+            if (const auto* group = doc.relations.groups.find(projected.id)) update_group(row, *group);
+        } else if (const auto* layer = iiSharedCanvas::findLayer(doc, projected.id)) {
+            update_layer(row, doc, *layer, frame, false, true);
+        }
     }
     for (auto it = doc.audioTracks.rbegin(); it != doc.audioTracks.rend(); ++it)
         rows_.push_back({it->id, it->name, "audio-track", "Audio", 1, !it->muted, {}, true});
-    auto options = ii::gui::ScrollOptions{
-        .height = Metric::timelineBodyHeight,
-        .virtual_content_height = std::max<double>(
-            Metric::timelineBodyHeight, double(rows_.size() * row_height))};
+    update_visible_rows();
+}
+// Filtering only projects row indexes. The document, layer visibility and
+// cached previews stay owned by their existing models; restoring the filter
+// returns to the prior unfiltered scroll position. Runs on the view thread.
+void TimelineView::update_visible_rows()
+{
+    const bool isolated = vm_->isolated_layer_filter.get();
+#if CONGREGATION_LAYER_NAME_FILTER
+    const bool searching = vm_->layer_name_search_active.get();
+#else
+    const bool searching = false;
+#endif
+    const bool filtering = isolated || searching;
+    if (filtering && !previous_filter_active_) unfiltered_offset_ = offset_;
+    std::vector<LayerFilterRow> descriptors;
+    descriptors.reserve(rows_.size());
+    for (const auto& row : rows_) descriptors.push_back({row.id, row.audio});
+#if CONGREGATION_LAYER_NAME_FILTER
+    if (searching) {
+        std::vector<LayerNameRow> names;
+        names.reserve(rows_.size());
+        for (const auto& row : rows_) names.push_back({row.id, row.name, row.audio});
+        auto found = matching_layer_rows(names, vm_->layer_name_search_query.get());
+        if (found) visible_rows_ = std::move(*found);
+        else { visible_rows_.clear(); vm_->status.set(found.error()); }
+    } else
+#endif
+        visible_rows_ = visible_layer_rows(descriptors, isolated, std::span<const std::string>(selected_layers_));
+    if (filtering) {
+        // Keep matching rows' ancestor context even when its disclosure is
+        // closed; filtering never changes the saved disclosure state.
+        std::unordered_map<std::string, std::size_t> group_rows;
+        for (std::size_t i = 0; i < rows_.size(); ++i)
+            if (rows_[i].group) group_rows.emplace(rows_[i].id, i);
+        if (isolated && !vm_->selected_group.get().empty()) {
+            const auto selected = group_rows.find(vm_->selected_group.get());
+            if (selected != group_rows.end()) visible_rows_.push_back(selected->second);
+        }
+        std::vector<bool> keep(rows_.size(), false);
+        for (auto index : visible_rows_) {
+            if (index >= rows_.size()) continue;
+            keep[index] = true;
+            auto parent = rows_[index].parent;
+            for (std::size_t steps = 0; !parent.empty() && steps < group_rows.size(); ++steps) {
+                const auto found = group_rows.find(parent);
+                if (found == group_rows.end()) break;
+                keep[found->second] = true;
+                parent = rows_[found->second].parent;
+            }
+        }
+        visible_rows_.clear();
+        for (std::size_t i = 0; i < keep.size(); ++i) if (keep[i]) visible_rows_.push_back(i);
+    } else if (!collapsed_groups_.empty()) {
+        std::unordered_map<std::string, bool> hidden_groups;
+        std::vector<std::size_t> shown;
+        shown.reserve(visible_rows_.size());
+        for (auto index : visible_rows_) {
+            const auto& row = rows_[index];
+            const auto parent = hidden_groups.find(row.parent);
+            const bool hidden = !row.parent.empty() &&
+                (collapsed_groups_.contains(row.parent) || (parent != hidden_groups.end() && parent->second));
+            if (row.group) hidden_groups[row.id] = hidden;
+            if (!hidden) shown.push_back(index);
+        }
+        visible_rows_ = std::move(shown);
+    }
+    const auto next_offset = filtering ? 0. : previous_filter_active_ ? unfiltered_offset_ : offset_;
+    previous_filter_active_ = filtering;
+    drag_layer_.clear();
+    auto options = ii::gui::ScrollOptions{.height = Metric::timelineBodyHeight,
+        .virtual_content_height = std::max<double>(Metric::timelineBodyHeight,
+                                                   double(visible_rows_.size() * row_height))};
     owned_widgets::good(scroll_.set_scroll_options(options));
+    owned_widgets::good(scroll_.set_scroll_offset(next_offset));
     paint();
 }
 void TimelineView::apply_document_change(const iiSharedCanvas::Document &doc,
@@ -408,6 +592,7 @@ void TimelineView::apply_document_change(const iiSharedCanvas::Document &doc,
     const auto frame = static_cast<iiSharedCanvas::FrameIndex>(
         std::clamp(vm_->timeline->frame(), 0, std::max(0, int(doc.timeline.frameCount) - 1)));
     std::vector<std::size_t> dirty;
+    if (selected_ != selected) cancel_rename();
     const auto old_selected = selected_;
     selected_ = selected;
     const auto scope = change.impact;
@@ -420,19 +605,28 @@ void TimelineView::apply_document_change(const iiSharedCanvas::Document &doc,
     };
     if (change.kind == DocumentChangeKind::structure) {
         const auto previous = rows_;
+        std::erase_if(collapsed_groups_, [&](const std::string& id) { return !doc.relations.groups.find(id); });
+        const bool grouped = !doc.relations.groups.groups().empty() ||
+            std::ranges::any_of(previous, [](const Row& row) { return row.group; });
         std::unordered_map<std::string, Row> retained;
         retained.reserve(rows_.size());
         for (auto &row : rows_) retained.emplace(row.id, std::move(row));
-        rows_.clear(); rows_.reserve(doc.layers.size() + doc.audioTracks.size());
-        for (auto it = doc.layers.rbegin(); it != doc.layers.rend(); ++it) {
-            const auto &id = iiSharedCanvas::layerProperties(*it).id;
+        rows_.clear(); rows_.reserve(doc.layers.size() + doc.audioTracks.size() + doc.relations.groups.groups().size());
+        for (const auto& projected : project_layer_group_rows(doc, {})) {
+            const auto& id = projected.id;
             auto old = retained.find(id);
-            const bool added = old == retained.end() || old->second.audio;
+            const bool added = old == retained.end() || old->second.audio || old->second.group != projected.group;
             Row row = added ? Row{} : std::move(old->second);
-            const bool modified = added || !scope || contains(scope->layers, id) ||
-                (change.timing && std::holds_alternative<iiSharedCanvas::VideoLayer>(*it));
-            const bool pixels = pixels_changed(row);
-            if (modified || pixels) update_layer(row, doc, *it, frame, pixels, modified);
+            row.depth = projected.depth;
+            row.parent = projected.parent_id;
+            if (projected.group) {
+                if (const auto* group = doc.relations.groups.find(id)) update_group(row, *group);
+            } else if (const auto* layer = iiSharedCanvas::findLayer(doc, id)) {
+                const bool modified = added || !scope || contains(scope->layers, id) ||
+                    (change.timing && std::holds_alternative<iiSharedCanvas::VideoLayer>(*layer));
+                const bool pixels = pixels_changed(row);
+                if (modified || pixels) update_layer(row, doc, *layer, frame, pixels, modified);
+            }
             rows_.push_back(std::move(row));
         }
         for (auto it = doc.audioTracks.rbegin(); it != doc.audioTracks.rend(); ++it) {
@@ -450,6 +644,11 @@ void TimelineView::apply_document_change(const iiSharedCanvas::Document &doc,
         }
         for (std::size_t i = 0; i < std::max(previous.size(), rows_.size()); ++i)
             if (i >= previous.size() || i >= rows_.size() || previous[i] != rows_[i]) dirty.push_back(i);
+        if (grouped) { update_visible_rows(); return; }
+        if (!vm_->isolated_layer_filter.get() && !vm_->layer_name_search_active.get()) {
+            visible_rows_.clear(); visible_rows_.reserve(rows_.size());
+            for (std::size_t i = 0; i < rows_.size(); ++i) visible_rows_.push_back(i);
+        }
     } else {
         // An unknown asset must conservatively invalidate all matching content.
         std::string asset = change.asset;
@@ -460,6 +659,14 @@ void TimelineView::apply_document_change(const iiSharedCanvas::Document &doc,
         }
         for (std::size_t index = 0; index < rows_.size(); ++index) {
             auto &row = rows_[index];
+            if (row.group) {
+                if (const auto* group = doc.relations.groups.find(row.id)) {
+                    const auto previous = row;
+                    update_group(row, *group);
+                    if (row != previous) dirty.push_back(index);
+                }
+                continue;
+            }
             if (row.audio) {
                 if ((change.kind == DocumentChangeKind::name || change.kind == DocumentChangeKind::properties) &&
                     (change.layer.empty() || change.layer == row.id)) {
@@ -493,6 +700,13 @@ void TimelineView::apply_document_change(const iiSharedCanvas::Document &doc,
             }
         }
     }
+    if ((vm_->isolated_layer_filter.get() &&
+         (change.kind == DocumentChangeKind::structure || old_selected != selected_)) ||
+        (vm_->layer_name_search_active.get() &&
+         (change.kind == DocumentChangeKind::structure || change.kind == DocumentChangeKind::name))) {
+        update_visible_rows();
+        return;
+    }
     if (old_selected != selected_) {
         for (std::size_t i = 0; i < rows_.size(); ++i)
             if (rows_[i].id == old_selected || rows_[i].id == selected_) dirty.push_back(i);
@@ -506,6 +720,23 @@ void TimelineView::refresh_frame(const iiSharedCanvas::Document &doc, int reques
     const auto frame = static_cast<iiSharedCanvas::FrameIndex>(
         std::clamp(requested, 0, std::max(0, int(doc.timeline.frameCount) - 1)));
     std::vector<std::size_t> dirty;
+    if (!doc.relations.groups.groups().empty()) {
+        // Group rows interrupt flat layer indexes. Match retained previews by
+        // stable identity so a frame change never treats a folder as content.
+        for (std::size_t index = 0; index < rows_.size(); ++index) {
+            auto& row = rows_[index];
+            if (row.group || row.audio) continue;
+            const auto* layer = iiSharedCanvas::findLayer(doc, row.id);
+            if (!layer) { refresh_document(doc, selected_); return; }
+            const auto key = layer_preview_key(doc, *layer, frame);
+            if (key == row.preview_key) continue;
+            row.preview_key = key;
+            row.preview = key ? render_layer_preview(doc, *layer, frame) : nullptr;
+            dirty.push_back(index);
+        }
+        paint_rows(dirty);
+        return;
+    }
     std::size_t i = 0;
     for (auto layer = doc.layers.rbegin(); layer != doc.layers.rend(); ++layer, ++i) {
         // Document rows follow the same top-to-bottom order. If a caller
@@ -526,12 +757,22 @@ void TimelineView::refresh_frame(const iiSharedCanvas::Document &doc, int reques
 }
 void TimelineView::select_layer(const std::string &selected)
 {
-    if (selected_ == selected) return;
-    const auto old = std::move(selected_);
-    selected_ = selected;
+    select_layers(selected, selected.empty() ? std::vector<std::string>{} : std::vector<std::string>{selected});
+}
+void TimelineView::select_layers(const std::string& selected, std::vector<std::string> ids)
+{
+    if (selected_ == selected && selected_layers_ == ids) return;
+    const auto next_active = selected;
+    cancel_rename();
+    const auto old = std::move(selected_layers_);
+    const auto old_active = std::move(selected_);
+    selected_ = next_active; selected_layers_ = std::move(ids);
+    if (vm_->isolated_layer_filter.get()) { update_visible_rows(); return; }
     std::vector<std::size_t> dirty;
     for (std::size_t i = 0; i < rows_.size(); ++i)
-        if (rows_[i].id == old || rows_[i].id == selected_) dirty.push_back(i);
+        if (rows_[i].id == old_active || rows_[i].id == selected_ ||
+            std::ranges::find(old, rows_[i].id) != old.end() ||
+            std::ranges::find(selected_layers_, rows_[i].id) != selected_layers_.end()) dirty.push_back(i);
     paint_rows(dirty);
 }
 void TimelineView::paint(bool update_rows)
@@ -578,7 +819,7 @@ void TimelineView::paint(bool update_rows)
     good(ruler_.set_drawing(std::move(header)));
     if (update_rows) {
         std::vector<bool> visible(row_slots_.size(), false);
-        for (std::size_t i = 0; i < rows_.size(); ++i) {
+        for (std::size_t i = 0; i < visible_rows_.size(); ++i) {
             const auto y = double(i) * row_height - offset_;
             if (y + row_height <= 0 || y >= bs->bounds.height) continue;
             visible[i % row_slots_.size()] = true;
@@ -598,20 +839,28 @@ void TimelineView::paint(bool update_rows)
 }
 void TimelineView::paint_rows(const std::vector<std::size_t> &changed)
 {
-    for (const auto index : changed) paint_row(index);
+    for (const auto index : changed) {
+        if (!vm_->isolated_layer_filter.get() && !vm_->layer_name_search_active.get() && collapsed_groups_.empty()) {
+            paint_row(index); continue;
+        }
+        const auto found = std::ranges::find(visible_rows_, index);
+        if (found != visible_rows_.end()) paint_row(std::size_t(found - visible_rows_.begin()));
+    }
 }
 void TimelineView::paint_row(std::size_t i)
 {
     using namespace owned_widgets;
     if (row_slots_.empty()) return;
     const auto slot = i % row_slots_.size();
-    if (i >= rows_.size()) {
+    if (i >= visible_rows_.size()) {
         if (slot_rows_[slot] == i) {
             good(row_slots_[slot].set_visible(false));
             slot_rows_[slot] = std::numeric_limits<std::size_t>::max();
         }
         return;
     }
+    const auto source_index = visible_rows_[i];
+    if (source_index >= rows_.size()) return;
     const auto rs = ruler_.snapshot(), bs = body_.snapshot();
     if (!rs || !bs) return;
     const auto position = double(i) * row_height - offset_;
@@ -622,37 +871,53 @@ void TimelineView::paint_row(std::size_t i)
     const double y = 0;
     good(row_slots_[slot].set_frame({0, float(position), bs->bounds.width, float(row_height)}));
     good(row_slots_[slot].set_visible(true));
-    slot_rows_[slot] = i;
+    slot_rows_[slot] = source_index;
     ii::gui::WidgetDrawing body;
-    const auto &r = rows_[i];
+    const auto &r = rows_[source_index];
     good(row_masks_[slot].set_visible(r.has_mask));
-    if (r.id == selected_) {
-        if (vm_->layer_mask_editing.get() && r.has_mask)
+    const auto indentation = std::min(double(r.depth) * Metric::space12, double(Metric::size100));
+    const auto disclosure_x = Metric::space24 + indentation;
+    const bool closed = r.group && collapsed_groups_.contains(r.id);
+    for (auto control : {row_expand_open_[slot], row_expand_closed_[slot]}) {
+        good(control.set_frame({float(disclosure_x), 0, float(row_height), float(row_height)}));
+        if (r.group) good(control.set_accessibility_name((closed ? "Expand " : "Collapse ") + r.name));
+    }
+    good(row_expand_open_[slot].set_visible(r.group && !closed));
+    good(row_expand_closed_[slot].set_visible(r.group && closed));
+    if ((r.group && vm_->selected_group.get() == r.id) ||
+        std::ranges::find(selected_layers_, r.id) != selected_layers_.end() || (r.audio && r.id == selected_)) {
+        if (r.id == selected_ && vm_->layer_mask_editing.get() && r.has_mask)
             line(body, {Metric::size216, float(y), Metric::size22, Metric::size22}, Color::blueOverlay);
         else
             line(body, {Metric::space24, float(y), Metric::size190, Metric::size22}, Color::blueOverlay);
     }
     image(body, {0, float(y + Metric::space2), lvui::design_icon_default_extent,
                  lvui::design_icon_default_extent}, r.visible ? "inspectionsEye" : "lock");
-    const Rect preview_bounds{Metric::size32, float(y + Metric::space2),
+    const Rect preview_bounds{float(r.group ? disclosure_x + row_height : Metric::size32 + indentation),
+                              float(y + Metric::space2),
                               lvui::design_icon_default_extent, lvui::design_icon_default_extent};
-    if (r.audio) image(body, preview_bounds, r.icon);
+    if (r.group) image(body, preview_bounds, "nodesfolder");
+    else if (r.audio) image(body, preview_bounds, r.icon);
     else {
         const auto background = editor::linear(Color::surfaceControl);
         body.panels.push_back({preview_bounds, background, background});
         if (r.preview) body.images.push_back({preview_bounds, r.preview});
     }
-    text(body, {Metric::size52, float(y + body_text_inset), Metric::size160,
+    if (r.has_group_mask)
+        image(body, {Metric::size216, float(y + Metric::space2), lvui::design_icon_default_extent,
+                     lvui::design_icon_default_extent}, "layer-mask");
+    const auto label_x = r.group ? disclosure_x + row_height * 2 : Metric::size52 + indentation;
+    text(body, {float(label_x), float(y + body_text_inset), float(std::max(0., Metric::size216 - Metric::space4 - label_x)),
                 Metric::textBodyLineHeight}, r.name, Metric::textBody, Metric::weightMedium);
     const auto control = editor::linear(Color::surfaceControl);
     body.panels.push_back({{Metric::size264, float(y + Metric::stroke1), Metric::size94, Metric::size20},
                            control, control, Metric::radius6});
-    if (!r.audio)
+    if (!r.audio && !r.group)
         body.panels.push_back({{Metric::size360, float(y + Metric::stroke1), Metric::size56, Metric::size20},
                                control, control, Metric::radius6});
     text(body, {Metric::size272, float(y + body_text_inset), Metric::size84, Metric::textBodyLineHeight},
          r.mode, Metric::textBody, Metric::weightMedium);
-    if (!r.audio)
+    if (!r.audio && !r.group)
         text(body, {Metric::size366, float(y + body_text_inset), Metric::size48, Metric::textBodyLineHeight},
              ii::core::format_decimal(std::round(r.opacity * 100)) + "%", Metric::textBody,
              Metric::weightMedium);
@@ -734,9 +999,21 @@ ii::core::Result<bool> TimelineView::input(const ii::gui::WidgetInput &e, bool r
         {
             const auto index =
                 std::size_t(std::max(0., std::floor((y + offset_) / row_height)));
-            if (index >= rows_.size())
+            if (index >= visible_rows_.size() || visible_rows_[index] >= rows_.size())
                 return false;
-            const auto row = rows_[index];
+            const auto row = rows_[visible_rows_[index]];
+            if (row.group) {
+                const auto disclosure_x = Metric::space24 +
+                    std::min(double(row.depth) * Metric::space12, double(Metric::size100));
+                if (x < Metric::size22) {
+                    if (vm_->group_visibility_requested) vm_->group_visibility_requested(row.id, !row.visible);
+                } else if (x >= disclosure_x && x < disclosure_x + row_height) {
+                    toggle_group(index % row_slots_.size());
+                } else if (x < Metric::size264 && vm_->group_selection_requested) {
+                    vm_->group_selection_requested(row.id);
+                }
+                return true;
+            }
             if (x < Metric::size22)
                 vm_->check_layer(row.id, !row.visible);
             else if (row.has_mask && x >= Metric::size216 && x < Metric::size240)
@@ -755,24 +1032,35 @@ ii::core::Result<bool> TimelineView::input(const ii::gui::WidgetInput &e, bool r
             }
             else
             {
-                if (!row.audio) drag_layer_ = row.id;
+                if (!row.audio && !e.shift && !e.control && !e.meta &&
+                    !vm_->isolated_layer_filter.get() && !vm_->layer_name_search_active.get()) drag_layer_ = row.id;
                 drag_start_y_ = e.y;
-                vm_->select_layer(row.id);
+                if (!row.audio && vm_->layer_selection_requested) {
+                    std::vector<std::string> visible;
+                    visible.reserve(visible_rows_.size());
+                    for (const auto index : visible_rows_)
+                        if (index < rows_.size() && !rows_[index].audio && !rows_[index].group)
+                            visible.push_back(rows_[index].id);
+                    vm_->layer_selection_requested(row.id, e.shift, e.control || e.meta, std::move(visible));
+                } else vm_->select_layer(row.id);
             }
             return true;
         }
     }
     if (!drag_layer_.empty() && e.kind == K::pointer_up)
     {
-        const auto from = std::ranges::find(rows_, drag_layer_, &Row::id);
-        auto target = std::size_t(std::clamp(std::floor((y + offset_) / row_height),
-                                             0., double(rows_.size())));
-        if (from != rows_.end() && target < rows_.size() &&
-            std::size_t(from - rows_.begin()) < target)
-            ++target;
         auto key = std::exchange(drag_layer_, {});
-        if (std::abs(e.y - drag_start_y_) >= Metric::space4)
-            vm_->move_layer(std::move(key), "", target < rows_.size() ? rows_[target].id : "");
+        if (std::abs(e.y - drag_start_y_) < Metric::space4) return true;
+        const auto position=std::size_t(std::max(0.,std::floor((y+offset_)/row_height)));
+        if (position<visible_rows_.size() && visible_rows_[position]<rows_.size() &&
+            rows_[visible_rows_[position]].group) {
+            vm_->move_layer(std::move(key),rows_[visible_rows_[position]].id,"");
+        } else if (std::ranges::none_of(rows_, [](const Row& value) { return value.group; })) {
+            const auto from=std::ranges::find(rows_,key,&Row::id);
+            auto target=std::min(position,rows_.size());
+            if (from!=rows_.end() && target<rows_.size() && std::size_t(from-rows_.begin())<target) ++target;
+            vm_->move_layer(std::move(key),"",target<rows_.size() ? rows_[target].id : "");
+        }
         return true;
     }
     if (dragging_ &&

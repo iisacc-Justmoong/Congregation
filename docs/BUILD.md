@@ -1,14 +1,14 @@
 # Congregation 네이티브 빌드와 검증
 
-현재 진입점은 `build.sh`와 `build-windows.ps1`이다. CMake는 도메인별 `App/` 소스와 LVUI에서 생성한 C++23을 빌드한다. Qt5·Qt6 탐색과 Qt 코드 생성은 끈다. 실행 중에는 LVUI 컴파일러, 브라우저, WebView, QML 엔진이 필요하지 않다.
+표준 진입점은 `iisdk-builder build --manifest iiSDKBuilder.json --platform host`이다. 기존 `build.sh`와 `build-windows.ps1`은 호환용 직접 빌드 래퍼로 유지한다. CMake는 도메인별 `App/` 소스와 LVUI에서 생성한 C++23을 빌드한다. Qt5·Qt6 탐색과 Qt 코드 생성은 끈다. 실행 중에는 LVUI 컴파일러, 브라우저, WebView, QML 엔진이 필요하지 않다.
 
-iPadOS의 SDK 교차 빌드·Xcode 개발 서명·연결 기기 설치와 실행은 [IPADOS.md](IPADOS.md)를 따른다. 활성 `.app`는 macOS와 iPadOS 모두 같은 `build/Congregation.app`을 사용한다.
+iPadOS의 SDK 교차 빌드·Xcode 개발 서명·연결 기기 설치와 실행은 [IPADOS.md](IPADOS.md)를 따른다. 직접 빌드의 활성 `.app`는 macOS와 iPadOS 모두 같은 `build/Congregation.app`을 사용한다. iiSDKBuilder가 SDK를 조립하는 빌드는 키트별 격리 경로에 앱을 만들며 기존 활성 산출물을 바꾸지 않는다.
 
 ## 설치 키트
 
-`CONGREGATION_SDK_PREFIX`는 기본 네이티브 키트를 지정하며 CMake는 그 안의 패키지 디렉터리를 우선 선택한다. 계정 API와 함께 독립 `LVUI::Native`, `LVUI::Color` 및 iiGUI 0.5.0 이상의 `iiGUI::iiGUI`가 필요하다. 0.5.0은 창 appearance의 글꼴 정책을 포함하는 새 C++ ABI이므로 선택한 LVUI·iiGUI의 생성기, 헤더와 라이브러리를 함께 다시 빌드해 일치시킨다. 각 패키지의 CMake 디렉터리와 `LVUI_HOST_COMPILER`를 별도로 지정할 수 있다. 앱은 Qt와 LVRS 패키지 탐색을 끈다. 앱의 편집·화면 타깃에는 iiGUI ABI 식별자를 컴파일 인수로 전달한다.
+`CONGREGATION_SDK_PREFIX`는 기본 네이티브 키트를 지정하며 CMake는 그 안의 패키지 디렉터리를 우선 선택한다. 계정 API와 함께 독립 `LVUI::Native`, `LVUI::Color` 및 데스크톱에서는 iiGUI 0.6.1 이상의 `iiGUI::iiGUI`가 필요하다. 모바일은 기존 0.5.0 이상의 계약을 유지한다. 0.5.0은 창 appearance의 글꼴 정책을 포함하는 새 C++ ABI이므로 선택한 LVUI·iiGUI의 생성기, 헤더와 라이브러리를 함께 다시 빌드해 일치시킨다. 각 패키지의 CMake 디렉터리와 `LVUI_HOST_COMPILER`를 별도로 지정할 수 있다. 앱은 Qt와 LVRS 패키지 탐색을 끈다. 앱의 편집·화면 타깃에는 iiGUI ABI 식별자를 컴파일 인수로 전달한다.
 
-개발 중 서로 다른 설치 위치에 있는 호환 SDK를 선택할 때는 `CONGREGATION_LVUI_PREFIX`, `CONGREGATION_IIGUI_PREFIX`, `CONGREGATION_COLOR_MANAGER_PREFIX`, `CONGREGATION_CORE_PREFIX`를 설정한다. 각각 LVUI, iiGUI, iiColorManager, iiSDKCore의 **설치 접두 경로**이며 지정한 패키지가 없으면 구성에 실패한다. 명시한 패키지는 집계 키트보다 우선하고, iiGUI 설치본에 포함된 lunasvg·plutovg 패키지도 함께 선택한다. `build.sh`와 `build-windows.ps1`은 이 환경 변수를 CMake에 전달한다. iPad 등 교차 빌드에는 대상용 라이브러리와 별개로 호스트에서 실행되는 일치하는 `LVUI_HOST_COMPILER`가 필요하다. 선택한 설치본은 플랫폼·ABI와 헤더 및 라이브러리 버전이 서로 호환되어야 한다.
+개발 중 서로 다른 설치 위치에 있는 호환 SDK를 선택할 때는 `CONGREGATION_LVUI_PREFIX`, `CONGREGATION_IIGUI_PREFIX`, `CONGREGATION_COLOR_MANAGER_PREFIX`, `CONGREGATION_CORE_PREFIX`, `CONGREGATION_DOCUMENT_SESSION_PREFIX`를 설정한다. 각각 LVUI, iiGUI, iiColorManager, iiSDKCore, iiDocumentSession의 **설치 접두 경로**이며 지정한 패키지가 없으면 구성에 실패한다. 명시한 패키지는 집계 키트보다 우선하고, iiGUI 설치본에 포함된 lunasvg·plutovg 패키지도 함께 선택한다. `build.sh`와 `build-windows.ps1`은 이 환경 변수를 CMake에 전달한다. iPad 등 교차 빌드에는 대상용 라이브러리와 별개로 호스트에서 실행되는 일치하는 `LVUI_HOST_COMPILER`가 필요하다. 선택한 설치본은 플랫폼·ABI와 헤더 및 라이브러리 버전이 서로 호환되어야 한다.
 
 Rulers 명령 경로에는 iiCommandRegistry 0.1 이상과 라이선스 고지가 필요하다.
 해당 플랫폼에 맞는 설치 패키지를 `iiCommandRegistry_DIR` 또는 일반 CMake 패키지
@@ -27,6 +27,8 @@ iiDocumentSession의 문서 메뉴 연결을 의미하지 않는다.
 해당 패키지는 나머지 네이티브 키트와 ABI 및 대상 플랫폼이 호환되어야 한다.
 
 키트의 재구성 순서와 고정된 외부 의존성은 `../../SDK/iiSDKBuilder/docs/congregation-native.md`에 있다. 각 수정 SDK의 네이티브 설치 스크립트는 구성·빌드·검사·설치를 수행한다. iiNetwork는 `install.sh`, 나머지 수정 모듈은 `install-native.sh`를 사용한다. macOS 키트는 모든 실행 의존성을 최소 macOS 12.0으로 빌드한다. OpenSSL과 이미지 코덱은 키트 안의 정적 라이브러리이며 시스템 CURL·XML2를 사용한다. MoltenVK와 필요한 동적 SDK는 앱 번들 안에 수집한다.
+
+비디오 가져오기를 켠 데스크톱 빌드는 iiVisualCodec `Video`와 해당 패키지를 컴파일한 FFmpeg ABI에 맞는 공유 백엔드를 함께 선택해야 한다. FFmpeg는 GPL·nonfree 옵션이 꺼진 LGPL 구성이어야 하며, iiVisualCodec은 맞지 않는 라이선스 구성을 실행 시 거부한다. iiSDKBuilder manifest의 `iiVisualCodec_DIR`과 `CMAKE_PREFIX_PATH`에 같은 대상 플랫폼의 코덱 패키지와 FFmpeg 접두 경로를 명시한다. 이전 CMake 캐시의 `VisualFFmpeg` 검색 결과나 셸의 `PKG_CONFIG_PATH`가 다른 설치본을 우선할 수 있으므로 선택을 바꿀 때 캐시를 갱신하고 실제 라이브러리 경로·버전 및 최소 OS를 확인한다. [iiVisualCodec 패키징 계약](../../SDK/iiVisualCodec/docs/Packaging.md)은 백엔드와 라이선스 자료의 준비 방법을 설명한다.
 
 Figma 색상과 이식된 원본 아이콘은 LVUI 설치본에서 제공한다. 과거
 `prepare_legacy_style.py`와 LVRS 호환 패키지는 현재 빌드의 입력이 아니다.
@@ -76,6 +78,7 @@ ctest --test-dir build --output-on-failure
 - `Congregation.services`: 저장 설정, 라이선스 정책, 네이티브 협업·오래된 리비전 거부와 서비스 경계이다.
 - `Congregation.artwork`: 정규 IISC 저장·재열기, 레이어·벡터·이미지·텍스트·실행 취소, 이전 문서 이행과 읽기 불변식이다.
 - `Congregation.lvui_native_boundary`와 `Congregation.independent_*`: 활성 화면의 Qt·LVRS 경계와 LVUI 화면·입력·모델·색상 동기화를 창 없는 위젯 트리에서 검사한다. `independent_*` 대상은 해당 CMake 옵션과 일치하는 iiGUI 테스트 헤더를 지정하면 켤 수 있다.
+- `Congregation.canvas_extras`: `CONGREGATION_TEST_INDEPENDENT_MAIN`과 일치하는 iiGUI 테스트 헤더를 지정하면 실제 위젯 트리에서 격자·선택 경계·Quick Mask의 보조 표시 전환을 창 없이 검사한다.
 - `Congregation.canvas_reference`, `Congregation.canvas_setup`: Dreamscapes 원본 289개 프리셋·검색·단위 변환·크기 검증을 검사한다.
 - `Congregation.canvas_window_native`, `Congregation.canvas_window_vulkan`: 비모달 New canvas 서브윈도우의 실제 메뉴·텍스트 입력·리사이즈·스크롤·키보드 동작을 검사한다. [상세 계약](NEW_CANVAS_WINDOW.md)을 참고한다.
 - `Congregation.standalone_native`, `Congregation.standalone_vulkan`: 실제 네이티브 창에서 편집·한글 텍스트·드롭·색상 선택·새 캔버스·환경설정·프로필·내보내기를 실행하고 GPU 결과를 캡처한다.
@@ -161,3 +164,13 @@ macOS와 iPadOS 번들에 이 고지를 포함한다.
 iPadOS 빌더 계약 테스트는 장치 연결이나 서명 없이 실행한다. 임시 입력과
 패키지 픽스처는 `resources/`에 두고, CMake 시험 출력은 `build/`에 두며
 테스트 종료 시 각각 정리한다.
+
+데스크톱 레이어 이름 검색에는 대상 플랫폼의 `iiTextServices` 0.1과 호환 ICU `uc`·`i18n` 헤더 및 라이브러리가 필요하다. 별도 설치 접두 경로는 `CONGREGATION_TEXT_SERVICES_PREFIX`로 선택하며 필요하면 `ICU_ROOT`와 CMake의 ICU 라이브러리 경로를 대상 키트에 맞게 지정한다. macOS 번들은 선택한 ICU 의존성과 iiTextServices·ICU 라이선스 고지를 수집한다. Windows·Linux 개발 자원 링크는 독립 배포 패키지를 대신하지 않는다.
+
+선택 영역 Border·Smooth는 iiPaintEngine 0.5.6 이상과 iiBrushTools 0.1.2가 필요하고, 데스크톱 사본 저장과 PSD 픽셀 종횡비는 iiSharedCanvas Native 0.40.2 이상이 필요하다. 이미지 코덱 정적 링크 충돌을 방지하려면 iiVisualCodec 0.4.4 이상이 필요하며, 병렬 설치본을 사용할 때 `iiVisualCodec_DIR`을 해당 패키지의 `lib/cmake/iiVisualCodec`로 지정할 수 있다. 각 대상 플랫폼에 맞는 SDK 설치 접두 경로를 `CONGREGATION_PAINT_ENGINE_PREFIX`와 `CONGREGATION_SHARED_CANVAS_PREFIX`로 명시할 수 있다. iiSDKBuilder의 `projectBuildDirectory` 애플리케이션 모드는 기존에 구성된 `build/` 캐시가 필요하므로 새 소스는 대상 키트와 도구체인을 지정해 먼저 CMake로 구성한다. macOS에서는 `build.sh --configure-only`도 사용할 수 있다. 서로 다른 플랫폼의 기존 `build/`를 덮어쓰지 않는다.
+
+프로젝트의 `iiSDKBuilder.json`은 iiSDKCore, iiDocumentSession, iiPrint, iiColorManager를 먼저 빌드하고 선택된 호스트 키트에서 앱을 구성한다. 별도 설치된 iiDocumentSession을 고를 때는 builder manifest의 앱 CMake 캐시에 `CONGREGATION_DOCUMENT_SESSION_PREFIX`를 지정한다. 실사용할 각 데스크톱 키트의 SDK와 도구 모음은 명시적으로 준비한다.
+
+표준 SDK 조립 빌드는 저장소 `build/` 안의 키트별 `app/isolated/build/`를 사용한다. 직접 빌드는 기존 `build/`를 사용하며, 빌드 트리 밖이나 그 밖으로 연결되는 심볼릭 링크는 구성 단계에서 거부한다. iiPrint는 앱에 정적 링크하며 iiColorManager와 LittleCMS2는 대상 플랫폼과 macOS 최소 배포 버전에 맞는 개발 자원으로 준비한다.
+
+표준 iiSDKBuilder 매니페스트는 브러시 메타데이터용 `iiPresetManager`를 소스에서 정적으로 조립한다. 직접 구성할 때는 해당 CMake 패키지를 명시적으로 제공해야 하며 앱의 공개 브러시 값 계약은 iiPaintEngine에만 의존한다. iiPresetManager의 iisacc Apache 2.0 라이선스는 동일한 문구의 번들 `iiPrint-Apache-2.0.txt` 사본으로 함께 제공한다.

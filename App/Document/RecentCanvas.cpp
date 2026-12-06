@@ -119,7 +119,9 @@ std::expected<RecentCanvas, std::string> decode_canvas(std::string_view bytes)
     result.objects = array(field(*tree, "drawableObjects"));
     if (result.objects.size() > 256)
         return std::unexpected("recent canvas object limit exceeded");
-    result.background = boolean(field(*tree, "backgroundLayerPresent"));
+    // Qualify the wire conversion so Windows RPC's global boolean typedef
+    // cannot participate in unqualified lookup.
+    result.background = ii::network::wire::boolean(field(*tree, "backgroundLayerPresent"));
     return result;
 }
 } // namespace congregation

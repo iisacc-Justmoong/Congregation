@@ -1,0 +1,105 @@
+{
+  "format": "iisacc.agent-document",
+  "schema_version": 1,
+  "document_id": "urn:iisacc:document:34a02d7bf185bee02767489df3a3c781370a895287e396370a6c5aae206b0108",
+  "project": {
+    "id": "urn:iisacc:project:Product%2FCongregation",
+    "name": "Congregation",
+    "root": "Product/Congregation",
+    "kind": "application"
+  },
+  "source": {
+    "path": "docs/IMAGE_AUTO_ADJUST.md",
+    "sha256": "4aebca08c5055f693e62866cb2609583dfccf40f67d993947d9d8bb856052270",
+    "bytes": 2371,
+    "line_count": 11,
+    "encoding": "utf-8",
+    "language": "ko"
+  },
+  "document": {
+    "title": "자동 색조 대비 색상 명령",
+    "role": "guide",
+    "authority": "markdown_source"
+  },
+  "blocks": [
+    {
+      "id": "b000001",
+      "kind": "heading",
+      "start_line": 1,
+      "end_line": 1,
+      "raw": "# Image 자동 색조·대비·색상 계약\n",
+      "level": 1,
+      "title": "Image 자동 색조·대비·색상 계약"
+    },
+    {
+      "id": "b000002",
+      "kind": "blank",
+      "start_line": 2,
+      "end_line": 2,
+      "raw": "\n"
+    },
+    {
+      "id": "b000003",
+      "kind": "paragraph",
+      "start_line": 3,
+      "end_line": 3,
+      "raw": "상태: 메뉴·문서 소유자·에이전트 경로 구현 및 핵심 자동 검사 통과; 전체 회귀와 플랫폼 빌드 검증 진행 중.\n"
+    },
+    {
+      "id": "b000004",
+      "kind": "blank",
+      "start_line": 4,
+      "end_line": 4,
+      "raw": "\n"
+    },
+    {
+      "id": "b000005",
+      "kind": "paragraph",
+      "start_line": 5,
+      "end_line": 5,
+      "raw": "[Photoshop 자동 보정](https://helpx.adobe.com/photoshop/desktop/adjust-color/color-corrections/apply-auto-tone-auto-contrast-and-auto-color.html)을 기준으로 `Auto Tone`은 색상 채널별 명암 범위, `Auto Contrast`는 공통 명암 범위, `Auto Color`는 색상별 범위와 중간값을 이용해 현재 레이어의 현재 프레임을 즉시 보정한다. iiGraphicAdjust의 `autoLevels`, `autoContrast`, `autoColor`를 사용하며 기본 그림자·하이라이트 클리핑은 각각 0.1%이다. Auto Color의 중간값 중립화는 iiGraphicAdjust 알고리즘이며 Photoshop과 비트 단위로 일치한다고 주장하지 않는다.\n"
+    },
+    {
+      "id": "b000006",
+      "kind": "blank",
+      "start_line": 6,
+      "end_line": 6,
+      "raw": "\n"
+    },
+    {
+      "id": "b000007",
+      "kind": "paragraph",
+      "start_line": 7,
+      "end_line": 7,
+      "raw": "현재 조밀한 래스터 레이어만 보정한다. 픽셀 선택이 있으면 선택에 포함된 불투명 픽셀로 분석하고 부분 선택의 커버리지에 따라 원본과 결과를 섞는다. 선택이 없으면 현재 래스터 자산 전체를 분석한다. 알파와 완전히 투명한 픽셀의 숨은 RGB, 다른 레이어, 다른 프레임과 픽셀 선택을 보존한다. 공유 자산이나 여러 프레임에 사용되는 자산은 현재 프레임만 분리한다. 변경은 단일 Undo·Redo 단위이며 원본 파일은 명시적 저장 전까지 수정하지 않는다.\n"
+    },
+    {
+      "id": "b000008",
+      "kind": "blank",
+      "start_line": 8,
+      "end_line": 8,
+      "raw": "\n"
+    },
+    {
+      "id": "b000009",
+      "kind": "paragraph",
+      "start_line": 9,
+      "end_line": 9,
+      "raw": "빈 결과나 동일한 결과는 이력과 리비전을 변경하지 않는다. 잠금, 마스크 편집, 숨김·잘못된 레이어, 활성 획, 유효하지 않은 프레임·변환, 처리 또는 이력 예산 초과와 파일 충돌은 문서와 이력을 유지하고 오류를 알린다. 희소 청크와 벡터 레이어, 조정 레이어는 아직 지원하지 않는다. 이 계약은 ICC 변환이나 Photoshop의 사용자 지정 자동 보정 기본 설정을 구현했다는 뜻이 아니다.\n"
+    },
+    {
+      "id": "b000010",
+      "kind": "blank",
+      "start_line": 10,
+      "end_line": 10,
+      "raw": "\n"
+    },
+    {
+      "id": "b000011",
+      "kind": "paragraph",
+      "start_line": 11,
+      "end_line": 11,
+      "raw": "메뉴와 C++ 문서 소유자 및 줄 기반 에이전트 CLI·Python·MCP는 같은 작업을 사용한다. 텍스트 편집, Quick Mask와 진행 중인 캔버스 조작 중에는 메뉴 보정을 실행하지 않는다. 헤드리스 자동 검사는 세 알고리즘, 선택과 프레임 분리, 투명도, 실패 원자성 및 Undo·Redo를 다루며 운영체제별 GUI 실행 검증과 구분한다.\n"
+    }
+  ]
+}

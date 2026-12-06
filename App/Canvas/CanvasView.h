@@ -1,7 +1,10 @@
 #pragma once
+#include "CanvasMirror.h"
 #include "Artwork.h"
 #include "CanvasTilePolicy.h"
 #include "QuickMask.h"
+#include "SnapLayerTargets.h"
+#include "SnapSolver.h"
 #include "Tools/StrokeProfile.h"
 #include <iiGUI>
 #include <chrono>
@@ -31,6 +34,15 @@ class CanvasView final
     ~CanvasView();
     CanvasView(const CanvasView&) = delete;
     CanvasView& operator=(const CanvasView&) = delete;
+    // Rebind the caller-owned document only when neither document has a live
+    // input and this view has no unfinished crop, polygon or quick mask. The
+    // caller keeps both owners alive until return, serializes all access, and
+    // retains the new owner while the view is attached. A successful switch
+    // clears document-specific previews, selects frame zero and fits the new
+    // extent without editing either document or its history.
+    [[nodiscard]] bool switch_document(Artwork&);
+    // The borrowed owner remains externally managed; no access is extended.
+    [[nodiscard]] bool references_document(const Artwork& value) const noexcept { return artwork_ == &value; }
     void attach(ii::gui::Widget, ii::gui::Widget paint_host = {});
     void resize(ii::gui::Rect);
     void initialize_document();
@@ -38,13 +50,42 @@ class CanvasView final
                         const iiSharedCanvas::Document& after);
     void refresh_change(const DocumentChange&);
     void render();
+    // Release recomputable frame-composite cache entries that can contain
+    // video. Current drawing owners retain their image until replacement;
+    // document data and history are untouched. The caller supplies the same
+    // borrowed document represented by the cache and its stroke state, and
+    // serializes access on the owner thread. An active interaction returns
+    // nullopt without changing the cache.
+    [[nodiscard]] std::optional<std::size_t> purge_video_cache(
+        const iiSharedCanvas::Document& document, bool document_stroke_active) noexcept;
     [[nodiscard]] bool paint_profiling_enabled() const noexcept { return stroke_profile_.enabled(); }
     void presentation_queued(std::chrono::steady_clock::time_point timestamp) noexcept;
     void fit();
+    // Fit an externally calculated document-space layer rectangle. Invalid
+    // geometry leaves the viewport unchanged; the view never owns the source
+    // document or bounds query. Calls run on the owner thread.
+    [[nodiscard]] bool fit_layer(iiSharedCanvas::CanvasRegion);
+    // Fit the selected layer's owning artboard in the current viewport. A
+    // missing artboard or invalid viewport returns false without mutation.
+    // This is view state only; document, selection and history remain owned by
+    // Artwork. Calls must be serialized with the owner-thread view updates.
+    [[nodiscard]] bool fit_artboard();
     void zoom(double factor, double x = -1, double y = -1);
     // Set a finite positive absolute scale around the viewport center. Invalid
     // input leaves the viewport unchanged; normal zoom limits still apply.
     void set_zoom(double scale);
+    // A window-local view reflection. The owner serializes calls with input;
+    // active gestures are rejected without editing document or history.
+    [[nodiscard]] bool set_view_flipped(bool flipped);
+    [[nodiscard]] bool view_flipped() const noexcept { return view_flipped_; }
+    // Toggle the window-local non-square-pixel preview around the viewport
+    // center. Active gestures are rejected; document and history are not edited.
+    [[nodiscard]] bool set_pixel_aspect_correction(bool enabled);
+    [[nodiscard]] bool pixel_aspect_correction() const noexcept { return pixel_aspect_correction_; }
+    // Convert a widget-local point to document coordinates using the same
+    // window-local viewport and reflection as pointer input. The view borrows
+    // no event or external state; callers serialize access on its owner thread.
+    [[nodiscard]] iiSharedCanvas::Point document_point(double x, double y) const { return world(x, y); }
     void set_frame(int);
     ii::gui::WidgetInput localize_input(const ii::gui::WidgetInput&) const;
     ii::core::Result<bool> input(const ii::gui::WidgetInput&);
@@ -85,6 +126,15 @@ class CanvasView final
     [[nodiscard]] std::uint64_t airbrush_generation() const { return airbrush_generation_; }
     bool presentation = false;
     bool grid = false;
+    // Snapping preferences belong to this view and never alter document state
+    // until a supported gesture is explicitly committed by its owner.
+    CanvasSnapSettings snap_settings;
+    // Master display switch for non-printing overlays. It does not own or
+    // change their individual settings or the document's selection.
+    bool extras = true;
+    // Window-local pixel-selection outline preference; independent of the
+    // selection and document. Extras remains its master visibility gate.
+    bool selection_edges = true;
     // Rulers belong to the selected canvas and move with the viewport.
     bool rulers = true;
     PolygonOptions polygon_options;
@@ -116,7 +166,25 @@ class CanvasView final
         if (status) status(message);
         if (error && !message.empty()) error(std::move(message));
     }
+    [[nodiscard]] double horizontal_scale() const noexcept;
+    // Resolve a point against the explicit targets captured for this gesture.
+    // The caller handles an error before committing any document edit.
+    [[nodiscard]] std::expected<iiSharedCanvas::Point, std::string_view>
+    snapped_point(iiSharedCanvas::Point) const noexcept;
+    // Each span is caller-owned until return. The result is one adjustment for
+    // the complete moving object, preserving its size and relative geometry.
+    [[nodiscard]] std::expected<iiSharedCanvas::Point, std::string_view>
+    snapped_translation(std::span<const double>, std::span<const double>) const noexcept;
+    // Resolve occupied bounds for the linked moving layers. Unsupported or
+    // over-budget content is reported before any document transaction starts.
+    [[nodiscard]] std::expected<iiSharedCanvas::Point, std::string>
+    snapped_layer_point(iiSharedCanvas::Point, std::span<const std::string>, bool) const;
+    // Snapshot caller-selected exclusions on the owner thread once per drag.
+    // A failed bounded collection leaves no live target snapshot.
+    [[nodiscard]] bool prepare_layer_snap(std::span<const std::string> excluded);
     iiSharedCanvas::Point world(double x, double y) const;
+    // The painter constructs an unreflected scene before its final reflection.
+    iiSharedCanvas::Point unreflected_world(double x, double y) const;
     // Intercept a modified primary-pointer gesture before it can start paint.
     [[nodiscard]] bool brush_pointer_shortcut(const ii::gui::WidgetInput&);
     // Handle document gestures after recording the viewport-local pointer.
@@ -128,7 +196,7 @@ class CanvasView final
     bool hit(iiSharedCanvas::Point);
     void cancel();
     void finish_polygon(bool manual = false);
-    void update_crop(iiSharedCanvas::Point);
+    [[nodiscard]] bool update_crop(iiSharedCanvas::Point);
     void update_perspective(iiSharedCanvas::Point);
     void schedule_stroke_render();
     void schedule_damage(const StrokeDamage&);
@@ -139,7 +207,7 @@ class CanvasView final
     void render_stroke(std::optional<iiSharedCanvas::CanvasRegion>);
     std::optional<std::vector<iiSharedCanvas::Point>> magnetic_segment(iiSharedCanvas::Point, bool manual);
     ::StrokePoint stroke_sample(const ii::gui::WidgetInput&, iiSharedCanvas::Point, bool first);
-    Artwork& artwork_;
+    Artwork* artwork_; // Borrowed from the externally managed active document.
     std::size_t paint_layer_budget_;
     StrokeProfile stroke_profile_;
     std::unique_ptr<QuickMask> clone_mask_;
@@ -167,6 +235,14 @@ class CanvasView final
     bool native_pointer_hidden_ = false;
     std::shared_ptr<int> frame_lifetime_ = std::make_shared<int>(0);
     Viewport viewport_;
+    // Images and entries are borrowed/weak; the document and renderer retain
+    // their own data. Retiring this view does not mutate either owner.
+    CanvasMirrorCache mirror_cache_;
+    bool view_flipped_ = false;
+    bool pixel_aspect_correction_ = true;
+    // A ratio change is staged during document preparation and applied only
+    // after its matching durable event is published by the owning Artwork.
+    std::optional<std::pair<double, double>> pending_aspect_change_;
     using TileKey = std::tuple<int, int, int, int>;
     std::map<TileKey, std::shared_ptr<const ii::gui::RasterImage>> cache_;
     std::optional<StrokeDamage> clone_preview_damage_, live_preview_damage_;
@@ -178,7 +254,7 @@ class CanvasView final
     struct OutlineKey final {
         std::shared_ptr<const iiSharedCanvas::RasterMask> mask;
         std::shared_ptr<const iiSharedCanvas::TiledMask> tiled;
-        double x=0,y=0,scale=0,width=0,height=0;
+        double x=0,y=0,scale=0,scale_x=0,width=0,height=0;
         int origin_x=0,origin_y=0;
         friend bool operator==(const OutlineKey&,const OutlineKey&)=default;
     };
@@ -204,6 +280,19 @@ class CanvasView final
     };
     std::optional<BrushPointerGesture> brush_pointer_;
     iiSharedCanvas::Point down_{}, last_{};
+    // A detached endpoint keeps the displayed gesture preview and its
+    // eventual commit on the same snap target throughout a drag.
+    std::optional<iiSharedCanvas::Point> snap_preview_;
+    // These detached target coordinates are valid only while this owner keeps
+    // the document revision and frame unchanged during the pointer gesture.
+    struct LayerSnapSnapshot final {
+        SnapLayerTargets targets;
+        std::uint64_t revision;
+        int frame;
+        std::vector<std::string> excluded;
+        bool targets_ready = true;
+    };
+    std::optional<LayerSnapSnapshot> snap_layer_snapshot_;
     bool polygon_regular_preview_ = false;
     std::vector<iiSharedCanvas::Point> lasso_path_, polygon_path_, magnetic_preview_;
     std::vector<std::size_t> magnetic_anchors_;

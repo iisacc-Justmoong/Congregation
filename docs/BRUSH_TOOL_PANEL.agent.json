@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/BRUSH_TOOL_PANEL.md",
-    "sha256": "7773c80eb2a5eb16b4de19198c7eafd821d2e95fd339b91653a95fedc4a5abf0",
-    "bytes": 6832,
-    "line_count": 79,
+    "sha256": "bbb13972b25067078e9fca8da4ddd3b0daa9ab20b17d842869ec7f5a24cfe4a2",
+    "bytes": 7041,
+    "line_count": 81,
     "encoding": "utf-8",
     "language": "ko"
   },
@@ -216,6 +216,20 @@
       "start_line": 79,
       "end_line": 79,
       "raw": "선택한 도구나 필압 설정처럼 행의 사용 가능 여부를 결정하는 입력은 영향을 받는 행에만 연결한다. 그라디언트의 종류·반복·혼합과 색상 정지점도 각각의 관련 행에만 알린다. 값이 그대로이거나 잘못된 입력, 취소된 복원은 알림을 보내지 않는다. 기존 브러시 엔진 연결과 도구별 프로필, 저장·복원, 스크롤과 포커스는 유지한다. 브러시 엔진에 설정을 적용할 때 다른 파라미터를 다시 쓰지 않는다.\n"
+    },
+    {
+      "id": "b000028",
+      "kind": "blank",
+      "start_line": 80,
+      "end_line": 80,
+      "raw": "\n"
+    },
+    {
+      "id": "b000029",
+      "kind": "paragraph",
+      "start_line": 81,
+      "end_line": 81,
+      "raw": "사용자 브러시 목록은 디자인 예시와 구분해 표시한다. 선택한 샘플 마스크와 최대 2,500픽셀 크기의 계약은 [브러시 프리셋](EDIT_DEFINE_BRUSH_PRESET.md)을 따른다.\n"
     }
   ],
   "outline": [

@@ -1,0 +1,105 @@
+{
+  "format": "iisacc.agent-document",
+  "schema_version": 1,
+  "document_id": "urn:iisacc:document:b5de5051c2e05770e8cf9d51f7cf3c616374e4010fbb5a7dfdc217e273dbf226",
+  "project": {
+    "id": "urn:iisacc:project:Product%2FCongregation",
+    "name": "Congregation",
+    "root": "Product/Congregation",
+    "kind": "application"
+  },
+  "source": {
+    "path": "docs/FILTER_RENDER_CLOUDS.md",
+    "sha256": "59825af3c0e98e872ec9207b6d7ddd1d3e1d45bfbf99e5a85eb29f4c287ae829",
+    "bytes": 2416,
+    "line_count": 11,
+    "encoding": "utf-8",
+    "language": "ko"
+  },
+  "document": {
+    "title": "구름 렌더 필터",
+    "role": "guide",
+    "authority": "markdown_source"
+  },
+  "blocks": [
+    {
+      "id": "b000001",
+      "kind": "heading",
+      "start_line": 1,
+      "end_line": 1,
+      "raw": "# Filter > Render > Clouds 계약\n",
+      "level": 1,
+      "title": "Filter > Render > Clouds 계약"
+    },
+    {
+      "id": "b000002",
+      "kind": "blank",
+      "start_line": 2,
+      "end_line": 2,
+      "raw": "\n"
+    },
+    {
+      "id": "b000003",
+      "kind": "paragraph",
+      "start_line": 3,
+      "end_line": 3,
+      "raw": "상태: 앱 메뉴와 독립 에이전트에 연결하고 헤드리스 자동 검사로 검증했다. `Clouds`와 `Difference Clouds`는 세부 조작 화면 없이 즉시 적용하므로 이번 목표에 포함한다. [Adobe 필터 설명](https://helpx.adobe.com/ee/photoshop/using/filter-effects-reference.html)에 따라 현재 전경색과 배경색 사이의 구름 무늬를 만들고, Difference Clouds는 그 무늬와 기존 픽셀을 Difference 방식으로 결합한다.\n"
+    },
+    {
+      "id": "b000004",
+      "kind": "blank",
+      "start_line": 4,
+      "end_line": 4,
+      "raw": "\n"
+    },
+    {
+      "id": "b000005",
+      "kind": "paragraph",
+      "start_line": 5,
+      "end_line": 5,
+      "raw": "호스트가 현재 전경색·배경색과 새 시드를 명시적으로 제공하고 iiGraphicAdjust의 계산 결과를 사용한다. 같은 입력과 시드는 같은 결과이며 다른 실행은 새 시드를 받는다. 계산 범위는 선택한 비트맵 프레임 전체를 기준으로 하여 선택 영역이나 처리 단위 경계에서 무늬가 바뀌지 않아야 한다. 적용 범위는 활성 선택의 불투명도와 레이어 변환을 존중한다. 잠금, 가려진 상위 그룹, 유효하지 않은 프레임이나 선택, 미지원 레이어, 자원 부족은 기존 내용과 이력을 보존하고 오류로 보고한다.\n"
+    },
+    {
+      "id": "b000006",
+      "kind": "blank",
+      "start_line": 6,
+      "end_line": 6,
+      "raw": "\n"
+    },
+    {
+      "id": "b000007",
+      "kind": "paragraph",
+      "start_line": 7,
+      "end_line": 7,
+      "raw": "Clouds는 선택 영역의 기존 픽셀을 구름 결과로 대체하며 Difference Clouds는 기존 색상과의 절대 차이를 사용한다. 투명도 잠금과 부분 선택을 존중한다. 성공한 편집은 단일 Undo·Redo 단위이고 취소·실패·결과가 같은 작업은 새 이력을 만들지 않는다. 전경색·배경색은 기존 편집 상태에서 가져오며 앱의 독립 에이전트에는 색상과 시드를 명시하는 C++·Python·MCP 요청을 제공한다.\n"
+    },
+    {
+      "id": "b000008",
+      "kind": "blank",
+      "start_line": 8,
+      "end_line": 8,
+      "raw": "\n"
+    },
+    {
+      "id": "b000009",
+      "kind": "paragraph",
+      "start_line": 9,
+      "end_line": 9,
+      "raw": "macOS, Windows, Linux의 메뉴와 독립 에이전트에서 같은 계약을 사용한다. 자동 검사는 색상·시드 결정성, 무늬와 Difference 결과, 부분 선택, 잠금, 프레임, Undo·Redo, 실패 시 보존을 확인한다. 플랫폼 빌드와 헤드리스 검사만 수행하며 앱 실행이나 실제 GUI 조작으로 검증했다고 주장하지 않는다.\n"
+    },
+    {
+      "id": "b000010",
+      "kind": "blank",
+      "start_line": 10,
+      "end_line": 10,
+      "raw": "\n"
+    },
+    {
+      "id": "b000011",
+      "kind": "paragraph",
+      "start_line": 11,
+      "end_line": 11,
+      "raw": "자원 계약: 동일한 구름의 위치와 크기를 보존하기 위해 SDK에는 프레임 전체를 전달한다. 두 RGBA 작업 이미지와 변환 결과의 합산 추정치가 384 MiB를 넘는 프레임은 변경 전에 거부한다. 원본과 편집용 비트맵 및 SDK 내부의 추가 임시 메모리는 이 추정 상한에 포함되지 않는다.\n"
+    }
+  ]
+}

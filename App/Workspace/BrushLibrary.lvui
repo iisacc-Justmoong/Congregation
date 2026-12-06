@@ -1,4 +1,5 @@
 import class InspectorRow congregation.ui.InspectorPanelRow
+import class SavedBrush congregation.ui.SavedBrushChoice
 import panel congregation.ui.InspectorPanelBackend
 
 Window {
@@ -8,6 +9,16 @@ Window {
         ScrollView(id: "brush-library-scroll", width: Metric.inspectorWidth - 2 * Metric.space8,
                    height: Metric.toolScrollHeight, flex: 1) {
             VStack(spacing: Metric.space4, alignment: .stretch) {
+                if (panel.has_saved_brushes) {
+                    VStack(spacing: Metric.space4, alignment: .stretch) {
+                        Label(text: "Saved Brushes", fontSize: Metric.textBody, fontWeight: Metric.weightMedium) {},
+                        for (saved in panel.saved_brushes, key: saved.id, id: "saved-brush-rows", spacing: Metric.space4) {
+                            ListItem(id: "saved-brush-item", type: .Mini, label: saved.label, selected: saved.selected,
+                                     onClick: saved.activate, enabled: true, width: Metric.inspectorWidth - 2 * Metric.space8,
+                                     height: Metric.size20) {}
+                        }
+                    }
+                }
                 for (item in panel.rows, key: item.id, id: "brush-library-rows", spacing: Metric.space4) {
                     VStack(spacing: Metric.space4, alignment: .stretch,
                            topPadding: item.kind == "section" ? (item.label == "Brushes" || item.label == "Round" ? Metric.space12 : Metric.space8) :

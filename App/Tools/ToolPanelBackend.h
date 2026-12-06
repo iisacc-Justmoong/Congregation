@@ -136,6 +136,8 @@ public:
     ii::core::Observable<std::shared_ptr<BrushPanelActions>> brush_actions;
     ii::core::Observable<std::shared_ptr<ToolParameterRow>> pressure_row{nullptr};
     ii::core::Observable<std::shared_ptr<ToolParameterRow>> absolute_spacing_row{nullptr};
+    // The blend choice is a tool-specific projection of the shared parameter.
+    ii::core::Observable<std::shared_ptr<ToolParameterRow>> brush_blend_row{nullptr};
     ii::core::Observable<std::vector<std::shared_ptr<ToolPanelDesignRow>>> design_rows{
         std::vector<std::shared_ptr<ToolPanelDesignRow>>{}};
 

@@ -98,14 +98,14 @@
       "document_id": "urn:iisacc:document:e9d12fa199da636aa84dc10eea98c56caa68e17bd33d61a8c1e96d57f7f11c3b",
       "source": "docs/BRUSH_TOOL_PANEL.md",
       "agent_json": "docs/BRUSH_TOOL_PANEL.agent.json",
-      "source_sha256": "7773c80eb2a5eb16b4de19198c7eafd821d2e95fd339b91653a95fedc4a5abf0",
+      "source_sha256": "bbb13972b25067078e9fca8da4ddd3b0daa9ab20b17d842869ec7f5a24cfe4a2",
       "role": "guide"
     },
     {
       "document_id": "urn:iisacc:document:43fc32ce06aeba458e4548781623a6ad6eeaaf0ba821a109b4cb0ec01c40cf13",
       "source": "docs/BUILD.md",
       "agent_json": "docs/BUILD.agent.json",
-      "source_sha256": "068baeb7136c9c2cdc42d004a64c63db1511e83369832725596c25ece11046e0",
+      "source_sha256": "eaf331fca20faf5a7501855126ef954c546fe15d06aa9982c6e5c7afddb2500e",
       "role": "guide"
     },
     {
@@ -175,21 +175,21 @@
       "document_id": "urn:iisacc:document:4cabbc6d38353d5d50e8d7fd366f770301dc04573728fd7116cba3270421d711",
       "source": "docs/GLOBAL_MENU_SDK_ALLOCATION.md",
       "agent_json": "docs/GLOBAL_MENU_SDK_ALLOCATION.agent.json",
-      "source_sha256": "bce1ef217e87dbed8127fc975fbb3c885690df35ea14c15cfdfe86024c35d4f8",
+      "source_sha256": "ac1e9e8714fdf2e2c65e3abd66884dad25b8d5c06093286fbc16e1ca8080898d",
       "role": "guide"
     },
     {
       "document_id": "urn:iisacc:document:fd85ae7688c8fc5398a8eaca763195afe4099796d4b687a698f96e99947f4372",
       "source": "docs/GLOBAL_MENU_UI_DEFERRALS.md",
       "agent_json": "docs/GLOBAL_MENU_UI_DEFERRALS.agent.json",
-      "source_sha256": "593f5f921738678fbaf934794b1283cd77edd11a0e5394fc5a7dc50d99116c72",
+      "source_sha256": "5c78be80bc9d599108f1ea3405d7b4c560c27f8d38a0813755ba736c7bec7695",
       "role": "guide"
     },
     {
       "document_id": "urn:iisacc:document:634b27477bc1c0abc6d54ed4b16eb566ccbec76ad225394fc9958778c0e47d34",
       "source": "docs/GlobalApplicationToolbar.md",
       "agent_json": "docs/GlobalApplicationToolbar.indexed.agent.json",
-      "source_sha256": "fc465f312869a65984071930bd04ef601a02570d9c1fa8ce410f39934e4ad88d",
+      "source_sha256": "59fed5fd3a9b067491a7d18ed71398f1b8b1d3b135f87400075d62ccc35d5b0e",
       "role": "guide"
     },
     {
@@ -259,7 +259,7 @@
       "document_id": "urn:iisacc:document:9764794cab9556b704371d0fa4ad1bb7cacb4409827e74a4d83331c456acee16",
       "source": "docs/MASK_WORKFLOW.md",
       "agent_json": "docs/MASK_WORKFLOW.agent.json",
-      "source_sha256": "375503faecc423bee6597771a26da83ac53e98b61bc45002b6289e3377943f9a",
+      "source_sha256": "8b891c8a03f3667ead186923f92fc8deb29a025a0f347dccbe97dcfcc8201157",
       "role": "guide"
     },
     {
@@ -273,21 +273,21 @@
       "document_id": "urn:iisacc:document:ce7bf1337644cb048a20a5a6891d31b5cc90764d58e622f1db6377f82ed69ad3",
       "source": "docs/NATIVE_RUNTIME.md",
       "agent_json": "docs/NATIVE_RUNTIME.agent.json",
-      "source_sha256": "c38ed57c8e17105b193f7abb9b9813ce140a1b24d451cfd3c733ffa9818f8bf8",
+      "source_sha256": "b40c6623fdc08bfe91b592f88ac469fafede91eb4dd506cd746dfebf91dc7f5e",
       "role": "guide"
     },
     {
       "document_id": "urn:iisacc:document:f8ba7ff132019a628f22dbb98aeb5c0f54db4c545753507a9c63dcc4d9efd7a3",
       "source": "docs/NATIVE_UI.md",
       "agent_json": "docs/NATIVE_UI.agent.json",
-      "source_sha256": "44cd0b1a51113b95d6dd6be3772d0c725ca45ac4cace35889e88a9d4ca8104b6",
+      "source_sha256": "e8bf4ee1625ff5609250a266144edcb95759941f771c0d00173705d191b63acf",
       "role": "guide"
     },
     {
       "document_id": "urn:iisacc:document:6f99ddd07363bb2fdb2e7220c5a7bb21d26d51f287a1b448263f6335b01e7331",
       "source": "docs/NATIVE_VERIFICATION.md",
       "agent_json": "docs/NATIVE_VERIFICATION.agent.json",
-      "source_sha256": "9a4a1cd7269fc19057da4fd1d2f658043916fe0f95e7c12be1a003f8b270bd94",
+      "source_sha256": "b716f3d930a4f2a00cb4d811ccb1b4f976c7e62173b2c53caf1a5e58e09d5b1b",
       "role": "evidence"
     },
     {
@@ -322,7 +322,7 @@
       "document_id": "urn:iisacc:document:49223109d0b9ad68cf14eb96d3dfab1be34e1d01a89486a4b4612688d2a98e60",
       "source": "docs/README.md",
       "agent_json": "docs/README.agent.json",
-      "source_sha256": "a8f10838213433209958705c572fdfde3d649c80549bc20916347d8bcfd1cb82",
+      "source_sha256": "ad18acf4d275e4c84b1c35eccfa75c4e5fbd34ecf9b11d1c1f6106e941a2549e",
       "role": "overview"
     },
     {
@@ -399,7 +399,7 @@
       "document_id": "urn:iisacc:document:6b873b845cac5c8ed818fb98c5c9ff454540011714264783e9af96db56b19d04",
       "source": "docs/TOOL_SHORTCUTS.md",
       "agent_json": "docs/TOOL_SHORTCUTS.agent.json",
-      "source_sha256": "45f032a0d405d47b015fd67856ab73286dafe3ba3bb48c846c359a24c60b77b4",
+      "source_sha256": "56e52ee8d5339c64c66e4ea57ba64fc59ddc31c6ded928f74aa975ca99c98b38",
       "role": "guide"
     },
     {
@@ -448,7 +448,7 @@
       "document_id": "urn:iisacc:document:b8a3162a19e4aca07a7d169e1cf873caf58ea61c84bd304bb2529f27f913ff92",
       "source": "docs/documentation-structure.md",
       "agent_json": "docs/documentation-structure.agent.json",
-      "source_sha256": "f9783aae2d0f6443b20be9375c404a4cad6dbc079355a0f5122d232aa1cc8658",
+      "source_sha256": "428507c1fca0c7d2dc801f062394555d9b902eac3f949abab5a8aff90251db00",
       "role": "guide"
     },
     {
@@ -506,6 +506,440 @@
       "agent_json": "docs/Mirrors/Resources/Icons/README.agent.json",
       "source_sha256": "8939298d88d176efb0ba876eac5b2a0dd934bc25a4c36d52ab7769fb0a3aa143",
       "role": "overview"
+    },
+    {
+      "document_id": "urn:iisacc:document:ea51110f33f06dd8eeab7f7dbc876e263d9b56dc093c840d6696f51aab72c305",
+      "source": "docs/LAYER_ARRANGEMENT.md",
+      "agent_json": "docs/LAYER_ARRANGEMENT.agent.json",
+      "source_sha256": "9614145a51c6bda3983c1ac625b4e35750445f234cfaecb413cf49a99f472b7f",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:2aed6fbb0559d9b3611cb36c99823096017475fd7f12774d8ce3f04d3bc24f9d",
+      "source": "docs/LAYER_MASK_COMMANDS.md",
+      "agent_json": "docs/LAYER_MASK_COMMANDS.agent.json",
+      "source_sha256": "dd87f303c9aa690869fb2a78b692d599c75bdd7dafd4cf49c88f709dba4dd446",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:bfb77b28276223540c6576dfc676c423386acb0e806614c1586395712a2880ee",
+      "source": "docs/IMAGE_CROP_MENU.md",
+      "agent_json": "docs/IMAGE_CROP_MENU.agent.json",
+      "source_sha256": "916dd983624183962207a24d0b017eb80a1d761387486c2a98d5ece8a970d3a1",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:65ae8c7b147d164ff7aaa996bfdfdb9d7622867a6214810897e2aaa4131dbb2a",
+      "source": "docs/IMAGE_ORIENTATION_MENU.md",
+      "agent_json": "docs/IMAGE_ORIENTATION_MENU.agent.json",
+      "source_sha256": "b023ad67225d9a3b64060d4b7abf03d2a3d8acc0b3fddb7fc8060736bcde3a9a",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:908618872ed46cdf14dce0cf9217a990fdde5cacfdd0ae3d0482a141b5d13285",
+      "source": "docs/LAYER_RENAME_MENU.md",
+      "agent_json": "docs/LAYER_RENAME_MENU.agent.json",
+      "source_sha256": "7216abc6e725697c3303c2550ca3568dda850311b4f9f37ea56f0c843dd87ccb",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:d82f02efec7cfa2e28fbecbebc1c94423e280083c1bed57475c2e49a260f8964",
+      "source": "docs/FILE_REVERT.md",
+      "agent_json": "docs/FILE_REVERT.agent.json",
+      "source_sha256": "177ff9f6087fcf8a19391032fd89df7bcc4ce69671e3f84eaada4dba99e38585",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:51080b838d2346d7e66723c1eed43fd133ff70683b7f91e6b8e59fa9855c87f8",
+      "source": "docs/LAYER_FLATTEN_MENU.md",
+      "agent_json": "docs/LAYER_FLATTEN_MENU.agent.json",
+      "source_sha256": "f24a74174c2b7e77f15f2217f89ba4e7a732a00ed2b774d89dba6d2e1b2b3b27",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:7123744a7b5eafb8ea7c4269d4aeb430cac0316a0d919cad6a20bfca9e838ed6",
+      "source": "docs/LAYER_CSS_MENU.md",
+      "agent_json": "docs/LAYER_CSS_MENU.agent.json",
+      "source_sha256": "47ecdc38017cdd47644df5e01d99e162d1232d701a7059891dcbb1e11dab3582",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:c445b228adbc1980b55d59d753edeff742309ab878b279ba11aa0e7d7f7c17e3",
+      "source": "docs/LAYER_SVG_MENU.md",
+      "agent_json": "docs/LAYER_SVG_MENU.agent.json",
+      "source_sha256": "6108918870ed5f98c44ab46d1c86c3d9f304285d5a0be8a3f1c7c4d65af09771",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:9e2575fce849279bc5a7ff4a2986df11d3ce2204796bd2bb963a91a7b5b35c4e",
+      "source": "docs/LAYER_MERGE_MENU.md",
+      "agent_json": "docs/LAYER_MERGE_MENU.agent.json",
+      "source_sha256": "8260d556e4420dd0fb14af1408a150923b98def9ef2b3aba800a782e01f30db0",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:a66f5bd3d6c173374cf37b1cfd440c3d8261fdb4fb67f1c5ae688b673594d8e9",
+      "source": "docs/RUNTIME_RESOURCE_LINKS.md",
+      "agent_json": "docs/RUNTIME_RESOURCE_LINKS.agent.json",
+      "source_sha256": "188eecb2797690e8ddec31006cf0a2ecc48cb5014e47785bc000616df2e3667e",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:34a02d7bf185bee02767489df3a3c781370a895287e396370a6c5aae206b0108",
+      "source": "docs/IMAGE_AUTO_ADJUST.md",
+      "agent_json": "docs/IMAGE_AUTO_ADJUST.agent.json",
+      "source_sha256": "4aebca08c5055f693e62866cb2609583dfccf40f67d993947d9d8bb856052270",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:4b0c7ce2341c1abeb8fb67d9642e07eb900f982d4c5f225321b0275ee77f077d",
+      "source": "docs/IMAGE_REVEAL_ALL.md",
+      "agent_json": "docs/IMAGE_REVEAL_ALL.agent.json",
+      "source_sha256": "66da9b5ed6242e7cc33fc533964f6706af0b665dab80f0ac266c50c867c3e6ba",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:bdc022d775df36cc2ae7b0cd94e49b52b1979e630955f582d812246e589422de",
+      "source": "docs/LAYER_VECTOR_MASK_COMMANDS.md",
+      "agent_json": "docs/LAYER_VECTOR_MASK_COMMANDS.agent.json",
+      "source_sha256": "296726b14a5588abf73c54cf747ec37786a2abeb691b2bba1634093851657b14",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:5a5b3620f0eee7893ce314720643ba959e20c68ace6143dd5945f541c2ab6369",
+      "source": "docs/EDIT_PURGE_HISTORIES.md",
+      "agent_json": "docs/EDIT_PURGE_HISTORIES.agent.json",
+      "source_sha256": "c9f4a9357c2ab4b4ab94959b308a77d277f710359bb6184dd6fa4a77daaff7bc",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:6828e616e4d17a91a337ad81cc18a4355c367e2b57952f81abdadc005b37f150",
+      "source": "docs/SELECT_ISOLATE_LAYERS.md",
+      "agent_json": "docs/SELECT_ISOLATE_LAYERS.agent.json",
+      "source_sha256": "134be699d8f0a1125fdc7f524d98497a4ac910097ef02b270d34d6cacb137700",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:204d4ecd7072e5d0025bfb05812f99a46fccc479118d1232fc88b2932d93b78d",
+      "source": "docs/SELECT_FIND_LAYERS.md",
+      "agent_json": "docs/SELECT_FIND_LAYERS.agent.json",
+      "source_sha256": "1f73e4aead0e457c826ff2f0a1905d8e9df01e427771bf45fee890f371c9739e",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:b6f2d1b3ee1c3ad6ecaaff3d6ba0b985d144f019584bf2e48d972f21b1761c3f",
+      "source": "docs/SELECT_DESELECT_LAYERS.md",
+      "agent_json": "docs/SELECT_DESELECT_LAYERS.agent.json",
+      "source_sha256": "1ae5abd90609fa006ac6d4ae3629172e0367c75fa2a6620f259d14e730a820c6",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:5d1b524454b1db4ae9d75f15b6876269a688668f0a7ce5d2ec9fb25ddc606dfc",
+      "source": "docs/VIEW_SELECTION_EDGES.md",
+      "agent_json": "docs/VIEW_SELECTION_EDGES.agent.json",
+      "source_sha256": "157e5dbdec3f0c59acdc23f30cf73a2a066f347dee288fd3d2a31020441b4ca8",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:ca9bd3e65003c671e05eb03d09ca6c31b3916f3d3f307ad2b1db32979d9dce01",
+      "source": "docs/SELECT_ALL_LAYERS.md",
+      "agent_json": "docs/SELECT_ALL_LAYERS.agent.json",
+      "source_sha256": "9edcb01c89b5c7d8b65bbfa153e5409222ab56a20176c30b31c1138741ab8124",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:b9ee5409ce4e682ce996c2a2ee1abf4850d6af1634c295ea87b0b920c3cd223b",
+      "source": "docs/EDIT_TRANSFORM_FIXED.md",
+      "agent_json": "docs/EDIT_TRANSFORM_FIXED.agent.json",
+      "source_sha256": "eb75fcbcf0bc22a68e5c412734cbd0798bc92b0755a27f8ad70f455bf88a66c7",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:586be8a8ec95082404cd3f472dc3a100cf1b4a68142d03ad41ed9d8888694d76",
+      "source": "docs/VIEW_FLIP_HORIZONTAL.md",
+      "agent_json": "docs/VIEW_FLIP_HORIZONTAL.agent.json",
+      "source_sha256": "44ecaa9c21989046c6e0b826a04b27073d29d2b1b081860146f110e9df35ca28",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:6849bfd758847700c8322f72d83f144d3fb1c21a99748992f9d6c415b53c9932",
+      "source": "docs/VIEW_PIXEL_ASPECT.md",
+      "agent_json": "docs/VIEW_PIXEL_ASPECT.agent.json",
+      "source_sha256": "7ca301bbc591134fe11dd95301238bdd04eb03aed0f9b61d458bc4bc026318d1",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:68a40f4843cf62dc5fbda1a069a63d1c2ccbd297f24264e97000ef310a875f68",
+      "source": "docs/LAYER_ALIGNMENT.md",
+      "agent_json": "docs/LAYER_ALIGNMENT.agent.json",
+      "source_sha256": "77a46174e9d52b2171ba4e04e1bbbe6e8128ef5f197c6906f7241f47779ec453",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:0c6f9a64eb385dbdadaec9e7d13ef8f235bb777841cb011e470f5451c2d2d452",
+      "source": "docs/FILE_SAVE_COPY.md",
+      "agent_json": "docs/FILE_SAVE_COPY.agent.json",
+      "source_sha256": "7fa820b911065cd23f9e8608f5ee28a69a1a3ac6ba3a12f56d0f268cfdcb14ce",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:3c75180990f43cea4b81910e2a47f849e9c14435e57e760c0a281b99f24b63ad",
+      "source": "docs/LAYER_LINK_COMMANDS.md",
+      "agent_json": "docs/LAYER_LINK_COMMANDS.agent.json",
+      "source_sha256": "21b4d7b9fbf4776fa7846aed257489ada6c8f1bf385e6c6d96f3543c0f7e2fd7",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:54842bb51042c4c8d0147db52447cc030dabd15a4cf20bf3f98770fe89b3a381",
+      "source": "docs/LAYER_GROUP_COMMANDS.md",
+      "agent_json": "docs/LAYER_GROUP_COMMANDS.agent.json",
+      "source_sha256": "751721014fb787a3df2f6844c531483714237412d1d01e1bfbe75ecf571f81ca",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:0fb849846f70ffb8fe190c136ab1f6d418402a92bd520aab498d53dc5c876c85",
+      "source": "docs/SELECT_MODIFY_FEATHER.md",
+      "agent_json": "docs/SELECT_MODIFY_FEATHER.agent.json",
+      "source_sha256": "3f696278e2822bd0318f35ca0c2c34a3702185e2c674a413109dc071d29f1df7",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:bc158a7a0a4b41fe32e5af8af2dcde443ccc90786a70bd99411d07cd000cdc35",
+      "source": "docs/SELECT_MODIFY_EXPAND_CONTRACT.md",
+      "agent_json": "docs/SELECT_MODIFY_EXPAND_CONTRACT.agent.json",
+      "source_sha256": "c9d80d369819bf24911bae16db6fe035b54a30be56cca8fd6208573613d34a68",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:5335ba9aa17f8b2d5be5c34937ec0d64d95ec8ce4cca52f4ee602e8e0fc6961b",
+      "source": "docs/SELECT_MODIFY_BORDER_SMOOTH.md",
+      "agent_json": "docs/SELECT_MODIFY_BORDER_SMOOTH.agent.json",
+      "source_sha256": "e08bf8fb28f19f969a618fdc7dffa7c8ce790c14dbc8f8867ad211a73c2aa713",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:2ee4a67523c975509aa4c112673408565a6696955b70700d1799516e4b2ff656",
+      "source": "docs/LAYER_QUICK_EXPORT_JPG.md",
+      "agent_json": "docs/LAYER_QUICK_EXPORT_JPG.agent.json",
+      "source_sha256": "da13dc549fe1d0c308c966955f8d7c292cba70d8e121ac96924f80ae179edfc0",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:727a9fef30bd8bc6b642fde7f7fea1d5dd95df75e65cafa84a946eab5e40b715",
+      "source": "docs/FILTER_SHARPEN_IMMEDIATE.md",
+      "agent_json": "docs/FILTER_SHARPEN_IMMEDIATE.agent.json",
+      "source_sha256": "cca82c77d8d954a08832b4d719646b7e273c32c2772892441baeaa6931d14589",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:37782c7b7d4e4609fd289a7ac7464936f410b709c35605902ffd4c589763a96c",
+      "source": "docs/FILTER_IMMEDIATE.md",
+      "agent_json": "docs/FILTER_IMMEDIATE.agent.json",
+      "source_sha256": "8d5f42577f286edbf3fc82f60e227fe2ad4468722a726a2e730564e8215fddc6",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:2f754b38eedbae2e12b23baddc1d564598e185ed3a0e1d4f75dfa6e36a11863d",
+      "source": "docs/FILE_DOCUMENT_SESSIONS.md",
+      "agent_json": "docs/FILE_DOCUMENT_SESSIONS.agent.json",
+      "source_sha256": "ac2e4115fa756e3fd9b11217886c686eb4d2dbb792f7585e99d23c0778b68bb7",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:b5de5051c2e05770e8cf9d51f7cf3c616374e4010fbb5a7dfdc217e273dbf226",
+      "source": "docs/FILTER_RENDER_CLOUDS.md",
+      "agent_json": "docs/FILTER_RENDER_CLOUDS.agent.json",
+      "source_sha256": "59825af3c0e98e872ec9207b6d7ddd1d3e1d45bfbf99e5a85eb29f4c287ae829",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:d22c971034862571b7362ec033b489801a4057a59c913589714bc19fc6188a59",
+      "source": "docs/VIEW_SNAP.md",
+      "agent_json": "docs/VIEW_SNAP.agent.json",
+      "source_sha256": "f1e9de549a12ad2f308864cec4fa013c5bfd65b8347b5b7f21ca523cf0813306",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:71a848df11be4a32ecd5c665068978a49d2605013e85ba5b0d679c1bd7ad01f6",
+      "source": "docs/FILE_PRINT_ONE_COPY.md",
+      "agent_json": "docs/FILE_PRINT_ONE_COPY.agent.json",
+      "source_sha256": "e9be76ee22e1cf607f6b36771955b343aa50e155a97dc43d57f947af99b7f5ec",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:88a4d4d6062f2bc4959df5c92a035fc5e1c06699e5e747cfebe278a8775518ad",
+      "source": "docs/EDIT_DEFINE_BRUSH_PRESET.md",
+      "agent_json": "docs/EDIT_DEFINE_BRUSH_PRESET.agent.json",
+      "source_sha256": "9ce3448371c257baa7813cfeef6ade0de4fd70d2d7a5eec8b0467c7fb5857b0b",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:cf39daa350f2205d41bca857c4a8d061fba6fbf3bd9379f45b24e15c320f7591",
+      "source": "docs/EDIT_PURGE_UNDO.md",
+      "agent_json": "docs/EDIT_PURGE_UNDO.agent.json",
+      "source_sha256": "fa330da82e94d103446272a3ad4866a0cbe0a5871d10fecca9348ac6c1f818d6",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:bc7e936dd1004cfc3a652c91e956fd43543bc21ebe9becb9fb6a370a2a5f21f6",
+      "source": "docs/EDIT_DEFINE_PATTERN.md",
+      "agent_json": "docs/EDIT_DEFINE_PATTERN.agent.json",
+      "source_sha256": "f2c9ec01247ded6cb866e450547022e68a35e5df59caa62598622277dcc26bc8",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:eed54672cbe0d23eb05be4eff94c998d4721e042b1d4e0829a6a54f86cde112a",
+      "source": "docs/SELECT_SUBJECT_SKY.md",
+      "agent_json": "docs/SELECT_SUBJECT_SKY.agent.json",
+      "source_sha256": "a3c917f07ff2e7fc02907fb67de8776935eb40aa5fd043861cc947bb38596505",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:10622f94038137e5114b445e1498d7d85739445d36169892db65fc74b321a5a7",
+      "source": "docs/EDIT_DEFINE_CUSTOM_SHAPE.md",
+      "agent_json": "docs/EDIT_DEFINE_CUSTOM_SHAPE.agent.json",
+      "source_sha256": "b93d1060e12aea9fffa052366ea52aa6c2033236c969c7b78c4ecd82348cefe5",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:f8162b58e25b6943b10897267cc1c7a6b8b14b86af915ce1ff046ba0f75dddfd",
+      "source": "docs/LAYER_RASTERIZE_SHAPE.md",
+      "agent_json": "docs/LAYER_RASTERIZE_SHAPE.agent.json",
+      "source_sha256": "8243220d358a8dd9d907cedbb859e26bc8096c37f2eb66e62a0790ed4f66d3b2",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:b8a0c37fc498ae45573ba5a8f7951717edd20c3bb34c9954a9a30c207c1ab612",
+      "source": "docs/EDIT_PURGE_VIDEO_CACHE.md",
+      "agent_json": "docs/EDIT_PURGE_VIDEO_CACHE.agent.json",
+      "source_sha256": "150ef4330b9116f13103136c97ff37d24d81a954d8ce356af44f7d12982d36a6",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:15a45101ec6da4ca77ba52645b6a139d922555005cabe75ba8270815bc4b02c0",
+      "source": "docs/LAYER_RASTERIZE_VIDEO.md",
+      "agent_json": "docs/LAYER_RASTERIZE_VIDEO.agent.json",
+      "source_sha256": "02a603363416fbcd1db0d0bf13f126ba4f0cb60eef8f1e0b3fdfcce5a11f3b55",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:9580c0f4b5bda53dc07a54ac3fc9a3de316f349e1bcc58765e741b1eccd6af0e",
+      "source": "docs/LAYER_RASTERIZE_VECTOR_MASK.md",
+      "agent_json": "docs/LAYER_RASTERIZE_VECTOR_MASK.agent.json",
+      "source_sha256": "e98c484fa7b3ae78505e8786c0b24334a639222bab9a7ed6a6d49d5ba6153569",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:181c602e533578987beb14b8d639da0d92efda02eb16d4dbf4fa34b044729a57",
+      "source": "docs/EDIT_PURGE_CLIPBOARD.md",
+      "agent_json": "docs/EDIT_PURGE_CLIPBOARD.agent.json",
+      "source_sha256": "b11a3af030e2d13ac8f91aeb20cf1a9879d78512a62c8f4b3fc6bcfe2c76c43c",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:b82485e5922fc4d8a08632c6e258af48d4839225dc0087cf787154447fc36697",
+      "source": "docs/EDIT_PURGE_ALL.md",
+      "agent_json": "docs/EDIT_PURGE_ALL.agent.json",
+      "source_sha256": "c28249c2cd253fdbc073488617e9699d12c09cf4798443b8542cc013ff251e26",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:059a87d9808db5541fe834082fddd26356c66c1966dd285c6a9ba12cdd0c1b5e",
+      "source": "docs/LAYER_REMOVE_MATTE.md",
+      "agent_json": "docs/LAYER_REMOVE_MATTE.agent.json",
+      "source_sha256": "6999e99c1e2274b9990860fd5c200596510b88f38adff7212c8f656c1666bbf9",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:3df720cbdeb269dd37ae82ae7adba594fb9af477a1a73e3dd7521ed9a3e633a6",
+      "source": "docs/LAYER_MASK_ALL_OBJECTS.md",
+      "agent_json": "docs/LAYER_MASK_ALL_OBJECTS.agent.json",
+      "source_sha256": "4a197c653d2cbdc4e2df58a0b89080adab4c0377b9732af81e852548eaa23e0c",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:44887b4b4ca4bc03ba2f989efafd4e675488f2eff317bcb7fb0ee37cbcc07e81",
+      "source": "docs/LAYER_DEFRINGE.md",
+      "agent_json": "docs/LAYER_DEFRINGE.agent.json",
+      "source_sha256": "3f2dd6d43180b6d4ea0f10c5cff9b059e2436c6ef3bf678668964531d1eb8944",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:9f4d6e03e0b6b60498c6d8b92333391631af5b9d5fc6207efc5a4fef2c55e524",
+      "source": "docs/EDIT_PASTE_SPECIAL.md",
+      "agent_json": "docs/EDIT_PASTE_SPECIAL.agent.json",
+      "source_sha256": "abb4d9a92e1dae233b7d123841d5838fe859a136e518900f59af6f988c42db38",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:7a5a4dbfc077c4478f1cc664e59ff8b23edc6c5a09d5ded1296205d18659c76b",
+      "source": "docs/IMAGE_IMMEDIATE_ADJUSTMENTS.md",
+      "agent_json": "docs/IMAGE_IMMEDIATE_ADJUSTMENTS.agent.json",
+      "source_sha256": "80459aaca55023cc16629b1f3a1d4c8e8e701354344f5ca61a45afa69d2070c5",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:1421a1f6ab66b22712dd482e8bb0d62df659f5f9c93ea334da21b43de59293e2",
+      "source": "docs/GLOBAL_MENU_INITIALIZATION.md",
+      "agent_json": "docs/GLOBAL_MENU_INITIALIZATION.agent.json",
+      "source_sha256": "68c9933727244434b343068646696bece8be10e51094d95d9bfca9ef9882d04f",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:a59218c2011b25f7c3432c1f3928453706363826db977b71327701c16fc0bcee",
+      "source": "docs/IMAGE_EQUALIZE.md",
+      "agent_json": "docs/IMAGE_EQUALIZE.agent.json",
+      "source_sha256": "08f22ba9a36a71de021230ef637419c87d31f7bb78ac85a14fcd12dcaecabf9c",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:59c7d6e90c8ef09fa8bf620d7ecfc159f6a0f03b4a08f16150b61051eb0055b8",
+      "source": "docs/LAYER_STYLE_COMMANDS.md",
+      "agent_json": "docs/LAYER_STYLE_COMMANDS.agent.json",
+      "source_sha256": "5a1ca94424991ff5c03f6077c40d0e51229e39e1391e9536036e7ca256d7bd2c",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:daed1e1fd01d38c45e26da385a8ec422d2588970bd89afc1f5a51ac52116a1c8",
+      "source": "docs/LAYER_COMBINE_SHAPES.md",
+      "agent_json": "docs/LAYER_COMBINE_SHAPES.agent.json",
+      "source_sha256": "8b0f239fdb147c19af7f6daf05780857fc3d9835e88c4b2da5099ae001d3b2ed",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:413ea004d5f14134dc69b2ac4291c4471bd9d7bf91a4f764dfbcfdcbbd5bb5d0",
+      "source": "docs/LAYER_BLANK_VIDEO.md",
+      "agent_json": "docs/LAYER_BLANK_VIDEO.agent.json",
+      "source_sha256": "dfd81e71aafde156161f6f49cdcfb1b03fefcd53a3a310b1e4b516aad91f98b3",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:fb771496ef7b02e5e7c1683027f26a0c22f1cab035f72e5cad0407064c620cdd",
+      "source": "docs/LAYER_VIDEO_FRAMES.md",
+      "agent_json": "docs/LAYER_VIDEO_FRAMES.agent.json",
+      "source_sha256": "80048bb5c1afeb15f87ab16190242a921d3ebd996794d7f6397284c1e9c81dec",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:ac0236872d4314664c3e757e824f596585033fc62e46345596cbc94a619ed359",
+      "source": "docs/LAYER_VIDEO_IMPORT.md",
+      "agent_json": "docs/LAYER_VIDEO_IMPORT.agent.json",
+      "source_sha256": "7439fa9e9bb931498d3314e84fbb7e8729bfb34df9e93c6bd385cdf298b134ae",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:f1fec1143d9c163358622d5c5a4966ea29c406cddf65253088d3a5246471db45",
+      "source": "docs/LAYER_IMAGE_SEQUENCE.md",
+      "agent_json": "docs/LAYER_IMAGE_SEQUENCE.agent.json",
+      "source_sha256": "d9aab817dd7445a9157162e8c67c24e577325537acaec5ee81cfef0064dd11ef",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:12bc209e724db6fe1d5532c4f25d885e858e793f5a6ced4e9b641213c797c8c2",
+      "source": "docs/LAYER_VIDEO_CHUNK_FRAMES.md",
+      "agent_json": "docs/LAYER_VIDEO_CHUNK_FRAMES.agent.json",
+      "source_sha256": "1a48ca668311ff420e5911d7229e10fc7ec99732aad28d791be16557b86aa23c",
+      "role": "guide"
     }
   ],
   "layout": {

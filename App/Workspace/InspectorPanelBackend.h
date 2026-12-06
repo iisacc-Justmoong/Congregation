@@ -7,6 +7,9 @@
 #include "Workspace/DocumentPropertiesCatalog.h"
 #include "Workspace/BrushStudyCatalog.h"
 #include "Workspace/BrushStudyPreviews.h"
+#include "Workspace/SavedBrushList.h"
+#include "Workspace/SavedPatternList.h"
+#include "Workspace/SavedShapeList.h"
 #include "Workspace/InspectorSegments.h"
 #include "Document/SelectedContent.h"
 #include <iiSDKCore>
@@ -50,15 +53,27 @@ class InspectorPanelBackend final {
     std::shared_ptr<ii::core::Observable<std::string>> document_name_;
     std::shared_ptr<ii::core::Observable<std::string>> document_summary_;
     std::shared_ptr<const native::BrushStudyPreviews> brush_previews_;
+    std::shared_ptr<SavedBrushList> saved_brush_list_;
+    std::shared_ptr<SavedPatternList> saved_pattern_list_;
+    std::shared_ptr<SavedShapeList> saved_shape_list_;
     int state_id_;
   public:
     explicit InspectorPanelBackend(int state, std::shared_ptr<InspectorPanelState> panel_state = std::make_shared<InspectorPanelState>(),
         std::shared_ptr<ii::core::Observable<std::string>> name = std::make_shared<ii::core::Observable<std::string>>(""),
         std::shared_ptr<ii::core::Observable<std::string>> summary = std::make_shared<ii::core::Observable<std::string>>(""),
-        std::shared_ptr<const native::BrushStudyPreviews> previews = {})
+        std::shared_ptr<const native::BrushStudyPreviews> previews = {},
+        std::shared_ptr<SavedBrushList> brushes = std::make_shared<SavedBrushList>(),
+        std::shared_ptr<SavedPatternList> patterns = std::make_shared<SavedPatternList>(),
+        std::shared_ptr<SavedShapeList> shapes = std::make_shared<SavedShapeList>())
         : state_(std::move(panel_state)), document_name_(std::move(name)), document_summary_(std::move(summary)),
-          brush_previews_(std::move(previews)), state_id_(state), prompt(state_->prompt), negative_prompt(state_->negative_prompt), video(state_->video),
-          document_section(state_->document_section), document_name(*document_name_), document_summary(*document_summary_) {
+          brush_previews_(std::move(previews)), saved_brush_list_(std::move(brushes)),
+          saved_pattern_list_(std::move(patterns)), saved_shape_list_(std::move(shapes)), state_id_(state),
+          prompt(state_->prompt), negative_prompt(state_->negative_prompt), video(state_->video),
+          document_section(state_->document_section), document_name(*document_name_), document_summary(*document_summary_),
+          saved_brushes(saved_brush_list_->entries), has_saved_brushes(saved_brush_list_->has_entries),
+          saved_patterns(saved_pattern_list_->entries), has_saved_patterns(saved_pattern_list_->has_entries),
+          has_selected_pattern(saved_pattern_list_->has_selection), saved_shapes(saved_shape_list_->entries),
+          has_saved_shapes(saved_shape_list_->has_entries), has_selected_shape(saved_shape_list_->has_selection) {
         if (state < 0 || state >= static_cast<int>(native::inspector_segments.size())) return;
         title = native::inspector_segments[static_cast<std::size_t>(state)].name;
         for (const auto& field : native::inspector_fields)
@@ -74,6 +89,33 @@ class InspectorPanelBackend final {
     ii::core::Observable<int>& document_section;
     ii::core::Observable<std::string>& document_name;
     ii::core::Observable<std::string>& document_summary;
+    ii::core::Observable<std::vector<std::shared_ptr<SavedBrushChoice>>>& saved_brushes;
+    ii::core::Observable<bool>& has_saved_brushes;
+    ii::core::Observable<std::vector<std::shared_ptr<SavedPatternChoice>>>& saved_patterns;
+    ii::core::Observable<bool>& has_saved_patterns;
+    ii::core::Observable<bool>& has_selected_pattern;
+    ii::core::Observable<std::vector<std::shared_ptr<SavedShapeChoice>>>& saved_shapes;
+    ii::core::Observable<bool>& has_saved_shapes;
+    ii::core::Observable<bool>& has_selected_shape;
+
+    // An apply request contains only the selected identity and its catalog
+    // generation. The window checks both before accessing a document.
+    void apply_saved_pattern() {
+        if (!saved_pattern_list_->has_selection.get()) return;
+        const auto slot = saved_pattern_list_->apply_request;
+        if (!slot || slot->get().sequence == std::numeric_limits<std::uint64_t>::max()) return;
+        slot->set({saved_pattern_list_->selected_id.get(), saved_pattern_list_->selected_generation.get(),
+                   slot->get().sequence + 1});
+    }
+
+    // The owner validates the selected identity and generation before use.
+    void apply_saved_shape() {
+        if (!saved_shape_list_->has_selection.get()) return;
+        const auto slot = saved_shape_list_->apply_request;
+        if (!slot || slot->get().sequence == std::numeric_limits<std::uint64_t>::max()) return;
+        slot->set({saved_shape_list_->selected_id.get(), saved_shape_list_->selected_generation.get(),
+                   slot->get().sequence + 1});
+    }
 
     // Expose the same application-owned selection to any inspector consumer.
     [[nodiscard]] std::shared_ptr<native::SelectedContentContext> selection_context() const { return state_->selected_content; }

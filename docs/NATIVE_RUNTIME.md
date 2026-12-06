@@ -65,6 +65,8 @@ iPad의 콘텐츠는 iiGUI 창의 전체 영역을 사용해 상단과 하단 �
 확장된다. 분할 화면에서는 실제 장면 창의 크기를 따른다.
 화면은 보이는 영역만 최대 512픽셀 타일로 전달한다. 레이어 추가·삭제·복제·이름·가시성·순서와 벡터 도형, 텍스트 배치, 이미지 가져오기를 제공한다. 선택 도구에서 드래그는 이동, Shift 드래그는 배율, Alt 드래그는 회전이다. Space 또는 가운데 버튼은 화면 이동이며 Control/Meta+Space 드래그는 임시 확대이다. 텍스트 입력에 포커스가 있으면 캔버스 단축키와 메뉴 실행 취소를 억제한다.
 
+여러 미디어 파일을 한 번에 놓으면 각 파일을 독립적으로 가져오고, 실패한 파일의 오류와 성공한 파일의 경고를 한 상태 메시지에 모은다. 실패는 별도의 오류 알림으로도 전달하며, 뒤따르는 성공이 앞선 실패를 지우거나 같은 상태 메시지를 중복 전달하지 않는다.
+
 저장은 이식 가능한 `.iisc`이며 작업 복구본은 별도 SQLite 문서이다. 최근 복구 설정은 앱의 관리 디렉터리에 있는 정규 UUID 이름의 일반 파일만 허용한다. 이전 `.vrc`는 내부 IISC, 내장 PNG, 래스터 레이어 및 도형을 읽고 개별 네이티브 레이어로 이행한다. 이전 텍스트는 네이티브 글꼴로 그린 비트맵 레이어가 된다. 알 수 없는 개체·누락된 픽셀·지원하지 않는 합성은 거부하며 원본을 덮어쓰지 않는다.
 
 열기에서는 파일의 짧은 서명으로 네이티브 IISC·SQLite 문서를 식별한다. 네이티브 읽기에 실패하면 그 오류를 전달하고 이미지 가져오기로 재해석하지 않으며, 기존 문서와 선택을 유지한다. 이전 `.vrc` 또는 `.iisc` 파일의 전체 읽기는 이전 형식의 서명이 있을 때만 수행한다. 이 동작은 백업 시간 제한을 변경하거나 대형 파일 열기 성능을 보증하지 않는다.
@@ -77,7 +79,7 @@ PNG/JPEG/BMP/GIF/TGA/WebP/TIFF/PSD/ORA를 가져온다. PNG/JPEG/BMP/TGA/WebP/TI
 
 기존 `src/App`은 이행 비교와 기존 작업 보존을 위한 레거시 소스이다. 현재 CMake의 구성·컴파일·링크·리소스·배포 대상에 포함하지 않는다. 이전 빌드 스크립트와 Qt 앱은 `build/native-migration-backup`에 보존한다.
 
-문서 수신을 하나의 이력 명령으로 기록할 때 변경 전후의 선택 레이어를 함께 보관한다. 같은 문서를 다시 받는 무변경 작업은 기존 선택과 이력을 유지한다. 문서 수정·수신·Undo·Redo의 파일 커밋이 거부되면 문서와 이력에 더해 이전 선택을 복원한다. 이 검증 초안은 기존 전체 스냅샷 기반 이력을 사용하며 큰 문서의 Undo 한도 문제를 해결하지 않는다.
+보유한 이력이 없는 작업 세션의 첫 협업 체크포인트는 새 작업 파일로 초기화한다. 이력이 있는 세션에서 다른 문서를 받으면 기존 파일에 하나의 이력 명령으로 게시하고 변경 전후의 선택 레이어를 함께 보관한다. 같은 문서를 다시 받는 무변경 작업은 기존 선택과 이력을 유지한다. 문서 수정·수신·Undo·Redo의 파일 커밋이 거부되면 문서와 이력에 더해 이전 선택을 복원한다. 수신 이력은 편집 차이와 필요한 메타데이터를 보관하며 큰 문서에서 Undo 예산을 넘으면 수신을 거부한다.
 
 데스크톱의 iiSharedCanvas 0.40.1 계열에서는 외부 파일 변경으로 작업 파일이 충돌하면 마지막으로 로컬에서 승인된 문서와 이력을 보존하고 추가 편집을 거부한다. 보존된 문서는 현재 디스크 내용이라는 뜻이 아니다. 모바일의 이전 0.35 키트에는 이 보존 API가 없어 같은 충돌 복구를 보장하지 않는다.
 
@@ -88,7 +90,7 @@ PNG/JPEG/BMP/GIF/TGA/WebP/TIFF/PSD/ORA를 가져온다. PNG/JPEG/BMP/TGA/WebP/TI
 테스트 실행기는 그 경로를 `resources/` 아래의 소유 디렉터리로 설정하며, 파일 제공자가
 최종 심볼릭 링크를 디렉터리로 취급해야 한다고 가정하지 않는다.
 
-네이티브 테스트 자원 경로는 기본적으로 `resources/` 아래 빌드별 디렉터리이며, CMake의 `CONGREGATION_TEST_RESOURCES`로 같은 자원 트리 안에서 변경할 수 있다. 테스트는 정규화된 실제 경로를 사용하므로 빌드 링크에 대한 파일 제공자의 심볼릭 링크 거부 정책을 우회하지 않는다.
+네이티브 테스트 자원 경로는 기본적으로 `resources/` 아래 빌드별 디렉터리이며, CMake의 `CONGREGATION_TEST_RESOURCES`로 같은 자원 트리 안에서 변경할 수 있다. 테스트는 정규화된 실제 경로를 사용하므로 빌드 링크에 대한 파일 제공자의 심볼릭 링크 거부 정책을 우회하지 않는다. Windows·Linux 개발 빌드의 원본 자원 연결과 충돌 보호는 [자원 링크 계약](RUNTIME_RESOURCE_LINKS.md)을 따른다.
 
 레이어를 삭제할 때 같은 자산을 다른 정적 레이어, 애니메이션 프레임 또는 마스크가 참조하면 해당 자산을 유지한다. 더 이상 어떤 문서 요소도 참조하지 않는 자산만 함께 제거한다. 삭제와 선택은 기존 이력의 한 명령이며 Undo·Redo와 저장·재열기에서 참조와 픽셀이 보존된다.
 
@@ -121,15 +123,15 @@ iPad에서 UIKit이 소유하는 기기 정보 조회는 주 스레드에서 수
 
 ## 글로벌 Image 메뉴
 
-`App/Application/AppMenu.h`의 `Image` 항목과 구분선은 iiGUI의 네이티브 메뉴 호스트에 전달된다. Mode, Adjustments, Image Rotation, Variables, Analysis는 `No commands available` 비활성 행을 가진 하위 메뉴이다. `Place image…`와 `Draw line`은 마지막 그룹에서 실행할 수 있다.
+`App/Application/AppMenu.h`의 `Image` 항목과 구분선은 iiGUI의 네이티브 메뉴 호스트에 전달된다. Mode, Adjustments, Variables, Analysis는 `No commands available` 비활성 행을 가진 하위 메뉴이며 Image Rotation은 구현된 회전·반전 명령을 포함한다. `Place image…`와 `Draw line`은 마지막 그룹에서 실행할 수 있다.
 
-새 이미지 편집 명령은 콜백이 없는 비활성 항목이다. Auto Tone, Auto Contrast, Auto Color, Image Size, Canvas Size의 단축키 정보는 메뉴 안내용이다. `Congregation.app_menu`는 항목 순서, 구분선, 하위 메뉴, 비활성 상태, 단축키 정보와 기존 명령의 연결을 검사한다.
+`Image > Crop`은 현재 픽셀 선택의 정확한 경계로 캔버스를 비파괴적으로 자른다. `Image > Image Rotation`의 고정 회전과 캔버스 반전은 전체 문서와 선택을 함께 변경한다. 실행 취소와 제한은 [선택 영역 자르기](IMAGE_CROP_MENU.md)와 [이미지 회전](IMAGE_ORIENTATION_MENU.md)에 기록한다. `Reveal All`은 지원되는 캔버스 밖 레이어 내용을 보이도록 문서를 비파괴적으로 확장한다. 대상과 제한은 [Reveal All 계약](IMAGE_REVEAL_ALL.md)을 따른다. `Auto Tone`, `Auto Contrast`, `Auto Color`는 선택한 래스터 프레임을 보정한다. 적용 범위와 알고리즘 차이는 [자동 보정 계약](IMAGE_AUTO_ADJUST.md)을 따른다. 그 밖에 구현을 기다리는 이미지 명령은 콜백이 없는 비활성 항목이다. Image Size와 Canvas Size의 단축키 정보는 메뉴 안내용이다. `Congregation.app_menu`는 항목 순서, 구분선, 하위 메뉴, 비활성 상태, 단축키 정보와 기존 명령의 연결을 검사한다.
 
 ## 글로벌 File 메뉴
 
-`File` 메뉴는 새 문서와 열기, 닫기와 저장, 내보내기, 이미지 삽입, 자동화와 가져오기, 파일 정보, 인쇄 순으로 묶는다. `New document…`, `Add canvas…`, `Open…`, `Save`, `Save As…`는 기존 문서 명령을 호출한다. `Export` 하위 메뉴의 `Export…`는 기존 내보내기를 열고 `Place Embedded…`는 기존 이미지 삽입을 사용해 문서에 픽셀 레이어를 추가한다.
+`File` 메뉴는 새 문서와 열기, 닫기와 저장, 내보내기, 이미지 삽입, 자동화와 가져오기, 파일 정보, 인쇄 순으로 묶는다. `New document…`, `Add canvas…`, `Open…`, `Save`, `Save As…`는 기존 문서 명령을 호출한다. `Revert`와 F12는 저장본을 하나의 되돌릴 수 있는 이력으로 적용한다. 조건은 [Revert 계약](FILE_REVERT.md)을 따른다. `Export` 하위 메뉴의 `Export…`는 기존 내보내기를 열고 `Place Embedded…`는 기존 이미지 삽입을 사용해 문서에 픽셀 레이어를 추가한다.
 
-참고 메뉴에서 Adobe Bridge·Stock, Smart Object 열기와 패키징, Adobe Generator, 클라우드 편집 초대·검토 공유·버전 기록 항목을 제외한다. 구현을 기다리는 명령은 콜백이 없는 비활성 항목이며 단축키는 안내용이다. `Open Recent`, `Automate`, `Scripts`, `Import`는 비활성 안내 행을 가진 하위 메뉴이다. macOS에서는 시스템 앱 메뉴에 종료 명령을 두고 다른 데스크톱에서는 `File` 마지막 그룹에 둔다.
+참고 메뉴에서 Adobe Bridge·Stock, Smart Object 열기와 패키징, Adobe Generator, 클라우드 편집 초대·검토 공유·버전 기록 항목을 제외한다. 구현을 기다리는 명령은 콜백이 없는 비활성 항목이며 단축키는 안내용이다. `Open Recent`는 최근 파일 메뉴를 표시하며, `Automate`, `Scripts`, `Import`는 비활성 안내 행을 가진 하위 메뉴이다. macOS에서는 시스템 앱 메뉴에 종료 명령을 두고 다른 데스크톱에서는 `File` 마지막 그룹에 둔다.
 
 `Congregation.app_menu`는 `File`의 그룹 순서, 하위 메뉴, 단축키 정보와 각 활성 명령의 액션 연결을 검사한다. `Image`에는 같은 검사 방식을 적용한다.
 
@@ -137,9 +139,11 @@ iPad에서 UIKit이 소유하는 기기 정보 조회는 주 스레드에서 수
 
 `Edit`는 실행 취소, Fade, 클립보드, 검색과 텍스트, 채우기와 획, 변형과 레이어 합성, 프리셋 정의, Purge, 일반 프리셋, 색상 관리, 단축키와 환경설정 순으로 묶는다. 참고 메뉴에서는 Adobe PDF Presets와 Photoshop용 Remote Connections만 제외한다. 일반 `Presets`, `Content-Aware Fill…`, `Sky Replacement…`를 포함한 나머지 편집 항목은 메뉴에 표시한다.
 
-`Undo`, `Redo`, `Copy`, `Copy Merged`, `Paste`는 기존 앱 명령을 호출한다. 두 복사 항목은 문서의 합성 이미지를 복사하며 복사와 붙여넣기의 키 입력은 기존 포커스 처리 경로를 사용한다. `Preferences` 하위 메뉴의 `Preferences…`는 기존 설정 창을 연다. 구현을 기다리는 명령은 비활성이고 단축키는 표시용이다. `Paste Special`, `Transform`, `Purge`, `Presets`는 비활성 안내 행을 가진 하위 메뉴이다.
+`Undo`, `Redo`, `Copy`, `Copy Merged`, `Paste`는 기존 앱 명령을 호출한다. 두 복사 항목은 문서의 합성 이미지를 복사하며 복사와 붙여넣기의 키 입력은 기존 포커스 처리 경로를 사용한다. `Preferences` 하위 메뉴의 `Preferences…`는 기존 설정 창을 연다. 구현을 기다리는 명령은 비활성이고 단축키는 표시용이다. `Paste Special`, `Transform`, `Purge`, `Presets`에는 아직 구현을 기다리는 하위 명령이 있다.
 
 `Toggle Last State`는 `Command/Ctrl + Alt + Z`로 최근 이력 이동의 두 상태를 오간다. 새 편집 이후에는 먼저 마지막 편집을 되돌리고, 일반 Undo 직후에는 다시 실행하며, 일반 Redo 직후에는 되돌린다. 새 편집이 이전 Redo 분기를 지우면 그 분기를 복원하지 않는다. 변경이 없는 작업이나 실패한 이력 이동은 다음 전환 방향을 바꾸지 않는다. 선택 이력은 문서 저장 리비전을 바꾸지 않으며, Quick Mask 편집 중에는 문서 이력 대신 해당 마스크의 독립 이력을 전환한다. 텍스트 편집에 포커스가 있으면 캔버스 이력을 변경하지 않는다.
+
+Quick Mask 편집 중에도 마스크의 `Undo`, `Redo`, `Toggle Last State`와 캔버스 및 타임라인 배율 변경은 가능하다. 문서 선택 변경이나 레이어 수정은 마스크를 적용하거나 취소하기 전까지 차단한다.
 
 `Congregation.app_menu`는 `Edit`의 그룹과 하위 메뉴, 비활성 명령의 단축키, 기존 액션의 연결을 검사한다.
 
@@ -147,7 +151,7 @@ iPad에서 UIKit이 소유하는 기기 정보 조회는 주 스레드에서 수
 
 `Layer`는 첨부 참고의 14개 그룹을 순서대로 배치한다. Photoshop의 `Smart Objects` 하위 메뉴와 Smart Object에 적용되는 `Smart Filters` 하위 메뉴를 제외한다. 레이어 내보내기, 채우기·조정 레이어, 마스크, 영상·래스터화, 그룹, 정렬, 병합과 매트 항목을 제공한다.
 
-`New > New Layer`, `Duplicate Layer`, `Delete > Delete Layer`는 기존 페인트 레이어 생성, 복제, 삭제 명령을 호출한다. 참고의 숨기기 자리에는 현재 선택 레이어를 표시하거나 숨기는 `Toggle Layer Visibility`를 둔다. `Command/Ctrl + ,`는 환경설정 단축키이며 표시 전환은 메뉴에서 실행한다.
+`New > New Layer`, `Duplicate Layer`, `Delete > Delete Layer`는 기존 페인트 레이어 생성, 복제, 삭제 명령을 호출한다. 참고의 숨기기 자리에는 현재 선택 레이어를 표시하거나 숨기는 `Toggle Layer Visibility`를 둔다. `Command/Ctrl + ,`는 환경설정 단축키이며 표시 전환은 메뉴에서 실행한다. `Rename Layer…`는 기존 이름 입력을 열고, `Arrange`의 네 방향은 선택 레이어를 같은 그룹 범위에서 옮긴다. [레이어 이름 변경](LAYER_RENAME_MENU.md)은 입력 중 대상이 바뀌면 취소한다. `Layer Mask`의 표시·숨김 생성과 삭제·활성화는 문서 이력을 사용한다. 세부 계약과 현재 제한은 [레이어 정렬](LAYER_ARRANGEMENT.md)과 [레이어 마스크 명령](LAYER_MASK_COMMANDS.md)에 기록한다. `Flatten Image`, `Merge Layers`, `Merge Visible`, `Copy CSS`, `Copy SVG`도 연결되며 지원 범위와 데이터 보존 조건은 [평탄화](LAYER_FLATTEN_MENU.md), [병합](LAYER_MERGE_MENU.md), [CSS](LAYER_CSS_MENU.md), [SVG](LAYER_SVG_MENU.md) 계약을 따른다.
 
 구현을 기다리는 명령은 비활성 항목이고 단축키는 안내용이다. 준비 중인 하위 메뉴에는 비활성 안내 행을 둔다. `Congregation.app_menu`는 전체 순서와 구분선, 하위 메뉴, 단축키 정보, 활성 레이어 명령의 연결을 검사한다.
 
@@ -159,9 +163,13 @@ iPad에서 UIKit이 소유하는 기기 정보 조회는 주 스레드에서 수
 
 `All`의 계약은 현재 문서의 캔버스 경계 전체를 선택하는 것이다. 선택 변경은 문서 내용이나 저장 리비전을 변경하지 않으며 실행 취소와 다시 실행이 가능하다. 큰 문서는 전체 마스크를 조밀하게 할당하지 않는다. 무한 캔버스 문서는 현재 앱에서 지원하지 않는다. 텍스트 입력에 포커스가 있으면 메뉴 명령과 `Command/Ctrl + A`는 캔버스 대신 해당 입력 위젯의 전체 선택으로 전달한다. Quick Mask를 편집 중이면 선택 전체를 변경하지 않고 먼저 편집을 마치도록 안내한다.
 
+협업으로 받은 초기 문서가 무한 캔버스인 경우 형식이 손상된 문서와 구분하여 지원하지 않는 캔버스임을 알리고, 열려 있는 문서와 선택·Redo 이력을 유지한다.
+
 `Deselect`는 마지막으로 해제한 선택을 현재 문서 세션에 보존한다. `Reselect`는 활성 선택이 없을 때 그 선택을 복원하고, 복원은 선택 이력에서 실행 취소와 다시 실행할 수 있다. 다른 문서를 열거나 현재 문서의 캔버스 경계가 기억된 경계와 달라졌다면 이전 선택을 복원하지 않는다. 선택이 없거나 경계가 맞지 않으면 현재 문서와 이력을 변경하지 않고 이유를 알린다. 기억하는 마스크는 최대 하나이며 기존 마스크 데이터의 소유권을 공유한다.
 
-`Deselect`의 키 조합은 `Command/Ctrl + D`, `Reselect`는 `Command/Ctrl + Shift + D`이다. `Inverse`는 `Command/Ctrl + Shift + I`로 실행한다. 텍스트 입력 중에는 이 단축키가 캔버스 선택을 변경하지 않으며, Quick Mask 편집 중 `Reselect`는 먼저 편집을 마치도록 안내한다.
+`Deselect`의 키 조합은 `Command/Ctrl + D`, `Reselect`는 `Command/Ctrl + Shift + D`이다. `Inverse`는 `Command/Ctrl + Shift + I`로 실행한다. 텍스트 입력 중에는 이 단축키와 네이티브 메뉴 콜백이 캔버스 선택을 변경하지 않으며, Quick Mask 편집 중 `Reselect`는 먼저 편집을 마치도록 안내한다.
+
+`Grow`·`Similar`는 현재 프레임의 기존 선택 색상과 Magic Wand의 허용치 및 현재 레이어·합성 표본 설정을 사용한다. `Grow`는 기존 선택과 4방향으로 연결된 유사 색상을, `Similar`는 이미지 전체의 유사 색상을 추가한다. alpha를 반영한 RGB와 alpha 차이를 비교하여 완전 투명 픽셀의 숨은 RGB는 무시한다. 부드러운 가장자리 옵션은 새로 추가된 영역에 적용하며 기존 부분 선택은 보존한다. 선택 변경은 하나의 Undo·Redo 단위이고 문서 저장 리비전을 바꾸지 않는다. 빈 선택, 지원 범위를 넘는 문서 또는 계산 예산 초과는 선택과 이력을 보존한다. 현재 계산은 각 변 최대 16384픽셀, 전체 64메가픽셀 이내로 제한되므로 그보다 큰 희소 선택의 확장은 지원하지 않는다. 텍스트 입력 및 Quick Mask 편집 중에는 캔버스 선택을 변경하지 않는다. Adobe 설명은 [선택 영역 확장](https://helpx.adobe.com/photoshop/desktop/make-selections/refine-modify-selections/expand-or-contract-selection.html)을 따른다. 색상 비교의 픽셀 단위 Photoshop 일치는 별도로 검증해야 한다.
 
 `Edit in Quick Mask Mode`는 도구 모음과 같은 진입·적용 경로를 사용한다. `Q`는 기존 도구 입력 처리로 전달된다. `Congregation.app_menu`는 메뉴 순서와 액션을 확인하고 `Congregation.quick_mask_integration`은 마스크 편집, 적용, 취소와 Undo/Redo를 검사한다.
 
@@ -179,13 +187,17 @@ iPad에서 UIKit이 소유하는 기기 정보 조회는 주 스레드에서 수
 
 `100%`와 `200%`는 화면 중심의 문서 좌표를 유지하면서 각각 배율을 1과 2로 지정한다. `Command/Ctrl + 1`은 텍스트 입력 중이 아닐 때 100%와 같은 동작을 한다.
 
+`Fit Artboard on Screen`은 선택한 레이어가 속한 아트보드의 문서 좌표 경계를 현재 작업 영역에 맞춘다. 해당 레이어에 아트보드가 없으면 배율과 위치를 유지하고 이유를 알린다. 이 화면 이동은 문서·선택·이력을 변경하지 않으며 Quick Mask 편집 중에도 허용한다.
+
+`Fit Layer on Screen`은 현재 프레임에서 선택된 레이어를 문서 좌표로 렌더링하고 실제로 표시되는 알파 경계를 작업 영역 중앙에 맞춘다. 다른 레이어의 픽셀과 아트보드 배경은 경계에 포함하지 않는다. 변형, 마스크, 효과와 아트보드 클리핑은 레이어 렌더러의 결과를 따른다. 빈 레이어, 숨긴 레이어와 상위 그룹, 유효하지 않은 프레임·작업 영역 또는 처리 예산을 초과하는 영역에서는 배율과 위치를 유지하고 실패를 알린다. 독립 래스터로 표현할 수 없는 클리핑 레이어와 배경 의존 합성도 현재는 같은 방식으로 거부한다. 화면 이동은 문서·선택·이력을 변경하지 않으며 Quick Mask 편집 중에도 허용한다. 탐색 영역은 선택 레이어의 아트보드 또는 문서 범위이며 최대 64메가픽셀이다. 그보다 큰 영역의 희소 레이어와 배경 의존 레이어에 대한 맞춤은 아직 지원하지 않는다.
+
 `Show > Grid`와 `Command/Ctrl + '`는 기존 작업 공간 격자의 표시 여부를 전환한다. 도구 모음과 메뉴는 같은 상태를 사용하고 표시 여부는 macOS 네이티브 메뉴와 창 안의 LVUI 메뉴에 반영한다. 격자는 문서의 픽셀·리비전·실행 취소 이력을 바꾸지 않는 화면 보조 요소다. 다른 `Show` 항목은 각 기능이 준비될 때까지 구현된 것으로 간주하지 않는다. 참고: [Photoshop 격자 표시](https://helpx.adobe.com/photoshop/desktop/use-grids-measurement-guides/alignment-grids-guides/show-or-hide-guides-grids-and-smart-guides.html).
 
 격자 단축키는 텍스트 입력에 포커스가 있어도 화면 표시만 전환한다. Wayland에서는 입력 중에도 이 명령을 명시적으로 허용하되, 텍스트 선택·편집 단축키와 중복된 메뉴 키는 임의의 명령으로 실행하지 않는다.
 
-`Fit on Screen`의 메뉴 키 조합은 `Command/Ctrl + 0`이다. 나머지 준비 중인 명령은 비활성 항목이고 단축키는 안내용이다.
-`Extras`의 안내는 macOS 앱의 표준 `Command + H`와 구분하도록 `Control + H`를 사용한다.
-준비 중인 하위 메뉴는 비활성 안내 행을 표시한다.
+`View > Extras`는 선택 경계와 활성화된 격자 등 현재 앱이 제공하는 비인쇄 보조 표시의 전체 표시 여부를 전환한다. 보조 표시를 숨겨도 개별 격자 설정과 실제 선택 영역을 보존하며, 다시 표시하면 이전 설정을 복원한다. 눈금자와 Quick Mask 편집 표시 및 진행 중인 도구 조작 표시는 이 전체 토글에 포함하지 않는다. 토글은 문서 데이터, 저장 리비전 및 편집 이력을 변경하지 않고, 메뉴 체크 표시는 전체 표시 상태를 반영한다. 텍스트 편집에 포커스가 있을 때도 `Control + H`로 화면 표시를 전환할 수 있다. 이 키는 macOS 앱의 표준 `Command + H`와 구분한다. 참고: [Photoshop 비인쇄 보조 요소](https://helpx.adobe.com/photoshop/desktop/use-grids-measurement-guides/alignment-grids-guides/show-or-hide-non-printing-extras.html).
+
+`Fit on Screen`의 메뉴 키 조합은 `Command/Ctrl + 0`이다. 나머지 준비 중인 명령은 비활성 항목이고 단축키는 안내용이다. 준비 중인 하위 메뉴는 비활성 안내 행을 표시한다.
 
 `Congregation.app_menu`는 `View`의 순서, 구분선, 하위 메뉴, 활성 상태, 단축키와 기존 명령의 연결을 검사한다.
 
@@ -199,3 +211,73 @@ iPad에서 UIKit이 소유하는 기기 정보 조회는 주 스레드에서 수
 `Render 3D Layer`의 단축키 표기는 `Command/Ctrl + Option/Alt + Shift + R`이다.
 
 `Congregation.app_menu`는 최상위 위치, 항목 순서와 구분선, 하위 메뉴, 비활성 상태와 단축키 표기를 검사한다.
+
+## 선택 픽셀 Cut·Clear
+
+아래는 명령의 동작 계약과 현재 구현 범위이다. `Edit > Clear`는 현재 레이어의 선택된 픽셀을 지우고, `Edit > Cut`은 같은 픽셀을 클립보드에 복사한 다음 지운다. 선택이 없으면 현재 레이어를 대상으로 한다. 일반 래스터 레이어는 투명도로 지우며 부분 선택은 선택 커버리지만큼 알파를 줄인다. 선택 경계 자체는 유지한다. Photoshop 참고: [선택 픽셀 삭제와 잘라내기](https://helpx.adobe.com/photoshop/desktop/make-selections/refine-modify-selections/delete-or-cut-selected-pixels.html), [레이어 Cut·Clear API](https://developer.adobe.com/photoshop/uxp/ps_reference/classes/layer/).
+
+목표 대상은 현재 프레임에 해석되는 활성 레이어 또는 명시적으로 선택된 마스크이다. 레이어의 변형과 아트보드 좌표를 문서 선택 영역에 일치시키고, 조밀 및 타일 선택을 지원한다. 잠긴 대상, 잘못된 프레임, 지원하지 않는 자산 또는 변환은 다른 레이어를 수정하지 않고 이유를 알려야 한다. 다른 프레임이나 자산을 공유하는 레이어는 현재 대상만 변경한다. 선택과 픽셀이 겹치지 않거나 이미 지워진 경우 새 문서 이력을 만들지 않는다.
+
+픽셀 준비는 파일이나 클립보드를 변경하지 않는다. Cut은 준비한 클립보드 이미지를 먼저 게시하고 성공한 경우에만 대상 편집을 커밋한다. 커밋 전 문서, 레이어, 프레임 또는 선택이 바뀐 오래된 준비 결과는 거부한다. 클립보드 게시 실패는 문서와 Undo·Redo를 유지한다. 게시 후 파일 충돌이 발생하면 파일과 이력은 유지하지만 시스템 클립보드까지 원자적으로 되돌릴 수는 없으므로 실패를 명시한다. 편집은 하나의 Undo·Redo 단위이며 작업 메모리와 이력 예산을 넘기면 변경하지 않는다. 활성 텍스트 입력은 텍스트 편집 경로를 사용하며 Quick Mask 편집 중의 처리도 해당 마스크의 이력과 분리한다.
+
+현재 소스는 Cut·Clear 메뉴와 `Command/Ctrl + X`를 조밀 또는 청크형 비트맵 레이어의 현재 프레임에 연결한다. 조밀한 단일 소유 프레임과 청크형 이미지는 선택이 닿는 타일만 이력에 보관한다. 애니메이션이나 공유된 조밀 프레임은 현재 전체 비트맵 교체 경로를 사용하므로 큰 프레임은 이력 예산 초과로 안전하게 거부될 수 있다. 선택이 있는 상태에서 Delete/Backspace는 선택 픽셀을 지우고 선택이 없으면 기존 레이어 삭제 동작을 유지한다. 텍스트 입력의 Cut은 클립보드 게시 성공 후에만 선택 텍스트를 지우며, Clear는 입력 위젯에 전달한다.
+
+현재 구현은 활성 레이어 마스크의 Cut·Clear를 지원하지 않고 이유를 알린다. Quick Mask 편집 중에는 이 명령을 실행하지 않으며 먼저 마스크를 적용하거나 취소하도록 안내한다. 이는 위 목표 계약에서 남은 작업이다. 선택 픽셀의 헤드리스 검사는 조밀·희소 이미지, 변형, 프레임 분리, 부분 알파, Undo·Redo 및 파일 잠금 실패를 다루며, 전체 제품 빌드와 각 데스크톱 운영체제 실행 검증은 별도로 확인해야 한다.
+
+`Layer > Vector Mask`의 Reveal All·Hide All·Delete·Enable·Disable은 C++ 문서 소유자와 메뉴에 연결된다. 빈 벡터 경로와 커버리지·반전으로 구현하여 래스터화하지 않으며, 공유 자산과 선택 및 원본을 보존한다. Current Path는 경로 선택 모델이 없어 대기한다. 상세 계약과 검증 범위는 [벡터 마스크 명령](LAYER_VECTOR_MASK_COMMANDS.md)을 따른다.
+
+`Edit > Purge > Histories`는 LVUI의 단순 확인 후 열린 모든 문서의 Undo·Redo 이력을 비운다. 확인 도중 문서나 이력이 바뀌거나 캔버스 조작이 진행되면 거부하며, 문서와 선택 및 저장된 원본은 유지한다. 복구할 수 없는 동작과 다른 Purge 하위 항목의 현황은 [이력 정리 계약](EDIT_PURGE_HISTORIES.md)을 따른다.
+
+`Select > Isolate Layers`는 선택된 시각 레이어에 대한 목록 필터를 토글하며 문서 표시, 저장 데이터, 리비전과 이력은 바꾸지 않는다. 메뉴 체크와 레이어 목록의 같은 세션 상태, 선택 변경, 필터 해제, 오디오 제외 및 현재의 다중 선택 제한은 [계약](SELECT_ISOLATE_LAYERS.md)을 따른다.
+
+`Select > Deselect Layers`는 활성 레이어와 마스크 편집 대상을 해제하며 픽셀 선택, 문서 리비전, 원본 파일과 Undo·Redo 이력을 보존한다. 작업 중 거부와 재선택, 격리 필터 및 현재 다중 선택의 제약은 [계약](SELECT_DESELECT_LAYERS.md)을 따른다.
+
+`Select > Find Layers`는 레이어 목록의 인라인 이름 필터를 열고 포커스한다. 대소문자를 구분하지 않는 Unicode 검색으로 표시 행만 바꾸며 문서 선택·내용과 이력을 보존한다. 필터 전환, 스크롤 복원 및 현재 검색 조건 제한은 [계약](SELECT_FIND_LAYERS.md)을 따른다.
+
+`View > Show > Selection Edges`는 픽셀 선택 경계의 창별 표시 선호를 전환한다. 새 선택이나 동일한 선택의 재적용은 표시를 복원하며 `Extras`는 선호를 보존하는 상위 표시 제어이다. 격자와 Quick Mask 및 문서 내용은 독립적이며 자세한 내용은 [선택 경계 계약](VIEW_SELECTION_EDGES.md)을 따른다.
+
+Linux X11의 네이티브 메뉴와 위젯 입력은 iiGUI의 공통 키심 변환을 사용한다. 기능키 F1–F24와 메뉴의 ASCII 문자·숫자·구두점을 처리하며 XIM의 텍스트 입력은 별도 경로로 유지한다. 타깃 플랫폼 실사용 검증은 [검증 기록](NATIVE_VERIFICATION.md)을 따른다.
+
+`Select > All Layers`는 활성 시각 레이어를 유지하면서 모든 시각 레이어를 선택한다. 선택된 행과 Isolate Layers가 같은 선택 집합을 사용하며 검색 필터는 선택을 바꾸지 않는다. 일괄 이동·병합과 현재 단일 대상 명령의 제한은 [계약](SELECT_ALL_LAYERS.md)을 따른다.
+
+`Edit > Transform`의 고정 각도 회전과 좌우·상하 반전은 선택한 지원 레이어의 실제 내용 공통 경계를 기준으로 하나의 Undo 편집을 만든다. 픽셀 선택·마스크와 특수 레이어의 미완료 범위 및 안전한 실패 조건은 [고정 변형 계약](EDIT_TRANSFORM_FIXED.md)을 따른다.
+
+`View > Flip Horizontal`은 창별 표시 상태, 메뉴 체크, 포인터·드롭 좌표를 동기화하며 문서나 저장 결과를 변경하지 않는다. 자세한 계약과 자동 검사의 범위는 [보기 좌우 반전](VIEW_FLIP_HORIZONTAL.md)을 따른다.
+
+`Layer > Layer Mask > Apply`는 지원되는 단일 정적 비트맵의 마스크를 복사된 픽셀에 적용하며 다른 공유 자산과 선택을 보존한다. 미지원 형식은 오류를 반환하고 원본을 유지한다. [동작과 제한](LAYER_MASK_COMMANDS.md)을 참고한다.
+
+`Layer > Layer Mask > From Transparency`는 지원되는 정적 비트맵의 알파를 새 마스크로 옮기며 픽셀 색상과 공유 자산을 보존한다. [동작과 제한](LAYER_MASK_COMMANDS.md)을 참고한다.
+
+View의 기본 픽셀 종횡비 프리셋과 창별 표시 보정은 [상세 계약](VIEW_PIXEL_ASPECT.md)을 따른다. 자석 올가미의 두 축 탐색 보정에는 남은 작업이 있다.
+
+시각 레이어의 다중 선택, 연결·연결 해제 및 연결 레이어 선택은 글로벌 메뉴와 독립 에이전트에 연결됐다. 그룹 연결과 다중 대상 대화형 변형은 아직 지원하지 않는다. [레이어 연결 계약](LAYER_LINK_COMMANDS.md)을 따른다.
+
+`Layer > Align`과 `Distribute`는 선택 레이어의 실제 원본 알파 경계와 선택 경계를 기준으로 단일 실행 취소 가능한 편집을 수행한다. 복잡한 콘텐츠와 그룹의 미지원 범위는 [레이어 정렬·분포](LAYER_ALIGNMENT.md)를 따른다.
+
+`File > Save a Copy…`는 현재 문서의 `.iisc` 사본을 원자적으로 저장하고 열린 원본·복구 파일 및 가져온 원본의 경로와 이력을 보존한다. 데스크톱 선택은 기존 Society 저장 위치 정책을 따르며 PNG, JPEG, BMP, TGA, WebP, TIFF 및 PSD도 지원한다. [사본 저장 계약](FILE_SAVE_COPY.md)과 독립 에이전트의 `save_copy`를 따른다.
+
+`Image > Image Rotation > Arbitrary…`는 각도와 방향을 입력받아 유한 캔버스의 선택을 포함한 문서 회전을 단일 이력 항목으로 처리한다. 자세한 범위와 플랫폼 검증은 [이미지 회전 계약](IMAGE_ORIENTATION_MENU.md)을 따른다.
+
+`Layer > Group Layers`와 `Ungroup Layers`는 형제 레이어의 그룹 생성 및 선택된 단일 그룹 해제를 지원한다. 중첩·빈 그룹 선택과 창별 접기, 그룹 가시성은 패널에 연결된다. 지원하지 않는 조합은 변경하지 않으며 [레이어 그룹 계약](LAYER_GROUP_COMMANDS.md)의 남은 작업에 기록한다.
+
+`Select > Modify > Feather…`와 Shift+F6은 선택의 단일 반경 입력을 연다. 유효한 요청은 선택 이력 한 건으로 처리하고 오래된 문서·선택 요청은 거부한다. 자세한 범위는 [선택 영역 페더 계약](SELECT_MODIFY_FEATHER.md)을 따른다.
+
+`Select > Modify > Expand…`와 `Contract…`는 단순한 1~100 픽셀 숫자 입력을 받아 선택을 변경한다. 오래된 문서·선택 요청과 예산 초과는 적용하지 않으며, 세부 계약은 [확장·축소](SELECT_MODIFY_EXPAND_CONTRACT.md)를 따른다.
+
+`Select > Modify > Border…`와 `Smooth…`는 기존 숫자 입력을 사용하며 현재 문서와 선택을 확인한 후 단일 선택 이력으로 적용한다. 알고리즘과 범위는 [선택 영역 계약](SELECT_MODIFY_BORDER_SMOOTH.md)을 따른다.
+
+선명하게 세 종류와 Average·Blur·Blur More·Despeckle·Facet·Fragment·Find Edges·Solarize·NTSC Colors는 현재 프레임과 픽셀 선택에 즉시 적용한다. 단일 래스터 레이어, 마스크 및 타일 처리 제한은 [필터 계약](FILTER_IMMEDIATE.md)을 따른다.
+
+`Layer > Quick Export as JPG`는 선택한 레이어나 그룹을 문서 경계 안의 개별 JPG로 게시한다. 설정, 충돌 보호 및 부분 게시 결과는 [빠른 내보내기 계약](LAYER_QUICK_EXPORT_JPG.md)을 따른다.
+
+문서 세션은 `Open As…`, 최근 문서, 여러 문서의 전환 및 닫기·저장 결정을 제공한다. 창 종료와 운영체제의 파일 열기도 같은 소유권 경계를 통과한다. 지원 형식, 충돌 보호 및 사용자 확인은 [문서 세션 계약](FILE_DOCUMENT_SESSIONS.md)을 따른다.
+
+`Image > Duplicate…`는 간단한 이름과 병합 여부를 받아 독립된 미저장 문서를 연다. 범위와 자원 제한은 [문서 세션 계약](FILE_DOCUMENT_SESSIONS.md)을 따른다.
+
+사용자 픽셀 비율의 생성·삭제·초기화 및 `Render > Clouds`·`Difference Clouds`를 연결했다. 세부 계약은 [픽셀 종횡비](VIEW_PIXEL_ASPECT.md)와 [구름 필터](FILTER_RENDER_CLOUDS.md)를 따른다.
+
+창별 `View > Snap`은 표시 중인 격자·문서 경계·다른 레이어 내용을 대상으로 선택 윤곽·크롭·기본 도형 및 정적 레이어 이동에 적용한다. 안내선·슬라이스·경로와 원근 변형은 아직 지원하지 않는다. 자세한 제한과 독립 에이전트 경로는 [맞춤 계약](VIEW_SNAP.md)에 기록한다.
+
+`File > Print One Copy`는 활성 문서의 현재 프레임 사본을 기본 프린터에 한 번 제출한다. 앱 전용 인쇄 설정은 아직 저장하지 않으며 장치가 거부하거나 결과가 불확실하면 그대로 알린다. 장치·색상·작업 예산과 독립 에이전트 제약은 [인쇄 계약](FILE_PRINT_ONE_COPY.md)에 기록한다.
+
+`Edit > Define Brush Preset…`은 현재 선택 합성을 저장하고 브러시 라이브러리에서 실제 도구에 적용한다. 충돌·자원 제한 및 독립 에이전트 동작은 [브러시 프리셋 계약](EDIT_DEFINE_BRUSH_PRESET.md)에 기록한다.

@@ -1,4 +1,5 @@
 #include "SocietyFiles.h"
+#include "Shared/SaveCopyFormat.h"
 #include "Assets/SocietyAssets.h"
 #include <iiSocietyContainer>
 #include <iiFileProvider>
@@ -34,7 +35,7 @@ bool manifest_valid(const fs::path& container,const std::string& expected) {
     if(!data || text(field(*data,"type"))!="SocietyDrive" || number(field(*data,"schemaVersion"))!=1 ||
        (text(field(*data,"identifier"))!=expected && text(field(*data,"localIdentifier"))!=expected &&
         text(field(*data,"previousIdentifier"))!=expected) ||
-       !boolean(field(*data,"replicaReady"),true)) return false;
+       !ii::network::wire::boolean(field(*data,"replicaReady"),true)) return false;
     const auto display=text(field(*data,"displayName"));
     if (display!="Society" && display!="Society Container") return false;
     const auto& sections=array(field(*data,"sections"));
@@ -210,11 +211,16 @@ std::expected<SocietyFiles,std::string> SocietyFiles::from_mobile(
         return SocietyFiles(root,root/"Files",local->identifier);
     } catch(const std::exception& error) { return std::unexpected(error.what()); }
 }
-std::expected<fs::path,std::string> SocietyFiles::destination(const fs::path& path) const {
+std::expected<fs::path,std::string> SocietyFiles::destination(const fs::path& path, SocietyDestination purpose) const {
     if(!available()) return std::unexpected("Society Files storage is unavailable or has changed");
     if(!path.is_absolute() || path.lexically_normal()!=path || !under(files_,path) ||
-       path.filename().empty() || path.extension()!=".iisc")
-        return std::unexpected("Choose an .iisc path inside Society Files");
+       path.filename().empty())
+        return std::unexpected("Choose a path inside Society Files");
+    if (purpose==SocietyDestination::document) {
+        if (path.extension()!=".iisc") return std::unexpected("Choose an .iisc path inside Society Files");
+    } else if (purpose!=SocietyDestination::copy || !save_copy_format_for_path(path)) {
+        return std::unexpected("Choose a supported copy format inside Society Files");
+    }
     const auto parent=path.parent_path();
     if(!direct_directory(parent)) return std::unexpected("The selected folder is unavailable or redirected");
     std::error_code error;

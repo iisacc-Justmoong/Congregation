@@ -166,7 +166,7 @@ Window {
                     VStack(id: "brush-section", spacing: Metric.space4, leftPadding: Metric.space8 + Metric.space2,
                            rightPadding: Metric.space8 + Metric.space2, alignment: .stretch) {
                         Label(text: "Brush", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold) {},
-                        if (panel.selected_tool == "brush") { Choice(row: panel.row("brush-blend-mode")) {}, },
+                        if (panel.selected_tool == "brush") { Choice(row: panel.brush_blend_row) {}, },
                         BrushSize(row: panel.row("size")) {},
                         Compact(row: panel.row("flow")) {},
                         PressureOpacity(row: panel.pressure_row) {},

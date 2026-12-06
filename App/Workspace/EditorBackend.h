@@ -1,6 +1,7 @@
 #pragma once
 #include "Tools/GradientSettings.h"
 #include "Color/EditorColor.h"
+#include "Canvas/SnapSolver.h"
 #include "Shared/PresentationList.h"
 #include <LVUI>
 #include <iiGUI>
@@ -14,6 +15,9 @@
 #include "Document/SelectedContent.h"
 #include "Timeline/TimelineModel.h"
 #include "Workspace/InspectorSegments.h"
+#include "Workspace/SavedBrushList.h"
+#include "Workspace/SavedPatternList.h"
+#include "Workspace/SavedShapeList.h"
 #include "Workspace/GlobalApplicationMenu.h"
 #include <Agent/WorkspaceAgentClient.h>
 
@@ -49,25 +53,159 @@ enum class Action
     new_document,
     add_canvas,
     open,
+    open_as,
+    close_document,
+    close_all_documents,
+    close_other_documents,
+    save_before_close,
+    discard_before_close,
+    cancel_close_document,
+    confirm_document_replacement,
+    cancel_document_replacement,
     save,
     save_as,
+    save_copy_document,
+    // Requests the owner's authorized, single-copy device workflow.
+    print_one_copy,
+    revert_document,
     export_document,
     undo,
     redo,
     toggle_last_state,
+    purge_histories,
+    confirm_purge_histories,
+    cancel_purge_histories,
     select_all,
+    // Start a bounded, owner-mediated semantic selection for the active frame.
+    select_subject,
+    select_sky,
+    feather_selection,
+    confirm_selection_feather,
+    cancel_selection_feather,
+    expand_selection,
+    contract_selection,
+    border_selection,
+    smooth_selection,
+    confirm_selection_resize,
+    cancel_selection_resize,
+    select_all_layers,
+    group_layers,
+    ungroup_layers,
+    link_layers,
+    select_linked_layers,
+    grow_selection,
+    select_similar,
+    isolate_layers,
+    find_layers,
+    deselect_layers,
     clear_selection,
     reselect,
     invert_selection,
     toggle_quick_mask,
     apply_crop,
+    crop_to_selection,
+    image_reveal_all,
+    image_duplicate,
+    define_brush_preset,
+    confirm_define_brush_preset,
+    cancel_define_brush_preset,
+    confirm_image_duplicate,
+    cancel_image_duplicate,
+    view_flip_horizontal,
+    toggle_pixel_aspect_correction,
+    pixel_aspect_custom,
+    pixel_aspect_delete,
+    pixel_aspect_reset,
+    pixel_aspect_catalog_apply,
+    confirm_pixel_aspect_custom,
+    cancel_pixel_aspect_custom,
+    append_pixel_aspect_defaults,
+    replace_pixel_aspect_defaults,
+    cancel_pixel_aspect_reset,
+    pixel_aspect_square,
+    pixel_aspect_ntsc,
+    pixel_aspect_pal,
+    pixel_aspect_ntsc_wide,
+    pixel_aspect_hdv,
+    pixel_aspect_pal_wide,
+    pixel_aspect_anamorphic,
+    pixel_aspect_dvcpro,
+    transform_fixed_180,
+    transform_fixed_clockwise,
+    transform_fixed_counterclockwise,
+    transform_fixed_horizontal,
+    transform_fixed_vertical,
+    image_rotate_arbitrary,
+    confirm_arbitrary_rotation,
+    cancel_arbitrary_rotation,
+    image_rotate_180,
+    image_rotate_clockwise,
+    image_rotate_counterclockwise,
+    image_flip_horizontal,
+    image_flip_vertical,
+    image_auto_tone,
+    image_auto_contrast,
+    image_auto_color,
+    filter_sharpen,
+    filter_sharpen_more,
+    filter_sharpen_edges,
+    filter_clouds,
+    filter_difference_clouds,
+    filter_average,
+    filter_blur,
+    filter_blur_more,
+    filter_despeckle,
+    filter_facet,
+    filter_fragment,
+    filter_find_edges,
+    filter_solarize,
+    filter_ntsc_colors,
     cancel_crop,
     preferences,
     add_layer,
     open_new_layer_menu,
     duplicate_layer,
     delete_layer,
+    flatten_image,
+    merge_layers,
+    merge_visible_layers,
+    copy_layer_css,
+    copy_layer_svg,
+    quick_export_jpg,
+    rename_layer_command,
+    layer_arrange_front,
+    layer_arrange_forward,
+    layer_arrange_backward,
+    layer_arrange_back,
+    layer_align_top,
+    layer_align_vertical_centers,
+    layer_align_bottom,
+    layer_align_left,
+    layer_align_horizontal_centers,
+    layer_align_right,
+    layer_distribute_top,
+    layer_distribute_vertical_centers,
+    layer_distribute_bottom,
+    layer_distribute_left,
+    layer_distribute_horizontal_centers,
+    layer_distribute_right,
+    layer_distribute_horizontal_gaps,
+    layer_distribute_vertical_gaps,
     create_layer_mask,
+    layer_mask_reveal_all,
+    layer_mask_hide_all,
+    layer_mask_reveal_selection,
+    layer_mask_hide_selection,
+    layer_mask_from_transparency,
+    layer_mask_delete,
+    layer_mask_apply,
+    layer_mask_disable,
+    layer_mask_enable,
+    vector_mask_reveal_all,
+    vector_mask_hide_all,
+    vector_mask_delete,
+    vector_mask_disable,
+    vector_mask_enable,
     create_clipping_mask,
     toggle_clipping_mask,
     delete_timeline_target,
@@ -89,6 +227,10 @@ enum class Action
     timeline_zoom_in,
     timeline_zoom_out,
     fit,
+    fit_layer,
+    fit_artboard,
+    cut,
+    clear_pixels,
     copy,
     paste,
     activate,
@@ -114,7 +256,75 @@ enum class Action
     window_minimize,
     window_toggle_maximize,
     toggle_rulers,
-    toggle_grid
+    toggle_grid,
+    // Window-local snapping preferences, separate from document history.
+    toggle_snap,
+    snap_to_grid,
+    snap_to_document_bounds,
+    snap_to_layers,
+    snap_to_all,
+    snap_to_none,
+    // Toggle non-printing overlay visibility without modifying the document.
+    toggle_extras,
+    // Change only this window's selection-edge display preference.
+    toggle_selection_edges,
+    // Appended to preserve existing action values at native boundaries.
+    define_pattern_preset,
+    confirm_define_pattern_preset,
+    cancel_define_pattern_preset,
+    // Appended values preserve earlier native command identities.
+    define_custom_shape_preset,
+    confirm_define_custom_shape_preset,
+    cancel_define_custom_shape_preset,
+    rasterize_shape,
+    // Appended to preserve earlier native command identities.
+    purge_video_cache,
+    rasterize_video,
+    // Appended to preserve existing native command identities.
+    rasterize_vector_mask,
+    // Appended to preserve existing native command identities.
+    purge_clipboard,
+    // New values are appended so existing platform command IDs stay stable.
+    purge_all,
+    confirm_purge_all,
+    cancel_purge_all,
+    // Preserve all prior native command identities while adding matte actions.
+    remove_black_matte,
+    remove_white_matte,
+    // Keep earlier native command identities stable when adding object masks.
+    mask_all_objects,
+    // Append to retain the numeric identities used by existing native menus.
+    defringe_layer,
+    // Keep existing native menu command identifiers stable.
+    paste_in_place,
+    paste_into,
+    paste_outside,
+    // Preserve the pre-existing merged-copy action when Copy targets a layer.
+    copy_merged,
+    // Append command identities so existing native menu bindings stay stable.
+    image_adjust_invert,
+    image_adjust_desaturate,
+    image_adjust_equalize,
+    equalize_selected_area,
+    equalize_entire_layer,
+    cancel_equalize,
+    // Appended identities preserve the existing desktop command ABI.
+    copy_layer_style_command,
+    paste_layer_style_command,
+    clear_layer_style_command,
+    // Appended Boolean operations keep all earlier command identities stable.
+    combine_shapes_union,
+    combine_shapes_subtract,
+    combine_shapes_intersect,
+    combine_shapes_xor,
+    // Preserve existing command identities while exposing the playhead action.
+    new_blank_video_layer,
+    // Keep earlier native action identities stable across all backends.
+    insert_blank_video_frame,
+    duplicate_video_frame,
+    delete_video_frame,
+    // Append the native file chooser action without renumbering existing IDs.
+    new_video_layer_from_file
 };
 class EditorBackend
 {
@@ -130,6 +340,138 @@ class EditorBackend
         document_info{"1536 × 1024 · RGB / 16-bit · sRGB"}, asset_root{""};
     ii::core::Observable<int> option_tab{0};
     ii::core::Observable<bool> grid_visible{false}, rulers_visible{true};
+    ii::core::Observable<native::CanvasSnapSettings> snap_settings{native::CanvasSnapSettings{}};
+    // A window-local layer-list filter; it never changes document visibility.
+    ii::core::Observable<bool> isolated_layer_filter{false};
+    // Search state and focus requests belong to this window, not the document.
+    ii::core::Observable<bool> layer_name_search_active{false};
+    ii::core::Observable<std::string> layer_name_search_query{std::string{}};
+    ii::core::Observable<std::int64_t> layer_name_search_focus{0};
+    // The window owns only confirmation visibility; the application owns the
+    // document ticket and resolves stale requests on the document thread.
+    ii::core::Observable<bool> purge_histories_confirmation{false};
+    // Presentation only; the owner holds the value-based Purge All ticket.
+    ii::core::Observable<bool> purge_all_confirmation{false};
+    // The application owns the pending session token and save effect; this
+    // view model exposes only the current confirmation and user decisions.
+    ii::core::Observable<bool> close_document_confirmation{false};
+    ii::core::Observable<std::string> close_document_message{std::string{}};
+    void save_document_before_close() { send(Action::save_before_close); }
+    void discard_document_before_close() { send(Action::discard_before_close); }
+    void cancel_document_close() { send(Action::cancel_close_document); }
+    // Replacement authorizations are held by the application with the
+    // original destination fingerprint; the view exposes only the question.
+    ii::core::Observable<bool> replace_document_confirmation{false};
+    ii::core::Observable<std::string> replace_document_message{std::string{}};
+    void confirm_document_replace() { send(Action::confirm_document_replacement); }
+    void cancel_document_replace() { send(Action::cancel_document_replacement); }
+    // The view only presents a decision. The application owns and validates
+    // the detached document ticket before either choice can mutate pixels.
+    ii::core::Observable<bool> equalize_selection_open{false};
+    void equalize_selected_area() { send(Action::equalize_selected_area); }
+    void equalize_entire_layer() { send(Action::equalize_entire_layer); }
+    void cancel_equalize() { send(Action::cancel_equalize); }
+    // The app supplies available decoder choices and owns their callbacks;
+    // the view only displays the current generation of those choices.
+    ii::core::Observable<std::vector<GlobalApplicationMenu::Entry>> open_as_formats{
+        std::vector<GlobalApplicationMenu::Entry>{}};
+    MenuContentLifetime open_as_menu_content;
+    // The owner publishes real, selectable brush presets independently of design studies.
+    std::shared_ptr<SavedBrushList> saved_brushes = std::make_shared<SavedBrushList>();
+    // The view keeps only the requested name and an error; the document,
+    // selection and catalog generation remain in the application owner.
+    ii::core::Observable<bool> brush_preset_open{false};
+    ii::core::Observable<std::string> brush_preset_name{std::string{}}, brush_preset_error{std::string{}};
+    void set_brush_preset_name(std::string value) { brush_preset_name.set(std::move(value)); brush_preset_error.set(""); }
+    void confirm_brush_preset() { send(Action::confirm_define_brush_preset); }
+    void cancel_brush_preset() { send(Action::cancel_define_brush_preset); }
+    // Pattern rows and name input are presentation state; the application
+    // validates the catalog and document snapshots before doing any work.
+    std::shared_ptr<SavedPatternList> saved_patterns = std::make_shared<SavedPatternList>();
+    ii::core::Observable<bool> pattern_preset_open{false};
+    ii::core::Observable<std::string> pattern_preset_name{std::string{}}, pattern_preset_error{std::string{}};
+    void set_pattern_preset_name(std::string value) { pattern_preset_name.set(std::move(value)); pattern_preset_error.set(""); }
+    void confirm_pattern_preset() { send(Action::confirm_define_pattern_preset); }
+    void cancel_pattern_preset() { send(Action::cancel_define_pattern_preset); }
+    // The view owns only simple input and row projections. The application
+    // checks the selected vector, document revision and catalog generation.
+    std::shared_ptr<SavedShapeList> saved_shapes = std::make_shared<SavedShapeList>();
+    ii::core::Observable<bool> shape_preset_open{false};
+    ii::core::Observable<std::string> shape_preset_name{std::string{}}, shape_preset_error{std::string{}};
+    void set_shape_preset_name(std::string value) { shape_preset_name.set(std::move(value)); shape_preset_error.set(""); }
+    void confirm_shape_preset() { send(Action::confirm_define_custom_shape_preset); }
+    void cancel_shape_preset() { send(Action::cancel_define_custom_shape_preset); }
+    // The app owns the source identity and revision; this view model retains
+    // only simple user input while the duplicate request is pending.
+    ii::core::Observable<bool> duplicate_dialog_open{false}, duplicate_merged{false};
+    ii::core::Observable<std::string> duplicate_name{std::string{}}, duplicate_error{std::string{}};
+    void set_duplicate_name(std::string value) { duplicate_name.set(std::move(value)); duplicate_error.set(""); }
+    void set_duplicate_merged(bool value) { duplicate_merged.set(value); }
+    void confirm_image_duplicate() { send(Action::confirm_image_duplicate); }
+    void cancel_image_duplicate() { send(Action::cancel_image_duplicate); }
+    // Only input and presentation live here. The application retains the
+    // observed settings revision and commits changes after a checked write.
+    ii::core::Observable<bool> pixel_ratio_custom_open{false}, pixel_ratio_reset_open{false};
+    ii::core::Observable<std::string> pixel_ratio_name{std::string{}}, pixel_ratio_factor{"1"}, pixel_ratio_error{std::string{}};
+    ii::core::Observable<std::vector<GlobalApplicationMenu::Entry>> pixel_ratio_delete_choices{
+        std::vector<GlobalApplicationMenu::Entry>{}};
+    MenuContentLifetime pixel_ratio_delete_content;
+    void set_pixel_ratio_name(std::string value) { pixel_ratio_name.set(std::move(value)); pixel_ratio_error.set(""); }
+    void set_pixel_ratio_factor(std::string value) { pixel_ratio_factor.set(std::move(value)); pixel_ratio_error.set(""); }
+    void confirm_pixel_ratio() { send(Action::confirm_pixel_aspect_custom); }
+    void cancel_pixel_ratio() { send(Action::cancel_pixel_aspect_custom); }
+    void append_pixel_ratios() { send(Action::append_pixel_aspect_defaults); }
+    void replace_pixel_ratios() { send(Action::replace_pixel_aspect_defaults); }
+    void cancel_pixel_ratio_reset() { send(Action::cancel_pixel_aspect_reset); }
+    // The view owns only temporary input; the application owns the revision
+    // ticket and validates every confirmation on the document owner thread.
+    ii::core::Observable<bool> arbitrary_rotation_open{false}, arbitrary_rotation_clockwise{true};
+    ii::core::Observable<std::string> arbitrary_rotation_angle{"0"}, arbitrary_rotation_error{std::string{}};
+    void set_arbitrary_rotation_angle(std::string value) {
+        arbitrary_rotation_angle.set(std::move(value)); arbitrary_rotation_error.set("");
+    }
+    void choose_rotation_clockwise(bool value) { if (value) arbitrary_rotation_clockwise.set(true); }
+    void choose_rotation_counterclockwise(bool value) { if (value) arbitrary_rotation_clockwise.set(false); }
+    void confirm_rotation() { send(Action::confirm_arbitrary_rotation); }
+    void cancel_rotation() { send(Action::cancel_arbitrary_rotation); }
+    // Pending numeric input belongs to the view model. The application owns
+    // and validates the selected document and pixel mask on confirmation.
+    ii::core::Observable<bool> selection_feather_open{false};
+    ii::core::Observable<std::string> selection_feather_radius{"1"}, selection_feather_error{std::string{}};
+    void set_selection_feather_radius(std::string value) {
+        selection_feather_radius.set(std::move(value)); selection_feather_error.set("");
+    }
+    void confirm_feather() { send(Action::confirm_selection_feather); }
+    void cancel_feather() { send(Action::cancel_selection_feather); }
+    // The owner validates the operation, document generation and numeric
+    // input; the view model owns only the transient presentation values.
+    ii::core::Observable<bool> selection_resize_open{false};
+    ii::core::Observable<std::string> selection_resize_title{"Expand Selection"},
+        selection_resize_radius{"1"}, selection_resize_error{std::string{}};
+    // The existing single-number sheet serves selection and layer commands;
+    // the owner supplies accessible labels for the currently pending request.
+    ii::core::Observable<std::string> selection_resize_sheet_title{"Modify Selection"},
+        selection_resize_input_accessibility{"Selection distance in pixels"};
+    void set_selection_resize_radius(std::string value) {
+        selection_resize_radius.set(std::move(value)); selection_resize_error.set("");
+    }
+    void confirm_selection_resize() { send(Action::confirm_selection_resize); }
+    void cancel_selection_resize() { send(Action::cancel_selection_resize); }
+    // Forward the user's primary choice; the application validates its ticket.
+    void confirm_history_purge() { send(Action::confirm_purge_histories); }
+    // Forward cancellation or dismissal without granting document access.
+    void cancel_history_purge() { send(Action::cancel_purge_histories); }
+    // The view reports the decision; it never owns or mutates purge targets.
+    void confirm_all_purge() { send(Action::confirm_purge_all); }
+    void cancel_all_purge() { send(Action::cancel_purge_all); }
+    // Window-local master switch; individual overlay settings remain intact.
+    ii::core::Observable<bool> extras_visible{true};
+    // The selection owner controls the masks; this is a view-only preference.
+    ii::core::Observable<bool> selection_edges_visible{true};
+    // Window-local presentation state; it never changes the saved document.
+    ii::core::Observable<bool> view_flipped{false};
+    // Independent presentation preference: document pixel metadata is unchanged.
+    ii::core::Observable<bool> pixel_aspect_correction{true};
     std::function<void(std::string)> tool_selected;
     std::function<void(native::NewLayerType)> new_layer_requested;
     std::function<void(std::filesystem::path)> asset_inserted;
@@ -147,6 +489,7 @@ class EditorBackend
     ii::core::Observable<std::vector<GlobalApplicationMenu::Entry>>& global_menu_heads = global_menu.heads;
     ii::core::Observable<std::vector<GlobalApplicationMenu::Entry>>& global_menu_rows = global_menu.rows;
     ii::core::Observable<std::vector<GlobalApplicationMenu::Entry>>& global_menu_active_rows = global_menu.active_rows;
+    ii::core::Observable<bool>& global_menu_checked_rows = global_menu.checked_rows;
     ii::core::Observable<bool> global_menu_visible{false}, global_menu_compact{false};
     // Each menu owns its transient item generation independently in this window.
     MenuContentLifetime shape_menu_content, color_actions_content,
@@ -250,6 +593,14 @@ class EditorBackend
     void activate_member(std::size_t, const lvui::ListEntry& value) { select_member(value.key); }
     std::function<void(Action)> perform;
     std::function<void(std::string)> selected, member_selected;
+    // The timeline supplies its currently visible visual IDs and modifier
+    // state; the application owns selection, anchor, and document lifetime.
+    std::function<void(std::string, bool, bool, std::vector<std::string>)> layer_selection_requested;
+    // Group identity is separate from its selected descendants. Callbacks
+    // express owner-thread intent without granting the view document access.
+    std::function<void(std::string)> group_selection_requested;
+    std::function<void(std::string, bool)> group_visibility_requested;
+    ii::core::Observable<std::string> selected_group{std::string{}};
     // Request selection of a specific layer's mask through the product model.
     std::function<void(std::string)> mask_selected;
     std::function<void(std::string, std::string)> renamed;

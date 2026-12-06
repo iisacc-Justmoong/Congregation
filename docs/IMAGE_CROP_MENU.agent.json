@@ -1,0 +1,121 @@
+{
+  "format": "iisacc.agent-document",
+  "schema_version": 1,
+  "document_id": "urn:iisacc:document:bfb77b28276223540c6576dfc676c423386acb0e806614c1586395712a2880ee",
+  "project": {
+    "id": "urn:iisacc:project:Product%2FCongregation",
+    "name": "Congregation",
+    "root": "Product/Congregation",
+    "kind": "application"
+  },
+  "source": {
+    "path": "docs/IMAGE_CROP_MENU.md",
+    "sha256": "916dd983624183962207a24d0b017eb80a1d761387486c2a98d5ece8a970d3a1",
+    "bytes": 1707,
+    "line_count": 25,
+    "encoding": "utf-8",
+    "language": "ko"
+  },
+  "document": {
+    "title": "선택 영역으로 이미지 자르기",
+    "role": "guide",
+    "authority": "markdown_source"
+  },
+  "blocks": [
+    {
+      "id": "b000001",
+      "kind": "heading",
+      "start_line": 1,
+      "end_line": 1,
+      "raw": "# 선택 영역으로 이미지 자르기\n",
+      "level": 1,
+      "title": "선택 영역으로 이미지 자르기"
+    },
+    {
+      "id": "b000002",
+      "kind": "blank",
+      "start_line": 2,
+      "end_line": 2,
+      "raw": "\n"
+    },
+    {
+      "id": "b000003",
+      "kind": "heading",
+      "start_line": 3,
+      "end_line": 3,
+      "raw": "## 동작 계약\n",
+      "level": 2,
+      "title": "동작 계약"
+    },
+    {
+      "id": "b000004",
+      "kind": "blank",
+      "start_line": 4,
+      "end_line": 4,
+      "raw": "\n"
+    },
+    {
+      "id": "b000005",
+      "kind": "paragraph",
+      "start_line": 5,
+      "end_line": 9,
+      "raw": "상태: 구현 및 헤드리스 자동 검사 완료. `Image > Crop`은 현재 선택에서 피복값이 0보다 큰\n픽셀의 최소 축 정렬 직사각형으로 문서 캔버스를 자른다. 원형·불규칙 선택과\n부분 피복도 같은 규칙을 따르며 화면 확대율이나 현재 프레임에 의존하지\n않는다. 선택이 없거나 실제로 선택된 픽셀이 없으면 문서를 바꾸지 않고\n오류를 표시한다.\n"
+    },
+    {
+      "id": "b000006",
+      "kind": "blank",
+      "start_line": 10,
+      "end_line": 10,
+      "raw": "\n"
+    },
+    {
+      "id": "b000007",
+      "kind": "paragraph",
+      "start_line": 11,
+      "end_line": 14,
+      "raw": "선택 경계는 조밀 마스크와 타일 마스크에서 정확하게 계산한다. 타일의\n보수적 경계를 그대로 자르기 영역으로 사용하지 않는다. 작업 예산 안에서\n정확한 경계를 보장할 수 없으면 자르지 않는다. 전체 캔버스 선택은 변경이\n없는 명령으로 처리한다.\n"
+    },
+    {
+      "id": "b000008",
+      "kind": "blank",
+      "start_line": 15,
+      "end_line": 15,
+      "raw": "\n"
+    },
+    {
+      "id": "b000009",
+      "kind": "paragraph",
+      "start_line": 16,
+      "end_line": 19,
+      "raw": "자르기는 현재 앱의 비파괴 캔버스 재구성 경로를 사용해 경계 밖 소스 자산을\n보존하고 화면과 내보내기에서 잘린 영역만 표시한다. 선택도 새 좌표계로\n옮긴다. 문서와 선택의 변경은 하나의 Undo·Redo 단위이다. Quick Mask, 자르기 제스처 또는\n스트로크 진행 중에는 실행하지 않는다. 텍스트 입력 포커스도 유지한다.\n"
+    },
+    {
+      "id": "b000010",
+      "kind": "blank",
+      "start_line": 20,
+      "end_line": 20,
+      "raw": "\n"
+    },
+    {
+      "id": "b000011",
+      "kind": "paragraph",
+      "start_line": 21,
+      "end_line": 23,
+      "raw": "독립 에이전트 CLI의 `crop_to_selection`과 Python·MCP는 같은 경계와 이력을\n사용하며 GUI 문서 또는 운영체제 클립보드를 변경하지 않는다. 에이전트\n세션은 명시적 저장 전에는 원본 문서를 수정하지 않는다.\n"
+    },
+    {
+      "id": "b000012",
+      "kind": "blank",
+      "start_line": 24,
+      "end_line": 24,
+      "raw": "\n"
+    },
+    {
+      "id": "b000013",
+      "kind": "paragraph",
+      "start_line": 25,
+      "end_line": 25,
+      "raw": "참고: [Adobe Photoshop 선택 영역으로 자르기](https://helpx.adobe.com/photoshop/desktop/crop-resize-transform/resize-adjust-resolution/crop-and-straighten-images.html)\n"
+    }
+  ]
+}
