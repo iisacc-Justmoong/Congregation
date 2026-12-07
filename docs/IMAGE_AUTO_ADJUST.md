@@ -1,6 +1,6 @@
 # Image 자동 색조·대비·색상 계약
 
-상태: 메뉴·문서 소유자·에이전트 경로 구현 및 핵심 자동 검사 통과; 전체 회귀와 플랫폼 빌드 검증 진행 중.
+상태: 메뉴·문서 소유자·에이전트 경로 구현 및 핵심 자동 검사 통과; 전체 회귀와 플랫폼별 빌드 결과는 네이티브 검증 기록을 따른다.
 
 [Photoshop 자동 보정](https://helpx.adobe.com/photoshop/desktop/adjust-color/color-corrections/apply-auto-tone-auto-contrast-and-auto-color.html)을 기준으로 `Auto Tone`은 색상 채널별 명암 범위, `Auto Contrast`는 공통 명암 범위, `Auto Color`는 색상별 범위와 중간값을 이용해 현재 레이어의 현재 프레임을 즉시 보정한다. iiGraphicAdjust의 `autoLevels`, `autoContrast`, `autoColor`를 사용하며 기본 그림자·하이라이트 클리핑은 각각 0.1%이다. Auto Color의 중간값 중립화는 iiGraphicAdjust 알고리즘이며 Photoshop과 비트 단위로 일치한다고 주장하지 않는다.
 

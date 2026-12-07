@@ -58,8 +58,10 @@ struct LayerLayoutMenuState final {
     friend bool operator==(const LayerLayoutMenuState&, const LayerLayoutMenuState&) = default;
 };
 [[nodiscard]] constexpr LayerLayoutMenuState layer_layout_menu_state(
-    std::size_t selected_count, bool pixel_selection, bool mask_target) noexcept
+    std::size_t selected_count, bool pixel_selection, bool mask_target, bool group_target = false) noexcept
 {
+    // A selected group is one layout object, regardless of descendant count.
+    if (group_target && selected_count) selected_count = 1;
     return {!mask_target && (selected_count >= 2 || (selected_count == 1 && pixel_selection)),
             !mask_target && selected_count >= 2};
 }

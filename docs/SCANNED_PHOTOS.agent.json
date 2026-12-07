@@ -1,0 +1,135 @@
+{
+  "format": "iisacc.agent-document",
+  "schema_version": 1,
+  "document_id": "urn:iisacc:document:dcc015f2bf87eee0240e66d17943ca0a637137e44d0e4a3ceaf2b59f6f55810f",
+  "project": {
+    "id": "urn:iisacc:project:Product%2FCongregation",
+    "name": "Congregation",
+    "root": "Product/Congregation",
+    "kind": "application"
+  },
+  "source": {
+    "path": "docs/SCANNED_PHOTOS.md",
+    "sha256": "6ac244359fb6c76e10200c8397da01c4fbf84a7d6c067068714e17c0f704fc20",
+    "bytes": 2765,
+    "line_count": 11,
+    "encoding": "utf-8",
+    "language": "ko"
+  },
+  "document": {
+    "title": "스캔 사진 자동 분리 계약",
+    "role": "contract",
+    "authority": "markdown_source"
+  },
+  "blocks": [
+    {
+      "id": "b000001",
+      "kind": "heading",
+      "start_line": 1,
+      "end_line": 1,
+      "raw": "# 스캔 사진 자동 분리 계약\n",
+      "level": 1,
+      "title": "스캔 사진 자동 분리 계약"
+    },
+    {
+      "id": "b000002",
+      "kind": "blank",
+      "start_line": 2,
+      "end_line": 2,
+      "raw": "\n"
+    },
+    {
+      "id": "b000003",
+      "kind": "paragraph",
+      "start_line": 3,
+      "end_line": 3,
+      "raw": "상태: 데스크톱 메뉴와 문서 워크스페이스, 독립 Python·MCP 경로에 연결했다. 관련 자동 검사 17개가 통과했다. 플랫폼별 빌드와 전체 회귀 결과는 네이티브 검증 기록을 따른다. 실제 앱 실행 검증은 하지 않았다. [Photoshop의 Crop and Straighten Photos](https://helpx.adobe.com/photoshop/desktop/crop-resize-transform/resize-adjust-resolution/crop-and-straighten-images.html)는 한 스캔에서 사진 경계를 찾아 바로 세우고 각 결과를 별도 문서로 연다. 상세 조정 화면 없이 즉시 실행하는 명령이므로 이번 구현 범위에 포함한다.\n"
+    },
+    {
+      "id": "b000004",
+      "kind": "blank",
+      "start_line": 4,
+      "end_line": 4,
+      "raw": "\n"
+    },
+    {
+      "id": "b000005",
+      "kind": "paragraph",
+      "start_line": 5,
+      "end_line": 5,
+      "raw": "유한 캔버스의 현재 프레임에서 보이는 합성 결과를 입력으로 사용한다. 활성 선택이 있다면 배경을 포함한 직사각형 선택 영역만 처리하고 한 장의 결과를 요구한다. 정확히 직사각형으로 표현할 수 없는 선택이나 지원하지 않는 캔버스·프레임·렌더 상태는 임의로 확장하지 않고 오류로 반환한다. 원본 픽셀·레이어·선택·이력은 변경하지 않는다.\n"
+    },
+    {
+      "id": "b000006",
+      "kind": "blank",
+      "start_line": 6,
+      "end_line": 6,
+      "raw": "\n"
+    },
+    {
+      "id": "b000007",
+      "kind": "paragraph",
+      "start_line": 7,
+      "end_line": 7,
+      "raw": "워크스페이스 소유자는 명시적인 렌더 및 메모리 예산과 교체 가능한 리소스 정책을 제공하고, iiGraphicAdjust의 순수 사진 분리 연산을 호출한다. 균일한 배경과 분리된 직사각형 사진이 필요한 제한, 감지 실패 및 알파 보간은 SDK 계약을 따른다. 기본 정책은 코드에 숨기지 않으며, 자동 감지가 모든 스캔에서 성공한다고 가정하지 않는다.\n"
+    },
+    {
+      "id": "b000008",
+      "kind": "blank",
+      "start_line": 8,
+      "end_line": 8,
+      "raw": "\n"
+    },
+    {
+      "id": "b000009",
+      "kind": "paragraph",
+      "start_line": 9,
+      "end_line": 9,
+      "raw": "각 결과는 독립 소유 래스터를 가진 새 미저장 문서로 게시한다. 게시 전 모든 결과, 이름, 고유 ID, 새 문서 및 세션 전이를 준비하고 원본의 식별자·리비전과 활성 입력 상태를 다시 검증한다. 오류·예산 초과·오래된 원본·진행 중인 저장 또는 종료 결정에서는 문서와 세션에 부분 결과를 남기지 않는다. 새 문서의 이름은 파일 경로가 아니며 사용자의 저장 명령 전에는 사용자 파일을 만들거나 최근 목록을 바꾸지 않는다. 준비 단계의 앱 소유 복구 저장소는 실패 시 정리하고 성공 시 새 문서에 이전한다.\n"
+    },
+    {
+      "id": "b000010",
+      "kind": "blank",
+      "start_line": 10,
+      "end_line": 10,
+      "raw": "\n"
+    },
+    {
+      "id": "b000011",
+      "kind": "paragraph",
+      "start_line": 11,
+      "end_line": 11,
+      "raw": "데스크톱 메뉴와 독립 C++·Python·MCP 인터페이스는 같은 작업과 오류를 노출한다. 소유자는 프레임과 선택, 결과 ID, 계산 한도 및 게시 순서를 명시한다. 자세한 보정 모달이나 별도 조작 화면은 추가하지 않는다. 자동 검사는 다중·단일·회전·투명 스캔, 선택과 예산, 원본 불변성, 다중 문서 게시의 원자성, 오래된 리비전, 실패 후 상태 및 플랫폼 메뉴 투영을 확인한다.\n"
+    }
+  ],
+  "outline": [
+    {
+      "block_id": "b000001",
+      "parent_id": null,
+      "level": 1,
+      "title": "스캔 사진 자동 분리 계약",
+      "anchor": "스캔-사진-자동-분리-계약",
+      "start_line": 1
+    }
+  ],
+  "indexes": {
+    "directive_candidates": [],
+    "commands": [],
+    "links": [
+      {
+        "block_id": "b000003",
+        "label": "Photoshop의 Crop and Straighten Photos",
+        "target": "https://helpx.adobe.com/photoshop/desktop/crop-resize-transform/resize-adjust-resolution/crop-and-straighten-images.html",
+        "kind": "external",
+        "line": 3
+      }
+    ],
+    "tables": []
+  },
+  "provenance": {
+    "generator": "codex-document-projection",
+    "version": "1.0.0",
+    "profile": "lossless-blocks-v1",
+    "derived": true
+  }
+}

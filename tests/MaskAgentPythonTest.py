@@ -147,6 +147,9 @@ def main():
             assert group_session.undo()["groups"][0]["visible"] is True
             assert grouped["groups"][0]["id"] == "python-group"
             assert all(row["group_id"] == "python-group" for row in grouped["layers"])
+            group_session.select_rectangle(0, 0, 20, 20)
+            group_session.layout_layers("align_right", group_id="python-group")
+            group_session.undo()
             assert not group_session.ungroup_layers("python-group")["groups"]
             assert group_session.undo()["groups"][0]["id"] == "python-group"
             messages = io.StringIO("\n".join(json.dumps(item) for item in [
@@ -155,13 +158,36 @@ def main():
                     "name":"ungroup_layers", "arguments":{"group_id":"python-group"}}},
                 {"jsonrpc":"2.0", "id":403, "method":"tools/call", "params":{
                     "name":"group_layers", "arguments":{"group_id":"mcp-group", "name":"MCP Group"}}},
+                {"jsonrpc":"2.0", "id":405, "method":"tools/call", "params":{
+                    "name":"layout_layers", "arguments":{"operation":"align_right", "group_id":"mcp-group"}}},
                 {"jsonrpc":"2.0", "id":404, "method":"tools/call", "params":{
                     "name":"set_group_visible", "arguments":{"group_id":"mcp-group", "visible":False}}},
             ]) + "\n")
             responses=io.StringIO();module.serve_mcp(group_session,messages,responses)
             replies=[json.loads(line) for line in responses.getvalue().splitlines()]
-            assert [row["id"] for row in replies] == [401,402,403,404]
+            assert [row["id"] for row in replies] == [401,402,403,405,404]
             assert all(not row["result"]["isError"] for row in replies[1:])
+        with module.MaskSession(command=[str(worker), "--serve", str(root)]) as group_rows:
+            state=group_rows.open(original)
+            ids=[row["id"] for row in state["layers"]]
+            group_rows.select_layer(ids[0]);group_rows.group_layers("rows-one","One")
+            group_rows.select_layer(ids[1]);group_rows.group_layers("rows-two","Two")
+            group_rows.select_layer_nodes(["rows-one","rows-two"],"rows-one")
+            grouped=group_rows.group_layers("rows-outer","Outer")
+            assert {g["parent_id"] for g in grouped["groups"] if g["id"] in ("rows-one","rows-two")} == {"rows-outer"}
+            group_rows.undo()
+            group_rows.select_layer_nodes(["rows-one","rows-two"],"rows-one")
+            assert not group_rows.ungroup_selected_groups()["groups"]
+            assert len(group_rows.undo()["groups"]) == 2
+            group_rows.select_layer_nodes(["rows-one","rows-two"],"rows-one")
+            calls=io.StringIO("\n".join(json.dumps(item) for item in [
+                {"jsonrpc":"2.0","id":931,"method":"initialize","params":{}},
+                {"jsonrpc":"2.0","id":932,"method":"tools/call","params":{
+                    "name":"ungroup_selected_groups","arguments":{}}},
+            ])+"\n")
+            replies=io.StringIO();module.serve_mcp(group_rows,calls,replies)
+            result=[json.loads(line) for line in replies.getvalue().splitlines()]
+            assert not result[-1]["result"]["isError"] and not group_rows.state()["groups"]
         with module.MaskSession(command=[str(worker), "--serve", str(root)]) as copy_session:
             opened = copy_session.open(original)
             original_bytes = original.read_bytes()
@@ -289,6 +315,34 @@ def main():
                     pass
                 else:
                     raise AssertionError("MCP accepted invalid layer selection IDs")
+        with module.MaskSession(command=[str(worker), "--serve", str(root)]) as group_link_session:
+            opened = group_link_session.open(original)
+            ids = [item["id"] for item in opened["layers"]]
+            group_link_session.select_layers([ids[0]], ids[0])
+            group_link_session.group_layers("linked-group", "Linked Group")
+            selected = group_link_session.select_layer_nodes(["linked-group", ids[1]], "linked-group")
+            assert set(selected["selected_layer_node_ids"]) == {"linked-group", ids[1]}
+            assert selected["active_layer_node"] == "linked-group"
+            linked = group_link_session.link_layers(True)
+            group_link_session.select_layer_nodes(["linked-group"], "linked-group")
+            selected = group_link_session.select_linked_layers()
+            assert set(selected["selected_layer_node_ids"]) == {"linked-group", ids[1]}
+            assert selected["revision"] == linked["revision"]
+            moved = group_link_session.translate_layers(2, 1)
+            assert moved["revision"] != linked["revision"]
+            group_link_session.undo()
+            calls = io.StringIO("\n".join(json.dumps(item) for item in [
+                {"jsonrpc":"2.0", "id":920, "method":"initialize", "params":{}},
+                {"jsonrpc":"2.0", "id":921, "method":"tools/call", "params":{
+                    "name":"select_layer_nodes", "arguments":{"node_ids":["linked-group",ids[1]],"active":"linked-group"}}},
+                {"jsonrpc":"2.0", "id":922, "method":"tools/call", "params":{
+                    "name":"set_layer_nodes_visible", "arguments":{"visible":False}}},
+                {"jsonrpc":"2.0", "id":923, "method":"tools/call", "params":{"name":"undo", "arguments":{}}},
+            ])+"\n")
+            replies=io.StringIO();module.serve_mcp(group_link_session,calls,replies)
+            results=[json.loads(line) for line in replies.getvalue().splitlines()]
+            assert all(not result["result"]["isError"] for result in results[1:])
+            assert group_link_session.state()["groups"][0]["visible"] is True
         with module.MaskSession(command=[str(worker), "--serve", str(root)]) as layout_session:
             opened = layout_session.open(original)
             layout_session.select_layer(layer)

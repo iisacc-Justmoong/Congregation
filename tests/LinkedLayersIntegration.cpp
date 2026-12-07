@@ -114,5 +114,72 @@ int main(int argc,char** argv) try {
         check(!locked.set_selected_layers_linked(true) && locked.snapshot()==start,
               "linking bypassed a structure lock");
     }
+    {
+        auto document=fixture();
+        check(document.relations.groups.insert({"g","Group","",LayerGroupMode::PassThrough,true}) &&
+              document.relations.groups.insert({"nested","Nested","g",LayerGroupMode::PassThrough,true}) &&
+              document.relations.groups.assign("a","g") && document.relations.groups.assign("b","nested"),
+              "cannot create nested linked groups");
+        const auto coverage=TiledMask::fromRaster({{0,0},{2,2}},{0,0},RasterMask{{2,2},{255,0,0,255}});
+        check(coverage.ok() && document.relations.groups.setMask("g",LayerGroupMask{std::make_shared<TiledMask>(coverage.mask)}),
+              "cannot prepare a group mask");
+        layerProperties(document.layers[1]).visible=false;
+        Artwork grouped(temp.path());
+        check(grouped.replace(std::move(document)) && grouped.select_layer_nodes({"g","c"},"g") &&
+              grouped.selected_layers()==std::vector<std::string>({"a","b","c"}) &&
+              grouped.active_layer_node()=="g","logical group selection lost its layer projection");
+        const auto before=grouped.snapshot();
+        check(grouped.set_selected_layers_linked(true) && grouped.document().relations.links.connected("g","c"),
+              "cannot link a group to a layer");
+        const auto linked=grouped.snapshot();
+        check(grouped.undo() && grouped.snapshot()==before && grouped.redo() && grouped.snapshot()==linked,
+              "group linking did not create one reversible edit");
+        check(grouped.select_layer_nodes({"g"},"g") && grouped.select_linked_layers(),
+              "cannot select a group's linked component");
+        const auto selected=grouped.selected_layer_nodes();
+        check(selected.size()==2 && std::ranges::find(selected,"g")!=selected.end() &&
+              std::ranges::find(selected,"c")!=selected.end(),"linked group selection missed a row");
+        check(grouped.select_layer_nodes({"g"},"g") && grouped.translate_selected_layers(3,1) &&
+              x(grouped.document(),"a")==3 && x(grouped.document(),"b")==7 && x(grouped.document(),"c")==15 &&
+              grouped.document().relations.groups.find("g")->mask->transform.translationX==3 &&
+              grouped.document().relations.groups.find("g")->mask->transform.translationY==1,
+              "group movement did not include hidden descendants, linked rows and coverage");
+        check(grouped.undo() && grouped.snapshot()==linked,"group movement did not undo atomically");
+        check(grouped.transform_fixed_layers(FixedLayerTransform::flip_horizontal,0) &&
+              grouped.document().relations.groups.find("g")->mask->transform.m11==-1 &&
+              grouped.document().relations.groups.find("g")->mask->transform.translationX==14,
+              "group fixed transform did not retain its mask");
+        check(grouped.undo() && grouped.snapshot()==linked,"group fixed transform did not undo atomically");
+        check(grouped.select_layer_nodes({"g","c"},"g") && grouped.set_selected_layer_nodes_visible(false) &&
+              !grouped.document().relations.groups.find("g")->visible &&
+              !layerProperties(*findLayer(grouped.document(),"c")).visible &&
+              layerProperties(*findLayer(grouped.document(),"a")).visible,
+              "group visibility changed descendants instead of the selected rows");
+        check(grouped.undo() && grouped.snapshot()==linked,"group visibility did not undo atomically");
+    }
+    {
+        auto document=fixture();
+        check(document.relations.groups.insert({"g","Group","",LayerGroupMode::PassThrough,true}) &&
+              document.relations.groups.assign("a","g") && document.relations.links.connect("g","b") &&
+              document.relations.links.connect("g","c"),"cannot create ungroup link fixture");
+        Artwork grouped(temp.path());check(grouped.replace(std::move(document)),"cannot open ungroup link fixture");
+        const auto before=grouped.snapshot();
+        check(grouped.ungroup_layer("g",false,true) && !grouped.document().relations.groups.find("g") &&
+              grouped.document().relations.links.component("a").size()==3,
+              "ungrouping disconnected surviving linked members");
+        check(grouped.undo() && grouped.snapshot()==before,"ungrouping links did not undo");
+    }
+    {
+        auto document=fixture();
+        check(document.relations.groups.insert({"g","Group","",LayerGroupMode::PassThrough,true}) &&
+              document.relations.groups.assign("a","g") && document.relations.links.connect("g","b"),
+              "cannot create group lock fixture");
+        document.relations.locks.setLayer("b",LayerLock::Transform);
+        Artwork locked(temp.path());check(locked.replace(std::move(document)) && locked.select_layer_nodes({"g"},"g"),
+                                          "cannot select the locked linked group");
+        const auto before=locked.snapshot();
+        check(!locked.translate_selected_layers(1,0) && locked.snapshot()==before,
+              "a linked locked layer permitted a partial group move");
+    }
     std::cout << "LINKED_LAYERS_INTEGRATION_OK\n"; return 0;
 } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }

@@ -10,8 +10,8 @@
   },
   "source": {
     "path": "docs/LAYER_STYLE_COMMANDS.md",
-    "sha256": "5a1ca94424991ff5c03f6077c40d0e51229e39e1391e9536036e7ca256d7bd2c",
-    "bytes": 2630,
+    "sha256": "7bc66cc531a7eeeef032f3473f6355c6f84d5f74f72b81821870396352bd8194",
+    "bytes": 2357,
     "line_count": 13,
     "encoding": "utf-8",
     "language": "ko"
@@ -43,7 +43,7 @@
       "kind": "paragraph",
       "start_line": 3,
       "end_line": 3,
-      "raw": "상태: 데스크톱 메뉴와 독립 에이전트에 구현했으며 플랫폼별 검증을 진행 중이다. [Adobe의 스타일 복사·붙여넣기](https://helpx.adobe.com/photoshop/desktop/create-manage-layers/apply-layer-effects/copy-and-paste-layer-styles.html)와 [효과 제거](https://helpx.adobe.com/au/photoshop/desktop/create-manage-layers/apply-layer-effects/remove-layer-effects.html)를 기준으로 한다. 효과별 상세 편집 대화상자는 별도 보류 대상이다.\n"
+      "raw": "상태: 데스크톱 메뉴와 독립 에이전트에 구현했으며 플랫폼별 빌드와 자동 검사 결과는 네이티브 검증 기록을 따른다. [Adobe의 스타일 복사·붙여넣기](https://helpx.adobe.com/photoshop/desktop/create-manage-layers/apply-layer-effects/copy-and-paste-layer-styles.html)와 [효과 제거](https://helpx.adobe.com/au/photoshop/desktop/create-manage-layers/apply-layer-effects/remove-layer-effects.html)를 기준으로 한다. 효과별 상세 편집 대화상자는 별도 보류 대상이다.\n"
     },
     {
       "id": "b000004",
@@ -57,7 +57,7 @@
       "kind": "paragraph",
       "start_line": 5,
       "end_line": 5,
-      "raw": "Copy Layer Style은 활성 레이어 하나의 효과 순서와 활성 상태, 레이어 불투명도·혼합 모드, 채우기 불투명도, Blend If 및 지원하는 고급 혼합 속성을 소유 값으로 복사한다. 대상 레이어의 마스크·필터·클리핑 대상 관계·콘텐츠·변환·이름·가시성은 복사하지 않는다. 스타일 저장값은 창 세션이 소유하고 같은 창의 문서 사이에서 사용한다. 운영체제 이미지 클립보드에는 접근하지 않는다.\n"
+      "raw": "Copy Layer Style은 활성 레이어 또는 선택 그룹의 효과 순서와 활성 상태, 불투명도·혼합 모드, 채우기 불투명도, Blend If 및 지원하는 고급 혼합 속성을 소유 값으로 복사한다. 마스크·콘텐츠·변환·이름·가시성은 복사하지 않는다. 데스크톱은 버전이 있는 전용 클립보드 형식을 사용하여 창 사이에도 값을 전달한다.\n"
     },
     {
       "id": "b000006",
@@ -71,7 +71,7 @@
       "kind": "paragraph",
       "start_line": 7,
       "end_line": 7,
-      "raw": "Paste Layer Style은 선택한 모든 일반 레이어에 복사한 스타일을 하나의 문서 트랜잭션으로 적용한다. Clear Layer Style은 선택한 레이어의 효과를 제거하며 픽셀·마스크와 혼합 속성은 보존한다. 유효하지 않거나 잠긴 대상이 하나라도 있으면 모두 그대로 둔다. 완료한 각 변경은 한 번의 Undo·Redo로 되돌린다. 빈 선택, 상호작용 중 문서, 선택한 마스크와 지원하지 않는 대상은 거부한다.\n"
+      "raw": "Paste Layer Style은 선택한 일반 레이어들 또는 호환되는 선택 그룹에 복사한 스타일을 하나의 문서 트랜잭션으로 적용한다. Clear Layer Style은 선택 레이어 또는 그룹의 효과를 제거하며 픽셀·마스크와 혼합 속성은 보존한다. 유효하지 않거나 잠긴 대상이 하나라도 있으면 모두 그대로 둔다. 완료한 각 변경은 한 번의 Undo·Redo로 되돌린다. 빈 선택, 상호작용 중 문서, 선택한 마스크와 지원하지 않는 대상은 거부한다.\n"
     },
     {
       "id": "b000008",
@@ -85,7 +85,7 @@
       "kind": "paragraph",
       "start_line": 9,
       "end_line": 9,
-      "raw": "현재 iiSharedCanvas의 그룹은 별도 구조 노드이고 스타일 속성을 저장하지 못한다. 따라서 그룹 자체의 스타일 복사·붙여넣기·지우기는 별도 미구현 항목이며, 그룹을 선택했을 때 그 자식에 잘못 적용하지 않는다. 창 사이의 스타일 이동도 추가 구현이 필요하다.\n"
+      "raw": "그룹은 독립된 스타일과 합성 모드를 보유한다. 그룹 명령은 자손을 수정하지 않으며 그룹 및 상위 그룹의 잠금을 확인한다. 그룹과 일반 레이어 사이에 전달할 수 없는 조합은 오류를 반환한다.\n"
     },
     {
       "id": "b000010",
@@ -113,7 +113,7 @@
       "kind": "paragraph",
       "start_line": 13,
       "end_line": 13,
-      "raw": "검증: macOS iiSDKBuilder 집중 빌드와 자동 검사 6/6, 독립 에이전트 통합을 통과했다. 최신 누적판 전체 빌드·회귀와 이 명령을 포함한 Windows·Linux 교차 빌드는 진행 중이다. 실제 앱, 대상 플랫폼 실행 및 수동 GUI 검사는 하지 않았다.\n"
+      "raw": "각 플랫폼 빌드와 자동 검사의 현재 결과 및 실제 앱 실행 여부는 네이티브 검증 기록을 따른다.\n"
     }
   ],
   "outline": [

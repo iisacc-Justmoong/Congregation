@@ -69,5 +69,45 @@ int main(int argc,char** argv) try {
     const auto stableRevision=objectArt.revision();
     check(!objectArt.move_layer_into_group("missing","object") && objectArt.snapshot()==objectAfter &&
           objectArt.revision()==stableRevision,"a failed group move changed the document");
+    auto nested=fixture();
+    check(nested.relations.groups.insert({"one","One","",LayerGroupMode::PassThrough,false}) &&
+          nested.relations.groups.insert({"two","Two","",LayerGroupMode::PassThrough,true}) &&
+          nested.relations.groups.insert({"vacant","Vacant","",LayerGroupMode::PassThrough,true}) &&
+          nested.relations.groups.assign("a","one") && nested.relations.groups.assign("c","two") &&
+          nested.relations.groups.setEmptyGroupAnchor("vacant","b"),"cannot prepare selected group rows");
+    Artwork rowArt(temp.path());
+    check(rowArt.replace(nested) && rowArt.select_layer_nodes({"one","two"},"one"),"cannot select sibling groups");
+    const auto rowsBefore=rowArt.snapshot();
+    check(rowArt.group_selected_layers("outer","Outer") &&
+          rowArt.document().relations.groups.find("one")->parentId=="outer" &&
+          rowArt.document().relations.groups.find("two")->parentId=="outer" &&
+          layerGroupChildren(rowArt.document(),{})==std::vector<std::string>({"b","vacant","outer"}),
+          "grouping sibling groups did not preserve their hierarchy and stack");
+    const auto rowsGrouped=rowArt.snapshot();
+    check(rowArt.undo() && rowArt.snapshot()==rowsBefore && rowArt.redo() && rowArt.snapshot()==rowsGrouped,
+          "grouping sibling groups was not one reversible transaction");
+    check(rowArt.select_layer_nodes({"one","two"},"one"),"cannot reselect nested group rows");
+    const auto pixelsBefore=renderFrame(rowArt.document(),0);
+    const std::vector<std::string> selectedGroups{"one","two"};
+    check(pixelsBefore.ok() && rowArt.ungroup_layers(selectedGroups) &&
+          !rowArt.document().relations.groups.find("one") && !rowArt.document().relations.groups.find("two") &&
+          !layerProperties(*findLayer(rowArt.document(),"a")).visible &&
+          layerProperties(*findLayer(rowArt.document(),"c")).visible &&
+          renderFrame(rowArt.document(),0).pixels.pixels==pixelsBefore.pixels.pixels,
+          "multiple ungroups did not preserve hidden-group presentation");
+    const auto rowsUngrouped=rowArt.snapshot();
+    check(rowArt.undo() && rowArt.snapshot()==rowsGrouped && rowArt.redo() && rowArt.snapshot()==rowsUngrouped,
+          "multiple ungroups were not one reversible transaction");
+    check(rowArt.select_layer_nodes({"vacant"},"vacant"),"cannot select an empty group");
+    const auto nodes=rowArt.selected_layer_nodes();const auto arrangeRevision=rowArt.revision();
+    auto arranged=LayerArrangementPlanner{}(rowArt.document(),nodes,LayerArrangement::Back);
+    check(arranged.ok() && rowArt.apply_layer_arrangement(std::move(arranged),arrangeRevision,nodes) &&
+          layerGroupChildren(rowArt.document(),{}).front()=="vacant" && rowArt.undo(),
+          "an empty group did not arrange as an undoable row");
+    auto protectedGroups=nested;protectedGroups.relations.locks.setGroup("two",LayerLock::Structure);
+    Artwork atomicArt(temp.path());check(atomicArt.replace(std::move(protectedGroups)),"cannot prepare locked groups");
+    const auto atomicBefore=atomicArt.snapshot();
+    check(!atomicArt.ungroup_layers(selectedGroups) && atomicArt.snapshot()==atomicBefore,
+          "a later failed ungroup must roll back all earlier groups");
     std::cout<<"LAYER_GROUPING_INTEGRATION_OK\n";return 0;
 } catch(const std::exception& error) { std::cerr<<error.what()<<'\n';return 1; }

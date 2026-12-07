@@ -21,6 +21,7 @@ Markdown is the maintained human source. Agent JSON is a structured, source-trac
 - Document: [`docs/FIGMA_UI_VERIFICATION.md`](FIGMA_UI_VERIFICATION.md); Agent JSON: [JSON](FIGMA_UI_VERIFICATION.agent.json)
 - Document: [`docs/FILE_PROVIDER.md`](FILE_PROVIDER.md); Agent JSON: [JSON](FILE_PROVIDER.agent.json)
 - Document: [`docs/GLOBAL_MENU_SDK_ALLOCATION.md`](GLOBAL_MENU_SDK_ALLOCATION.md); Agent JSON: [JSON](GLOBAL_MENU_SDK_ALLOCATION.agent.json)
+- Document: [`docs/GLOBAL_MENU_IMPLEMENTATION.md`](GLOBAL_MENU_IMPLEMENTATION.md); Agent JSON: [JSON](GLOBAL_MENU_IMPLEMENTATION.agent.json)
 - Document: [`docs/IPADOS.md`](IPADOS.md); Agent JSON: [JSON](IPADOS.agent.json)
 - Document: [`docs/IPADOS_BRUSH_PROFILE_2026-11-09.md`](IPADOS_BRUSH_PROFILE_2026-11-09.md); Agent JSON: [JSON](IPADOS_BRUSH_PROFILE_2026-11-09.agent.json)
 - Document: [`docs/IPADOS_INCREMENTAL_UPDATES_2026-11-08.md`](IPADOS_INCREMENTAL_UPDATES_2026-11-08.md); Agent JSON: [JSON](IPADOS_INCREMENTAL_UPDATES_2026-11-08.agent.json)
@@ -131,3 +132,15 @@ Layer > Video Layers의 파일 가져오기: [가져오기 계약](LAYER_VIDEO_I
 Layer > Video Layers의 이미지 시퀀스: [시퀀스 계약](LAYER_IMAGE_SEQUENCE.md), [시퀀스 JSON](LAYER_IMAGE_SEQUENCE.agent.json).
 
 Layer > Video Layers의 희소 프레임: [프레임 계약](LAYER_VIDEO_CHUNK_FRAMES.md), [프레임 JSON](LAYER_VIDEO_CHUNK_FRAMES.agent.json).
+
+Layer > Video Layers의 원본 비디오 프레임: [프레임 계약](LAYER_ORIGINAL_VIDEO_FRAMES.md), [프레임 JSON](LAYER_ORIGINAL_VIDEO_FRAMES.agent.json).
+
+Sequence > Snap in Timeline: [재생 헤드 맞춤 계약](SEQUENCE_TIMELINE_SNAP.md), [맞춤 JSON](SEQUENCE_TIMELINE_SNAP.agent.json). 표준 빌드의 캔버스 SDK: [빌드 계약](DESKTOP_BUILD_CANVAS_SDK.md), [빌드 JSON](DESKTOP_BUILD_CANVAS_SDK.agent.json).
+
+Sequence > Go to Gap의 캔버스 타임라인 탐색: [빈 구간 계약](SEQUENCE_GO_TO_GAP.md), [빈 구간 JSON](SEQUENCE_GO_TO_GAP.agent.json).
+
+Sequence > Render Effects in Work Area와 전체 구간 렌더: [효과 렌더 계약](SEQUENCE_RENDER_EFFECTS.md), [효과 렌더 JSON](SEQUENCE_RENDER_EFFECTS.agent.json).
+
+긴 타임라인의 프레임 범위와 맞춤: [재생 범위 계약](SEQUENCE_TIMELINE_RANGE.md), [재생 범위 JSON](SEQUENCE_TIMELINE_RANGE.agent.json).
+
+레이어 기반 슬라이스와 보기 명령: [기능 계약](LAYER_BASED_SLICES.md), [계약 JSON](LAYER_BASED_SLICES.agent.json).

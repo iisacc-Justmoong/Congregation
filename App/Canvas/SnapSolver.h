@@ -15,6 +15,8 @@ struct CanvasSnapSettings final {
     bool grid = false;
     bool document_bounds = true;
     bool layers = false;
+    bool slices = false;
+    bool guides = false;
     friend bool operator==(const CanvasSnapSettings&, const CanvasSnapSettings&) = default;
 };
 

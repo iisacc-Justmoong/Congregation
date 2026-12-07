@@ -10,14 +10,14 @@
   },
   "source": {
     "path": "docs/LAYER_VECTOR_MASK_COMMANDS.md",
-    "sha256": "296726b14a5588abf73c54cf747ec37786a2abeb691b2bba1634093851657b14",
-    "bytes": 2416,
-    "line_count": 11,
+    "sha256": "3169d9d912118c7431c7889a9ebe9ead253f0088688cd51fa51d114adfe6c161",
+    "bytes": 4560,
+    "line_count": 19,
     "encoding": "utf-8",
     "language": "ko"
   },
   "document": {
-    "title": "벡터 마스크 즉시 명령",
+    "title": "Layer Vector Mask 즉시 명령 계약",
     "role": "guide",
     "authority": "markdown_source"
   },
@@ -85,7 +85,7 @@
       "kind": "paragraph",
       "start_line": 9,
       "end_line": 9,
-      "raw": "초기 전체 표시·숨김은 곡선을 래스터화하지 않는 빈 벡터 자산과 바깥 커버리지·반전 상태로 나타낸다. 자산 ID는 호출자가 명시적으로 제공하고 중복 ID는 거부한다. 이를 통해 유한 캔버스와 무한 캔버스, 레이어 변환과 애니메이션 프레임에 동일한 커버리지 계약을 적용한다. 이 초기화는 벡터 경로 편집 화면을 구현했다는 뜻이 아니다. `Current Path`는 기존에 선택한 경로를 참조해야 하므로 경로 선택 모델과 실제 명령이 준비될 때까지 비활성 상태로 남기며, 즉시 실행 명령 전체를 보류하는 근거로 사용하지 않는다.\n"
+      "raw": "초기 전체 표시·숨김은 빈 벡터 자산과 바깥 커버리지·반전 상태로 나타낸다. 자산 ID는 호출자가 제공한다. `Current Path`는 현재 작업 경로를 독립 벡터 마스크 자산으로 복사하고 문서·아트보드 좌표 변환을 보존한다. 작업 경로가 없거나 선택 레이어가 호환되지 않으면 변경하지 않는다. 별도의 벡터 경로 편집 화면을 구현했다는 뜻은 아니다.\n"
     },
     {
       "id": "b000010",
@@ -100,6 +100,152 @@
       "start_line": 11,
       "end_line": 11,
       "raw": "C++ 문서 소유자와 줄 기반 에이전트 CLI·Python·MCP는 같은 마스크 변경을 호출한다. 메뉴는 텍스트 편집, Quick Mask와 진행 중인 캔버스 조작을 존중한다. 헤드리스 검사는 렌더된 전체 표시·숨김, 저장·재열기, 자산 공유, 선택 보존, 잠금과 Undo·Redo를 확인한다. 운영체제별 GUI의 수동 조작 검증은 포함하지 않는다.\n"
+    },
+    {
+      "id": "b000012",
+      "kind": "blank",
+      "start_line": 12,
+      "end_line": 12,
+      "raw": "\n"
+    },
+    {
+      "kind": "heading",
+      "start_line": 13,
+      "end_line": 13,
+      "raw": "## 그룹 벡터 마스크\n",
+      "level": 2,
+      "title": "그룹 벡터 마스크",
+      "id": "b000013"
+    },
+    {
+      "id": "b000014",
+      "kind": "blank",
+      "start_line": 14,
+      "end_line": 14,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 15,
+      "end_line": 15,
+      "raw": "단일 그룹은 래스터 마스크와 별도로 문서가 소유한 벡터 마스크를 가진다. Reveal All, Hide All, Current Path, Enable, Disable과 Delete는 그룹 자체에 적용되며 자식 레이어의 마스크를 수정하지 않는다. Current Path는 원본 경로를 복제하고 문서 좌표 변환을 보존한다. 같은 자산을 다른 레이어·그룹·작업 경로가 참조하면 삭제하지 않는다. 그룹 래스터 마스크와 벡터 마스크가 모두 활성화되면 두 커버리지를 곱한다.\n",
+      "id": "b000015"
+    },
+    {
+      "id": "b000016",
+      "kind": "blank",
+      "start_line": 16,
+      "end_line": 16,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 17,
+      "end_line": 17,
+      "raw": "`Layer > Rasterize > Vector Mask`는 그룹의 벡터 마스크를 편집 가능한 래스터 마스크로 바꾼다. 기존 래스터 마스크가 없을 때는 벡터 마스크의 활성·반전·밀도를 유지하고 페더와 바깥 커버리지 0 또는 1을 처리한다. 페더가 없고 바깥 커버리지가 0이면 원래 변환을 보존하고, 그 밖의 경우에는 변환과 페더를 문서의 픽셀 격자에 반영한다. 기존 래스터 마스크와 벡터 마스크가 모두 활성 상태라면 변환·페더·반전·밀도를 적용한 두 커버리지를 하나의 래스터 마스크로 합친다. 캔버스 밖에 있는 유한한 마스크 영역도 계산 범위에 포함한다. 이는 [Adobe의 벡터 마스크 래스터화](https://helpx.adobe.com/photoshop/desktop/create-masks/layer-masks/mask-layers-with-vector-masks.html)와 [기존 픽셀 마스크가 있을 때의 합성 설명](https://www.smashingmagazine.com/2009/12/unveiling-photoshop-masks/)을 참고한 동작이다.\n",
+      "id": "b000017"
+    },
+    {
+      "id": "b000018",
+      "kind": "blank",
+      "start_line": 18,
+      "end_line": 18,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 19,
+      "end_line": 19,
+      "raw": "합성 결과는 문서 픽셀 기준의 8비트 마스크이므로 확대·변환 시 원래 벡터의 해상도 독립성은 유지되지 않는다. 합성된 마스크에서는 두 원본의 밀도·반전이 피복에 반영된다. 하나의 그룹 래스터 마스크로 나타낼 수 없는 바깥 피복, 기존 래스터 또는 벡터 마스크가 비활성화된 합성, 좌표·작업량·픽셀·이력 예산 초과는 원본과 이력을 바꾸지 않고 거부한다. 다른 레이어·그룹·작업 경로가 공유하는 벡터 자산은 보존하며, 합성과 제거는 하나의 Undo·Redo 항목이다. 그룹 선택에서 다른 단일 레이어 전용 래스터화가 자식에 적용되지 않는다. 벡터 경로의 상세 편집 화면은 이번 범위 밖이다.\n",
+      "id": "b000019"
     }
-  ]
+  ],
+  "outline": [
+    {
+      "block_id": "b000001",
+      "parent_id": null,
+      "level": 1,
+      "title": "Layer Vector Mask 즉시 명령 계약",
+      "anchor": "layer-vector-mask-즉시-명령-계약",
+      "start_line": 1
+    },
+    {
+      "block_id": "b000013",
+      "parent_id": "b000001",
+      "level": 2,
+      "title": "그룹 벡터 마스크",
+      "anchor": "그룹-벡터-마스크",
+      "start_line": 13
+    }
+  ],
+  "indexes": {
+    "directive_candidates": [
+      {
+        "block_id": "b000003",
+        "line": 3,
+        "text": "상태: 구현 및 macOS arm64 헤드리스 대상 검사 통과; 다른 데스크탑 빌드와 실제 창 동작은 별도 검증한다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000007",
+        "line": 7,
+        "text": "`Delete`는 선택 레이어의 벡터 마스크 연결을 제거하며 다른 레이어나 다른 마스크가 공유하는 자산은 보존한다. `Enable`과 `Disable`은 마스크 데이터를 유지한 채 적용 여부만 바꾼다. 같은 활성 상태를 다시 지정하면 변경과 이력을 만들지 않는다. 래스터 마스크, 픽셀 선택, 레이어 자산과 원본 파일은 보존한다. 각 변경은 하나의 실행 취소·다시 실행 단위이며 진행 중인 획, 잠금, 파일 충돌과 이력 예산 실패 시 변경하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000009",
+        "line": 9,
+        "text": "초기 전체 표시·숨김은 빈 벡터 자산과 바깥 커버리지·반전 상태로 나타낸다. 자산 ID는 호출자가 제공한다. `Current Path`는 현재 작업 경로를 독립 벡터 마스크 자산으로 복사하고 문서·아트보드 좌표 변환을 보존한다. 작업 경로가 없거나 선택 레이어가 호환되지 않으면 변경하지 않는다. 별도의 벡터 경로 편집 화면을 구현했다는 뜻은 아니다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000011",
+        "line": 11,
+        "text": "C++ 문서 소유자와 줄 기반 에이전트 CLI·Python·MCP는 같은 마스크 변경을 호출한다. 메뉴는 텍스트 편집, Quick Mask와 진행 중인 캔버스 조작을 존중한다. 헤드리스 검사는 렌더된 전체 표시·숨김, 저장·재열기, 자산 공유, 선택 보존, 잠금과 Undo·Redo를 확인한다. 운영체제별 GUI의 수동 조작 검증은 포함하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000015",
+        "line": 15,
+        "text": "단일 그룹은 래스터 마스크와 별도로 문서가 소유한 벡터 마스크를 가진다. Reveal All, Hide All, Current Path, Enable, Disable과 Delete는 그룹 자체에 적용되며 자식 레이어의 마스크를 수정하지 않는다. Current Path는 원본 경로를 복제하고 문서 좌표 변환을 보존한다. 같은 자산을 다른 레이어·그룹·작업 경로가 참조하면 삭제하지 않는다. 그룹 래스터 마스크와 벡터 마스크가 모두 활성화되면 두 커버리지를 곱한다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      }
+    ],
+    "commands": [],
+    "links": [
+      {
+        "block_id": "b000005",
+        "label": "벡터 마스크 명령",
+        "target": "https://help.adobe.com/archive/en/photoshop/cs6/photoshop_reference.pdf#page=178",
+        "kind": "external",
+        "line": 5
+      },
+      {
+        "block_id": "b000017",
+        "label": "Adobe의 벡터 마스크 래스터화",
+        "target": "https://helpx.adobe.com/photoshop/desktop/create-masks/layer-masks/mask-layers-with-vector-masks.html",
+        "kind": "external",
+        "line": 17
+      },
+      {
+        "block_id": "b000017",
+        "label": "기존 픽셀 마스크가 있을 때의 합성 설명",
+        "target": "https://www.smashingmagazine.com/2009/12/unveiling-photoshop-masks/",
+        "kind": "external",
+        "line": 17
+      }
+    ],
+    "tables": []
+  },
+  "provenance": {
+    "generator": "codex-document-projection",
+    "version": "1.0.0",
+    "profile": "lossless-blocks-v1",
+    "derived": true
+  }
 }

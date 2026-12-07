@@ -10,8 +10,8 @@
   },
   "source": {
     "path": "docs/LAYER_VIDEO_CHUNK_FRAMES.md",
-    "sha256": "1a48ca668311ff420e5911d7229e10fc7ec99732aad28d791be16557b86aa23c",
-    "bytes": 2493,
+    "sha256": "ed73688aab0e3f40275aa002f6ed4dfe229823f33e36f6fe2b15ef4d8fde41e4",
+    "bytes": 2540,
     "line_count": 11,
     "encoding": "utf-8",
     "language": "ko"
@@ -43,7 +43,7 @@
       "kind": "paragraph",
       "start_line": 3,
       "end_line": 3,
-      "raw": "상태: 데스크톱 메뉴와 독립 에이전트에 구현했으며 플랫폼별 검증을 진행 중이다. 빈 비디오 레이어의 `Insert Blank Frame`, `Duplicate Frame`, `Delete Frame`은 유한 비트맵뿐 아니라 청크로 저장된 동적 비트맵의 현재 프레임에도 적용한다. 이는 큰 유한 캔버스에서도 같은 메뉴를 사용하기 위한 동작이며 별도 상세 설정 화면을 열지 않는다.\n"
+      "raw": "상태: 데스크톱 메뉴와 독립 에이전트에 구현했으며 플랫폼별 빌드와 자동 검사 결과는 네이티브 검증 기록을 따른다. 빈 비디오 레이어의 `Insert Blank Frame`, `Duplicate Frame`, `Delete Frame`은 유한 비트맵뿐 아니라 청크로 저장된 동적 비트맵의 현재 프레임에도 적용한다. 이는 큰 유한 캔버스에서도 같은 메뉴를 사용하기 위한 동작이며 별도 상세 설정 화면을 열지 않는다.\n"
     },
     {
       "id": "b000004",

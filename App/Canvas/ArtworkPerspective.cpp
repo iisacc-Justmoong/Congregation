@@ -4,7 +4,9 @@
 #include <iiGraphicAdjust>
 #include <algorithm>
 #include <cmath>
+#include <expected>
 #include <limits>
+#include <type_traits>
 #include <unordered_set>
 
 namespace congregation::native
@@ -26,6 +28,129 @@ std::optional<RasterLayer> rectify(const RasterLayer& source,
     auto pixels = iiGraphicAdjust::toArgb32(cropped->view());
     if (!pixels) { error = std::string(pixels.error().message); return {}; }
     return RasterLayer{output.width, output.height, std::move(*pixels)};
+}
+
+// Produce an independent vector asset in the rectified canvas coordinates.
+// A projective image of a polynomial Bezier is rational, so its exact shape
+// cannot be represented by the document's polynomial path commands. Adaptive
+// subdivision bounds the approximation by a quarter output pixel using the
+// convex hull of same-sign homogeneous control points. A horizon crossing,
+// degenerate map, or exhausted caller budget fails before the source changes.
+std::expected<VectorAsset,std::string> rectify_work_path(
+    const VectorAsset& source,CanvasOrigin origin,const AffineTransform& transform,
+    const std::array<Point,4>& quad,CanvasRegion region,CanvasExtent output,
+    std::string id,std::size_t maximum_commands)
+{
+    if (!maximum_commands || region.extent.width<=0 || region.extent.height<=0)
+        return std::unexpected("Work path rectification has no available budget");
+    // Solve source-to-unit-square homography with normalized source positions
+    // and partial pivoting to keep large document origins out of the solve.
+    double rows[8][9]{};
+    constexpr double corners[4][2]={{0,0},{1,0},{1,1},{0,1}};
+    for (int i=0;i<4;++i) {
+        const double x=(quad[i].x-region.origin.x)/region.extent.width;
+        const double y=(quad[i].y-region.origin.y)/region.extent.height;
+        const double u=corners[i][0],v=corners[i][1];
+        rows[2*i][0]=x;rows[2*i][1]=y;rows[2*i][2]=1;rows[2*i][6]=-u*x;rows[2*i][7]=-u*y;rows[2*i][8]=u;
+        rows[2*i+1][3]=x;rows[2*i+1][4]=y;rows[2*i+1][5]=1;rows[2*i+1][6]=-v*x;rows[2*i+1][7]=-v*y;rows[2*i+1][8]=v;
+    }
+    for (int column=0;column<8;++column) {
+        int pivot=column;
+        for (int i=column+1;i<8;++i) if (std::abs(rows[i][column])>std::abs(rows[pivot][column])) pivot=i;
+        if (!std::isfinite(rows[pivot][column]) || std::abs(rows[pivot][column])<1e-12)
+            return std::unexpected("Cannot rectify a work path through a degenerate perspective");
+        for (int j=column;j<9;++j) std::swap(rows[column][j],rows[pivot][j]);
+        const auto divisor=rows[column][column];
+        for (int j=column;j<9;++j) rows[column][j]/=divisor;
+        for (int i=0;i<8;++i) if (i!=column) {
+            const auto factor=rows[i][column];
+            for (int j=column;j<9;++j) rows[i][j]-=factor*rows[column][j];
+        }
+    }
+    std::array<double,8> h{};for(int i=0;i<8;++i) h[i]=rows[i][8];
+    const auto world=[&](Point p) {
+        return Point{transform.m11*p.x+transform.m21*p.y+transform.translationX+origin.x,
+                     transform.m12*p.x+transform.m22*p.y+transform.translationY+origin.y};
+    };
+    const auto weight=[&](Point p) {
+        const auto x=(p.x-region.origin.x)/region.extent.width,y=(p.y-region.origin.y)/region.extent.height;
+        return h[6]*x+h[7]*y+1;
+    };
+    const auto project=[&](Point p)->std::optional<Point> {
+        const auto x=(p.x-region.origin.x)/region.extent.width,y=(p.y-region.origin.y)/region.extent.height;
+        const auto w=h[6]*x+h[7]*y+1;
+        if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(w) ||
+            std::abs(w)<=1e-12*(1+std::abs(h[6]*x)+std::abs(h[7]*y))) return std::nullopt;
+        Point result{output.width*(h[0]*x+h[1]*y+h[2])/w,
+                     output.height*(h[3]*x+h[4]*y+h[5])/w};
+        if (!std::isfinite(result.x) || !std::isfinite(result.y)) return std::nullopt;
+        return result;
+    };
+    const auto distance=[](Point p,Point a,Point b) {
+        const auto dx=b.x-a.x,dy=b.y-a.y,length=dx*dx+dy*dy;
+        const auto t=length>0 ? std::clamp(((p.x-a.x)*dx+(p.y-a.y)*dy)/length,0.,1.) : 0.;
+        return std::hypot(p.x-a.x-t*dx,p.y-a.y-t*dy);
+    };
+    auto result=source;result.id=std::move(id);result.viewport=output;
+    std::size_t used=0;
+    for (auto& path:result.paths) {
+        auto commands=std::move(path.commands);path.commands.clear();
+        Point current{},start{};bool open=false;
+        const auto append=[&](PathCommand command) {
+            if (used>=maximum_commands) return false;
+            path.commands.push_back(std::move(command));++used;return true;
+        };
+        const auto flatten=[&](auto&& self,const std::array<Point,4>& points,int degree,int depth)->bool {
+            const auto first=project(points[0]),last=project(points[degree]);
+            if (!first || !last) return false;
+            bool same_sign=true;const auto sign=std::signbit(weight(points[0]));
+            for (int i=0;i<=degree;++i) {
+                const auto w=weight(points[i]);
+                if (!std::isfinite(w) || w==0 || std::signbit(w)!=sign) same_sign=false;
+            }
+            if (same_sign) {
+                double deviation=0;
+                for (int i=1;i<degree;++i) {
+                    const auto control=project(points[i]);if (!control) return false;
+                    deviation=std::max(deviation,distance(*control,*first,*last));
+                }
+                if (std::isfinite(deviation) && deviation<=.25) return append(LineTo{*last});
+            }
+            if (depth>=24) return false;
+            std::array<Point,4> left{},right{},level=points;
+            left[0]=level[0];right[degree]=level[degree];
+            for (int n=1;n<=degree;++n) {
+                for (int i=0;i<=degree-n;++i) level[i]={(level[i].x+level[i+1].x)/2,(level[i].y+level[i+1].y)/2};
+                left[n]=level[0];right[degree-n]=level[degree-n];
+            }
+            return self(self,left,degree,depth+1) && self(self,right,degree,depth+1);
+        };
+        for (const auto& command:commands) {
+            const bool ok=std::visit([&](const auto& item)->bool {
+                using T=std::decay_t<decltype(item)>;
+                if constexpr (std::is_same_v<T,MoveTo>) {
+                    current=start=world(item.point);open=true;const auto p=project(current);
+                    return p && append(MoveTo{*p});
+                } else if constexpr (std::is_same_v<T,LineTo>) {
+                    const auto end=world(item.point);if (!open) return false;
+                    const auto ok=flatten(flatten,{current,end,{},{}},1,0);current=end;return ok;
+                } else if constexpr (std::is_same_v<T,QuadraticTo>) {
+                    const auto end=world(item.end);if (!open) return false;
+                    const auto ok=flatten(flatten,{current,world(item.control),end,{}},2,0);current=end;return ok;
+                } else if constexpr (std::is_same_v<T,CubicTo>) {
+                    const auto end=world(item.end);if (!open) return false;
+                    const auto ok=flatten(flatten,{current,world(item.control1),world(item.control2),end},3,0);current=end;return ok;
+                } else {
+                    if (!open) return false;
+                    const auto a=weight(current),b=weight(start);
+                    if (!project(current) || !project(start) || std::signbit(a)!=std::signbit(b)) return false;
+                    current=start;open=false;return append(ClosePath{});
+                }
+            },command);
+            if (!ok) return std::unexpected("Work path crosses the perspective horizon or exceeds its work budget");
+        }
+    }
+    return result;
 }
 }
 bool Artwork::perspective_crop(const std::array<Point,4>& points, CanvasExtent output, bool discard_replaced_assets)
@@ -86,6 +211,17 @@ bool Artwork::perspective_crop(const std::array<Point,4>& points, CanvasExtent o
         const auto mapped = iiGraphicAdjust::mapPerspectiveWarpPoint(
             {region.extent.width/2.,region.extent.height/2.},validation);
         if (!mapped) return fail("Perspective crop requires a valid in-bounds quadrilateral");
+        std::optional<VectorAsset> workPath;
+        if (draft_.workPathAssetId) {
+            const auto* sourcePath=findVectorAsset(draft_,*draft_.workPathAssetId);
+            if (!sourcePath) return fail("The current work path is unavailable");
+            const auto budget=std::min<std::uint64_t>(SerializationLimits{}.maximumTotalPathCommands,
+                                                      history_budget_/sizeof(PathCommand));
+            auto converted=rectify_work_path(*sourcePath,draft_.workPathOrigin,draft_.workPathTransform,
+                                             points,region,output,uuid(),static_cast<std::size_t>(budget));
+            if (!converted) return fail(converted.error());
+            workPath=std::move(*converted);
+        }
         std::unordered_set<std::string> replacedAssets;
         if (discard_replaced_assets)
             for (const auto& asset : draft_.assets)
@@ -159,11 +295,15 @@ bool Artwork::perspective_crop(const std::array<Point,4>& points, CanvasExtent o
             for(std::size_t i=0;i<updated->alpha.size();++i) updated->alpha[i]=std::uint8_t(converted->pixels[i]>>24);
             selection=SelectionTransition{selection_,std::make_shared<SelectionValue>(SelectionValue{std::move(updated),{}})};
         }
-        draft_.assets.reserve(draft_.assets.size() + assets.size());
+        draft_.assets.reserve(draft_.assets.size()+assets.size()+std::size_t(workPath.has_value()));
         draft_.extent = output;
         draft_.layers = std::move(layers);
         draft_.frames = std::move(frames);
         std::ranges::move(assets, std::back_inserter(draft_.assets));
+        if (workPath) {
+            draft_.workPathAssetId=workPath->id;draft_.workPathOrigin={};draft_.workPathTransform={};
+            draft_.assets.emplace_back(std::move(*workPath));
+        }
         if (discard_replaced_assets)
             std::erase_if(draft_.assets, [&](const Asset& asset) {
                 return replacedAssets.contains(assetId(asset)) && assetReferences(draft_, assetId(asset)).empty();

@@ -10,8 +10,8 @@
   },
   "source": {
     "path": "docs/LAYER_ARRANGEMENT.md",
-    "sha256": "9614145a51c6bda3983c1ac625b4e35750445f234cfaecb413cf49a99f472b7f",
-    "bytes": 1803,
+    "sha256": "8867f71ae90b88318bbaa8f06352dc4bad4f7e1a6e8da22735315c366c5a4bf6",
+    "bytes": 1929,
     "line_count": 27,
     "encoding": "utf-8",
     "language": "ko"
@@ -59,7 +59,7 @@
       "kind": "paragraph",
       "start_line": 5,
       "end_line": 9,
-      "raw": "상태: 구현 및 헤드리스 자동 검사 완료. `Layer > Arrange`의 Bring to Front, Bring Forward,\nSend Backward, Send to Back은 현재 선택된 레이어를 같은 그룹 범위 안에서\n각각 맨 앞으로, 한 단계 앞으로, 한 단계 뒤로, 맨 뒤로 옮긴다.\n레이어 순서는 문서에서 뒤에서 앞으로 저장된다. 다른 그룹은 하나의 단위로\n취급하며 그룹 소속과 레이어 내용은 바꾸지 않는다.\n"
+      "raw": "상태: 레이어와 그룹 행의 즉시 순서 변경을 연결했다. 플랫폼별 빌드와 자동 검사 결과는 네이티브 검증 기록을 따른다.\n`Layer > Arrange`의 Bring to Front, Bring Forward, Send Backward, Send to Back은\n선택 행을 같은 부모 범위에서 맨 앞으로, 한 단계 앞으로, 한 단계 뒤로, 맨 뒤로 옮긴다.\n레이어 순서는 문서에 뒤에서 앞으로 저장되며 그룹은 자손을 유지하는 하나의 단위다.\n빈 그룹도 다른 레이어나 그룹을 기준으로 같은 순서에 참여한다.\n"
     },
     {
       "id": "b000006",
@@ -73,7 +73,7 @@
       "kind": "paragraph",
       "start_line": 11,
       "end_line": 15,
-      "raw": "명령은 현재 선택된 모든 레이어를 대상으로 한다. 앱의 임의 다중 행과 그룹 자체\n선택은 아직 지원하지 않는다. 구조 잠금, 클리핑과\n그룹 불변식을 위반하는 계획은 적용하지 않는다. 문서 리비전이나 선택된 레이어가 계획 이후\n변했다면 거부한다. 실제 변경은 하나의 실행 취소 단계이며 같은 위치로\n이동하는 명령은 문서, 리비전과 실행 취소 기록을 변경하지 않는다.\n"
+      "raw": "여러 레이어와 그룹 행을 함께 선택할 수 있으며 서로 다른 부모 범위는 각각 처리한다.\n구조 잠금, 클리핑 기준과 그룹 불변식을 위반하는 계획은 거부한다.\n문서 리비전이나 선택된 행이 계획 이후 바뀌면 편집을 적용하지 않는다.\n순서와 빈 그룹의 위치 기준은 하나의 실행 취소 단계로 함께 게시한다.\n같은 위치로 이동하는 명령은 문서, 리비전과 실행 취소 기록을 변경하지 않는다.\n"
     },
     {
       "id": "b000008",
@@ -117,5 +117,43 @@
       "end_line": 27,
       "raw": "참고: [Adobe Photoshop 레이어 순서](https://helpx.adobe.com/photoshop/desktop/create-manage-layers/transform-manipulate-layers/reorder-and-move-layers.html)\n"
     }
-  ]
+  ],
+  "outline": [
+    {
+      "block_id": "b000001",
+      "parent_id": null,
+      "level": 1,
+      "title": "레이어 순서 명령",
+      "anchor": "레이어-순서-명령",
+      "start_line": 1
+    },
+    {
+      "block_id": "b000003",
+      "parent_id": "b000001",
+      "level": 2,
+      "title": "동작 계약",
+      "anchor": "동작-계약",
+      "start_line": 3
+    }
+  ],
+  "indexes": {
+    "directive_candidates": [],
+    "commands": [],
+    "links": [
+      {
+        "block_id": "b000013",
+        "label": "Adobe Photoshop 레이어 순서",
+        "target": "https://helpx.adobe.com/photoshop/desktop/create-manage-layers/transform-manipulate-layers/reorder-and-move-layers.html",
+        "kind": "external",
+        "line": 27
+      }
+    ],
+    "tables": []
+  },
+  "provenance": {
+    "generator": "codex-document-projection",
+    "version": "1.0.0",
+    "profile": "lossless-blocks-v1",
+    "derived": true
+  }
 }

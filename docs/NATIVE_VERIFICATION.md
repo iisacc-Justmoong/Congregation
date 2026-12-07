@@ -1,5 +1,45 @@
 # Congregation Qt 독립 실행 검증
 
+## 글로벌 메뉴 · 2026-12-07
+
+시퀀스의 효과 구간 렌더와 트랙 효과 합성을 추가한 현재 소스는 iiSharedCanvas 0.50.0 설치 캐시를 재사용한 iiSDKBuilder의 macOS arm64 앱 및 관련 검사 대상 빌드와 Windows x64 및 Linux x86-64 Wayland·X11 앱 교차 빌드·링크를 통과했다. 세 교차 빌드에서 동영상 가져오기 옵션은 켜져 있다. macOS에서 새 C++·Python/MCP 효과 렌더 검사와 기존 시퀀스 합성·자막 검사 9/9가 통과했다. 실제 문서 소유 비디오의 효과 구간 선별, 비연속 구간 게시, 실패·취소·오래된 결과 처리 및 트랙 효과와 전환의 순서도 검사했다. 결과는 `build/iiSDKBuilder-global-menu/validation-logs/sequence-effects-tests-final.log`와 같은 이름의 `.xml`에 남긴다. 플랫폼별 빌더 기록은 같은 디렉터리의 `sequence-effects-macos-final-builder.log`, `sequence-effects-windows-builder.log`, `sequence-effects-linux-builder.log`, `sequence-effects-x11-builder.log`이다. macOS 번들의 로컬 임시 서명도 검증했다. Linux 링커는 `rpath-link`를 무시한다는 경고를 출력했다. 교차 대상과 실제 앱, 운영체제 GUI는 실행하지 않았다.
+
+최종 macOS 선택 빌드의 제품 컴파일·링크 단계는 236.285초였다. 앱과 관련 검사 대상만 빌드했으며 이전 전체 타깃 빌드와 소스·캐시 상태가 달라 절감량은 산출하지 않았다. 새로 작성한 실패 정리 검사는 처음에 파일 제공자가 유지하는 잠금 파일까지 없어야 한다고 잘못 가정해 실패했다. 새 검사 환경만 정정해 렌더 산출물이 남지 않는지 확인했고 기존 검사는 변경하지 않았다. 전체 회귀는 최신 변경 이후 다시 실행하지 않았고 출시 후보 단계에서 수행한다. 아래 전체 회귀 결과는 이전 누적판의 기록이다.
+
+그 직전 스타일이 적용된 도형의 래스터화를 추가한 소스는 iiSharedCanvas 0.50.0 설치 캐시를 재사용한 iiSDKBuilder의 macOS arm64 앱과 관련 테스트 대상 빌드, Windows x64 및 Linux x86-64 Wayland·X11 앱 교차 빌드·링크를 통과했다. macOS에서 스타일과 연결 마스크·공유 자산 보존, Undo·Redo, Python·MCP 및 기존 도형·스타일 집중 검사 9/9가 통과했다. 결과는 `build/iiSDKBuilder-global-menu/validation-logs/shape-styles-tests.log`와 같은 이름의 `.xml`에 남긴다. macOS 번들의 로컬 임시 서명도 검증했다. Linux 링커는 `rpath-link`를 무시한다는 경고를 출력했다. 대상 OS와 실제 앱, 운영체제 GUI는 실행하지 않았다.
+
+당시 macOS 선택 빌드의 제품 컴파일·링크 단계는 244.430초였다. 전체 테스트 대상 대신 앱과 관련 검사 대상만 빌드했으며 이전 전체 타깃 빌드와 소스·캐시 상태가 달라 절감량은 산출하지 않았다.
+
+그 이전 기존 그룹 래스터 마스크와 벡터 마스크의 래스터 합성을 추가한 소스는 iiSharedCanvas 0.50.0 캐시를 이용한 iiSDKBuilder의 macOS arm64 앱과 관련 테스트 대상 빌드, Windows x64 및 Linux x86-64 Wayland·X11 앱 교차 빌드·링크를 통과했다. macOS의 새 그룹 합성 C++·Python/MCP 검사와 기존 그룹·레이어 마스크 검사 9/9가 통과했으며, 픽셀·연산량·이력 예산 초과 시 원본 보존을 추가한 그룹 C++ 검사의 단독 재실행도 통과했다. 결과는 `build/iiSDKBuilder-global-menu/validation-logs/group-vector-raster-tests-final.log`와 `group-vector-raster-budget-test.log` 및 같은 이름의 `.xml`에 남긴다. macOS 번들의 로컬 임시 서명 검증도 통과했다. Linux 링커는 `rpath-link`를 무시한다는 경고를 출력했다. 교차 대상과 실제 앱, 운영체제 GUI는 실행하지 않았다.
+
+macOS 선택 빌드의 제품 컴파일·링크 단계는 258.701초였다. 앱과 관련 검사 대상만 빌드한 이 기록은 소스와 캐시 상태가 다른 이전 전체 타깃 빌드의 48분과 직접 비교해 절감량을 산출할 수 없다. 전체 회귀는 이번 변경 이후 다시 실행하지 않았고 아래 결과는 이전 누적판의 기록이다.
+
+그 이전 도형 결합의 그룹·아트보드 범위와 예외 처리를 보완한 소스는 iiSharedCanvas 0.50.0 캐시를 이용한 iiSDKBuilder의 macOS arm64 앱과 관련 테스트 대상 빌드, Windows x64 및 Linux x86-64 Wayland·X11 앱 교차 빌드·링크를 통과했다. 기존 도형 결합 C++·메뉴·Python 검사와 새 그룹·아트보드 C++·Python/MCP 검사 6/6이 통과했다. 최종 실행 결과는 `build/iiSDKBuilder-global-menu/validation-logs/shape-scope-regression-current.log`와 같은 이름의 `.xml`에 남긴다. 최초 새 에이전트 검사는 기존 테스트 격리 정책에서 ICU 경로를 부여받지 못해 시작에 실패했다. 기존 검사와 단언은 유지하고 새 검사를 기존 에이전트 검사 명명 규칙에 등록한 후 통과했다. macOS 번들의 로컬 임시 서명 검증도 통과했다. Linux 링커는 `rpath-link`를 무시한다는 경고를 출력했다. 교차 대상과 실제 앱은 실행하지 않았다.
+
+그 이전 그룹 마스크의 즉시 필터와 자동 보정을 추가한 소스는 iiSharedCanvas 0.50.0 캐시를 사용한 macOS arm64의 앱과 관련 테스트 대상 빌드, Windows x64와 Linux x86-64 Wayland·X11의 앱 교차 빌드·링크를 통과했다. 새 C++·Python·MCP 검사와 기존 마스크·필터·보정·대상 식별자 검사 11/11이 통과했다. 결과는 `build/iiSDKBuilder-global-menu/validation-logs/group-mask-filter-regression.log`와 같은 이름의 `.xml`에 남긴다. 첫 선택 빌드의 제품 컴파일·링크는 221.085초였지만 매니페스트에서 패키징 비활성 옵션이 빠져 빌더 최종 판정은 실패했다. 옵션을 복원한 재확인의 제품 단계는 59.982초였고 빌더도 성공했으며, 이때 이미 컴파일된 결과를 재사용했다. 소스와 캐시 상태가 다른 이전 전체 타깃 빌드와 비교한 절감량은 측정하지 않았다. 아래 전체 회귀는 이 필터와 도형 변경 이전 결과다.
+
+그룹 마스크 필터 추가 전 누적판은 iiSDKBuilder를 통한 macOS arm64 제품 빌드, Windows x64 및 Linux x86-64 Wayland·X11 제품 교차 빌드·링크, Windows·Linux용 iiSharedCanvas 교차 빌드를 통과했다. macOS 번들의 28개 Mach-O 이미지의 비시스템 의존성, 임시 서명 및 원본 아이콘 일치를 확인했다. 교차 빌드 산출물은 공유 라이브러리를 필요로 하며 대상 OS 실행이나 독립 배포 패키지 검증은 아니다. Linux 링커는 `rpath-link`를 무시한다는 경고를 출력했다. 당시 macOS 실행 파일의 SHA-256은 `f20f37f2f35077d81c48bdbcdd4dfd36e1ed91d12039a08b2c3443477a66ce4e`, Windows는 `d7fdfeb68ab5fe23f3fca5a95e09e51ec04e81d7484fda9491d4c0556ee76dcb`, Linux Wayland는 `0d1277d351b13ea1755af5d1ba0addcadda962659dc8d4db042607b279efb8c6`, Linux X11은 `79b5fb1bff2d9a7e020e73236e7f14788ea0c52e573bd3fcdabc3e4554bec33f`이다.
+
+그룹 마스크 제품 C++·Python·MCP 집중 검사 4/4와 iiSharedCanvas 마스크·직렬화·분리 합성 집중 검사 7/7이 통과했다. 현재 SDK 전체 회귀는 161/163이다. `DocumentGrowingStroke8K`는 전체 실행에서 대용량 문서 재열기 중 데이터베이스 스냅샷 시간 초과로 실패했으나, 다른 빌드와 제품 회귀 종료 후 기존 검사를 변경하지 않은 단독 재실행에서 통과했다. 이는 원래 전체 실행이 통과했다는 뜻은 아니다. 기존 `NativeColorPython`은 Undo 이후 직렬화 전체 바이트가 최초와 같아야 한다는 단언에서 이력 리비전 변경과 충돌하며 사용자 지시에 따라 검사 자체를 유지한다. 전체 및 단독 재실행 로그는 각각 `build/iiSDKBuilder-global-menu/validation-logs/group-mask-final-sdk-full-ctest.log`와 `group-mask-final-sdk-8k-isolated-ctest.log`이다.
+
+그룹 마스크 필터 추가 전 제품의 macOS 자동 회귀는 실제 앱 실행이나 운영체제 창을 여는 검사 9개를 제외하고 405/410이 통과했다. 실패한 다섯 검사는 이전 누적판과 같은 `canvas_snap_animated_targets`, `app_icon`, `app_menu`, `layer_merge_integration`, `layer_merge_visible_integration`이다. 첫 검사는 지원된 비디오 대상에 대한 과거의 거부 기대와 다르고, `app_icon`은 현재 격리 빌드가 아닌 기존 `build/Congregation.app`의 누락된 아이콘을 찾는다. 메뉴 검사는 같은 초기 메뉴에서 구현된 자동 스캔 및 프리셋 항목 대신 자리 표시자만 기대한다. 두 병합 검사는 캔버스 밖 픽셀이 있으면 실패해야 한다고 기대하지만, 같은 전체 회귀에서 `layer_merge_visible_order`는 밖의 픽셀을 보존하는 병합과 Undo·Redo를 검증했다. `scanned_photo_menu`와 `preset_migration`도 같은 실행에서 통과했다. 기존 검사는 변경하지 않았고 실패 지점 뒤의 단언은 통과한 것으로 간주하지 않는다. 로그와 JUnit은 `build/iiSDKBuilder-global-menu/validation-logs/group-mask-final-product-full-ctest.log`와 같은 이름의 `.xml`이다.
+
+아래 406개 회귀와 해시는 이전 누적판의 결과다. 중간 408개 실행은 추가 소스 작업을 위해 33개 통과 후 중단했으므로 전체 회귀 결과가 아니다. 실제 GUI 앱과 대상 OS는 사용자 지시에 따라 실행하지 않는다.
+
+다음 결과는 그룹 벡터 마스크와 그룹 마스크 브러시 추가 이전 누적판의 작업 트리와 명시적으로 선택한 대상 SDK를 iiSDKBuilder로 빌드한 기록이다. macOS arm64 Release 번들은 macOS 12.0을 최소 대상으로 하며 Mach-O 이미지 28개의 비시스템 의존성이 번들에 존재한다. Qt·LVRS 금지 검사와 임시 서명의 `codesign --verify --deep --strict`를 통과했고 번들 아이콘은 원본 리소스와 일치한다. 실행 파일 SHA-256은 `d91ee0c8e598ef412f20d3591235f483c7fbd101e32e872f0461d1dbc332f5a3`이다. 이 검증은 정적 의존성·서명 검사이며 앱 실행 결과가 아니다.
+
+Windows x86-64 PE와 Linux x86-64 Wayland·X11 ELF 제품 실행 파일을 당시 공유 캔버스와 각 대상용 iiGUI로 iiSDKBuilder에서 교차 컴파일·링크했다. Linux 검증에는 격리된 ALSA 1.2.14와 대상 sysroot를 사용했다. Windows PE SHA-256은 `ada03c6b25143cb64d232954c22116474bc4709647026f8086e7237b92b04d88`, Wayland ELF는 `e03869c7092428f8b03ce885c2cc86a04e15d273588e86b69c0a280d08085dba`, X11 ELF는 `7954098bebe42b27b16871a3b06f6b2cd23bdf83083e526e92c97b074871d052`이다. 네 구성의 자막 정책 리소스는 원본과 같은 하드링크다. 교차 산출물은 공유 라이브러리를 필요로 하며 독립 배포 패키지나 실제 OS 실행·메뉴 조작·인쇄 검증이 아니다. X11 링커는 `rpath-link`를 무시한다는 경고를 출력했다. 검증용 임시 대상 헤더·원본과 매니페스트는 정리하므로 재현 시 대상 키트를 다시 준비해야 한다. 빌드 보고서와 로그는 `build/`에 남긴다.
+
+이전 누적판의 macOS 제품 자동 회귀 406개 중 401개가 통과하고 5개가 실패했다. 앱 실행이나 실제 OS 창을 여는 검사 9개는 사용자 지시에 따라 제외했다. 그룹화·여러 그룹 해제·빈 그룹 순서와 Undo/Redo, 레이어 정렬, 연결·선택, 시퀀스 자막·스냅, 비디오 프레임 및 Python·MCP 집중 검사와 전체 회귀의 해당 검사는 통과했다. 그룹 행 순서와 마스크·관계의 iiSharedCanvas 집중 검사도 통과했다. 로그와 JUnit 결과는 `build/iiSDKBuilder-global-menu/validation-logs/group-rows-product-full-ctest.log` 및 같은 이름의 `.xml`에 남긴다.
+
+- 실패 5건: `canvas_snap_animated_targets`는 노출이 끝나 투명한 비디오까지 거부해야 한다는 과거 기대와 현재의 지원·건너뛰기 동작이 다르다. `app_icon`은 이번 격리 빌드가 아닌 기존 `build/Congregation.app`의 누락된 아이콘을 읽는다. `app_menu`는 Automate가 자리 표시자 하나여야 한다고 요구하지만 통과한 `scanned_photo_menu`는 같은 초기 트리에 비활성 스캔 명령을 요구한다. 같은 검사에서 `Presets`를 자리 표시자 하나로 제한하지만 통과한 `preset_migration`은 같은 초기 메뉴에서 세 개의 프리셋 명령과 활성 이전 기능을 요구한다. `layer_merge_integration`과 `layer_merge_visible_integration`은 캔버스 밖 픽셀이 있을 때 병합 거부를 기대하지만, 통과한 `layer_merge_visible_order`와 별도 두 프레임 진단은 캔버스 밖 픽셀을 보존한 병합과 Undo·Redo를 확인했다. 진단 로그는 `build/iiSDKBuilder-global-menu/validation-logs/animated-merge-probe.log`이다. 실패 테스트의 이후 단언은 통과한 것으로 간주하지 않는다. 사용자 선택에 따라 기존 테스트를 유지한다.
+
+기존 두 인자 전체 레이어 변형 API는 선택 픽셀이나 마스크를 거부하는 계약을 유지한다. 메뉴와 에이전트의 활성 대상 변형은 선택 픽셀, 선택한 마스크 또는 전체 레이어로 분기하며 각각 하나의 이력 항목을 만든다. 여러 독립 벡터 경로의 모호한 변형 중심은 게시 전에 거부한다.
+
+iiSharedCanvas의 전체 자동 회귀는 161개 중 160개가 통과했다. `iiSharedCanvas.Native.NativeColorPython`은 Undo·Redo 후 전체 직렬화 바이트가 과거와 완전히 같아야 한다고 기대하지만, 기존 이력 계약은 변경과 Undo·Redo마다 저작 리비전을 갱신한다. 별도 진단에서 리비전 0→1→2→3과 색상·채널의 의미적 복원을 확인했다. 오래된 편집 검출에 쓰이는 리비전 계약이나 기존 단언을 이 상충을 가리기 위해 바꾸지 않았다. 전체 로그와 JUnit은 `build/iiSDKBuilder-global-menu/validation-logs/group-rows-sdk-full-ctest.log` 및 같은 이름의 `.xml`에 남긴다.
+
+iiVisualCodec의 이미지·기하·Python 관련 선택 검사 23개, iiColorManager 11개, ii3DScene 6개, ii3DPrinting 2개는 통과했다. iiVisualCodec의 리소스/설치 부트스트랩 검사 4개는 별도 빌드 트리를 만드는 방식이 이번 `build/` 제한과 맞지 않아 실행하지 않았다. 플랫폼별 GUI 실기동과 실제 장치 출력은 검증하지 않았다.
+
 ## 글로벌 메뉴와 데스크톱 빌드 · 2026-12-03
 
 iiSDKBuilder로 macOS arm64 Release 제품을 빌드했다. 실행 파일과 번들 라이브러리
@@ -1148,3 +1188,11 @@ macOS 헤드리스 전체 회귀의 즉시 이미지 보정까지 포함한 이�
 이미지 시퀀스 가져오기 자동 검증: 검증: macOS iiSDKBuilder 기능 빌드, 비디오 프레임 편집까지 누적 자동 검사 20/20, 이미지 순서·선택기·문서 원자성·저장·복구와 이미지 및 비디오 독립 에이전트 검사를 통과했다. 이미지 시퀀스를 포함한 누적 집중 검사와 전체 빌드·회귀, 코덱을 켠 Windows·Linux 교차 빌드는 진행 중이다. 실제 앱, 대상 플랫폼 실행 및 수동 GUI 검사는 하지 않았다.
 
 macOS 전체 헤드리스 회귀의 Equalize 누적판은 349개 중 최초 347개가 통과했다. 격리된 패키징 검사에서 실제 모듈 경로를 지정해 재검증한 결과 1/1이 추가 통과하여 348개가 확인됐다. 남은 independent_main_window 한 건은 이전 캔버스 좌표와 현재 Figma 기반 인스펙터 레일의 기존 계약 충돌이다. 이 결과는 이후 기능을 포함한 최신 전체 회귀를 뜻하지 않는다. 희소 비디오 프레임 검증: 검증: macOS iiSDKBuilder 앱·기능 빌드와 희소 프레임 문서·메뉴·독립 에이전트 자동 검사를 통과했다. 누적 집중 자동 검사 33개가 통과했으며 코덱을 켠 Windows·Linux 교차 빌드는 진행 중이다. 실제 앱, 대상 플랫폼 실행 및 수동 GUI 검사는 하지 않았다.
+
+원본 비디오 프레임 편집: 검증: iiSharedCanvas 0.41.0 전체 자동 검사 154개와 설치 소비자 검사를 통과했다. macOS iiSDKBuilder 누적 앱 빌드 및 관련 자동 검사 36개가 통과했다. 최신 전체 회귀와 Windows·Linux 교차 빌드는 진행 중이다. 실제 앱, 대상 플랫폼 실행 및 수동 GUI 검사는 하지 않았다.
+
+타임라인 재생 헤드 맞춤 및 표준 캔버스 SDK 빌드: 검증: macOS iiSDKBuilder 누적 앱 빌드와 집중 자동 검사 9개가 통과했다. 별도의 표준 빌더 구성에서 iiSharedCanvas 0.41.0을 직접 빌드한 뒤 소비자 검사 1개가 통과했다. 전체 회귀 및 Windows·Linux 교차 빌드는 진행 중이며 실제 앱과 대상 플랫폼은 실행하지 않았다.
+
+타임라인 맞춤과 빈 구간 탐색의 누적 검증: 검증: macOS iiSDKBuilder 누적 앱 빌드와 맞춤·빈 구간·메뉴·위젯·Python·MCP 관련 자동 검사 13개가 통과했다. Windows·Linux 교차 빌드와 전체 회귀는 진행 중이며 실제 앱과 대상 플랫폼은 실행하지 않았다.
+
+긴 타임라인 검증: 검증: macOS iiSDKBuilder 누적 앱 빌드와 타임라인·메뉴·위젯·Python·MCP 관련 자동 검사 16개 및 프레임 경계 UBSan 검사가 통과했다. Windows·Linux 교차 빌드와 전체 회귀는 진행 중이며 실제 앱과 대상 플랫폼은 실행하지 않았다.

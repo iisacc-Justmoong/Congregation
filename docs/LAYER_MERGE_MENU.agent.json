@@ -10,8 +10,8 @@
   },
   "source": {
     "path": "docs/LAYER_MERGE_MENU.md",
-    "sha256": "8260d556e4420dd0fb14af1408a150923b98def9ef2b3aba800a782e01f30db0",
-    "bytes": 2269,
+    "sha256": "56fcfb1e796baf09909c0d5171bdd32e9383b3e8cc0733fe6d197ad4bf3651ce",
+    "bytes": 2222,
     "line_count": 11,
     "encoding": "utf-8",
     "language": "ko"
@@ -71,7 +71,7 @@
       "kind": "paragraph",
       "start_line": 7,
       "end_line": 7,
-      "raw": "`Merge Visible`은 표시된 레이어를 하나로 합치고 사이에 있는 숨김 레이어를 포함한 나머지 레이어는 원래 상대 순서대로 보존한다. 결과는 가장 아래에 있던 표시 레이어의 이름과 위치를 사용한다. 병합할 레이어가 둘보다 적을 때에는 아무 데이터도 변경하지 않고 실행하지 못한 이유를 반환한다.\n"
+      "raw": "`Merge Visible`은 실제로 표시되는 레이어를 하나로 합치고 숨김 레이어와 그 상대 순서를 보존한다. 그룹이 없는 문서는 가장 아래 표시 레이어의 이름과 위치에 결과를 두어 숨김 레이어의 쌓임 순서를 유지한다. 그룹이 있으면 남은 숨김 그룹을 나누지 않도록 결과를 보존된 레이어 뒤에 둔다. 표시되는 아트워크가 없으면 문서와 이력을 변경하지 않는다.\n"
     },
     {
       "id": "b000008",
@@ -85,7 +85,7 @@
       "kind": "paragraph",
       "start_line": 9,
       "end_line": 9,
-      "raw": "단일 레이어 또는 선택된 여러 레이어에 대해 안전하게 병합할 수 있는 유한 캔버스의 래스터 내용만 허용한다. 각 프레임에서 원본 레이어의 변환된 자산 경계가 캔버스 안에 있고 확장 효과가 없음을 확인한다. 잠금, 숨김, 아트보드, 비트맵이 아닌 내용, 범위 밖 픽셀, 작업 중인 입력, 잘못된 문서, 자원 한도 초과 또는 합성 검증 실패는 문서와 기록을 변경하지 않고 오류로 반환한다. `Merge Visible`의 그룹 문서는 안전한 그룹 합성이 지원될 때까지 거부한다. 임의의 다중 행 선택, 다른 레이어 유형과 캔버스 밖 내용을 포함하는 안전한 병합은 별도로 구현해야 한다.\n"
+      "raw": "병합은 유한 캔버스와 아트보드가 없는 문서에서 수행하며, 원본의 변환 경계와 효과를 포함하는 별도 영역을 렌더해 캔버스 밖 픽셀도 보존한다. 여러 선택 레이어와 표시 그룹의 합성도 지원되는 범위에서 처리한다. 잠금, 숨김, 작업 중인 입력, 잘못된 문서, 자원 한도 초과 또는 합성 검증 실패는 문서와 기록을 변경하지 않고 오류로 반환한다. 고정밀 색상 문서는 래스터·일반 합성·지원되는 마스크 및 기본 그룹으로 제한하며 정확도를 보존할 수 없는 외형은 거부한다.\n"
     },
     {
       "id": "b000010",
@@ -101,5 +101,35 @@
       "end_line": 11,
       "raw": "메뉴와 C++ 문서 소유자 및 에이전트 CLI·Python·MCP는 같은 병합 계약을 사용한다. 텍스트 편집과 Quick Mask 및 진행 중인 캔버스 조작 중에는 메뉴 명령을 적용하지 않는다. 자동 검사는 프레임별 합성, 투명도, 레이어·선택 보존, Undo·Redo 및 실패 원자성을 검증하며 실제 GUI 실행과는 구분한다.\n"
     }
-  ]
+  ],
+  "outline": [
+    {
+      "block_id": "b000001",
+      "parent_id": null,
+      "level": 1,
+      "title": "Layer > Merge Layers 계약",
+      "anchor": "layer--merge-layers-계약",
+      "start_line": 1
+    }
+  ],
+  "indexes": {
+    "directive_candidates": [],
+    "commands": [],
+    "links": [
+      {
+        "block_id": "b000005",
+        "label": "Photoshop 레이어 병합",
+        "target": "https://helpx.adobe.com/photoshop/desktop/create-manage-layers/get-started-layers/merge-and-stamp-layers.html",
+        "kind": "external",
+        "line": 5
+      }
+    ],
+    "tables": []
+  },
+  "provenance": {
+    "generator": "codex-document-projection",
+    "version": "1.0.0",
+    "profile": "lossless-blocks-v1",
+    "derived": true
+  }
 }

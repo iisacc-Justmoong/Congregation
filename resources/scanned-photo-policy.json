@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "background_tolerance": 0.08,
+  "minimum_rectangularity": 0.7,
+  "minimum_component_pixels": 8,
+  "maximum_pixels": 16777216,
+  "maximum_photos": 64,
+  "maximum_boundary_points": 1048576,
+  "maximum_geometry_comparisons": 40000000,
+  "maximum_output_pixels": 16777216,
+  "maximum_render_bytes": 67108864
+}

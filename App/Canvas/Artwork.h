@@ -24,7 +24,9 @@
 
 namespace congregation::native
 {
+struct LayerSliceBudgets;
 struct CapturedCustomShape;
+struct ColorModeConversionPlan;
 std::filesystem::path native_path(std::string_view);
 std::string path_text(const std::filesystem::path&);
 // Explicit initial coverage for a new raster layer mask. The automatic
@@ -97,6 +99,7 @@ struct SelectionPreview final
     SelectionPreview(SelectionPreview&&) noexcept = default;
     SelectionPreview& operator=(SelectionPreview&&) noexcept = default;
     std::string asset_id;
+    std::string layer_id;
     std::vector<std::vector<std::uint32_t>> pixels;
     std::vector<iiSharedCanvas::BitmapPreviewTile> tiles;
 };
@@ -128,6 +131,9 @@ struct CopiedLayerStyle final {
     bool blend_clipped_as_group = true;
     std::optional<iiSharedCanvas::BlendIf> blend_if;
     iiSharedCanvas::LayerStyleStack effects;
+    // True only for a copied pass-through group; ordinary layers always use
+    // an explicit blend mode. It is inert when pasted onto a layer.
+    bool pass_through = false;
 };
 // Product editing policy. Canonical storage/rasterization remain SDK services.
 class Artwork final
@@ -222,6 +228,44 @@ class Artwork final
     // Create a bitmap layer at a document position, optionally on a specific canvas.
     bool import_pixels(::RasterLayer, std::string name, double x, double y,
                        std::optional<std::string> target_artboard = std::nullopt);
+#if CONGREGATION_LAYER_SLICE_API
+    // Publish a complete detached color plan only against its captured source
+    // revision. The session retains one undo entry and owns no ICC resources.
+    bool apply_color_mode_plan(ColorModeConversionPlan);
+    // Publish a detached scene and its matching preview as one new static
+    // layer. The caller supplies the captured document revision and owns all
+    // decoding/render work; the session owns the archive after publication.
+    // Conflicts, active input, invalid previews or budget failures publish no
+    // layer or history entry. The owner serializes all calls on its thread.
+    bool insert_scene_3d(::RasterLayer, std::vector<std::uint8_t>, std::string name,
+                         iiSharedCanvas::CanvasRegion target, std::uint64_t expected_revision);
+    // Replace one selected static raster source with a caller-prepared 3D
+    // archive and equal-sized preview. Layer identity, transform and effects
+    // remain intact. Stale selection, locks or invalid input publish nothing.
+    bool convert_raster_to_scene_3d(::RasterLayer, std::vector<std::uint8_t>, std::string_view layer_id,
+                                    std::string_view asset_id, std::uint64_t expected_revision);
+    // Hide a compatible contiguous source stack and insert a prepared scene at
+    // the same stacking position in one revision-bound undo transaction. The
+    // original layers and assets stay in the document for later editing.
+    bool insert_scene_3d_over_layers(::RasterLayer,std::vector<std::uint8_t>,std::span<const std::string> layers,
+                               iiSharedCanvas::CanvasRegion,std::size_t maximum_layers,std::size_t maximum_pixels,
+                               std::uint64_t maximum_work,std::uint64_t expected_revision,
+                               std::string name = "Tiled 3D painting");
+    // Replace one selected, unshared scene and its matching raster together.
+    // Layer identity and properties survive; stale state and locked sources
+    // are rejected before the one reversible publication.
+    bool update_scene_3d(::RasterLayer, std::vector<std::uint8_t>, std::string_view layer_id,
+                         std::string_view asset_id, std::uint64_t expected_revision);
+    // Replace selected 3D layers with independent ordinary raster assets,
+    // keeping layer identities and shared sources intact. One undo restores
+    // all original scenes; no partial replacement is published on failure.
+    bool rasterize_selected_scene_3d();
+    // Replace the explicitly selected compatible 3D layers by the supplied
+    // combined scene and preview in one undoable, revision-bound transaction.
+    // The caller prepared both values and controls the selection/work limit.
+    bool merge_scene_3d(::RasterLayer, std::vector<std::uint8_t>, std::span<const std::string> layers,
+                        std::size_t maximum_layers, std::uint64_t expected_revision);
+#endif
     // Publish the supplied image and, when requested, a detached selection mask
     // as one undoable document edit. The caller owns the original pixels and
     // serializes document access. Invalid data, missing selection, an active
@@ -270,12 +314,20 @@ class Artwork final
     // Move the selected visual set as one revision-bound transaction. Locked,
     // invalid or missing layers cause rollback without partial movement.
     bool translate_selected_layers(double dx, double dy);
+    // Set the explicitly selected logical layer/group rows together. Group
+    // visibility changes leave descendant visibility flags intact. The owner
+    // publishes one undoable edit or restores every value on failure.
+    bool set_selected_layer_nodes_visible(bool visible);
+    // Hide when any selected row is visible, otherwise show the selected rows.
+    bool toggle_selected_layer_nodes_visible();
     // Align or distribute selected visual layers as one owner-thread edit.
     // A pixel selection supplies the alignment reference; rejected or unchanged
     // plans leave the document, selection and undo history untouched.
     bool layout_selected_layers(LayerLayoutCommand command, iiSharedCanvas::FrameIndex frame);
-    // Merge every visible root bitmap while retaining hidden layers and their
-    // relative order. The same atomicity and resource limits as merge_down apply.
+    bool layout_selected_layers(LayerLayoutCommand command, iiSharedCanvas::FrameIndex frame,
+                                std::string_view group_id);
+    // Merge visible artwork, groups and effects while retaining hidden layers
+    // and their order. Detached bounds, all frames and publication are bounded.
     bool merge_visible();
     // Analyze and correct the selected raster frame, respecting pixel
     // selection coverage. The owner thread publishes at most one history entry;
@@ -301,13 +353,14 @@ class Artwork final
     // Render one raster frame with explicit colors and seed. Selection, locks,
     // ownership, failure atomicity and owner-thread rules match other filters.
     bool render_clouds(const CloudRenderRequest&, iiSharedCanvas::FrameIndex frame);
-    // Create a non-destructive mask using explicit coverage at the given
-    // frame. Automatic uses the current selection and selects an existing mask;
+    // Create a non-destructive mask on the single selected layer or group.
+    // Automatic uses the current selection and selects an existing layer mask;
     // explicit modes reject existing masks and selection modes require one.
+    // Group coverage is stored and painted independently of child layers.
     // Owner-thread only; failure leaves the document and history unchanged.
     bool create_layer_mask(iiSharedCanvas::FrameIndex frame = 0,
                            LayerMaskInitialization initialization = LayerMaskInitialization::automatic);
-    // Enable or disable the selected layer's existing mask as one undoable
+    // Enable or disable the selected layer or group's mask as one undoable
     // edit; repeating the current state leaves history and revision unchanged.
     bool set_layer_mask_enabled(bool enabled);
     // Add an editable vector mask with the caller-supplied unique asset ID.
@@ -320,7 +373,7 @@ class Artwork final
     bool remove_vector_mask();
     // Select an existing raster mask without changing the selected layer content.
     bool select_layer_mask(std::string key);
-    // Remove only the selected layer's raster mask as one reversible edit.
+    // Remove only the selected layer or group's raster mask as one reversible edit.
     bool remove_layer_mask();
     // Bake the selected layer's supported raster mask into a private bitmap.
     // The owner serializes this operation; shared assets, selection and one
@@ -335,12 +388,36 @@ class Artwork final
     // Zero components, an active stroke or a failed publication preserve the
     // document, selection and history; identical requests are no-ops.
     bool set_pixel_aspect_ratio(iiSharedCanvas::DocumentPixelAspectRatio ratio);
+#if CONGREGATION_LAYER_SLICE_API
+    // Replace the document's owned spatial calibration in a single undoable
+    // publication. Null restores the default pixel scale; invalid values leave
+    // document, selection and history unchanged.
+    bool set_measurement_scale(std::optional<iiSharedCanvas::DocumentMeasurementScale> scale);
+    // Publish a detached traced vector and document-space origin as a single
+    // revision-checked history entry without altering the source 3D layer.
+    bool publish_3d_work_path(iiSharedCanvas::VectorAsset path,iiSharedCanvas::CanvasOrigin origin,
+        std::string_view layer,std::string_view source,std::uint64_t expected_revision,std::uint64_t expected_generation);
+    // Copy the current work path into a new independent mask for the selected
+    // unlocked layer, preserving the path if the mask is later edited.
+    bool create_vector_mask_from_work_path(std::string asset_id);
+    // Remove only planner-proven empty, unlocked and unlinked layers/groups.
+    // Every removal and orphan-asset cleanup belongs to one undo transaction.
+    bool delete_empty_layers(const iiSharedCanvas::EmptyLayerCleanupLimits& limits);
+    // Flatten the requested appearance across eligible artwork in one
+    // history entry. The optional result is the number of locked layers
+    // skipped; an error leaves the document and selection unchanged.
+    [[nodiscard]] std::optional<std::size_t> flatten_layer_appearance(
+        iiSharedCanvas::AppearanceBakeKind,const iiSharedCanvas::AppearanceBakeLimits&);
+#endif
     // Toggle the selected layer's clipping relationship to the valid base below.
     bool toggle_clipping_mask();
     // Set clipping explicitly; requesting the current state leaves history untouched.
     bool set_clipping_mask(bool enabled);
     // The active paint target is session state and is not serialized.
     [[nodiscard]] bool layer_mask_selected() const noexcept;
+    // A group target is distinct from its projected child and remains session
+    // state; it becomes invalid as soon as its logical row or mask changes.
+    [[nodiscard]] bool group_mask_selected() const;
     bool rename(std::string key, std::string name);
     bool visible(std::string key, bool);
     bool opacity(std::string key, double);
@@ -354,17 +431,29 @@ class Artwork final
     // or history. All borrowed inputs are used only for this owner-thread call.
     bool apply_layer_order(std::span<const std::string> order, std::uint64_t expected_revision,
                            std::string_view expected_selected_layer);
+    // Publish a logical-row arrangement and its optional empty-group anchors
+    // together. Revision and row identities reject stale plans, including a
+    // selection consisting solely of empty groups. The caller owns the plan.
+    bool apply_layer_arrangement(iiSharedCanvas::LayerArrangementResult plan,std::uint64_t expected_revision,
+                                 std::span<const std::string> expected_nodes);
     bool transform(::AffineTransform);
     bool transform(LayerTransform);
-    // Apply a fixed rotation or reflection to selected supported layer content.
-    // The owner serializes access. One undo entry contains the complete edit;
-    // invalid targets or a failed transaction preserve document and history.
+    // Apply a fixed rotation or reflection to whole selected layers. Pixel and
+    // mask targets are rejected; this keeps the layer-only contract stable.
+    // The owner serializes access and a failed edit leaves history untouched.
     bool transform_fixed_layers(FixedLayerTransform, iiSharedCanvas::FrameIndex);
+    // Apply the menu's fixed transform to the active pixel selection, mask, or
+    // whole layers, in that order. The caller supplies a background for masked
+    // pixel edits. Success is one undoable transaction; failure is atomic.
+    bool transform_fixed_active_target(FixedLayerTransform, iiSharedCanvas::FrameIndex,
+                                       std::optional<std::uint32_t> mask_background_argb = {});
     bool begin(::DocumentPoint, double, iiSharedCanvas::BitmapBrush,
                iiSharedCanvas::FrameIndex frame = 0);
     bool extend(::DocumentPoint, double);
     bool end(::DocumentPoint, double);
-    bool begin_input(::StrokePoint, iiSharedCanvas::BitmapBrush, iiSharedCanvas::FrameIndex frame = 0, StrokeTaper taper = {}, StrokeInputSample* profile = nullptr, bool sample_all_layers = false);
+    // Periodic strokes require an untransformed full-canvas raster target.
+    // They fold deposits across the canvas edge into the same undo entry.
+    bool begin_input(::StrokePoint, iiSharedCanvas::BitmapBrush, iiSharedCanvas::FrameIndex frame = 0, StrokeTaper taper = {}, StrokeInputSample* profile = nullptr, bool sample_all_layers = false, bool periodic = false);
     bool extend_input(::StrokePoint, StrokeInputSample* profile = nullptr);
     bool end_input(::StrokePoint, StrokeInputSample* profile = nullptr);
     void cancel();
@@ -413,8 +502,10 @@ class Artwork final
     // Prepare an immutable edit for the active frame without publishing it.
     // When requested, the detached clipboard uses document coordinates. A
     // failed preparation leaves document, selection and history unchanged.
+    // A selected mask additionally requires the caller's background color.
     [[nodiscard]] std::optional<SelectionPixelEdit> prepare_selected_pixels(
-        iiSharedCanvas::FrameIndex frame, bool include_clipboard);
+        iiSharedCanvas::FrameIndex frame, bool include_clipboard,
+        std::optional<std::uint32_t> mask_background_argb = {});
     // Render the selected layer and optional pixel selection into owned pixels.
     // The owner serializes access; failure never publishes a document or history
     // change. Bounds, frame, selection and allocation budgets are validated.
@@ -486,14 +577,14 @@ class Artwork final
     // Copy one selected visual layer's style as an independent value. The
     // owner serializes access; invalid selection or active input returns an
     // error without touching history, pixels, or any system clipboard.
-    [[nodiscard]] std::expected<CopiedLayerStyle, std::string> copy_layer_style() const;
+    [[nodiscard]] std::expected<CopiedLayerStyle, std::string> copy_layer_style(std::string_view group = {}) const;
     // Apply a caller-owned style to every selected visual layer as one undoable
     // edit. A locked or invalid target rejects the entire edit. The caller
     // guarantees that the style remains valid only for this synchronous call.
-    bool paste_layer_style(const CopiedLayerStyle& style);
+    bool paste_layer_style(const CopiedLayerStyle& style, std::string_view group = {});
     // Remove selected layers' effects without altering blending, content or
     // masks. Failed preflight or publication leaves all targets unchanged.
-    bool clear_layer_style();
+    bool clear_layer_style(std::string_view group = {});
     bool select(std::string key);
     // Select every visual layer without modifying the document, pixel mask or
     // history. Retains a visual active layer; audio and an active stroke are
@@ -503,16 +594,68 @@ class Artwork final
     // ID must belong to the set; neither document nor history is modified.
     // Calls and selection observers are serialized by the owning session.
     bool select_layers(std::vector<std::string> ids, std::string active);
+    // Select logical layer/group rows in one session-only transition. Group
+    // descendants are projected into the existing visual selection; overlapping
+    // descendants are represented by their selected ancestor only. IDs and the
+    // active row are owned values. Invalid or stale identities change nothing.
+    bool select_layer_nodes(std::vector<std::string> ids, std::string active);
+    // Return the current logical rows and active row. If a document edit has
+    // invalidated the projection, fall back to the current visual selection.
+    [[nodiscard]] std::vector<std::string> selected_layer_nodes() const;
+    [[nodiscard]] std::string active_layer_node() const;
     // Edit only the selected layers' persistent link relationships as one
     // transaction. Unlink removes edges incident to the selected IDs.
     // Group the selected sibling visual layers using a caller-owned identity
     // and display name. The document owner serializes this call; order and
     // relationships publish together or not at all as one undoable edit.
     bool group_selected_layers(std::string group_id, std::string name);
+    // Create one document-owned slice for the single selected visual layer.
+    // The caller owns the ID and finite work authority; an unavailable layer,
+    // active interaction or failed plan leaves content and history unchanged.
+    bool new_layer_based_slice(std::string slice_id,const LayerSliceBudgets&);
+    // Remove all slice relationships as one reversible edit, preserving the
+    // layers, pixels and other document relationships. An empty set is a no-op.
+    bool clear_layer_slices();
+#if CONGREGATION_LAYER_SLICE_API
+    // Publish a fully planned guide collection as one revision-checked undo
+    // transaction. The caller owns all identities and serializes access.
+    bool set_document_guides(std::vector<iiSharedCanvas::DocumentGuide>,std::uint64_t expected_revision,
+                             std::size_t maximum_guides);
+    // Derive four guides from the selected layer's visible current-frame
+    // bounds. The caller grants the pixel and guide budgets and unique prefix.
+    bool new_guides_from_selected_layer(iiSharedCanvas::FrameIndex,std::string id_prefix,
+                                        std::uint64_t maximum_pixels,std::size_t maximum_guides);
+    // Flatten the selected compound expression to bounded editable polygon
+    // paths, preserving its layer and all other references to the old asset.
+    // Precision, work authority and observed revision are caller-owned.
+    bool merge_shape_components(iiSharedCanvas::ShapeMergeLimits,std::uint64_t expected_revision);
+    // Discard one or all authored source-video frame overrides in one
+    // revision-checked edit; original footage and unrelated layers stay owned.
+    bool restore_video_frames(std::optional<iiSharedCanvas::FrameIndex>,std::uint64_t expected_revision);
+    // Publish detached replacement footage only while the observed document,
+    // history and selected source layer remain current. Timing, frame edits,
+    // layer properties and any independently shared old source are retained.
+    bool publish_video_replacement(iiSharedCanvas::VideoAsset,std::string_view source_layer,
+                                   std::uint64_t expected_revision,std::uint64_t expected_generation);
+    // Commit a detached polygon result only if the named layer, source asset,
+    // revision and selection are still current. The owner serializes access.
+    bool publish_merged_shape(iiSharedCanvas::VectorAsset,std::string_view source_layer,
+                              std::string_view source_asset,std::uint64_t expected_revision);
+    // Publish a detached sequence plan as one undoable document transaction.
+    // The caller supplies the revision observed when planning and serializes
+    // all access. A stale revision, invalid project, active stroke, exhausted
+    // history budget or failed durable write leaves the document unchanged.
+    bool publish_sequence_project(iiSharedCanvas::TimelineProject, std::uint64_t expected_revision);
+#endif
     // Remove a named group while retaining its supported direct children.
-    // Invalid, hidden, isolated, clipping-dependent or locked groups fail
-    // without changing document, selection, file or history.
-    bool ungroup_layer(std::string group_id);
+    // Hidden visibility is transferred to direct children. Unsupported group
+    // appearance may be discarded only with explicit owner authorization.
+    // Invalid, locked or clipping-changing edits leave the owner unchanged.
+    bool ungroup_layer(std::string group_id,bool discard_group_properties=false,bool preserve_clipping=false);
+    // Remove distinct groups, deepest first, in one atomic history item. A
+    // failure in any member restores the complete document and selection.
+    bool ungroup_layers(std::span<const std::string> group_ids,bool discard_group_properties=false,
+                        bool preserve_clipping=true);
     // Move a sibling layer into a group as one undoable membership edit. The
     // caller serializes the document; masks, layer pixels and flat order stay
     // owned by the document. Invalid, locked or clipping-dependent moves fail
@@ -538,6 +681,9 @@ class Artwork final
     // Return selected IDs and all linked visual layers in document order.
     // The returned values own their strings and do not retain document state.
     [[nodiscard]] std::vector<std::string> linked_transform_layers() const;
+    // Group nodes reached while expanding the current linked transformation.
+    // A caller must also preserve their document-space group attachments.
+    [[nodiscard]] std::vector<std::string> linked_transform_groups() const;
     // Clear this session's active layer and mask target without changing the
     // document, pixel selection or histories. An active stroke is rejected;
     // callers serialize the operation and own selection-change observers.
@@ -548,6 +694,20 @@ class Artwork final
     // no-op. Failure preserves the current document, selection and history.
     bool receive(std::string_view);
     bool receive_edit(std::string_view);
+    // Publish a completed script's detached document and selection as one
+    // owner-thread history entry. The original revision and history generation
+    // must still match; invalid selections, active input, exhausted history or
+    // publication failure preserve the live document and its prior selection.
+    bool publish_script_result(iiSharedCanvas::Document,std::vector<std::string> layers,std::string active,
+        bool layer_mask,std::shared_ptr<const iiSharedCanvas::RasterMask>,
+        std::shared_ptr<const iiSharedCanvas::TiledMask>,std::uint64_t expected_revision,
+        std::uint64_t expected_generation);
+    // The extended overload also validates and restores detached logical group
+    // rows. All selection data must describe the same returned document.
+    bool publish_script_result(iiSharedCanvas::Document,std::vector<std::string> layers,std::string active,
+        bool layer_mask,std::shared_ptr<const iiSharedCanvas::RasterMask>,
+        std::shared_ptr<const iiSharedCanvas::TiledMask>,std::uint64_t expected_revision,
+        std::uint64_t expected_generation,std::vector<std::string> nodes,std::string active_node);
     const iiSharedCanvas::Document& document() const { return draft_; }
     std::uint64_t revision() const { return file_.revision(); }
     const std::string& selected() const { return selected_; }
@@ -590,6 +750,17 @@ class Artwork final
                                   const CloudRenderRequest* clouds,
                                   std::optional<std::size_t> defringe_width = std::nullopt,
                                   std::optional<EqualizeTarget> equalize_target = std::nullopt);
+    // Evaluate a filter against the selected mask channel and publish its
+    // detached replacement with the original independent channel intact.
+    bool apply_mask_filter_transaction(ImmediateRasterFilter, iiSharedCanvas::FrameIndex,
+                                       const CloudRenderRequest*,std::optional<std::size_t>,
+                                       std::optional<EqualizeTarget>,std::optional<AutoAdjustment> = std::nullopt);
+    // Filter the selected group's detached grayscale coverage as one history
+    // edit. The group retains its transform, inversion, density and outside
+    // coverage; child layers and the current selection are never replaced.
+    bool apply_group_mask_filter_transaction(ImmediateRasterFilter, iiSharedCanvas::FrameIndex,
+                                             const CloudRenderRequest*,std::optional<std::size_t>,
+                                             std::optional<EqualizeTarget>,std::optional<AutoAdjustment> = std::nullopt);
     // Prepare and publish a detached, all-frame-verified bitmap merge. The
     // caller supplies stack-ordered IDs; no borrowed data outlives the call.
     bool merge_bitmap_layers(std::span<const std::string> ids, bool visible_stack);
@@ -629,10 +800,19 @@ class Artwork final
         RasterBlendMode blend = RasterBlendMode::SourceOver;
         std::size_t asset_index = 0, layer_index = 0;
         std::optional<std::string> artboard;
+#if defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+        // Immutable working-space channels are retained with the insertion so
+        // redo restores the exact samples, including hidden high-depth color.
+        std::shared_ptr<const iiSharedCanvas::NativeRasterColor> native_color;
+#endif
         std::size_t bytes() const noexcept {
             std::size_t payload=0;
             if(const auto* raster=std::get_if<::RasterLayer>(&pixels)) payload=raster->pixels.capacity()*sizeof(std::uint32_t);
             else {const auto& chunks=std::get<iiSharedCanvas::ChunkedRasterAsset>(pixels);payload=chunks.id.capacity()+chunks.chunks.capacity()*sizeof(iiSharedCanvas::RasterChunk);for(const auto& chunk:chunks.chunks)payload+=chunk.pixels.pixels.capacity()*sizeof(std::uint32_t);}
+#if defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+            if (native_color) payload+=sizeof(*native_color)+native_color->samples.capacity()+
+                native_color->preview.capacity()*sizeof(std::uint32_t);
+#endif
             return sizeof(*this)+asset_id.capacity()+layer_id.capacity()+name.capacity()+payload+(artboard ? artboard->capacity() : 0);
         }
     };
@@ -710,11 +890,11 @@ class Artwork final
     // The caller owns the draft and serializes access; failure retains both.
     bool apply_canvas_orientation(iiSharedCanvas::CanvasAffinePlan);
     bool edit(const std::function<bool(iiSharedCanvas::DocumentEditor&)>&,
-              DocumentChange change = {DocumentChangeKind::structure});
+              DocumentChange change = {DocumentChangeKind::structure}, bool scene_transaction = false);
     bool commit(std::string before_selection, std::optional<SelectionTransition> selection = std::nullopt,
-                DocumentChange change = {DocumentChangeKind::structure});
-    bool prepare_event(DocumentChange&, bool bitmap = false);
-    bool prepare_event(DocumentChange&, std::shared_ptr<const std::vector<std::uint8_t>>);
+                DocumentChange change = {DocumentChangeKind::structure}, bool scene_transaction = false);
+    bool prepare_event(DocumentChange&, bool bitmap = false, bool scene_transaction = false);
+    bool prepare_event(DocumentChange&, std::shared_ptr<const std::vector<std::uint8_t>>, bool scene_transaction = false);
     void restore_draft();
     void retain_history(std::size_t);
     void notify(const DocumentChange&);
@@ -747,8 +927,50 @@ class Artwork final
     bool restore_frame_source(const std::string&, const FrameSourceHistory&);
     bool change_selection(std::shared_ptr<const iiSharedCanvas::RasterMask>);
     bool change_selection_value(std::shared_ptr<const SelectionValue>);
+    // Logical row selection is authoritative: its layer projection must never
+    // be mistaken for permission to change a selected group's child. The
+    // owner serializes access and the returned value owns no document data.
+    [[nodiscard]] bool selected_nodes_include_group() const;
+    // These group-mask edits borrow the selected group identity only for the
+    // call and publish one owner-thread history transaction. Invalid inputs,
+    // locks and allocation or publication failures preserve the document.
+    bool create_group_mask(const std::string&, iiSharedCanvas::FrameIndex, LayerMaskInitialization);
+    bool set_group_mask_enabled(const std::string&, bool);
+    bool remove_group_mask(const std::string&);
+    // The owner supplies input samples and owns a bounded detached raster
+    // scratch. Only the final immutable group coverage enters document history.
+    bool begin_group_mask_stroke(::StrokePoint, iiSharedCanvas::BitmapBrush, iiSharedCanvas::FrameIndex,
+                                 StrokeTaper, StrokeInputSample*, bool periodic);
+    bool update_group_mask_preview();
+    bool end_group_mask_stroke(::StrokePoint, StrokeInputSample*);
+#if defined(IISHAREDCANVAS_GROUP_VECTOR_MASK_API)
+    // A group vector mask owns a document-space vector reference; changes are
+    // committed atomically and borrowed IDs never outlive these owner-thread calls.
+    bool create_group_vector_mask(const std::string&, VectorMaskInitialization, std::string);
+#if CONGREGATION_LAYER_SLICE_API
+    bool create_group_vector_mask_from_work_path(const std::string&, std::string);
+#endif
+    bool set_group_vector_mask_enabled(const std::string&, bool);
+    bool remove_group_vector_mask(const std::string&);
+    bool rasterize_group_vector_mask(const std::string&);
+#endif
     [[nodiscard]] std::uint8_t selection_coverage(double world_x, double world_y) const noexcept;
     [[nodiscard]] std::optional<iiSharedCanvas::CanvasRegion> selection_bounds() const noexcept;
+    // Mask operations borrow the active document and return detached values;
+    // the supplied background is the only color used when clearing a mask.
+    [[nodiscard]] std::optional<SelectionClipboardPixels> copy_selected_mask_pixels(iiSharedCanvas::FrameIndex);
+    [[nodiscard]] std::optional<SelectionPixelEdit> prepare_selected_mask_pixels(iiSharedCanvas::FrameIndex,bool,std::uint32_t);
+    // Transform the selected pixels and selection boundary as one history
+    // entry; the caller supplies the fixed operation and target frame.
+    bool transform_fixed_selected_pixels(FixedLayerTransform,iiSharedCanvas::FrameIndex,
+                                         std::optional<std::uint32_t> mask_background_argb);
+    bool transform_fixed_selected_mask(FixedLayerTransform,iiSharedCanvas::FrameIndex,std::uint32_t);
+    // Transform the selected whole mask after the active-target entry point has
+    // checked file and stroke state. Runs on the document's owner thread.
+    bool transform_fixed_mask(FixedLayerTransform,iiSharedCanvas::FrameIndex);
+    // Transform only the selected group's detached raster coverage; child
+    // content and every other mask remain untouched in the history entry.
+    bool transform_fixed_group_mask(FixedLayerTransform,iiSharedCanvas::FrameIndex);
     [[nodiscard]] std::uint8_t stroke_chunk_coverage(double local_x, double local_y) const noexcept;
     bool combine_selection(iiSharedCanvas::RasterMask, iiSharedCanvas::MaskOperation);
     bool combine_tiled_selection(iiSharedCanvas::TiledMask, iiSharedCanvas::MaskOperation);
@@ -764,7 +986,21 @@ class Artwork final
     bool bind();
     // Copy-on-write a bitmap for exactly one timeline frame; caller owns rollback.
     bool replace_frame_bitmap(iiSharedCanvas::DocumentEditor&, iiSharedCanvas::FrameIndex,
-                              ::RasterLayer, std::string& asset_id);
+                              ::RasterLayer, std::string& asset_id
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+                              ,std::shared_ptr<const iiSharedCanvas::NativeRasterColor> prepared_color={}
+#endif
+                              );
+#if CONGREGATION_LAYER_SLICE_API
+    // Detach one source-video frame to a new document-owned raster. The
+    // caller owns rollback and publishes the surrounding edit transaction.
+    bool replace_video_frame_bitmap(iiSharedCanvas::DocumentEditor&,iiSharedCanvas::FrameIndex,
+                                    ::RasterLayer,std::string& asset_id
+#if defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+                                    ,std::shared_ptr<const iiSharedCanvas::NativeRasterColor> prepared_color={}
+#endif
+                                    );
+#endif
     bool replace_frame_chunked(iiSharedCanvas::DocumentEditor&, iiSharedCanvas::FrameIndex,
                                iiSharedCanvas::ChunkedRasterAsset, std::string& asset_id);
     bool grow(::DocumentPoint, double);
@@ -805,6 +1041,7 @@ class Artwork final
     iiSharedCanvas::BitmapEditor raster_;
     iiSharedCanvas::ChunkedBitmapEditor chunks_;
     ::AffineTransform stroke_transform_{};
+    std::optional<::DevicePixelRect> stroke_period_;
     struct StrokeReferenceTile final { iiSharedCanvas::CanvasRegion region; ::RasterLayer pixels; };
     std::map<std::pair<int,int>, StrokeReferenceTile> stroke_reference_tiles_;
     iiSharedCanvas::FrameIndex stroke_reference_frame_ = 0;
@@ -818,9 +1055,23 @@ class Artwork final
     // all layers and the owner thread serializes selection and publication.
     std::vector<std::string> multi_selected_layers_;
     std::string multi_selection_anchor_;
+    // Logical group rows are session-owned and remain valid only while their
+    // recorded visual projection and active layer still match this document.
+    std::vector<std::string> selected_layer_nodes_, selected_node_projection_;
+    std::string selected_node_active_, selected_node_layer_anchor_;
     void reconcile_layer_selection();
     // A mask target belongs to one layer and is cleared when that layer changes.
     std::string mask_edit_layer_;
+    std::string group_mask_edit_group_;
+    struct GroupMaskStroke final {
+        iiSharedCanvas::Document scratch;
+        iiSharedCanvas::LayerGroupMask before;
+        iiSharedCanvas::CanvasRegion domain;
+        std::string group;
+    };
+    // The scratch document outlives the bitmap editor binding and never enters
+    // the saved file. All access is serialized by the Artwork owner thread.
+    std::unique_ptr<GroupMaskStroke> group_mask_stroke_;
     std::vector<std::uint8_t> stroke_tiles_;
     std::size_t stroke_tile_columns_ = 0;
     std::shared_ptr<const SelectionValue> selection_;
@@ -829,6 +1080,17 @@ class Artwork final
     std::shared_ptr<const SelectionValue> last_deselected_selection_;
     std::optional<iiSharedCanvas::CanvasRegion> last_deselected_domain_;
     std::optional<::RasterLayer> stroke_original_;
+#if defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+    // The durable source stays in the working file while a preview-only
+    // stroke is staged in the draft. Cleared on publication or cancellation.
+    std::string stroke_native_source_;
+#if defined(IISHAREDCANVAS_NATIVE_MASK_API)
+    // The source mask stays in the committed document while its detached
+    // grayscale preview is painted and synchronized back to native samples.
+    std::string stroke_native_mask_source_;
+    bool stroke_native_mask_alpha_ = false;
+#endif
+#endif
     std::optional<iiSharedCanvas::ChunkedRasterAsset> stroke_original_chunks_;
     std::optional<iiSharedCanvas::CanvasRegion> stroke_asset_region_;
     std::optional<ChunkFrameHistory> stroke_frame_history_;

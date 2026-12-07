@@ -1,0 +1,155 @@
+{
+  "format": "iisacc.agent-document",
+  "schema_version": 1,
+  "document_id": "urn:iisacc:document:47c19e15637e34b79d99cf30a045968d735ad91f835b2a289b6e72f27705434d",
+  "project": {
+    "id": "urn:iisacc:project:Product%2FCongregation",
+    "name": "Congregation",
+    "root": "Product/Congregation",
+    "kind": "application"
+  },
+  "source": {
+    "path": "docs/SEQUENCE_TIMELINE_RANGE.md",
+    "sha256": "45051511473c022ea318df01959d2c5a0be03fceda6b4945205256cfcf013d6d",
+    "bytes": 2808,
+    "line_count": 15,
+    "encoding": "utf-8",
+    "language": "ko"
+  },
+  "document": {
+    "title": "타임라인 재생 범위 계약",
+    "role": "guide",
+    "authority": "markdown_source"
+  },
+  "blocks": [
+    {
+      "id": "b000001",
+      "kind": "heading",
+      "start_line": 1,
+      "end_line": 1,
+      "raw": "# 타임라인 재생 범위 계약\n",
+      "level": 1,
+      "title": "타임라인 재생 범위 계약"
+    },
+    {
+      "id": "b000002",
+      "kind": "blank",
+      "start_line": 2,
+      "end_line": 2,
+      "raw": "\n"
+    },
+    {
+      "id": "b000003",
+      "kind": "paragraph",
+      "start_line": 3,
+      "end_line": 3,
+      "raw": "상태: 부호 있는 프레임 범위에서 24시간을 넘는 타임라인 이동을 구현했다. 그 범위 밖은 미구현이다. 캔버스 타임라인은 24시간으로 길이를 임의 제한하지 않는다. 현재 뷰가 부호 있는 정수 프레임으로 표현할 수 있는 범위에서 긴 문서의 재생, 맞춤 및 빈 구간 탐색을 지원한다.\n"
+    },
+    {
+      "id": "b000004",
+      "kind": "blank",
+      "start_line": 4,
+      "end_line": 4,
+      "raw": "\n"
+    },
+    {
+      "id": "b000005",
+      "kind": "paragraph",
+      "start_line": 5,
+      "end_line": 5,
+      "raw": "재생 위치는 0 이상의 정수 프레임이며 재생 속도는 유한한 양수이다. 주어진 길이는 최소 한 프레임과 현재 프레임 자료형의 최댓값에 해당하는 길이 사이로 제한한다. 유한한 음수 길이는 최소 한 프레임으로 제한하고 비유한 길이나 유효하지 않은 속도는 기존 상태를 유지한다. 탐색은 해당 범위에서 가장 가까운 프레임으로 이동하고 속도 변경은 가능한 한 같은 시각을 보존한다.\n"
+    },
+    {
+      "id": "b000006",
+      "kind": "blank",
+      "start_line": 6,
+      "end_line": 6,
+      "raw": "\n"
+    },
+    {
+      "id": "b000007",
+      "kind": "paragraph",
+      "start_line": 7,
+      "end_line": 7,
+      "raw": "프레임을 앞뒤로 진행할 때 양 끝을 순환하며, 경계와 큰 음수·양수 이동에서도 부호 있는 정수 오버플로가 없어야 한다. 시간 문자열은 실제 시각을 분·초·밀리초로 나타내고 이전의 임의 상한에서 멈추지 않는다. 프레임 비율이나 시각이 표현 가능한 수치 범위를 넘을 때는 해당 자료형의 안전한 한도까지만 사용한다.\n"
+    },
+    {
+      "id": "b000008",
+      "kind": "blank",
+      "start_line": 8,
+      "end_line": 8,
+      "raw": "\n"
+    },
+    {
+      "id": "b000009",
+      "kind": "paragraph",
+      "start_line": 9,
+      "end_line": 9,
+      "raw": "문서의 프레임 수가 부호 있는 프레임 최댓값보다 커도 뷰의 레이어 미리보기는 표현 가능한 현재 프레임을 사용한다. 그보다 뒤의 프레임을 표시·편집하는 것은 아직 지원하지 않으며 성공으로 가장하지 않는다. 이 변경은 독립 시퀀스 프로젝트의 화면·편집·렌더링을 구현하는 것은 아니다.\n"
+    },
+    {
+      "id": "b000010",
+      "kind": "blank",
+      "start_line": 10,
+      "end_line": 10,
+      "raw": "\n"
+    },
+    {
+      "id": "b000011",
+      "kind": "paragraph",
+      "start_line": 11,
+      "end_line": 11,
+      "raw": "상태와 실행 순서는 기존 창 소유자가 관리하며 시간 변경은 문서 내용, 미디어와 Undo 이력을 수정하지 않는다. 자동 검사는 24시간을 넘는 이동, 양 끝 순환, 큰 이동, 분수 프레임 속도, 숫자 경계 및 문서 프레임 표시 변환을 헤드리스로 확인한다.\n"
+    },
+    {
+      "id": "b000012",
+      "kind": "blank",
+      "start_line": 12,
+      "end_line": 12,
+      "raw": "\n"
+    },
+    {
+      "id": "b000013",
+      "kind": "paragraph",
+      "start_line": 13,
+      "end_line": 13,
+      "raw": "재생 헤드 맞춤은 뷰에서 실제로 이동할 수 있는 범위 안의 경계만 후보로 사용한다. 화면 범위 밖의 더 가까운 경계 때문에 유효한 경계를 놓치거나 다른 위치에 맞춘 것처럼 표시해서는 안 된다. 독립 에이전트의 좌표 계산에는 창 소유자의 범위를 암묵적으로 적용하지 않는다.\n"
+    },
+    {
+      "id": "b000014",
+      "kind": "blank",
+      "start_line": 14,
+      "end_line": 14,
+      "raw": "\n"
+    },
+    {
+      "id": "b000015",
+      "kind": "paragraph",
+      "start_line": 15,
+      "end_line": 15,
+      "raw": "검증: macOS iiSDKBuilder 누적 앱 빌드와 타임라인·메뉴·위젯·Python·MCP 관련 집중 자동 검사 16개 및 프레임 경계 UBSan 검사가 통과했다. 같은 누적 앱 소스는 Windows x64와 Linux x86-64 Wayland·X11 교차 컴파일을 통과했다. 전체 회귀는 진행 중이며 실제 앱과 대상 플랫폼은 실행하지 않았다.\n"
+    }
+  ],
+  "outline": [
+    {
+      "block_id": "b000001",
+      "parent_id": null,
+      "level": 1,
+      "title": "타임라인 재생 범위 계약",
+      "anchor": "타임라인-재생-범위-계약",
+      "start_line": 1
+    }
+  ],
+  "indexes": {
+    "directive_candidates": [],
+    "commands": [],
+    "links": [],
+    "tables": []
+  },
+  "provenance": {
+    "generator": "codex-document-projection",
+    "version": "1.0.0",
+    "profile": "lossless-blocks-v1",
+    "derived": true
+  }
+}

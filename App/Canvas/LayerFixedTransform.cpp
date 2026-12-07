@@ -32,6 +32,14 @@ plan_fixed_layer_transform(const Document& document, std::span<const std::string
             if (!seen.insert(id).second) return std::unexpected("The layer selection contains duplicates");
             const auto* layer = findLayer(document, id);
             if (!layer) return std::unexpected("A selected artwork layer no longer exists");
+            // A union of several independently painted paths can have a
+            // different visible center from the conservative control hull
+            // (for example because paths overlap or cancel). Refuse that
+            // ambiguous pivot before publishing any of the selected edits.
+            const auto* asset=resolveAssetAt(document,*layer,frame);
+            const auto* vector=asset ? std::get_if<VectorAsset>(asset) : nullptr;
+            if (vector && !vector->shape && vector->paths.size()>1)
+                return std::unexpected("Cannot determine an exact pivot for multiple vector paths");
             const auto measured = measure_layer_content(document, *layer, frame, remaining);
             if (!measured) return std::unexpected(measured.error());
             if (measured->any) {
@@ -55,17 +63,36 @@ plan_fixed_layer_transform(const Document& document, std::span<const std::string
         world.m11 = a; world.m21 = b; world.m12 = c; world.m22 = d;
         world.translationX = center_x - a * center_x - b * center_y;
         world.translationY = center_y - c * center_x - d * center_y;
+        plan.world=world;
         LayerContentBounds transformed;
         if (!include_world_rectangle(transformed, world, bounds.left, bounds.top, bounds.right, bounds.bottom))
             return std::unexpected("The transformed content exceeds the supported coordinate range");
+        const auto compose=[](const AffineTransform& a,const AffineTransform& b) {
+            return AffineTransform{a.m11*b.m11+a.m21*b.m12,a.m12*b.m11+a.m22*b.m12,
+                a.m11*b.m21+a.m21*b.m22,a.m12*b.m21+a.m22*b.m22,
+                a.m11*b.translationX+a.m21*b.translationY+a.translationX,
+                a.m12*b.translationX+a.m22*b.translationY+a.translationY};
+        };
         for (auto& change : plan.changes) {
-            const auto old = change.transform;
-            auto& t = change.transform;
-            t.m11 = a * old.m11 + b * old.m12; t.m21 = a * old.m21 + b * old.m22;
-            t.m12 = c * old.m11 + d * old.m12; t.m22 = c * old.m21 + d * old.m22;
-            t.translationX = center_x + a * (old.translationX - center_x) + b * (old.translationY - center_y);
-            t.translationY = center_y + c * (old.translationX - center_x) + d * (old.translationY - center_y);
-            if (!valid_layer_affine(t)) return std::unexpected("The resulting layer transform is invalid");
+            auto localWorld=world;
+            const auto* layer=findLayer(document,change.layer);
+            const auto& boardId=layerProperties(*layer).artboardId;
+            if (boardId) {
+                const auto* board=findArtboard(document,*boardId);
+                if (!board) return std::unexpected("The layer's artboard is unavailable");
+                AffineTransform boardTransform;
+                if (board->geometry) boardTransform=board->geometry->transform;
+                else {boardTransform.translationX=board->region.origin.x;boardTransform.translationY=board->region.origin.y;}
+                const auto det=boardTransform.m11*boardTransform.m22-boardTransform.m12*boardTransform.m21;
+                if (!std::isfinite(det) || det==0) return std::unexpected("The artboard transform is invalid");
+                AffineTransform inverse{boardTransform.m22/det,-boardTransform.m12/det,
+                    -boardTransform.m21/det,boardTransform.m11/det,0,0};
+                inverse.translationX=-(inverse.m11*boardTransform.translationX+inverse.m21*boardTransform.translationY);
+                inverse.translationY=-(inverse.m12*boardTransform.translationX+inverse.m22*boardTransform.translationY);
+                localWorld=compose(compose(inverse,world),boardTransform);
+            }
+            change.transform=compose(localWorld,change.transform);
+            if (!valid_layer_affine(change.transform)) return std::unexpected("The resulting layer transform is invalid");
         }
         return plan;
     } catch (const std::bad_alloc&) {

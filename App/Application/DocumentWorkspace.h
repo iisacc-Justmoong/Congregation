@@ -2,6 +2,7 @@
 
 #include <Canvas/Artwork.h>
 #include "DuplicateRenderBudget.h"
+#include <Canvas/ScannedPhotoPlan.h>
 #include <iiDocumentSession>
 #include <cstdint>
 #include <filesystem>
@@ -47,7 +48,7 @@ struct DocumentWorkspaceState {
 
 enum class WorkspaceOperation {
     snapshot, open, open_as, create, duplicate, adopt, activate, synchronize, restore_recent, save, close, close_all, close_others,
-    decide, complete, mark_saved
+    decide, complete, mark_saved, split_scanned_photos
 };
 
 // A host request contains all identity, effect and I/O choices explicitly.
@@ -66,6 +67,10 @@ struct WorkspaceRequest {
     std::string source_id, display_name;
     bool merge_visible = false;
     int width = 0, height = 0;
+    // Scan separation borrows the identified source at its expected session
+    // revision. id prefixes every new ID; frame and all limits are explicit.
+    iiSharedCanvas::FrameIndex frame = 0;
+    ScannedPhotoLimits scanned_photo_limits;
     ii::document::Decision decision = ii::document::Decision::cancel;
     ii::document::Outcome outcome = ii::document::Outcome::cancelled;
     std::uint64_t token = 0, expected_revision = 0;

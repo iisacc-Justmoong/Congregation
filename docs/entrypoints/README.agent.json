@@ -10,8 +10,8 @@
   },
   "source": {
     "path": "README.md",
-    "sha256": "46ff2562792d30ca14aac3808c096dc4bb15d548fbe513b6abbd3fa14d0f5fd5",
-    "bytes": 8453,
+    "sha256": "92f020c070d065a95a6f20877b13c6e8718769c4175f7be48b1e242230c0516a",
+    "bytes": 8810,
     "line_count": 77,
     "encoding": "utf-8",
     "language": "en"
@@ -210,7 +210,7 @@
       "kind": "paragraph",
       "start_line": 27,
       "end_line": 27,
-      "raw": "A C++23 compiler, CMake 3.31+, Python 3.9+, and an installed native iiSDK kit are required. Build the SDK packages before the app; the staged kit used by this workspace is `../../SDK/build/congregation-native/prefix`.\n"
+      "raw": "A C++23 compiler, CMake 3.31+, Python 3.9+, iiSDKBuilder, and a compatible native iiSDK kit are required. The standard entry point builds iiSDKCore, iiDocumentSession, iiSharedCanvas, iiPrint, iiColorManager, and iiPresetManager before the app; select a host or explicitly configured desktop kit:\n"
     },
     {
       "id": "b000022",
@@ -224,9 +224,9 @@
       "kind": "fenced_code",
       "start_line": 29,
       "end_line": 31,
-      "raw": "```sh\n./build.sh local\n```\n",
+      "raw": "```sh\niisdk-builder build --manifest iiSDKBuilder.json --platform host\n```\n",
       "language": "sh",
-      "code": "./build.sh local\n",
+      "code": "iisdk-builder build --manifest iiSDKBuilder.json --platform host\n",
       "closed": true
     },
     {
@@ -241,7 +241,7 @@
       "kind": "paragraph",
       "start_line": 33,
       "end_line": 33,
-      "raw": "`CONGREGATION_SDK_PREFIX` selects another installed kit. All product build output stays in `build/`. The canonical macOS application is `build/Congregation.app`. Its post-build packaging step closes the runtime dependency graph, includes third-party notices, removes absolute runtime search paths, checks the macOS 12.0 deployment declarations, and verifies an ad-hoc code signature. Notarization and Store publication are separate release steps.\n"
+      "raw": "`CONGREGATION_SDK_PREFIX` selects an installed aggregate kit; `CONGREGATION_DOCUMENT_SESSION_PREFIX` can select a separate iiDocumentSession installation. Configure these paths in the builder manifest when needed. All output stays in `build/`; the builder report identifies each isolated artifact. The compatibility scripts use `build/Congregation.app` for direct macOS builds. The packaging step closes the runtime dependency graph, includes third-party notices, checks the macOS 12.0 deployment declarations, and verifies an ad-hoc code signature. Notarization and Store publication are separate release steps.\n"
     },
     {
       "id": "b000026",
@@ -255,7 +255,7 @@
       "kind": "paragraph",
       "start_line": 35,
       "end_line": 35,
-      "raw": "On Windows, use `build-windows.ps1 -SdkPrefix <native-kit>`. The source requires an appropriate native kit for the target architecture. Existing Qt-era Store/MSI authoring material remains historical and is not a verified release path for this native migration.\n"
+      "raw": "The compatibility wrappers `build.sh` and `build-windows.ps1` remain available for existing configured kits. Windows and Linux builds require a kit and toolchain for the selected target architecture. Existing Qt-era Store/MSI authoring material remains historical and is not a verified release path for this native migration.\n"
     },
     {
       "id": "b000028",
@@ -613,7 +613,7 @@
       {
         "block_id": "b000021",
         "line": 27,
-        "text": "A C++23 compiler, CMake 3.31+, Python 3.9+, and an installed native iiSDK kit are required. Build the SDK packages before the app; the staged kit used by this workspace is `../../SDK/build/congregation-native/prefix`.",
+        "text": "A C++23 compiler, CMake 3.31+, Python 3.9+, iiSDKBuilder, and a compatible native iiSDK kit are required. The standard entry point builds iiSDKCore, iiDocumentSession, iiSharedCanvas, iiPrint, iiColorManager, and iiPresetManager before the app; select a host or explicitly configured desktop kit:",
         "basis": "lexical_match",
         "context": "paragraph"
       },
@@ -650,7 +650,7 @@
       {
         "block_id": "b000023",
         "language": "sh",
-        "code": "./build.sh local\n"
+        "code": "iisdk-builder build --manifest iiSDKBuilder.json --platform host\n"
       },
       {
         "block_id": "b000037",

@@ -39,6 +39,11 @@ struct PatternPresetStoreSnapshot final {
     std::optional<std::string> original;
 };
 
+// Validate and serialize a detached catalog without file access. Ownership and
+// synchronization remain with the caller; limits match the checked write.
+[[nodiscard]] std::expected<std::string, std::string>
+encode_pattern_preset_catalog(const std::vector<StoredPatternPreset>& entries);
+
 // Read or atomically publish one bounded, versioned catalog. Invalid data,
 // duplicate metadata, links, inaccessible files and stale contents fail before
 // replacing an existing catalog. A missing read creates no file. The caller

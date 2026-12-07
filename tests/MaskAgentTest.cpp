@@ -75,6 +75,43 @@ void arrangement(const std::filesystem::path& root) {
             "arrangement crossed a structurally locked group member");
 }
 
+// The script owner receives only detached data. A logical group selection
+// must survive the isolated session and one atomic publication to its owner.
+void scriptGroupSelection(const std::filesystem::path& root) {
+    using namespace iiSharedCanvas;
+    Document document;document.extent={16,8};
+    document.assets.emplace_back(RasterAsset{"pixels",makeRasterLayer(2,2,0xffffffffU)});
+    document.layers.emplace_back(StaticBitmapLayer{{"a","A"},StaticSource{"pixels"}});
+    document.layers.emplace_back(StaticBitmapLayer{{"b","B"},StaticSource{"pixels"}});
+    layerProperties(document.layers[1]).transform.translationX=6;
+    require(document.relations.groups.insert({"g","Group","",LayerGroupMode::PassThrough,true}) &&
+            document.relations.groups.assign("a","g"),"cannot prepare script group fixture");
+    Artwork owner(root);
+    require(owner.replace(std::move(document)) && owner.select_layer_nodes({"g","b"},"g"),
+            "cannot select script group rows");
+    const auto before=owner.snapshot();const auto revision=owner.revision(),generation=owner.history_generation();
+    AgentScriptSelection selection{owner.selected_layers(),owner.selected(),owner.layer_mask_selected(),
+        owner.selection_mask_handle(),owner.tiled_selection_handle(),owner.selected_layer_nodes(),owner.active_layer_node()};
+    MaskAgentSession isolated(root);
+    const auto initialized=isolated.begin_script(before,selection);
+    require(bool(initialized),"cannot initialize isolated group script");
+    const auto moved=call(isolated,"translate_layers",{{"dx",Value(2.)},{"dy",Value(1.)}});
+    require(member(moved,"ok").get<bool>()->get(),"isolated script cannot move selected group rows");
+    auto result=isolated.finish_script(owner.history_budget());
+    require(bool(result) && result->selection.nodes==selection.nodes && result->selection.active_node=="g",
+            "script result lost its logical group selection");
+    auto& value=*result;
+    require(owner.publish_script_result(std::move(value.document),std::move(value.selection.layers),
+        std::move(value.selection.active),value.selection.layer_mask,std::move(value.selection.dense),
+        std::move(value.selection.tiled),revision,generation,std::move(value.selection.nodes),
+        std::move(value.selection.active_node)),"cannot publish isolated group script");
+    require(owner.selected_layer_nodes()==std::vector<std::string>({"g","b"}) && owner.active_layer_node()=="g" &&
+        layerProperties(*findLayer(owner.document(),"a")).transform.translationX==2 &&
+        layerProperties(*findLayer(owner.document(),"b")).transform.translationX==8,
+        "script publication changed the selected rows or lost group movement");
+    require(owner.undo() && owner.snapshot()==before,"script group movement did not undo as one edit");
+}
+
 // Create a native document with a valid lower layer for clipping.
 std::string fixture(const std::filesystem::path& root, const std::filesystem::path& output) {
     Artwork original(root);
@@ -100,6 +137,7 @@ int main(int argc, char** argv) try {
     iiFileProvider::native::TemporaryDirectory directory(argv[1]);
     require(directory.isValid(), "cannot isolate agent fixture");
     arrangement(directory.path());
+    scriptGroupSelection(directory.path());
     const auto source = directory.path() / "original.iisc";
     const auto destination = directory.path() / "edited.iisc";
     const auto id = fixture(directory.path(), source);

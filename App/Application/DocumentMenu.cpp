@@ -110,6 +110,6 @@ std::optional<std::size_t> document_menu_reserved_capacity(const std::vector<ii:
             item.id == "document-window-next" || item.id.starts_with("document-window-entry-")) ++used;
     }
     if (used > document_menu_dynamic_capacity) return std::nullopt;
-    return document_menu_dynamic_capacity - used;
+    return document_menu_dynamic_capacity-used;
 }
 } // namespace congregation::native

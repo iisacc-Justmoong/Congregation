@@ -15,12 +15,14 @@ struct Replacement final {
     std::string layer_id, original_asset, replacement_asset;
     LayerProperties properties;
     ::RasterLayer pixels;
+    std::optional<ChunkedRasterAsset> chunks;
 };
 }
 
 bool Artwork::rasterize_selected_videos(iiSharedCanvas::FrameIndex frame) {
     if (!file_.isOpen()) return fail("The working file is unavailable");
     if (stroke_active()) return fail("Finish the current stroke before rasterizing videos");
+    if (selected_nodes_include_group()) return fail("Select individual video layers before rasterizing");
     if (layer_mask_selected()) return fail("Select layer content before rasterizing videos");
     try {
         const auto selected = selected_layers();
@@ -40,7 +42,8 @@ bool Artwork::rasterize_selected_videos(iiSharedCanvas::FrameIndex frame) {
         for (auto& item : *prepared) {
             const auto* layer = findLayer(draft_, item.layer_id);
             const auto* video = layer ? std::get_if<VideoLayer>(layer) : nullptr;
-            if (!video) return fail("The selected video changed before rasterization");
+            const auto* dynamic = layer ? std::get_if<DynamicBitmapLayer>(layer) : nullptr;
+            if (!video && !dynamic) return fail("The selected video changed before rasterization");
             std::string asset;
             while (next_identity < 65536) {
                 auto candidate = std::string("rasterized-video-") + session + "-" +
@@ -50,13 +53,24 @@ bool Artwork::rasterize_selected_videos(iiSharedCanvas::FrameIndex frame) {
             }
             if (asset.empty()) return fail("Cannot allocate a unique raster asset identity");
             originals.insert(item.source_asset);
+#if CONGREGATION_LAYER_SLICE_API
+            if (video) for (const auto& frame:video->playback.editedFrames) originals.insert(frame.assetId);
+            if (dynamic) for (const auto& frame:dynamic->originalFrames) originals.insert(frame.assetId);
+            if (dynamic && dynamic->sourceFootage) for (const auto& id:dynamic->sourceFootage->frames) originals.insert(id);
+#endif
+            if (dynamic) for (const auto& owner:draft_.frames) for (const auto& key:owner.keyframes)
+                if (key.layerId==item.layer_id) originals.insert(key.assetId);
             replacements.push_back({item.layer_id, item.source_asset, std::move(asset),
-                                    video->properties, std::move(item.pixels)});
+                                    layerProperties(*layer), std::move(item.pixels),std::move(item.chunks)});
         }
         return edit([&](DocumentEditor& editor) {
             for (auto& replacement : replacements) {
-                if (!editor.insertRasterAsset(replacement.replacement_asset, std::move(replacement.pixels)).ok() ||
-                    !editor.replaceLayer(replacement.layer_id,
+                bool inserted=false;
+                if (replacement.chunks) {
+                    replacement.chunks->id=replacement.replacement_asset;
+                    inserted=editor.insertChunkedRasterAsset(std::move(*replacement.chunks)).ok();
+                } else inserted=editor.insertRasterAsset(replacement.replacement_asset,std::move(replacement.pixels)).ok();
+                if (!inserted || !editor.replaceLayer(replacement.layer_id,
                         StaticBitmapLayer{std::move(replacement.properties), StaticSource{replacement.replacement_asset}}).ok())
                     return false;
             }

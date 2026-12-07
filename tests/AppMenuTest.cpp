@@ -189,6 +189,12 @@ void check_menu(const ii::gui::AppMenuItem& menu, std::span<const ExpectedRow> e
 
 constexpr std::string_view unavailable = "No commands available";
 
+// A selected group counts as one layout target even when its model owns
+// several descendant rows; a reference selection enables alignment only.
+static_assert(!congregation::native::layer_layout_menu_state(3, false, false, true).align);
+static_assert(congregation::native::layer_layout_menu_state(3, true, false, true).align);
+static_assert(!congregation::native::layer_layout_menu_state(3, true, false, true).distribute);
+
 constexpr ExpectedRow file_rows[]{
     {.title="New document…", .key="n", .action=Action::new_document},
     {.title="Add canvas…", .action=Action::add_canvas},

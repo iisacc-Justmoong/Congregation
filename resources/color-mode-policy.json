@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "gray_gamma": 2.2,
+  "gray_profile_id": "Gray Gamma 2.2",
+  "lab_profile_id": "Lab D50",
+  "linear_rgb_profile_id": "Linear sRGB",
+  "linear_gray_profile_id": "Linear Gray D50",
+  "maximum_assets": 4096,
+  "maximum_pixels": 33554432,
+  "maximum_bytes": 536870912,
+  "maximum_reference_checks": 100000000
+}

@@ -50,6 +50,20 @@ int main() try {
     video_doc.layers.emplace_back(VideoLayer{{"video-layer", "Video"}, StaticSource{"video"}});
     check(pixel(render_layer_preview(video_doc, video_doc.layers[0], 1), 9, 9) == std::array<unsigned, 4>{0, 0, 255, 255}, "video preview did not follow the source frame");
     check(layer_preview_key(video_doc, video_doc.layers[0], 0) != layer_preview_key(video_doc, video_doc.layers[0], 1), "video frame identity did not change");
+#if defined(CONGREGATION_VIDEO_SOURCE_FRAME_API) && CONGREGATION_VIDEO_SOURCE_FRAME_API
+    // A blank source-frame mapping must render as empty while later source
+    // samples retain their original image and distinct cache identity.
+    video_doc.timeline.frameCount=3;
+    auto& mapped_video=std::get<VideoLayer>(video_doc.layers[0]);
+    mapped_video.properties.frameRange=LayerFrameRange{0,2};
+    mapped_video.playback.frameMap={0,std::nullopt,1};
+    check(!layer_preview_key(video_doc,video_doc.layers[0],1) && !render_layer_preview(video_doc,video_doc.layers[0],1),
+          "A transparent source frame must not reuse an earlier preview");
+    check(pixel(render_layer_preview(video_doc,video_doc.layers[0],0),9,9)==std::array<unsigned,4>{255,0,0,255} &&
+          pixel(render_layer_preview(video_doc,video_doc.layers[0],2),9,9)==std::array<unsigned,4>{0,0,255,255} &&
+          layer_preview_key(video_doc,video_doc.layers[0],0)!=layer_preview_key(video_doc,video_doc.layers[0],2),
+          "Mapped video previews lost their source-frame identity");
+#endif
 
     Document chunk_doc; chunk_doc.extent = {4, 2}; chunk_doc.infiniteCanvas.chunkSize = 2;
     ChunkedRasterAsset chunks{"chunks", {{0, 0, makeRasterLayer(2, 2, 0xffff0000U)}, {1, 0, makeRasterLayer(2, 2, 0xff00ff00U)}}};

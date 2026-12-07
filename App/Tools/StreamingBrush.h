@@ -1,12 +1,14 @@
 #pragma once
 
 #include <Stroke/Rasterizer.h>
+#include "Canvas/PeriodicCanvas.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <deque>
 #include <expected>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -30,7 +32,7 @@ public:
 
     [[nodiscard]] std::expected<Pixels, std::string> append(
         const StrokePoint& sample, bool finish, const RasterSourceSampler& source, DevicePixelRect clip,
-        bool count_work = false)
+        bool count_work = false, std::optional<DevicePixelRect> period = std::nullopt)
     {
         try {
             auto observed = sample;
@@ -88,7 +90,16 @@ public:
                 if (count_work) ++output.projected_dabs;
                 auto projected = projectBrushDabs(BrushDabSpan{&dab, 1}, state_.rasterizer,
                                                   RasterProjection{}, source, state_.material);
-                std::erase_if(projected, [&](const RasterSample& value) {
+                if (period) {
+                    if (period->width<=0 || period->height<=0) throw std::invalid_argument("Invalid periodic stroke extent");
+                    // Fold each projected deposit, preserving its order and
+                    // opacity, so a tip crossing an edge edits the opposite edge
+                    // in the same atomic stroke and history entry.
+                    for (auto& value:projected) {
+                        value.position.x=periodic_pixel(value.position.x,period->origin.x,period->width);
+                        value.position.y=periodic_pixel(value.position.y,period->origin.y,period->height);
+                    }
+                } else std::erase_if(projected, [&](const RasterSample& value) {
                     return value.position.x < clip.origin.x || value.position.y < clip.origin.y ||
                         std::int64_t(value.position.x) >= std::int64_t(clip.origin.x) + clip.width ||
                         std::int64_t(value.position.y) >= std::int64_t(clip.origin.y) + clip.height;

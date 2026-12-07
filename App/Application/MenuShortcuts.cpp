@@ -53,6 +53,21 @@ void collect(std::span<const ii::gui::AppMenuItem> rows, const ii::gui::WidgetIn
     }
 }
 
+std::vector<ii::gui::AppMenuItem> without_native_text_shortcuts(
+    std::span<const ii::gui::AppMenuItem> menu,bool sequence_scope) {
+    std::vector<ii::gui::AppMenuItem> result(menu.begin(),menu.end());
+    for (auto& row:result) {
+        const bool sequence=sequence_scope || row.id=="sequence";
+        if (row.shortcut && !row.shortcut->meta && !row.shortcut->control && !row.shortcut->alt &&
+            (!row.shortcut->shift || sequence) && row.shortcut->key.size()==1 &&
+            ((static_cast<unsigned char>(row.shortcut->key.front())>=0x20 &&
+              static_cast<unsigned char>(row.shortcut->key.front())<=0x7e) ||
+             (sequence && row.shortcut->key=="\r")))
+            row.shortcut.reset();
+        row.children=without_native_text_shortcuts(row.children,sequence);
+    }
+    return result;
+}
 } // namespace
 
 MenuShortcutResult resolve_menu_shortcut(std::span<const ii::gui::AppMenuItem> menu,
@@ -73,16 +88,7 @@ MenuShortcutResult resolve_menu_shortcut(std::span<const ii::gui::AppMenuItem> m
 
 std::vector<ii::gui::AppMenuItem>
 menu_without_unmodified_native_shortcuts(std::span<const ii::gui::AppMenuItem> menu) {
-    std::vector<ii::gui::AppMenuItem> result(menu.begin(), menu.end());
-    for (auto& row : result) {
-        if (row.shortcut && !row.shortcut->meta && !row.shortcut->control &&
-            !row.shortcut->alt && !row.shortcut->shift && row.shortcut->key.size() == 1 &&
-            static_cast<unsigned char>(row.shortcut->key.front()) >= 0x20 &&
-            static_cast<unsigned char>(row.shortcut->key.front()) <= 0x7e)
-            row.shortcut.reset();
-        row.children = menu_without_unmodified_native_shortcuts(row.children);
-    }
-    return result;
+    return without_native_text_shortcuts(menu,false);
 }
 
 } // namespace congregation::native

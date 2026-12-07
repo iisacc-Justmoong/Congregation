@@ -40,6 +40,11 @@ struct CustomShapePresetStoreSnapshot final {
     std::optional<std::string> original;
 };
 
+// Validate and serialize detached shape presets without accessing storage.
+// The caller owns synchronization and both the input and resulting bytes.
+[[nodiscard]] std::expected<std::string, std::string>
+encode_custom_shape_preset_catalog(const std::vector<StoredCustomShapePreset>& entries);
+
 // Read or atomically publish a bounded versioned catalog. Bad geometry,
 // collisions, links, corruption, a stale snapshot and IO errors preserve the
 // prior file. Calls require external serialization for each catalog path.

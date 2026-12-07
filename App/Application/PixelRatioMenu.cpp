@@ -25,7 +25,7 @@ bool update_pixel_ratio_menu(std::vector<ii::gui::AppMenuItem>& menus,
     std::size_t base_count = 0;
     const auto count_other = [&](const auto& self, const auto& items) -> bool {
         for (const auto& item : items) {
-            if (base_count == capacity) return false;
+            if (base_count == std::numeric_limits<std::size_t>::max()) return false;
             ++base_count;
             if (&item != &*ratio && !self(self, item.children)) return false;
         }
@@ -52,20 +52,31 @@ bool update_pixel_ratio_menu(std::vector<ii::gui::AppMenuItem>& menus,
         if (state.page_size > capacity || capacity - state.page_size < 6) return false;
         required = std::max(required, std::size_t{6} + state.page_size);
     }
-    if (required > capacity - base_count) {
-        if (!bounded_paging) return false;
-        auto missing = required - (capacity - base_count);
-        for (const auto* id : {"sequence", "3d", "filter", "layer", "image"}) {
-            auto menu = std::ranges::find(menus, id, &AppMenuItem::id);
-            if (menu == menus.end()) continue;
-            auto& items = menu->children;
-            for (auto index = items.size(); index > 0 && missing; --index) {
-                if (items[index - 1].separator) {
-                    compact.push_back({&items, index - 1});
-                    --missing;
+    const auto available = base_count < capacity ? capacity - base_count : 0;
+    if (base_count > capacity || required > available) {
+        const auto overflow = base_count > capacity ? base_count - capacity : 0;
+        if (required > std::numeric_limits<std::size_t>::max() - overflow) return false;
+        auto missing = overflow + (required > available ? required - available : 0);
+        // Walk in reverse and visit nested menus before their parent. Erasing
+        // the resulting list in this order keeps every borrowed vector valid.
+        // The document separator belongs to a dynamic page and is not décor.
+        const auto plan_compaction = [&](const auto& self, std::vector<AppMenuItem>& items) -> void {
+            for (auto index=items.size();index>0;--index) {
+                auto& item=items[index-1];
+                if (item.separator && item.id!="document-window-separator") {
+                    compact.push_back({&items,index-1});
+                    if (missing) --missing;
+                } else {
+                    self(self,item.children);
                 }
             }
-            if (!missing) break;
+        };
+        // Compact each eligible branch once so a later oversized catalog
+        // cannot silently remove another separator on every update.
+        for (const auto* id : {"sequence", "3d", "filter", "layer", "image", "select", "edit", "file", "window"}) {
+            auto menu = std::ranges::find(menus, id, &AppMenuItem::id);
+            if (menu == menus.end()) continue;
+            plan_compaction(plan_compaction,menu->children);
         }
         if (missing) return false;
     }

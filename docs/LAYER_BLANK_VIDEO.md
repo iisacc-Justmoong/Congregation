@@ -1,11 +1,11 @@
 # Layer > Video Layers > New Blank Video Layer 계약
 
-상태: 데스크톱 메뉴와 독립 에이전트에 구현했으며 플랫폼별 검증을 진행 중이다. [Photoshop의 비디오 레이어](https://helpx.adobe.com/photoshop/desktop/add-video-and-animation/create-animation-frames/create-and-manage-video-layers.html)를 참고해 상세 대화상자 없이 현재 타임라인 프레임에서 새 빈 비디오 레이어를 만든다.
+상태: 데스크톱 메뉴와 독립 에이전트에 구현했으며 플랫폼별 빌드와 자동 검사 결과는 네이티브 검증 기록을 따른다. [Photoshop의 비디오 레이어](https://helpx.adobe.com/photoshop/desktop/add-video-and-animation/create-animation-frames/create-and-manage-video-layers.html)를 참고해 상세 대화상자 없이 현재 타임라인 프레임에서 새 빈 비디오 레이어를 만든다.
 
 새 레이어는 문서 크기와 해당 아트보드 소속을 따르는 투명한 동적 비트맵이며, 시작 프레임은 호출자가 명시한다. SDK의 콘텐츠 소유 프레임은 0으로 유지하며 실제 표시 범위는 명시된 프레임부터 시작한다. 지속 시간은 iiSharedCanvas의 기존 동적 레이어 기본 길이를 사용하고 필요할 때 타임라인을 연장한다. 이 길이는 제품의 기존 정책이며 Photoshop과 일치한다는 주장은 아니다. 프레임 범위 밖이거나 정수 표현을 넘는 요청은 문서·선택·Undo/Redo를 바꾸지 않는다. 정상 생성은 한 번의 Undo/Redo로 되돌릴 수 있고 저장 후 다시 열어도 프레임과 빈 콘텐츠를 보존한다.
 
 메뉴는 macOS, Windows, Linux X11 및 Wayland에 같은 명령을 게시하며 편집 중인 입력이나 사용 불가능한 문서에서는 실행하지 않는다. 소유자는 현재 프레임을 전달하고 실제 실행 전에 상태를 다시 검사한다. C++ API와 독립 Python/MCP는 명시적 프레임을 받으며 에이전트 요청은 문서 및 이력의 예상 리비전을 검사할 수 있다. 애플리케이션 창과 시스템 자원은 테스트에서 실행하지 않는다.
 
-Video Layers의 파일에서 새 비디오 레이어 만들기와 프레임 편집 명령은 별도 미구현 과제로 남긴다. 복잡한 설정 창이 필요한 기능은 별도 UI 보류 목록에 기록한다.
+파일에서 비디오 레이어를 만드는 경로와 원본·빈 비디오 프레임 편집은 각각의 기능 계약과 현재 지원 범위를 따른다. 복잡한 설정 창이 필요한 기능은 별도 UI 보류 목록에 기록한다.
 
 검증: macOS iiSDKBuilder 기능 빌드, 빈 비디오 레이어 누적 자동 검사 15/15, 프레임 편집 문서·메뉴·독립 에이전트 검사를 통과했다. 프레임 편집을 포함한 누적 집중 검사와 전체 빌드·회귀, Windows·Linux 교차 빌드는 진행 중이다. 실제 앱, 대상 플랫폼 실행 및 수동 GUI 검사는 하지 않았다.

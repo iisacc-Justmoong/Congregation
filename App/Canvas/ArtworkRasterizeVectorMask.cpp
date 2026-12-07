@@ -1,4 +1,5 @@
 #include "Artwork.h"
+#include "GroupVectorMaskRasterization.h"
 #include "VectorMaskRasterization.h"
 #include <iiFileProvider>
 #include <algorithm>
@@ -22,6 +23,15 @@ struct Replacement final {
 bool Artwork::rasterize_selected_vector_masks() {
     if (!file_.isOpen()) return fail("The working file is unavailable");
     if (stroke_active()) return fail("Finish the current stroke before rasterizing masks");
+    try {
+        if (selected_nodes_include_group()) {
+#if defined(IISHAREDCANVAS_GROUP_VECTOR_MASK_API)
+            const auto nodes=selected_layer_nodes();
+            if (nodes.size()==1) return rasterize_group_vector_mask(nodes.front());
+#endif
+            return fail("Select one group or individual layers before rasterizing masks");
+        }
+    } catch (const std::bad_alloc&) {return fail("Insufficient memory to inspect the selected mask");}
     const auto initial_revision = file_.revision();
     try {
         const auto selected = selected_layers();
@@ -83,4 +93,65 @@ bool Artwork::rasterize_selected_vector_masks() {
         restore_draft(); bind(); return fail(error.what());
     }
 }
+
+#if defined(IISHAREDCANVAS_GROUP_VECTOR_MASK_API)
+// The selected group has one editable raster-mask slot. A detached proposal
+// either retains the vector's controls or composites both existing masks;
+// the owner publishes the result and history as one atomic document edit.
+bool Artwork::rasterize_group_vector_mask(const std::string& id)
+{
+    using namespace iiSharedCanvas;
+    const auto* group=draft_.relations.groups.find(id);
+    if (!group || !group->vectorMask) return fail("The selected group has no vector mask");
+    const auto locks=draft_.relations.locks.effectiveGroup(draft_,id);
+    if (locks!=LayerLock::None) return fail("The selected group is locked");
+    const auto initial_revision=file_.revision();
+    try {
+        const auto mask=*group->vectorMask;
+        const auto* source=findVectorAsset(draft_,mask.assetId);
+        if (!source) return fail("The group vector mask asset is unavailable");
+        const auto publish=[&](LayerGroupMask raster) {
+            auto relations=draft_.relations;auto mask_target=id;
+            if (!relations.groups.setVectorMask(id,std::nullopt) || !relations.groups.setMask(id,std::move(raster)))
+                return fail("Cannot replace the group vector mask");
+            if (!edit([&](DocumentEditor& editor) {
+                if (!editor.setSelectionLayerRelations(std::move(relations)).ok()) return false;
+                return !assetReferences(draft_,mask.assetId).empty() || editor.removeAsset(mask.assetId).ok();
+            },{DocumentChangeKind::properties,id})) return false;
+            group_mask_edit_group_.swap(mask_target);mask_edit_layer_.clear();notify_selection();return true;
+        };
+        if (group->mask || mask.featherRadius!=0 || mask.outsideCoverage!=0) {
+            auto prepared=prepare_group_vector_mask_rasterization({mask,*source,
+                group->mask ? &*group->mask : nullptr,
+                std::min<std::size_t>(64ULL*1024*1024,history_budget_/2),
+                2'000'000'000ULL,history_budget_/2});
+            if (!prepared) return fail(prepared.error());
+            return publish(std::move(*prepared));
+        }
+        Document detached;detached.formatVersion=draft_.formatVersion;detached.extent=source->viewport;
+        detached.assets.emplace_back(*source);
+        LayerProperties properties{"group-mask-input","Group Mask"};properties.appearance.vectorMask=mask;
+        detached.layers.emplace_back(StaticVectorLayer{std::move(properties),StaticSource{source->id}});
+        const std::vector<std::string> ids{"group-mask-input"};
+        auto prepared=prepare_vector_mask_rasterization({detached,ids,
+            std::min<std::size_t>(64ULL*1024*1024,history_budget_/8),2'000'000'000ULL,history_budget_/2});
+        if (!prepared || prepared->size()!=1) return fail(prepared ? "Cannot rasterize the group vector mask" : prepared.error());
+        const auto& pixels=prepared->front().pixels;
+        RasterMask alpha{{pixels.width,pixels.height},std::vector<std::uint8_t>(pixels.pixels.size())};
+        for (std::size_t i=0;i<pixels.pixels.size();++i) alpha.alpha[i]=std::uint8_t(pixels.pixels[i]>>24);
+        TiledMaskLimits limits;limits.maximumDenseBytes=std::min(limits.maximumDenseBytes,history_budget_/2);
+        auto coverage=TiledMask::fromRaster({{},alpha.extent},{},alpha,0,limits);
+        if (!coverage) return fail(coverage.error);
+        LayerGroupMask raster; raster.coverage=std::make_shared<const TiledMask>(std::move(coverage.mask));
+        raster.enabled=mask.enabled;raster.inverted=mask.inverted;raster.density=mask.density;raster.transform=mask.transform;
+        return publish(std::move(raster));
+    } catch (const std::bad_alloc&) {
+        if (file_.revision()!=initial_revision) return true;
+        restore_draft();bind();return fail("Insufficient memory to rasterize the group vector mask");
+    } catch (const std::exception& error) {
+        if (file_.revision()!=initial_revision) return true;
+        restore_draft();bind();return fail(error.what());
+    }
+}
+#endif
 } // namespace congregation::native

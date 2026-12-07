@@ -36,8 +36,8 @@ struct PixelRatioMenuState {
 };
 inline constexpr std::size_t pixel_ratio_menu_page_size = 8;
 
-// Replace ratio rows after validating the whole projection. When a bounded
-// host needs room for future pages, decorative separators in unrelated static
+// Replace ratio rows after validating the whole projection. When a host needs
+// room for the current or future pages, decorative separators in unrelated static
 // menus may also be removed; commands and their order are preserved. The
 // callback receives a copied identity and must revalidate it against current
 // state when invoked; old menu snapshots can outlive their visible projection.

@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/LAYER_MASK_COMMANDS.md",
-    "sha256": "dd87f303c9aa690869fb2a78b692d599c75bdd7dafd4cf49c88f709dba4dd446",
-    "bytes": 5119,
-    "line_count": 42,
+    "sha256": "db9c93150b554183bd9b5903109cba91d07be8cfb3d6bfe693d75782665f4c4d",
+    "bytes": 7281,
+    "line_count": 52,
     "encoding": "utf-8",
     "language": "ko"
   },
@@ -143,7 +143,7 @@
       "kind": "paragraph",
       "start_line": 32,
       "end_line": 32,
-      "raw": "`Apply`의 동작 계약: 선택된 픽셀 레이어의 마스크 피복을 원본 알파에 반영하고 마스크 참조를 제거한다. 다른 레이어와 공유한 픽셀·마스크 자산은 보존하며 전체 변경은 하나의 실행 취소 단위로 처리한다. 마스크 좌표 변환·채널·농도·반전·페더·바깥 피복과 애니메이션, 잠금, 데이터 예산은 결과의 정확성을 확인한 뒤 지원한다. 지원하지 않는 경우 원본과 이력을 바꾸지 않고 거부한다. 현재 단일 정적 비트맵의 활성·페더 0 래스터 마스크를 지원하며 복잡한 효과, 아트보드 또는 동작 키프레임 등은 변경 없이 거부한다. [Adobe 마스크 적용](https://helpx.adobe.com/uk/photoshop/desktop/create-masks/layer-masks/apply-or-delete-layer-masks.html).\n"
+      "raw": "`Apply`는 선택 비트맵의 마스크 피복을 원본 알파에 반영하고 마스크 참조를 제거한다. 공유 자산과 선택을 보존하며 전체 변경은 하나의 실행 취소 단위다. 정적 비트맵과 애니메이션 비트맵 프레임, 비활성 마스크의 명시적 적용 및 페더를 자동 검사했다. 비디오·아트보드와 다른 프레임 조합은 소스 경로가 있으나 이 검사로 검증하지 않았다. 활성 필터 또는 예산 초과 등 안전하게 처리할 수 없는 경우 원본과 이력을 바꾸지 않고 거부한다. [Adobe 마스크 적용](https://helpx.adobe.com/uk/photoshop/desktop/create-masks/layer-masks/apply-or-delete-layer-masks.html).\n"
     },
     {
       "id": "b000018",
@@ -171,7 +171,7 @@
       "kind": "paragraph",
       "start_line": 36,
       "end_line": 36,
-      "raw": "Apply는 마스크의 밝기·알파 채널, 좌표 변환, 연결 여부, 바깥 피복, 반전과 농도를 원본 픽셀 중심에서 계산한다. 복사 대상 식별자는 작업 세션과 리비전으로 구분해 독립 세션과 Undo 후 재적용의 충돌을 피한다. C++ 편집 경계와 CLI·Python·MCP `apply_layer_mask`는 동일한 작업을 호출한다. 페더·비활성 마스크·애니메이션 비트맵·아트보드 및 활성 필터나 효과는 아직 지원하지 않는다.\n"
+      "raw": "Apply는 마스크의 밝기·알파 채널, 좌표 변환, 연결 여부, 바깥 피복, 반전·농도·페더를 원본 픽셀 중심에서 계산한다. 애니메이션 비트맵은 영향받는 프레임을 준비한 뒤 함께 게시하며 비활성 마스크도 명령으로 명시적으로 적용한다. 복사 대상 식별자는 작업 세션과 리비전으로 구분한다. C++ 편집 경계와 CLI·Python·MCP `apply_layer_mask`는 같은 작업을 호출한다. 활성 필터는 현재 거부하며 검증하지 않은 입력 조합의 동작은 완료된 것으로 간주하지 않는다.\n"
     },
     {
       "id": "b000022",
@@ -214,6 +214,237 @@
       "start_line": 42,
       "end_line": 42,
       "raw": "2026-12-04 동일한 투명도에서 레이어 마스크를 생성하는 소스의 Windows x64와 Linux x86_64 Wayland·X11 전체 앱은 iiSDKBuilder 교차 빌드를 통과했다. 대상 OS 실행 및 독립 배포 패키지 검증은 포함되지 않는다.\n"
+    },
+    {
+      "id": "b000028",
+      "kind": "blank",
+      "start_line": 43,
+      "end_line": 43,
+      "raw": "\n"
+    },
+    {
+      "kind": "heading",
+      "start_line": 44,
+      "end_line": 44,
+      "raw": "## 그룹 마스크와 편집 대상\n",
+      "level": 2,
+      "title": "그룹 마스크와 편집 대상",
+      "id": "b000029"
+    },
+    {
+      "id": "b000030",
+      "kind": "blank",
+      "start_line": 45,
+      "end_line": 45,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 46,
+      "end_line": 46,
+      "raw": "선택한 그룹에 Reveal All, Hide All, Reveal Selection, Hide Selection을 적용하고 Delete·Enable·Disable로 그 그룹의 독립 래스터 마스크를 관리한다. 타임라인의 그룹 마스크 아이콘을 선택하면 기존 브러시와 지우개가 문서 좌표 및 마스크 변환을 따라 마스크를 편집한다. 지우개는 표시 범위를 복원하며 현재 픽셀 선택의 부분 커버리지를 따른다. 자식 레이어의 픽셀과 마스크는 변경하지 않고, 획 취소와 Undo·Redo는 그룹 마스크에 적용된다. 선택한 그룹 마스크의 고정 회전·뒤집기도 독립적으로 수행한다.\n",
+      "id": "b000031"
+    },
+    {
+      "id": "b000032",
+      "kind": "blank",
+      "start_line": 47,
+      "end_line": 47,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 48,
+      "end_line": 48,
+      "raw": "그룹 마스크를 편집 대상으로 선택하면 즉시 필터, 반전·채도 제거와 자동 톤·대비·색상 보정도 독립적인 마스크 피복에 적용한다. 반전된 마스크는 표시되는 회색조를 기준으로 편집하고 원래의 반전·밀도·변환 및 영역 밖 동작은 보존한다. 문서 선택의 부분 피복은 마스크 변환을 거쳐 반영하며, 자식 레이어와 현재 선택은 변경하지 않는다. 변경은 하나의 Undo·Redo 항목이다. 제품 C++과 Python·MCP의 새 검사와 기존 마스크·필터 회귀 11개가 통과했으며 플랫폼별 빌드 상태는 [검증 기록](NATIVE_VERIFICATION.md)을 따른다.\n",
+      "id": "b000033"
+    },
+    {
+      "id": "b000034",
+      "kind": "blank",
+      "start_line": 49,
+      "end_line": 49,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 50,
+      "end_line": 50,
+      "raw": "활성 그룹 래스터 마스크가 있을 때 활성 벡터 마스크를 래스터화하면 두 마스크의 표시 피복을 하나의 편집 가능한 래스터 마스크로 합친다. 변환·페더와 캔버스 밖 피복, Undo·Redo를 포함하며, 하나의 마스크로 표현할 수 없는 조합과 예산 초과는 원본을 보존한다. 문서 픽셀 격자의 8비트 결과와 적용 조건은 [그룹 벡터 마스크 계약](LAYER_VECTOR_MASK_COMMANDS.md)에 기록한다.\n",
+      "id": "b000035"
+    },
+    {
+      "id": "b000036",
+      "kind": "blank",
+      "start_line": 51,
+      "end_line": 51,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 52,
+      "end_line": 52,
+      "raw": "편집용 임시 래스터와 변경된 타일은 작업·이력 예산을 따른다. 너무 큰 마스크 또는 획, 잠긴 그룹과 패턴 페인팅은 원본을 유지하고 거부한다. 선택 픽셀의 변형, 마스크 Apply·From Transparency는 그룹 마스크에 적용하지 않는다.\n",
+      "id": "b000037"
     }
-  ]
+  ],
+  "outline": [
+    {
+      "block_id": "b000001",
+      "parent_id": null,
+      "level": 1,
+      "title": "레이어 마스크 명령",
+      "anchor": "레이어-마스크-명령",
+      "start_line": 1
+    },
+    {
+      "block_id": "b000003",
+      "parent_id": "b000001",
+      "level": 2,
+      "title": "동작 계약",
+      "anchor": "동작-계약",
+      "start_line": 3
+    },
+    {
+      "block_id": "b000029",
+      "parent_id": "b000001",
+      "level": 2,
+      "title": "그룹 마스크와 편집 대상",
+      "anchor": "그룹-마스크와-편집-대상",
+      "start_line": 44
+    }
+  ],
+  "indexes": {
+    "directive_candidates": [
+      {
+        "block_id": "b000007",
+        "line": 13,
+        "text": "기존 마스크를 보존한다. 기존 타임라인 버튼은 선택이 있으면 그 선택을,",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000009",
+        "line": 16,
+        "text": "Delete는 마스크만 제거하고 다른 레이어가 공유하는 마스크 자산은 보존한다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000009",
+        "line": 20,
+        "text": "마스크를 변경하지 않는다. Apply는 지원되는 래스터 마스크를 적용하고",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000011",
+        "line": 25,
+        "text": "수정하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000015",
+        "line": 30,
+        "text": "래스터 및 벡터 마스크 메뉴 명령은 텍스트 편집 포커스와 Quick Mask가 활성화된 동안 문서 마스크를 변경하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000019",
+        "line": 34,
+        "text": "`From Transparency`의 동작 계약: 선택 레이어의 기존 알파를 편집 가능한 마스크 피복으로 옮기고 픽셀 색상은 유지하면서 알파를 불투명으로 만들어 보이는 합성을 보존한다. 공유 자산과 현재 선택을 보존하며 하나의 실행 취소 단위로 기록한다. 기존 마스크, 잠금, 애니메이션과 자원 예산은 명시적으로 처리해야 한다. 현재 단일 정적 비트맵을 지원하며 기존 마스크나 잠금, 활성 필터·효과, 애니메이션 비트맵은 원본을 유지하고 거부한다. [Adobe Photoshop CS6 마스크 참조](https://help.adobe.com/archive/en/photoshop/cs6/photoshop_reference.pdf#page=184).",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000021",
+        "line": 36,
+        "text": "Apply는 마스크의 밝기·알파 채널, 좌표 변환, 연결 여부, 바깥 피복, 반전·농도·페더를 원본 픽셀 중심에서 계산한다. 애니메이션 비트맵은 영향받는 프레임을 준비한 뒤 함께 게시하며 비활성 마스크도 명령으로 명시적으로 적용한다. 복사 대상 식별자는 작업 세션과 리비전으로 구분한다. C++ 편집 경계와 CLI·Python·MCP `apply_layer_mask`는 같은 작업을 호출한다. 활성 필터는 현재 거부하며 검증하지 않은 입력 조합의 동작은 완료된 것으로 간주하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000023",
+        "line": 38,
+        "text": "From Transparency는 원본의 각 알파를 불투명 회색조 마스크에 기록하고 픽셀 RGB를 보존한 채 알파를 불투명으로 만든다. 복사된 픽셀과 새 마스크는 하나의 이력으로 저장되며 다른 레이어가 공유하는 자산과 현재 픽셀 선택을 보존한다. C++ 및 독립 CLI·Python·MCP의 `create_mask_from_transparency`가 같은 작업을 사용한다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000033",
+        "line": 48,
+        "text": "그룹 마스크를 편집 대상으로 선택하면 즉시 필터, 반전·채도 제거와 자동 톤·대비·색상 보정도 독립적인 마스크 피복에 적용한다. 반전된 마스크는 표시되는 회색조를 기준으로 편집하고 원래의 반전·밀도·변환 및 영역 밖 동작은 보존한다. 문서 선택의 부분 피복은 마스크 변환을 거쳐 반영하며, 자식 레이어와 현재 선택은 변경하지 않는다. 변경은 하나의 Undo·Redo 항목이다. 제품 C++과 Python·MCP의 새 검사와 기존 마스크·필터 회귀 11개가 통과했으며 플랫폼별 빌드 상태는 [검증 기록](NATIVE_VERIFICATION.md)을 따른다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000035",
+        "line": 50,
+        "text": "활성 그룹 래스터 마스크가 있을 때 활성 벡터 마스크를 래스터화하면 두 마스크의 표시 피복을 하나의 편집 가능한 래스터 마스크로 합친다. 변환·페더와 캔버스 밖 피복, Undo·Redo를 포함하며, 하나의 마스크로 표현할 수 없는 조합과 예산 초과는 원본을 보존한다. 문서 픽셀 격자의 8비트 결과와 적용 조건은 [그룹 벡터 마스크 계약](LAYER_VECTOR_MASK_COMMANDS.md)에 기록한다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000037",
+        "line": 52,
+        "text": "편집용 임시 래스터와 변경된 타일은 작업·이력 예산을 따른다. 너무 큰 마스크 또는 획, 잠긴 그룹과 패턴 페인팅은 원본을 유지하고 거부한다. 선택 픽셀의 변형, 마스크 Apply·From Transparency는 그룹 마스크에 적용하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      }
+    ],
+    "commands": [],
+    "links": [
+      {
+        "block_id": "b000013",
+        "label": "Adobe Photoshop 레이어 마스크 추가",
+        "target": "https://helpx.adobe.com/photoshop/desktop/create-masks/layer-masks/add-layer-masks.html",
+        "kind": "external",
+        "line": 27
+      },
+      {
+        "block_id": "b000013",
+        "label": "마스크 활성화",
+        "target": "https://helpx.adobe.com/in/photoshop/desktop/create-masks/layer-masks/disable-or-enable-layer-masks.html",
+        "kind": "external",
+        "line": 28
+      },
+      {
+        "block_id": "b000017",
+        "label": "Adobe 마스크 적용",
+        "target": "https://helpx.adobe.com/uk/photoshop/desktop/create-masks/layer-masks/apply-or-delete-layer-masks.html",
+        "kind": "external",
+        "line": 32
+      },
+      {
+        "block_id": "b000019",
+        "label": "Adobe Photoshop CS6 마스크 참조",
+        "target": "https://help.adobe.com/archive/en/photoshop/cs6/photoshop_reference.pdf#page=184",
+        "kind": "external",
+        "line": 34
+      },
+      {
+        "block_id": "b000033",
+        "label": "검증 기록",
+        "target": "NATIVE_VERIFICATION.md",
+        "kind": "relative",
+        "line": 48
+      },
+      {
+        "block_id": "b000035",
+        "label": "그룹 벡터 마스크 계약",
+        "target": "LAYER_VECTOR_MASK_COMMANDS.md",
+        "kind": "relative",
+        "line": 50
+      }
+    ],
+    "tables": []
+  },
+  "provenance": {
+    "generator": "codex-document-projection",
+    "version": "1.0.0",
+    "profile": "lossless-blocks-v1",
+    "derived": true
+  }
 }

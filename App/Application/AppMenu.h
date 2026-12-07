@@ -5,6 +5,7 @@
 #include "LayerAlignmentMenu.h"
 #include "LayerStyleCommands.h"
 #include "RulerCommands.h"
+#include "ColorModeMenu.h"
 #include <iiGUI>
 #include <algorithm>
 #include <functional>
@@ -45,6 +46,58 @@ namespace congregation::native {
         if (set_menu_command_state(item.children, id, title, enabled)) return true;
     }
     return false;
+}
+
+// Only the window owner grants callbacks to this detached menu. Sequence and
+// track availability are independent, and repeated projection keeps one row
+// per command without retaining document or selection state.
+inline void configure_timeline_gap_menu(std::span<ii::gui::AppMenuItem> menu,
+                                        const std::function<void(ui::Action)>& dispatch,
+                                        bool sequence_available, bool tracks_available) {
+    for (auto& parent : menu) {
+        if (parent.id != "sequence-go-to-gap" || parent.separator) {
+            if (!parent.children.empty())
+                configure_timeline_gap_menu(parent.children, dispatch, sequence_available, tracks_available);
+            continue;
+        }
+        const auto placeholder = std::ranges::find(parent.children, "sequence-go-to-gap-unavailable",
+                                                    &ii::gui::AppMenuItem::id);
+        if (placeholder != parent.children.end()) {
+            parent.children.erase(placeholder);
+            parent.children.push_back({.id="sequence-gap-next-sequence", .title="Next in Sequence", .enabled=false});
+            parent.children.push_back({.id="sequence-gap-previous-sequence", .title="Previous in Sequence", .enabled=false});
+            parent.children.push_back({.id="sequence-gap-next-track", .title="Next in Track", .enabled=false});
+            parent.children.push_back({.id="sequence-gap-previous-track", .title="Previous in Track", .enabled=false});
+        }
+        for (auto& item : parent.children) {
+            const auto action = item.id == "sequence-gap-next-sequence" ? std::optional{ui::Action::timeline_gap_next_sequence} :
+                                item.id == "sequence-gap-previous-sequence" ? std::optional{ui::Action::timeline_gap_previous_sequence} :
+                                item.id == "sequence-gap-next-track" ? std::optional{ui::Action::timeline_gap_next_track} :
+                                item.id == "sequence-gap-previous-track" ? std::optional{ui::Action::timeline_gap_previous_track} : std::nullopt;
+            if (!action) continue;
+            const bool sequence = *action == ui::Action::timeline_gap_next_sequence ||
+                                  *action == ui::Action::timeline_gap_previous_sequence;
+            item.enabled = bool(dispatch) && (sequence ? sequence_available : tracks_available);
+            item.triggered = item.enabled ? std::function<void()>{[dispatch, value=*action] { dispatch(value); }}
+                                          : std::function<void()>{};
+        }
+    }
+}
+
+// A menu snapshot starts detached and inactive. The window owner grants a
+// weak dispatch for this view preference; disabling it removes that callback.
+inline void configure_timeline_snap_menu(std::span<ii::gui::AppMenuItem> menu,
+                                         const std::function<void(ui::Action)>& dispatch, bool available)
+{
+    for (auto& item : menu) {
+        if (item.id == "sequence-snap" && !item.separator && item.children.empty()) {
+            item.enabled = available && bool(dispatch);
+            item.triggered = item.enabled ? std::function<void()>{[dispatch] { dispatch(ui::Action::toggle_timeline_snap); }}
+                                          : std::function<void()>{};
+        } else if (!item.children.empty()) {
+            configure_timeline_snap_menu(item.children, dispatch, available);
+        }
+    }
 }
 
 // The window owns availability and the callback; menu snapshots retain only
@@ -93,6 +146,245 @@ inline void configure_snap_all_menu(std::span<ii::gui::AppMenuItem> menu,
         } else if (!item.children.empty()) {
             configure_snap_all_menu(item.children, dispatch, available);
         }
+    }
+}
+
+// Bind only the slice commands whose current owner grants authority. The
+// detached snapshot owns no document and revoked callbacks are discarded;
+// the window revalidates selection and interaction state at invocation.
+inline void configure_layer_slice_menu(std::span<ii::gui::AppMenuItem> menu,
+    const std::function<void(ui::Action)>& dispatch,bool create_available,
+    bool clear_available,bool view_available,std::optional<bool> locked=std::nullopt)
+{
+    for (auto& item:menu) {
+        if (!item.children.empty()) {
+            configure_layer_slice_menu(item.children,dispatch,create_available,clear_available,view_available,locked);
+            continue;
+        }
+        if (item.separator) continue;
+        const auto action=item.id=="new-layer-based-slice" ? std::optional{ui::Action::new_layer_based_slice} :
+            item.id=="view-clear-slices" ? std::optional{ui::Action::clear_slices} :
+            item.id=="view-show-slices" ? std::optional{ui::Action::toggle_slices} :
+            item.id=="view-snap-slices" ? std::optional{ui::Action::snap_to_slices} :
+            item.id=="view-lock-slices" ? std::optional{ui::Action::toggle_slice_lock} : std::nullopt;
+        if (!action) continue;
+        const bool available=*action==ui::Action::new_layer_based_slice ? create_available :
+            *action==ui::Action::clear_slices ? clear_available :
+            *action==ui::Action::toggle_slice_lock ? view_available && locked.has_value() : view_available;
+        item.enabled=available && bool(dispatch);
+        if (*action==ui::Action::toggle_slice_lock) item.checked=locked.value_or(false);
+        item.triggered=item.enabled ? std::function<void()>{[dispatch,value=*action]{dispatch(value);}} : std::function<void()>{};
+    }
+}
+
+// Every guide action receives a detached availability snapshot. The window
+// rechecks its document, selection and gesture before applying an edit.
+struct GuideMenuState final {
+    bool available=false,idle=false,has_guides=false,has_selected=false,has_artboard=false,has_canvas=false,has_layer=false;
+    bool visible=true,locked=false;
+    friend bool operator==(const GuideMenuState&,const GuideMenuState&)=default;
+};
+inline void configure_guide_menu(std::span<ii::gui::AppMenuItem> menu,
+                                 const std::function<void(ui::Action)>& dispatch,GuideMenuState state) {
+    using ui::Action;
+    for (auto& item:menu) {
+        if (!item.children.empty()) {configure_guide_menu(item.children,dispatch,state);continue;}
+        if (item.separator) continue;
+        const auto action=item.id=="view-show-guides" ? std::optional{Action::toggle_guides} :
+            item.id=="view-snap-guides" ? std::optional{Action::snap_to_guides} :
+            item.id=="guide-lock" ? std::optional{Action::toggle_guide_lock} :
+            item.id=="guide-clear-all" ? std::optional{Action::clear_guides} :
+            item.id=="guide-clear-selected" ? std::optional{Action::clear_selected_guides} :
+            item.id=="guide-clear-artboard" ? std::optional{Action::clear_artboard_guides} :
+            item.id=="guide-clear-canvas" ? std::optional{Action::clear_canvas_guides} :
+            item.id=="guide-from-shape" ? std::optional{Action::new_guides_from_shape} : std::nullopt;
+        if (!action) continue;
+        bool enabled=state.available && state.idle;
+        if (*action==Action::clear_guides) enabled=enabled && state.has_guides;
+        else if (*action==Action::clear_selected_guides) enabled=enabled && state.has_selected;
+        else if (*action==Action::clear_artboard_guides) enabled=enabled && state.has_artboard;
+        else if (*action==Action::clear_canvas_guides) enabled=enabled && state.has_canvas;
+        else if (*action==Action::new_guides_from_shape) enabled=enabled && state.has_layer;
+        item.enabled=enabled && bool(dispatch);
+        item.checked=*action==Action::toggle_guides ? state.visible : *action==Action::toggle_guide_lock ? state.locked : item.checked;
+        item.triggered=item.enabled ? std::function<void()>{[dispatch,value=*action]{dispatch(value);}} : std::function<void()>{};
+    }
+}
+
+// The menu holds only a detached dispatch capability. The workspace owner
+// revokes both the item and its callback whenever the command is unavailable.
+inline void configure_scanned_photo_menu(std::span<ii::gui::AppMenuItem> menu,
+                                         const std::function<void(ui::Action)>& dispatch,bool available)
+{
+    for (auto& item:menu) {
+        if (item.id=="automate") item.enabled=available && bool(dispatch);
+        if (item.id=="crop-straighten-photos" && !item.separator && item.children.empty()) {
+            item.enabled=available && bool(dispatch);
+            item.triggered=item.enabled ? std::function<void()>{[dispatch] {
+                dispatch(ui::Action::crop_and_straighten_photos);
+            }} : std::function<void()>{};
+        } else if (!item.children.empty()) configure_scanned_photo_menu(item.children,dispatch,available);
+    }
+}
+
+// The owner supplies availability and window-local state. A revoked snapshot
+// retains no callback or access to ICC files. Custom settings remain disabled
+// until their separate detailed interface is implemented.
+struct ProofPreviewMenuState final {
+    bool available=false,proof_colors=false,gamut_warning=false;
+    ProofMode mode=ProofMode::working_cmyk;
+};
+inline void configure_proof_preview_menu(std::span<ii::gui::AppMenuItem> menu,
+    const std::function<void(ui::Action)>& dispatch,ProofPreviewMenuState state)
+{
+    for (auto& item:menu) {
+        if (item.id=="view-proof-setup" && !item.separator) {
+            const auto placeholder=std::ranges::find(item.children,"view-proof-setup-unavailable",&ii::gui::AppMenuItem::id);
+            if (placeholder!=item.children.end()) {
+                item.children.erase(placeholder);
+                item.children.push_back({.id="view-proof-working-cmyk",.title="Working CMYK",.enabled=false});
+                item.children.push_back({.id="view-proof-color-blindness",.title="Color Blindness",.enabled=false,
+                    .children={{.id="view-proof-protanopia",.title="Protanopia-type",.enabled=false},
+                               {.id="view-proof-deuteranopia",.title="Deuteranopia-type",.enabled=false}}});
+                item.children.push_back({.id="view-proof-custom",.title="Custom…",.enabled=false});
+            }
+            item.enabled=state.available && bool(dispatch);
+        }
+        if (item.id=="view-proof-color-blindness") item.enabled=state.available && bool(dispatch);
+        if (!item.children.empty()) {
+            configure_proof_preview_menu(item.children,dispatch,state);
+            continue;
+        }
+        const auto action=item.id=="view-proof-working-cmyk" ? std::optional{ui::Action::proof_working_cmyk} :
+            item.id=="view-proof-protanopia" ? std::optional{ui::Action::proof_protanopia} :
+            item.id=="view-proof-deuteranopia" ? std::optional{ui::Action::proof_deuteranopia} :
+            item.id=="view-proof-colors" ? std::optional{ui::Action::toggle_proof_colors} :
+            item.id=="view-gamut-warning" ? std::optional{ui::Action::toggle_gamut_warning} : std::nullopt;
+        if (!action || item.separator) continue;
+        item.enabled=state.available && bool(dispatch);
+        item.checked=*action==ui::Action::proof_working_cmyk ? state.mode==ProofMode::working_cmyk :
+                     *action==ui::Action::proof_protanopia ? state.mode==ProofMode::protanopia :
+                     *action==ui::Action::proof_deuteranopia ? state.mode==ProofMode::deuteranopia :
+                     *action==ui::Action::toggle_proof_colors ? state.proof_colors : state.gamut_warning;
+        item.triggered=item.enabled ? std::function<void()>{[dispatch,value=*action]{dispatch(value);}} : std::function<void()>{};
+    }
+}
+
+// Window-local selection and sequence eligibility are supplied explicitly.
+// Disabled snapshots hold no callback; the owner revalidates every invocation.
+struct SequenceMenuState final {
+    bool available=false,active=false,idle=false,has_clips=false,has_tracks=false,has_work_area=false;
+    bool linked=false,follows=false,through=false;
+    bool rendering=false,has_cached_frames=false,cache_available=false,has_captions=false;
+    bool has_caption_tracks=false,has_targeted_caption_tracks=false;
+    CaptionTrackVisibility caption_visibility=CaptionTrackVisibility::all;
+    bool has_caption_merge_selection=false;
+    bool has_editable_caption_target=false;
+    bool has_caption_split_target=false;
+    friend bool operator==(const SequenceMenuState&,const SequenceMenuState&)=default;
+};
+inline void configure_sequence_commands(std::span<ii::gui::AppMenuItem> menu,
+    const std::function<void(ui::Action)>& dispatch,SequenceMenuState state)
+{
+    using ui::Action;
+    for (auto& item:menu) {
+        if (item.id=="sequence-captions" && item.children.size()==1 &&
+            item.children.front().id=="sequence-captions-unavailable") {
+            // Track creation and text editing require detailed configuration;
+            // insertion and splitting operate directly at the playhead.
+            item.children.clear();
+            item.children.push_back({.id="sequence-caption-add-track",.title="Add New Caption Track",.enabled=false});
+            item.children.push_back({.id="sequence-caption-add",.title="Add Caption at Playhead",.enabled=false});
+            item.children.push_back({.id="sequence-caption-edit",.title="Edit Caption Text…",.enabled=false});
+            item.children.push_back({.id="sequence-caption-merge",.title="Merge Captions",.enabled=false});
+            item.children.push_back({.id="sequence-caption-split",.title="Split Caption",.enabled=false});
+            item.children.push_back({.separator=true});
+            item.children.push_back({.id="sequence-caption-next",.title="Go to Next Caption",.enabled=false});
+            item.children.push_back({.id="sequence-caption-previous",.title="Go to Previous Caption",.enabled=false});
+            item.children.push_back({.separator=true});
+            item.children.push_back({.id="sequence-caption-show",.title="Show Caption Tracks",.enabled=false});
+            item.children.push_back({.id="sequence-caption-hide",.title="Hide Caption Tracks",.enabled=false});
+            item.children.push_back({.id="sequence-caption-show-active",.title="Show Active Caption Track",.enabled=false});
+        }
+        if (!item.children.empty()) {configure_sequence_commands(item.children,dispatch,state);continue;}
+        if (item.separator) continue;
+        const auto action=item.id=="sequence-timeline" ? std::optional{Action::toggle_sequence_timeline} :
+            item.id=="sequence-linked-selection" ? std::optional{Action::sequence_linked_selection} :
+            item.id=="sequence-selection-follows" ? std::optional{Action::sequence_selection_follows} :
+            item.id=="sequence-show-through-edits" ? std::optional{Action::sequence_show_through} :
+            item.id=="sequence-video-transition" ? std::optional{Action::sequence_video_transition} :
+            item.id=="sequence-audio-transition" ? std::optional{Action::sequence_audio_transition} :
+            item.id=="sequence-default-transitions" ? std::optional{Action::sequence_default_transitions} :
+            item.id=="sequence-add-edit" ? std::optional{Action::sequence_add_edit} :
+            item.id=="sequence-add-edit-all" ? std::optional{Action::sequence_add_edit_all} :
+            item.id=="sequence-extend-edit" ? std::optional{Action::sequence_extend_edit} :
+            item.id=="sequence-close-gap" ? std::optional{Action::sequence_close_gap} :
+            item.id=="sequence-lift" ? std::optional{Action::sequence_lift} :
+            item.id=="sequence-extract" ? std::optional{Action::sequence_extract} :
+            item.id=="sequence-work-start" ? std::optional{Action::sequence_set_work_start} :
+            item.id=="sequence-work-end" ? std::optional{Action::sequence_set_work_end} :
+            item.id=="sequence-render-effects" ? std::optional{Action::sequence_render_effects} :
+            item.id=="sequence-render-range" ? std::optional{Action::sequence_render_work_area} :
+            item.id=="sequence-render-selection" ? std::optional{Action::sequence_render_selection} :
+            item.id=="sequence-render-audio" ? std::optional{Action::sequence_render_audio} :
+            item.id=="sequence-delete-render-files" ? std::optional{Action::sequence_delete_render_files} :
+            item.id=="sequence-delete-render-range" ? std::optional{Action::sequence_delete_work_area_render_files} :
+            item.id=="sequence-cancel-render" ? std::optional{Action::sequence_cancel_render} :
+            item.id=="sequence-make-subsequence" ? std::optional{Action::sequence_make_subsequence} :
+            item.id=="sequence-caption-add" ? std::optional{Action::sequence_add_caption} :
+            item.id=="sequence-caption-split" ? std::optional{Action::sequence_split_caption} :
+            item.id=="sequence-caption-next" ? std::optional{Action::sequence_next_caption} :
+            item.id=="sequence-caption-previous" ? std::optional{Action::sequence_previous_caption} :
+            item.id=="sequence-caption-merge" ? std::optional{Action::sequence_merge_captions} :
+            item.id=="sequence-caption-show" ? std::optional{Action::sequence_show_caption_tracks} :
+            item.id=="sequence-caption-hide" ? std::optional{Action::sequence_hide_caption_tracks} :
+            item.id=="sequence-caption-show-active" ? std::optional{Action::sequence_show_targeted_caption_tracks} : std::nullopt;
+        if (!action) continue;
+        const bool view=*action==Action::toggle_sequence_timeline;
+        const bool preference=*action==Action::sequence_linked_selection || *action==Action::sequence_selection_follows ||
+                              *action==Action::sequence_show_through;
+        bool available=state.available && state.idle && (view || state.active);
+        if (!view && !preference) {
+            if (*action==Action::sequence_cancel_render) available=available && state.rendering;
+            else if (*action==Action::sequence_render_effects || *action==Action::sequence_render_work_area ||
+                     *action==Action::sequence_render_audio)
+                available=available && state.cache_available && state.has_work_area && !state.rendering;
+            else if (*action==Action::sequence_render_selection)
+                available=available && state.cache_available && state.has_clips && !state.rendering;
+            else if (*action==Action::sequence_delete_render_files)
+                available=available && state.has_cached_frames && !state.rendering;
+            else if (*action==Action::sequence_delete_work_area_render_files)
+                available=available && state.has_cached_frames && state.has_work_area && !state.rendering;
+            else if (*action==Action::sequence_extend_edit || *action==Action::sequence_default_transitions)
+                available=available && state.has_clips;
+            else if (*action==Action::sequence_video_transition || *action==Action::sequence_audio_transition)
+                available=available && (state.has_clips || state.has_tracks);
+            else if (*action==Action::sequence_set_work_start || *action==Action::sequence_set_work_end) {}
+            else if (*action==Action::sequence_next_caption || *action==Action::sequence_previous_caption)
+                available=available && state.has_captions;
+            else if (*action==Action::sequence_merge_captions)
+                available=available && state.has_caption_merge_selection;
+            else if (*action==Action::sequence_add_caption)
+                available=available && state.has_editable_caption_target;
+            else if (*action==Action::sequence_split_caption)
+                available=available && state.has_caption_split_target;
+            else if (*action==Action::sequence_show_caption_tracks || *action==Action::sequence_hide_caption_tracks)
+                available=available && state.has_caption_tracks;
+            else if (*action==Action::sequence_show_targeted_caption_tracks)
+                available=available && state.has_targeted_caption_tracks;
+            else if (*action==Action::sequence_lift || *action==Action::sequence_extract)
+                available=available && state.has_tracks && state.has_work_area;
+            else if (*action==Action::sequence_make_subsequence) available=available && state.has_work_area;
+            else available=available && state.has_tracks;
+        }
+        item.enabled=available && bool(dispatch);
+        item.checked=view ? state.active : *action==Action::sequence_linked_selection ? state.linked :
+            *action==Action::sequence_selection_follows ? state.follows :
+            *action==Action::sequence_show_through ? state.through :
+            *action==Action::sequence_show_caption_tracks ? state.caption_visibility==CaptionTrackVisibility::all :
+            *action==Action::sequence_hide_caption_tracks ? state.caption_visibility==CaptionTrackVisibility::hidden :
+            *action==Action::sequence_show_targeted_caption_tracks ? state.caption_visibility==CaptionTrackVisibility::targeted : false;
+        item.triggered=item.enabled ? std::function<void()>{[dispatch,value=*action]{dispatch(value);}} : std::function<void()>{};
     }
 }
 
@@ -339,13 +631,13 @@ inline void configure_layer_style_menu(std::span<ii::gui::AppMenuItem> menu,
     }
 }
 
-// Populate Boolean shape commands only after the owner has installed a weak
-// dispatch. The separate true path-flattening operation stays disabled.
+// Project Boolean combination and independent component-flattening authority
+// without retaining the document or the dispatch owner.
 inline void configure_combine_shapes_menu(std::span<ii::gui::AppMenuItem> menu,
-        const std::function<void(ui::Action)>& dispatch, bool available) {
+        const std::function<void(ui::Action)>& dispatch, bool available, bool merge_available=false) {
     for (auto& parent : menu) {
         if (parent.id != "combine-shapes" || parent.separator) {
-            if (!parent.children.empty()) configure_combine_shapes_menu(parent.children,dispatch,available);
+            if (!parent.children.empty()) configure_combine_shapes_menu(parent.children,dispatch,available,merge_available);
             continue;
         }
         const auto placeholder=std::ranges::find(parent.children,"combine-shapes-unavailable",&ii::gui::AppMenuItem::id);
@@ -362,9 +654,10 @@ inline void configure_combine_shapes_menu(std::span<ii::gui::AppMenuItem> menu,
             const auto action=item.id=="combine-shapes-union" ? std::optional{ui::Action::combine_shapes_union} :
                 item.id=="combine-shapes-subtract" ? std::optional{ui::Action::combine_shapes_subtract} :
                 item.id=="combine-shapes-intersect" ? std::optional{ui::Action::combine_shapes_intersect} :
-                item.id=="combine-shapes-xor" ? std::optional{ui::Action::combine_shapes_xor} : std::nullopt;
+                item.id=="combine-shapes-xor" ? std::optional{ui::Action::combine_shapes_xor} :
+                item.id=="combine-shapes-merge-components" ? std::optional{ui::Action::combine_shapes_merge_components} : std::nullopt;
             if (!action) continue;
-            item.enabled=available && bool(dispatch);
+            item.enabled=(item.id=="combine-shapes-merge-components" ? merge_available : available) && bool(dispatch);
             item.triggered=item.enabled ? std::function<void()>{[dispatch,value=*action]{dispatch(value);}} : std::function<void()>{};
         }
     }
@@ -388,6 +681,11 @@ inline void configure_blank_video_menu(std::span<ii::gui::AppMenuItem> menu,
             parent.children.push_back({.id="insert-blank-video-frame", .title="Insert Blank Frame", .enabled=false});
             parent.children.push_back({.id="duplicate-video-frame", .title="Duplicate Frame", .enabled=false});
             parent.children.push_back({.id="delete-video-frame", .title="Delete Frame", .enabled=false});
+            parent.children.push_back({.separator=true});
+            parent.children.push_back({.id="restore-video-frame", .title="Restore Frame", .enabled=false});
+            parent.children.push_back({.id="restore-all-video-frames", .title="Restore All Frames", .enabled=false});
+            parent.children.push_back({.id="interpret-video-footage", .title="Interpret Footage…", .enabled=false});
+            parent.children.push_back({.id="replace-video-footage", .title="Replace Footage…", .enabled=false});
         }
         for (auto& item : parent.children) if (item.id == "new-blank-video-layer") {
             item.enabled = available && bool(dispatch);
@@ -400,16 +698,17 @@ inline void configure_blank_video_menu(std::span<ii::gui::AppMenuItem> menu,
 // File import is offered only when the document owner and the compiled video
 // backend are available. A disabled snapshot retains no file-opening callback.
 inline void configure_video_import_menu(std::span<ii::gui::AppMenuItem> menu,
-        const std::function<void(ui::Action)>& dispatch,bool available) {
+        const std::function<void(ui::Action)>& dispatch,bool available,bool replace_available=false) {
     for (auto& parent : menu) {
         if (parent.id!="video-layers" || parent.separator) {
-            if (!parent.children.empty()) configure_video_import_menu(parent.children,dispatch,available);
+            if (!parent.children.empty()) configure_video_import_menu(parent.children,dispatch,available,replace_available);
             continue;
         }
-        for (auto& item : parent.children) if (item.id=="new-video-layer-file") {
-            item.enabled=available && bool(dispatch);
-            item.triggered=item.enabled ? std::function<void()>{[dispatch]{dispatch(ui::Action::new_video_layer_from_file);}}
-                                        : std::function<void()>{};
+        for (auto& item : parent.children) if (item.id=="new-video-layer-file" || item.id=="replace-video-footage") {
+            const bool replacement=item.id=="replace-video-footage";
+            item.enabled=(replacement ? replace_available : available) && bool(dispatch);
+            const auto action=replacement ? ui::Action::replace_video_footage : ui::Action::new_video_layer_from_file;
+            item.triggered=item.enabled ? std::function<void()>{[dispatch,action]{dispatch(action);}} : std::function<void()>{};
         }
     }
 }
@@ -417,18 +716,23 @@ inline void configure_video_import_menu(std::span<ii::gui::AppMenuItem> menu,
 // Frame commands are independently enabled after the blank-video submenu has
 // been populated. The menu carries only a weak owner dispatch and state.
 inline void configure_video_frames_menu(std::span<ii::gui::AppMenuItem> menu,
-        const std::function<void(ui::Action)>& dispatch, bool available, bool can_remove=true) {
+        const std::function<void(ui::Action)>& dispatch, bool available, bool can_remove=true,
+        bool can_restore=false,bool can_restore_all=false) {
     for (auto& parent : menu) {
         if (parent.id != "video-layers" || parent.separator) {
-            if (!parent.children.empty()) configure_video_frames_menu(parent.children,dispatch,available,can_remove);
+            if (!parent.children.empty()) configure_video_frames_menu(parent.children,dispatch,available,can_remove,can_restore,can_restore_all);
             continue;
         }
         for (auto& item : parent.children) {
             const auto action=item.id=="insert-blank-video-frame" ? std::optional{ui::Action::insert_blank_video_frame} :
                 item.id=="duplicate-video-frame" ? std::optional{ui::Action::duplicate_video_frame} :
-                item.id=="delete-video-frame" ? std::optional{ui::Action::delete_video_frame} : std::nullopt;
+                item.id=="delete-video-frame" ? std::optional{ui::Action::delete_video_frame} :
+                item.id=="restore-video-frame" ? std::optional{ui::Action::restore_video_frame} :
+                item.id=="restore-all-video-frames" ? std::optional{ui::Action::restore_all_video_frames} : std::nullopt;
             if (!action) continue;
-            item.enabled=available && bool(dispatch) && (*action!=ui::Action::delete_video_frame || can_remove);
+            item.enabled=available && bool(dispatch) && (*action!=ui::Action::delete_video_frame || can_remove) &&
+                (*action!=ui::Action::restore_video_frame || can_restore) &&
+                (*action!=ui::Action::restore_all_video_frames || can_restore_all);
             item.triggered=item.enabled ? std::function<void()>{[dispatch,value=*action]{dispatch(value);}} : std::function<void()>{};
         }
     }
@@ -469,6 +773,62 @@ inline void configure_rasterize_vector_mask_menu(std::span<ii::gui::AppMenuItem>
     configure_rasterize_item(menu, dispatch, "rasterize-vector-mask", "Vector Mask", ui::Action::rasterize_vector_mask, available);
 }
 
+// A window grants only detached dispatch capabilities; the handler
+// revalidates document identity and selection before publishing any result.
+inline void configure_scene_3d_menu(std::span<ii::gui::AppMenuItem> menu,
+    const std::function<void(ui::Action)>& dispatch,bool can_import,bool selected_scene,std::size_t selected_objects=0,
+    bool can_merge=false,bool can_postcard=false,bool can_work_path=false,bool can_paintable=false,
+    bool can_extrude_layer=false,bool can_extrude_path=false,bool can_extrude_selection=false,
+    bool can_tiled_stack=false) {
+    for (auto& item:menu) {
+        if (item.id=="3d-mesh-from-layer") {
+            const auto placeholder=std::ranges::find(item.children,"3d-mesh-from-layer-unavailable",&ii::gui::AppMenuItem::id);
+            if (placeholder!=item.children.end()) {
+                item.children.clear();
+                item.children.push_back({.id="3d-mesh-postcard",.title="Postcard",.enabled=false});
+                item.children.push_back({.id="3d-mesh-preset",.title="Mesh Preset",.enabled=false});
+                item.children.push_back({.id="3d-mesh-depth",.title="Depth Map to",.enabled=false});
+                item.children.push_back({.id="3d-mesh-volume",.title="Volume…",.enabled=false});
+            }
+            item.enabled=can_postcard && bool(dispatch);
+        }
+        if (!item.children.empty()) {configure_scene_3d_menu(item.children,dispatch,can_import,selected_scene,selected_objects,can_merge,can_postcard,can_work_path,can_paintable,can_extrude_layer,can_extrude_path,can_extrude_selection,can_tiled_stack);continue;}
+        if (item.separator) continue;
+        const auto action=item.id=="3d-mesh-postcard" ? std::optional{ui::Action::scene_3d_postcard} :
+            item.id=="3d-tiled-painting" ? std::optional{ui::Action::scene_3d_tiled_painting} :
+            item.id=="3d-extrude-layer" ? std::optional{ui::Action::scene_3d_extrude_layer} :
+            item.id=="3d-extrude-path" ? std::optional{ui::Action::scene_3d_extrude_path} :
+            (item.id=="3d-extrude-selection" || item.id=="new-3d-extrusion") ? std::optional{ui::Action::scene_3d_extrude_selection} :
+            item.id=="3d-layer-from-file" ? std::optional{ui::Action::scene_3d_import} :
+            item.id=="3d-merge-layers" ? std::optional{ui::Action::scene_3d_merge} :
+            item.id=="3d-group-objects" ? std::optional{ui::Action::scene_3d_group} :
+            item.id=="3d-group-scene-objects" ? std::optional{ui::Action::scene_3d_group_all} :
+            item.id=="3d-move-to-ground-plane" ? std::optional{ui::Action::scene_3d_ground} :
+            item.id=="3d-pack-on-ground-plane" ? std::optional{ui::Action::scene_3d_pack} :
+            item.id=="3d-split-extrusion" ? std::optional{ui::Action::scene_3d_split_extrusion} :
+            item.id=="3d-unify-scene-for-printing" ? std::optional{ui::Action::scene_3d_unify} :
+            item.id=="3d-layer-to-work-path" ? std::optional{ui::Action::scene_3d_make_work_path} :
+            item.id=="3d-select-paintable-areas" ? std::optional{ui::Action::scene_3d_select_paintable} :
+            item.id=="3d-render-layer" ? std::optional{ui::Action::scene_3d_render} : std::nullopt;
+        if (!action) continue;
+        const bool available=*action==ui::Action::scene_3d_postcard ? can_postcard :
+            *action==ui::Action::scene_3d_tiled_painting ? (can_postcard || can_tiled_stack) :
+            *action==ui::Action::scene_3d_extrude_layer ? can_extrude_layer :
+            *action==ui::Action::scene_3d_extrude_path ? can_extrude_path :
+            *action==ui::Action::scene_3d_extrude_selection ? can_extrude_selection :
+            *action==ui::Action::scene_3d_make_work_path ? can_work_path :
+            *action==ui::Action::scene_3d_select_paintable ? can_paintable :
+            *action==ui::Action::scene_3d_import ? can_import :
+            *action==ui::Action::scene_3d_merge ? can_merge :
+            *action==ui::Action::scene_3d_group ? selected_scene && selected_objects>=2 :
+            (*action==ui::Action::scene_3d_ground || *action==ui::Action::scene_3d_pack ||
+             *action==ui::Action::scene_3d_split_extrusion) ? selected_scene && selected_objects>0 : selected_scene;
+        item.enabled=available && bool(dispatch);
+        item.triggered=item.enabled ? std::function<void()>{[dispatch,value=*action]{dispatch(value);}} : std::function<void()>{};
+    }
+    configure_rasterize_item(menu,dispatch,"rasterize-3d","3D",ui::Action::scene_3d_rasterize,selected_scene);
+}
+
 // Publish the owner's detached snap settings into both native and LVUI menu
 // snapshots. A hidden grid is never offered as an active snap target.
 inline void set_snap_menu_state(std::span<ii::gui::AppMenuItem> menu,
@@ -477,6 +837,8 @@ inline void set_snap_menu_state(std::span<ii::gui::AppMenuItem> menu,
     (void)set_menu_checked(menu, "view-snap-grid", state.grid);
     (void)set_menu_checked(menu, "view-snap-document-bounds", state.document_bounds);
     (void)set_menu_checked(menu, "view-snap-layers", state.layers);
+    (void)set_menu_checked(menu, "view-snap-slices", state.slices);
+    (void)set_menu_checked(menu, "view-snap-guides", state.guides);
     (void)set_menu_command_state(menu, "view-snap-grid", "Grid", grid_visible);
 }
 
@@ -501,13 +863,30 @@ inline void set_pixel_aspect_menu_checked(std::span<ii::gui::AppMenuItem> menu,
 [[nodiscard]] constexpr bool menu_action_respects_text_focus(ui::Action action) noexcept
 {
     using ui::Action;
-    return action == Action::new_video_layer_from_file || action == Action::new_blank_video_layer || action == Action::insert_blank_video_frame ||
+    return action == Action::toggle_guides || action == Action::toggle_guide_lock || action == Action::clear_guides ||
+           action == Action::image_mode_grayscale || action == Action::image_mode_rgb || action == Action::image_mode_cmyk ||
+           action == Action::image_mode_lab || action == Action::image_mode_multichannel || action == Action::image_depth_8 || action == Action::image_depth_16 || action == Action::image_depth_32 ||
+           action == Action::clear_selected_guides || action == Action::clear_artboard_guides ||
+           action == Action::clear_canvas_guides || action == Action::new_guides_from_shape || action == Action::snap_to_guides ||
+           action == Action::scene_3d_import || action == Action::scene_3d_postcard || action == Action::scene_3d_tiled_painting || action == Action::scene_3d_extrude_layer ||
+           action == Action::scene_3d_extrude_path || action == Action::scene_3d_extrude_selection || action == Action::scene_3d_merge || action == Action::scene_3d_group_all ||
+           action == Action::scene_3d_group || action == Action::scene_3d_ground || action == Action::scene_3d_pack ||
+           action == Action::scene_3d_render || action == Action::scene_3d_rasterize || action == Action::scene_3d_make_work_path || action == Action::scene_3d_select_paintable || action == Action::scene_3d_split_extrusion || action == Action::scene_3d_unify ||
+           action == Action::crop_and_straighten_photos || action == Action::new_layer_based_slice || action == Action::clear_slices ||
+           action == Action::toggle_slices || action == Action::toggle_slice_lock || action == Action::snap_to_slices || action == Action::toggle_target_path ||
+           action == Action::toggle_timeline_snap || action == Action::timeline_gap_next_sequence || action == Action::timeline_gap_previous_sequence ||
+           action == Action::timeline_gap_next_track || action == Action::timeline_gap_previous_track ||
+           action == Action::sequence_merge_captions || action == Action::sequence_next_caption ||
+           action == Action::sequence_previous_caption || action == Action::sequence_show_caption_tracks ||
+           action == Action::sequence_hide_caption_tracks || action == Action::sequence_show_targeted_caption_tracks ||
+           action == Action::new_video_layer_from_file || action == Action::new_blank_video_layer || action == Action::insert_blank_video_frame ||
            action == Action::duplicate_video_frame || action == Action::delete_video_frame ||
+           action == Action::restore_video_frame || action == Action::restore_all_video_frames || action == Action::replace_video_footage ||
            action == Action::combine_shapes_union || action == Action::combine_shapes_subtract ||
-           action == Action::combine_shapes_intersect || action == Action::combine_shapes_xor ||
+           action == Action::combine_shapes_intersect || action == Action::combine_shapes_xor || action == Action::combine_shapes_merge_components ||
            action == Action::copy_layer_style_command || action == Action::paste_layer_style_command ||
-           action == Action::clear_layer_style_command || action == Action::image_adjust_equalize || action == Action::image_adjust_invert || action == Action::image_adjust_desaturate || action == Action::paste_in_place || action == Action::paste_into || action == Action::paste_outside || action == Action::defringe_layer || action == Action::remove_black_matte || action == Action::remove_white_matte || action == Action::purge_all || action == Action::rasterize_vector_mask || action == Action::purge_video_cache || action == Action::rasterize_video || action == Action::rasterize_shape || layer_layout_command_for_action(action).has_value() || pixel_aspect_ratio_for_action(action).has_value() || action == Action::toggle_snap || action == Action::snap_to_grid || action == Action::snap_to_document_bounds || action == Action::snap_to_layers || action == Action::snap_to_all || action == Action::snap_to_none || action == Action::pixel_aspect_custom || action == Action::pixel_aspect_delete || action == Action::pixel_aspect_reset || action == Action::pixel_aspect_catalog_apply || action == Action::undo || action == Action::redo || action == Action::toggle_last_state || action == Action::purge_histories || action == Action::revert_document || action == Action::save_copy_document || action == Action::print_one_copy ||
-           action == Action::select_all || action == Action::select_subject || action == Action::select_sky || action == Action::mask_all_objects ||
+           action == Action::clear_layer_style_command || action == Action::image_adjust_equalize || action == Action::image_adjust_invert || action == Action::image_adjust_desaturate || action == Action::paste_in_place || action == Action::paste_into || action == Action::paste_outside || action == Action::defringe_layer || action == Action::remove_black_matte || action == Action::remove_white_matte || action == Action::purge_all || action == Action::rasterize_vector_mask || action == Action::purge_video_cache || action == Action::rasterize_video || action == Action::rasterize_shape || layer_layout_command_for_action(action).has_value() || pixel_aspect_ratio_for_action(action).has_value() || action == Action::toggle_snap || action == Action::snap_to_grid || action == Action::snap_to_document_bounds || action == Action::snap_to_layers || action == Action::snap_to_all || action == Action::snap_to_none || action == Action::pixel_aspect_custom || action == Action::pixel_aspect_delete || action == Action::pixel_aspect_reset || action == Action::pixel_aspect_catalog_apply || action == Action::measurement_scale_default || action == Action::undo || action == Action::redo || action == Action::toggle_last_state || action == Action::purge_histories || action == Action::revert_document || action == Action::save_copy_document || action == Action::print_one_copy ||
+           action == Action::measurement_scale_catalog_apply || action == Action::script_delete_empty_layers || action == Action::script_flatten_layer_effects || action == Action::script_flatten_masks || action == Action::script_browse || action == Action::select_all || action == Action::select_subject || action == Action::select_sky || action == Action::mask_all_objects ||
            action == Action::feather_selection || action == Action::expand_selection ||
            action == Action::contract_selection || action == Action::border_selection || action == Action::smooth_selection ||
            action == Action::select_all_layers || action == Action::group_layers ||
@@ -536,12 +915,50 @@ inline void set_pixel_aspect_menu_checked(std::span<ii::gui::AppMenuItem> menu,
            action == Action::layer_mask_hide_selection || action == Action::layer_mask_from_transparency ||
            action == Action::layer_mask_delete || action == Action::layer_mask_apply ||
            action == Action::layer_mask_disable || action == Action::layer_mask_enable ||
-           action == Action::vector_mask_reveal_all || action == Action::vector_mask_hide_all ||
+           action == Action::vector_mask_reveal_all || action == Action::vector_mask_hide_all || action == Action::vector_mask_current_path ||
            action == Action::vector_mask_delete || action == Action::vector_mask_disable ||
            action == Action::vector_mask_enable ||
            action == Action::layer_arrange_forward || action == Action::layer_arrange_backward ||
            action == Action::layer_arrange_back || action == Action::copy || action == Action::copy_merged ||
            action == Action::paste || action == Action::invert_selection;
+}
+
+// Commands in this set consume individual artwork rows. While a selection
+// includes multiple logical group/layer rows, interpreting its flattened
+// children as the user's row selection could edit the wrong targets. Commands
+// that operate on the whole document, view or selection are intentionally not
+// included. This is a pure routing decision; callers own the selection state.
+[[nodiscard]] constexpr bool menu_action_requires_individual_layer_nodes(ui::Action action) noexcept
+{
+    using ui::Action;
+    switch (action) {
+    case Action::duplicate_layer: case Action::delete_layer: case Action::merge_layers:
+    case Action::combine_shapes_union: case Action::combine_shapes_subtract:
+    case Action::combine_shapes_intersect: case Action::combine_shapes_xor:
+    case Action::combine_shapes_merge_components:
+    case Action::copy_layer_style_command: case Action::paste_layer_style_command:
+    case Action::clear_layer_style_command: case Action::copy_layer_css: case Action::copy_layer_svg:
+    case Action::rename_layer_command: case Action::rasterize_shape: case Action::rasterize_video:
+    case Action::rasterize_vector_mask: case Action::new_layer_based_slice:
+    case Action::create_layer_mask: case Action::layer_mask_reveal_all: case Action::layer_mask_hide_all:
+    case Action::layer_mask_reveal_selection: case Action::layer_mask_hide_selection:
+    case Action::layer_mask_from_transparency: case Action::layer_mask_delete: case Action::layer_mask_apply:
+    case Action::layer_mask_disable: case Action::layer_mask_enable:
+    case Action::vector_mask_reveal_all: case Action::vector_mask_hide_all:
+    case Action::vector_mask_current_path: case Action::vector_mask_delete:
+    case Action::vector_mask_disable: case Action::vector_mask_enable:
+    case Action::copy: case Action::cut: case Action::clear_pixels:
+    case Action::image_auto_tone: case Action::image_auto_contrast: case Action::image_auto_color:
+    case Action::image_adjust_equalize: case Action::image_adjust_invert: case Action::image_adjust_desaturate:
+    case Action::filter_sharpen: case Action::filter_sharpen_more: case Action::filter_sharpen_edges:
+    case Action::filter_clouds: case Action::filter_difference_clouds: case Action::filter_average:
+    case Action::filter_blur: case Action::filter_blur_more: case Action::filter_despeckle:
+    case Action::filter_facet: case Action::filter_fragment: case Action::filter_find_edges:
+    case Action::filter_solarize: case Action::filter_ntsc_colors:
+    case Action::defringe_layer: case Action::remove_black_matte: case Action::remove_white_matte:
+        return true;
+    default: return false;
+    }
 }
 
 // Delete removes selected pixels while a canvas selection exists; otherwise it
@@ -568,16 +985,35 @@ inline void set_pixel_aspect_menu_checked(std::span<ii::gui::AppMenuItem> menu,
     case Action::zoom_out:
     case Action::zoom_100:
     case Action::zoom_200:
+    case Action::view_print_size:
+    case Action::view_actual_size:
     case Action::timeline_zoom_in:
     case Action::timeline_zoom_out:
+    case Action::toggle_timeline_snap:
+    case Action::sequence_show_caption_tracks:
+    case Action::sequence_hide_caption_tracks:
+    case Action::sequence_show_targeted_caption_tracks:
     case Action::isolate_layers:
     case Action::toggle_selection_edges:
+    case Action::toggle_target_path:
+    case Action::toggle_layer_edges:
+    case Action::toggle_pixel_grid:
+    case Action::toggle_canvas_guides:
+    case Action::toggle_artboard_guides:
+    case Action::show_all_extras:
+    case Action::show_no_extras:
     case Action::view_flip_horizontal:
+    case Action::toggle_pattern_preview:
+    case Action::proof_working_cmyk:
+    case Action::toggle_proof_colors:
+    case Action::toggle_gamut_warning:
     case Action::toggle_pixel_aspect_correction:
     case Action::toggle_snap:
     case Action::snap_to_grid:
     case Action::snap_to_document_bounds:
     case Action::snap_to_layers:
+    case Action::snap_to_slices:
+    case Action::toggle_slices:
     case Action::snap_to_all:
     case Action::snap_to_none:
     case Action::find_layers:
@@ -650,9 +1086,16 @@ inline std::vector<ii::gui::AppMenuItem> application_menu(std::function<void(ui:
     };
     const AppMenuItem separator{.separator = true};
     const auto rulers = rulers_command();
+    const bool desktop = platform == ii::gui::HostBackend::cocoa || platform == ii::gui::HostBackend::win32 ||
+        platform == ii::gui::HostBackend::x11 || platform == ii::gui::HostBackend::wayland;
+    auto migrate_presets = item("migrate-presets", "Migrate Presets…", Action::migrate_presets);
+    if (!desktop) { migrate_presets.enabled = false; migrate_presets.triggered = {}; }
     // Control+H leaves the standard macOS Command+H app shortcut available.
     auto selection_edges = item("view-show-selection-edges", "Selection Edges", Action::toggle_selection_edges);
     selection_edges.checked = true;
+    auto target_path = item("view-show-target-path", "Target Path", Action::toggle_target_path);
+    target_path.checked = true;
+    target_path.enabled = desktop;
     auto extras = item("view-extras", "Extras", Action::toggle_extras);
     extras.shortcut = AppShortcut{.key="h", .control=true, .meta=false};
     extras.checked = true;
@@ -660,8 +1103,11 @@ inline std::vector<ii::gui::AppMenuItem> application_menu(std::function<void(ui:
     aspect_correction.checked = true;
     auto snap_bounds = item("view-snap-document-bounds", "Document Bounds", Action::snap_to_document_bounds);
     snap_bounds.checked = CanvasSnapSettings{}.document_bounds;
-    const bool desktop = platform == ii::gui::HostBackend::cocoa || platform == ii::gui::HostBackend::win32 ||
-        platform == ii::gui::HostBackend::x11 || platform == ii::gui::HostBackend::wayland;
+    auto print_size=item("view-print-size", "Print Size", Action::view_print_size);
+    auto actual_size=item("view-actual-size", "Actual Size", Action::view_actual_size);
+    auto pattern_preview=item("view-pattern-preview", "Pattern Preview", Action::toggle_pattern_preview);
+    print_size.enabled=actual_size.enabled=desktop;
+    pattern_preview.enabled=desktop;
     auto aspect_custom = item("view-aspect-custom", "Custom Pixel Aspect Ratio…", Action::pixel_aspect_custom);
     auto aspect_delete = item("view-aspect-delete", "Delete Pixel Aspect Ratio…", Action::pixel_aspect_delete);
     auto aspect_reset = item("view-aspect-reset", "Reset Pixel Aspect Ratios…", Action::pixel_aspect_reset);
@@ -697,6 +1143,17 @@ inline std::vector<ii::gui::AppMenuItem> application_menu(std::function<void(ui:
     duplicate_image.enabled = open_as.enabled;
     auto print_one_copy = item("print-one-copy", "Print One Copy", Action::print_one_copy, "p", true, true);
     print_one_copy.enabled = desktop;
+    auto measurement_default=item("image-measurement-default", "Default (1 Pixel = 1 Pixel)", Action::measurement_scale_default);
+    measurement_default.enabled=false;
+    auto vector_mask_current=item("vector-mask-current-path", "Current Path", Action::vector_mask_current_path);
+    vector_mask_current.enabled=false;
+    auto delete_empty_layers=item("script-delete-empty-layers", "Delete All Empty Layers", Action::script_delete_empty_layers);
+    delete_empty_layers.enabled=false;
+    auto flatten_effects=item("script-flatten-layer-effects", "Flatten All Layer Effects", Action::script_flatten_layer_effects);
+    auto flatten_masks=item("script-flatten-masks", "Flatten All Masks", Action::script_flatten_masks);
+    flatten_effects.enabled=flatten_masks.enabled=false;
+    auto browse_script=item("script-browse", "Browse…", Action::script_browse);
+    browse_script.enabled=false;
     std::vector<ii::gui::AppMenuItem> menus{
         {.id="file", .title="File", .children={
             item("new", "New document…", Action::new_document, "n"),
@@ -720,8 +1177,23 @@ inline std::vector<ii::gui::AppMenuItem> application_menu(std::function<void(ui:
             item("place-embedded", "Place Embedded…", Action::image),
             pending_command("place-linked", "Place Linked…"),
             separator,
-            pending_submenu("automate", "Automate"),
-            pending_submenu("scripts", "Scripts"),
+            {.id="automate", .title="Automate", .children={
+                pending_command("crop-straighten-photos", "Crop and Straighten Photos"),
+            }},
+            {.id="scripts", .title="Scripts", .children={
+                std::move(delete_empty_layers),
+                std::move(flatten_effects),
+                std::move(flatten_masks),
+                separator,
+                pending_command("script-image-processor", "Image Processor…"),
+                pending_command("script-layer-comps-files", "Layer Comps to Files…"),
+                pending_command("script-layer-comps-pdf", "Layer Comps to PDF…"),
+                pending_command("script-export-layers", "Export Layers to Files…"),
+                pending_command("script-events-manager", "Script Events Manager…"),
+                pending_command("script-load-stack", "Load Files into Stack…"),
+                pending_command("script-statistics", "Statistics…"),
+                std::move(browse_script),
+            }},
             pending_submenu("import", "Import"),
             separator,
             pending_command("file-info", "File Info…", AppShortcut{.key="i", .alt=true, .shift=true}),
@@ -788,7 +1260,11 @@ inline std::vector<ii::gui::AppMenuItem> application_menu(std::function<void(ui:
                 pending_command("purge-video-cache", "Video Cache"),
             }},
             separator,
-            pending_submenu("presets", "Presets"),
+            {.id="presets", .title="Presets", .children={
+                pending_command("preset-manager", "Preset Manager…"),
+                pending_command("export-import-presets", "Export/Import Presets…"),
+                std::move(migrate_presets),
+            }},
             separator,
             pending_command("color-settings", "Color Settings…", AppShortcut{.key="k", .shift=true}),
             pending_command("assign-profile", "Assign Profile…"),
@@ -858,10 +1334,10 @@ inline std::vector<ii::gui::AppMenuItem> application_menu(std::function<void(ui:
             item("view-fit-artboard", "Fit Artboard on Screen", Action::fit_artboard),
             item("view-zoom-100", "100%", Action::zoom_100, "1"),
             item("view-zoom-200", "200%", Action::zoom_200),
-            pending_command("view-print-size", "Print Size"),
-            pending_command("view-actual-size", "Actual Size"),
+            std::move(print_size),
+            std::move(actual_size),
             item("view-flip-horizontal", "Flip Horizontal", Action::view_flip_horizontal),
-            pending_command("view-pattern-preview", "Pattern Preview"),
+            std::move(pattern_preview),
             separator,
             {.id="view-screen-mode", .title="Screen Mode", .children={
                 item("view-presentation", "Presentation", Action::presentation),
@@ -869,8 +1345,18 @@ inline std::vector<ii::gui::AppMenuItem> application_menu(std::function<void(ui:
             separator,
             extras,
             {.id="view-show", .title="Show", .children={
-                item("view-show-grid", "Grid", Action::toggle_grid, "'"),
+                item("view-show-layer-edges", "Layer Edges", Action::toggle_layer_edges),
                 selection_edges,
+                std::move(target_path),
+                item("view-show-grid", "Grid", Action::toggle_grid, "'"),
+                item("view-show-pixel-grid", "Pixel Grid", Action::toggle_pixel_grid),
+                pending_command("view-show-guides", "Guides", AppShortcut{.key=";"}),
+                [&] { auto choice=item("view-show-canvas-guides", "Canvas Guides", Action::toggle_canvas_guides); choice.checked=true; choice.enabled=desktop; return choice; }(),
+                [&] { auto choice=item("view-show-artboard-guides", "Artboard Guides", Action::toggle_artboard_guides); choice.checked=true; choice.enabled=desktop; return choice; }(),
+                pending_command("view-show-slices", "Slices"),
+                separator,
+                item("view-show-all", "All", Action::show_all_extras),
+                item("view-show-none", "None", Action::show_no_extras),
             }},
             separator,
             item(rulers.id, rulers.title, Action::toggle_rulers, rulers.shortcuts.front().key),
@@ -886,7 +1372,17 @@ inline std::vector<ii::gui::AppMenuItem> application_menu(std::function<void(ui:
                 item("view-snap-none", "None", Action::snap_to_none),
             }},
             separator,
-            pending_submenu("view-guides", "Guides"),
+            {.id="view-guides", .title="Guides", .children={
+                pending_command("guide-edit-selected", "Edit Selected Guides…"),
+                pending_command("guide-lock", "Lock Guides", AppShortcut{.key=";", .alt=true}),
+                pending_command("guide-clear-all", "Clear Guides"),
+                pending_command("guide-clear-selected", "Clear Selected Guides"),
+                pending_command("guide-clear-artboard", "Clear Selected Artboard Guides"),
+                pending_command("guide-clear-canvas", "Clear Canvas Guides"),
+                pending_command("guide-new", "New Guide…"),
+                pending_command("guide-layout", "New Guide Layout…"),
+                pending_command("guide-from-shape", "New Guides From Shape")
+            }},
             separator,
             pending_command("view-lock-slices", "Lock Slices"),
             pending_command("view-clear-slices", "Clear Slices"),
@@ -927,7 +1423,7 @@ inline std::vector<ii::gui::AppMenuItem> application_menu(std::function<void(ui:
             {.id="vector-mask", .title="Vector Mask", .children={
                 item("vector-mask-reveal-all", "Reveal All", Action::vector_mask_reveal_all),
                 item("vector-mask-hide-all", "Hide All", Action::vector_mask_hide_all),
-                pending_command("vector-mask-current-path", "Current Path"), separator,
+                std::move(vector_mask_current), separator,
                 item("vector-mask-delete", "Delete", Action::vector_mask_delete),
                 item("vector-mask-disable", "Disable", Action::vector_mask_disable),
                 item("vector-mask-enable", "Enable", Action::vector_mask_enable),
@@ -999,18 +1495,29 @@ inline std::vector<ii::gui::AppMenuItem> application_menu(std::function<void(ui:
             separator,
             pending_command("trap", "Trap…"),
             separator,
-            pending_submenu("image-analysis", "Analysis"),
+            {.id="image-analysis", .title="Analysis", .children={
+                {.id="image-measurement-scale", .title="Set Measurement Scale", .children={
+                    std::move(measurement_default),
+                    pending_command("image-measurement-custom", "Custom…"),
+                }},
+                pending_submenu("image-analysis-data-points", "Select Data Points"),
+                pending_command("image-analysis-record", "Record Measurements"),
+                pending_command("image-analysis-place-marker", "Place Scale Marker…"),
+            }},
             separator,
             item("place-image", "Place image…", Action::image),
             item("line", "Draw line", Action::line),
         }},
         // Pending sequence commands retain their reference shortcuts as disabled hints.
         {.id="sequence", .title="Sequence", .children={
+            pending_command("sequence-timeline", "Sequence Timeline"),
+            separator,
             pending_command("sequence-settings", "Sequence Settings…"), separator,
             pending_command("sequence-render-effects", "Render Effects in Work Area", AppShortcut{.key="\r", .meta=false}),
             pending_command("sequence-render-range", "Render Entire Work Area"),
             pending_command("sequence-render-selection", "Render Selection"),
             pending_command("sequence-render-audio", "Render Audio"),
+            pending_command("sequence-cancel-render", "Cancel Sequence Render"),
             pending_command("sequence-delete-render-files", "Delete Render Files"),
             pending_command("sequence-delete-render-range", "Delete Work Area Render Files"), separator,
             pending_command("sequence-match-frame", "Match Frame", AppShortcut{.key="f", .meta=false}),
@@ -1023,7 +1530,9 @@ inline std::vector<ii::gui::AppMenuItem> application_menu(std::function<void(ui:
             pending_command("sequence-audio-transition", "Apply Audio Transition", AppShortcut{.key="d", .shift=true}),
             pending_command("sequence-default-transitions", "Apply Default Transitions to Selection", AppShortcut{.key="d", .shift=true, .meta=false}), separator,
             pending_command("sequence-lift", "Lift", AppShortcut{.key=";", .meta=false}),
-            pending_command("sequence-extract", "Extract", AppShortcut{.key="'", .meta=false}), separator,
+            pending_command("sequence-extract", "Extract", AppShortcut{.key="'", .meta=false}),
+            pending_command("sequence-work-start", "Set Work Area Start"),
+            pending_command("sequence-work-end", "Set Work Area End"), separator,
             timeline_item("sequence-zoom-in", "Zoom In", Action::timeline_zoom_in, "="),
             timeline_item("sequence-zoom-out", "Zoom Out", Action::timeline_zoom_out, "-"), separator,
             pending_command("sequence-close-gap", "Close Gap"), pending_submenu("sequence-go-to-gap", "Go to Gap"), separator,
@@ -1123,6 +1632,7 @@ inline std::vector<ii::gui::AppMenuItem> application_menu(std::function<void(ui:
             pending_command("3d-extrude-selection", "New 3D Extrusion from Current Selection"),
             pending_submenu("3d-mesh-from-layer", "New Mesh from Layer"),
             separator,
+            pending_submenu("3d-select-objects", "Select 3D Objects"),
             pending_command("3d-group-objects", "Group Objects"),
             pending_command("3d-group-scene-objects", "Group All Objects in Scene"),
             pending_command("3d-move-to-ground-plane", "Move Objects to Ground Plane"),

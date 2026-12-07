@@ -1,11 +1,19 @@
 #include "Canvas/Artwork.h"
+#include "Canvas/ArtworkCombineShapes.h"
+#include "Canvas/LayerStyleCodec.h"
 #include "Tools/BrushPressure.h"
 #include "Tools/BrushLimits.h"
 #include "Canvas/StartupCanvas.h"
+#include "Canvas/PhysicalZoom.h"
 #include "AppMenu.h"
 #include "ClipboardImageCache.h"
 #include "LayerLinkCommands.h"
 #include "LayerGroupCommands.h"
+#if CONGREGATION_LAYER_SLICE_API
+#include "LayerSliceCommands.h"
+#include "Canvas/EmptyLayerCleanupPolicy.h"
+#include "Canvas/AppearanceBakePolicy.h"
+#endif
 #include "MenuShortcuts.h"
 #include "RulerCommands.h"
 #include "TextCutRouting.h"
@@ -24,6 +32,10 @@
 #include "Timeline/LayerSelection.h"
 #include "Timeline/LayerGroupProjection.h"
 #include "Timeline/DocumentFrame.h"
+#if CONGREGATION_DESKTOP_DOCUMENTS
+#include "Agent/ScriptRunner.h"
+#include "Timeline/TimelineGap.h"
+#endif
 #include "CanvasToolBindings.h"
 #include "ChildWindowGeneration.h"
 #include "Workspace/EditorBackend.h"
@@ -45,14 +57,35 @@
 #include "DocumentCloseGuard.h"
 #include "DocumentMenu.h"
 #include "DocumentWindow.h"
+#include "ScannedPhotoPolicy.h"
+#include "ProofPreviewResources.h"
+#include "ColorModeResources.h"
+#include "SequenceRenderJob.h"
+#include "SequenceCaptionPolicy.h"
+#include "SequenceCaptionRaster.h"
+#include "SequenceRenderCache.h"
+#include "SequenceAudioPlayback.h"
+#include "Scene/Scene3DJob.h"
+#include "Scene/Scene3DMergePlan.h"
+#include "Scene/Scene3DWorkPath.h"
+#include "Scene/Scene3DPaintable.h"
+#include "Scene/Scene3DExtrusionInput.h"
+#include "Scene/Scene3DLayerCapture.h"
+#include <Document/AlphaPathTrace.h>
+#include "Canvas/ShapeMergePolicy.h"
+#include "Canvas/VideoReplacement.h"
+#include "Timeline/SequenceCommands.h"
+#include "Timeline/SequenceMove.h"
 #include "RecentDocumentStore.h"
 #include "PixelRatioMenu.h"
 #include "PixelRatioSession.h"
+#include "MeasurementScaleMenu.h"
 #include "BrushPresetSession.h"
 #include "BrushPresetRuntime.h"
 #include "Canvas/SampledBrush.h"
 #include "PatternPresetSession.h"
 #include "CustomShapePresetSession.h"
+#include "PresetMigration.h"
 #include "Canvas/CustomShapeCapture.h"
 #include "Canvas/PatternCapture.h"
 #include "WorkspaceHistoryPurge.h"
@@ -95,6 +128,7 @@
 #include <iiSDKCore>
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <charconv>
 #include <cctype>
 #include <cstdint>
@@ -108,6 +142,7 @@
 #include <set>
 #include <string_view>
 #include <thread>
+#include <unordered_set>
 #include <utility>
 
 namespace congregation::native
@@ -255,12 +290,29 @@ struct State final : std::enable_shared_from_this<State>
     std::optional<CopiedLayerStyle> copied_layer_style;
     std::optional<LayerStyleMenuState> published_layer_style_state;
     std::optional<bool> published_combine_shapes_available;
+    std::optional<bool> published_merge_shape_available;
     std::optional<bool> published_blank_video_available;
     std::optional<bool> published_video_frames_available, published_video_frame_remove_available;
+    std::optional<bool> published_video_frame_restore_available, published_video_restore_all_available;
     std::optional<bool> published_video_import_available;
+    std::optional<bool> published_video_replacement_available;
+    // A window-local projection; the menu retains no document or track owner.
+    std::optional<std::pair<bool, bool>> published_timeline_gap_state;
     std::optional<LayerLinkMenuState> published_layer_link_state;
     std::optional<LayerLayoutMenuState> published_layer_layout_state;
     std::optional<LayerGroupMenuState> published_layer_group_state;
+    // The confirmation carries only owned identities and history tokens; it
+    // never retains a group or document pointer across the user's decision.
+    struct UngroupDiscardTicket final {
+        std::filesystem::path recovery;
+        std::vector<std::string> groups;
+        std::uint64_t revision=0,generation=0;
+    };
+    std::optional<UngroupDiscardTicket> pending_ungroup_discard;
+#if CONGREGATION_LAYER_SLICE_API
+    std::optional<LayerSliceMenuState> published_layer_slice_state;
+    std::optional<GuideMenuState> published_guide_menu;
+#endif
     std::optional<SocietyFiles> mobile_files;
     std::unique_ptr<ii::runtime::Runtime> mobile_storage_worker;
     std::jthread agent_worker;
@@ -288,10 +340,12 @@ struct State final : std::enable_shared_from_this<State>
     std::optional<DuplicateTicket> pending_duplicate;
     std::optional<RecentStoreSnapshot> recent_store;
     // Page navigation belongs to this window and is clamped as documents close.
-    std::size_t document_menu_page = 0, recent_menu_page = 0, pixel_ratio_menu_page = 0;
+    std::size_t document_menu_page = 0, recent_menu_page = 0, pixel_ratio_menu_page = 0, measurement_scale_page = 0;
     // The owner injects its settings path and serializes every catalog edit.
     // Pending choices carry only a generation, never a mutable preset pointer.
     PixelRatioSessionState pixel_ratios;
+    MeasurementScaleSession measurement_scales;
+    std::optional<std::string> pending_measurement_scale_selection;
     // The catalog and selected brush are window-owned; choices only carry
     // detached metadata and callbacks to the owner thread.
     BrushPresetSessionState brush_presets;
@@ -326,6 +380,9 @@ struct State final : std::enable_shared_from_this<State>
     // The shape catalog is window-owned; views carry only stable identities
     // and generation tokens, never mutable geometry or document references.
     CustomShapePresetSessionState shape_presets;
+    // The detached migration owns only granted paths; the window serializes
+    // catalog mutations until its completion is delivered on the UI thread.
+    bool preset_migration_pending = false;
     std::shared_ptr<ui::SavedShapeList> saved_shape_model = std::make_shared<ui::SavedShapeList>();
     ii::core::ObservableSubscription shape_select_subscription, shape_apply_subscription;
     std::string active_shape_id;
@@ -338,6 +395,7 @@ struct State final : std::enable_shared_from_this<State>
     std::optional<bool> published_shape_available;
     std::optional<bool> published_rasterize_shape_available, published_rasterize_video_available;
     std::optional<bool> published_rasterize_vector_mask_available;
+    std::optional<bool> published_work_path_mask_available;
     std::optional<std::uint64_t> pending_pixel_ratio_custom, pending_pixel_ratio_reset;
     std::optional<std::string> pending_pixel_ratio_selection;
     std::optional<WorkspaceHistoryPurgeTicket> pending_workspace_history_purge;
@@ -346,6 +404,93 @@ struct State final : std::enable_shared_from_this<State>
     std::optional<PurgeAllTicket> pending_purge_all;
     std::vector<WorkspaceDocument> detached_documents;
     std::uint64_t next_document_id = 0, pending_document_effect = 0;
+    std::filesystem::path scanned_photo_resource_directory;
+    std::optional<bool> published_scanned_photo_available;
+    // ICC resources are detached once per window; no monitor or printer is
+    // discovered implicitly, and all menu state remains window-local.
+    std::optional<ProofPreviewResources> proof_resources;
+    std::optional<bool> published_proof_available;
+    std::optional<ColorModeResources> color_mode_resources;
+    std::optional<ColorModeMenuState> published_color_mode_menu;
+    bool color_mode_pending=false;
+    struct ColorModeTicket final {
+        std::filesystem::path recovery;
+        std::uint64_t revision=0,generation=0;
+        iiSharedCanvas::DocumentColorModel model;
+        iiSharedCanvas::DocumentSampleDepth depth;
+    };
+    std::optional<ColorModeTicket> pending_color_mode_confirmation;
+    // The latest requested frame is coalesced while a detached worker is
+    // active. Cancellation never grants the worker access to live windows.
+    std::optional<SequenceRenderPolicy> sequence_render_policy;
+    // The resource owns the default caption duration and placeholder text.
+    std::optional<SequenceCaptionPolicy> sequence_caption_policy;
+    // Each 3D job owns detached bytes and runs without a live document or UI.
+    // The window only publishes after checking this session's captured ticket.
+    std::optional<Scene3DPolicy> scene_3d_policy;
+    std::vector<Scene3DMeshPreset> scene_3d_mesh_presets;
+    std::optional<ShapeMergeLimits> shape_merge_policy;
+    std::optional<ScriptLimits> script_policy;
+    bool script_pending=false;
+    bool shape_merge_pending=false;
+    bool scene_3d_pending=false;
+    Scene3DTextureChannel scene_3d_texture_channel=Scene3DTextureChannel::diffuse;
+    bool scene_3d_live_texture_paint=true,scene_3d_preview_pending=false,scene_3d_preview_dirty=false;
+    bool video_replacement_pending=false;
+    struct Scene3DMenuState final {
+        bool can_import=false,selected_scene=false,can_merge=false,can_postcard=false,can_work_path=false,can_paintable=false;
+        std::size_t selected_objects=0;
+        Scene3DTextureChannel texture_channel=Scene3DTextureChannel::diffuse;
+        bool live_texture_paint=true;
+        bool extrusion_layer=false,extrusion_path=false,extrusion_selection=false;
+        bool can_tiled_stack=false;
+        bool operator==(const Scene3DMenuState&) const = default;
+    };
+    std::optional<Scene3DMenuState> published_scene_3d_menu;
+    struct Scene3DInspectionKey final {
+        std::filesystem::path recovery;
+        std::string layer,asset;
+        std::uint64_t revision=0;
+        bool operator==(const Scene3DInspectionKey&) const = default;
+    };
+    struct Scene3DObjectRow final {ii::scene3d::Id id=0,parent=0;std::string label;};
+    std::optional<Scene3DInspectionKey> scene_3d_inspected;
+    // Object selection belongs to a layer/asset identity, not to a particular
+    // document revision. Keep it while an asynchronous scene edit is pending
+    // and revalidate its IDs against the next published inspection.
+    std::optional<Scene3DInspectionKey> scene_3d_selection_owner;
+    std::vector<Scene3DObjectRow> scene_3d_objects;
+    std::set<ii::scene3d::Id> scene_3d_selection;
+    bool scene_3d_inspection_pending=false;
+    std::string scene_3d_inspection_error;
+    SequenceRenderCache sequence_cache;
+    std::shared_ptr<iiFileProvider::native::TemporaryDirectory> sequence_cache_directory;
+    std::shared_ptr<std::atomic_bool> sequence_batch_cancel;
+    std::shared_ptr<std::atomic_bool> sequence_audio_cancel;
+    std::optional<std::uint64_t> sequence_audio_revision;
+    bool sequence_batch_pending=false;
+    std::uint64_t sequence_batch_generation=0;
+    std::shared_ptr<std::atomic_bool> sequence_render_cancel;
+    std::shared_ptr<std::atomic_bool> sequence_owner_closed=std::make_shared<std::atomic_bool>(false);
+    std::optional<int> sequence_queued_frame;
+    std::optional<int> sequence_running_frame;
+    std::optional<std::uint64_t> sequence_running_revision;
+    std::optional<std::pair<std::uint64_t,int>> sequence_displayed_frame;
+    std::optional<SequenceMenuState> published_sequence_menu;
+    std::uint64_t sequence_render_generation=0,sequence_identity_counter=0;
+    bool sequence_render_pending=false;
+    std::filesystem::path sequence_bound_recovery;
+    std::optional<TimelinePosition> pre_sequence_position;
+    // A gesture owns only stable identities and a revision token. The view
+    // cannot retain a project reference or publish stale drag results.
+    struct SequenceMoveGesture final {
+        std::filesystem::path recovery;
+        std::string sequence_id;
+        std::vector<std::string> clip_ids;
+        std::uint64_t revision=0,playhead_frame=0;
+        std::size_t maximum_items=0;
+    };
+    std::optional<SequenceMoveGesture> sequence_move_gesture;
     struct SaveReplacement final {
         std::string id, digest;
         std::filesystem::path destination, society_root;
@@ -420,7 +565,15 @@ struct State final : std::enable_shared_from_this<State>
     ii::core::ObservableSubscription snap_settings_subscription;
     ii::core::ObservableSubscription extras_visibility_subscription;
     ii::core::ObservableSubscription selection_edges_visibility_subscription;
+    ii::core::ObservableSubscription layer_edges_visibility_subscription, pixel_grid_visibility_subscription;
+#if CONGREGATION_LAYER_SLICE_API
+    ii::core::ObservableSubscription target_path_visibility_subscription;
+    ii::core::ObservableSubscription slices_visibility_subscription, slices_lock_subscription;
+    ii::core::ObservableSubscription guides_visibility_subscription, guides_lock_subscription;
+    ii::core::ObservableSubscription canvas_guides_visibility_subscription, artboard_guides_visibility_subscription;
+#endif
     ii::core::ObservableSubscription view_flip_subscription;
+    ii::core::ObservableSubscription pattern_preview_subscription;
     ii::core::ObservableSubscription pixel_aspect_correction_subscription;
     ii::core::ObservableSubscription layer_isolation_subscription;
     ui::EditorBackend* main = nullptr;
@@ -442,6 +595,7 @@ struct State final : std::enable_shared_from_this<State>
     std::shared_ptr<SelectedContentContext> selected_content = std::make_shared<SelectedContentContext>();
     std::uint64_t selection_document_generation = 1;
     ii::core::ObservableSubscription timeline_subscription;
+    ii::core::ObservableSubscription timeline_snap_subscription;
     std::function<void()> after_setup, after_preferences;
     std::size_t self_test_preference_round = 0;
     State(ii::runtime::Application& application, bool self_test, std::filesystem::path data)
@@ -454,6 +608,7 @@ struct State final : std::enable_shared_from_this<State>
 #if CONGREGATION_DESKTOP_DOCUMENTS
           document_workspace(directory / "recovery"),
           pixel_ratios{std::filesystem::absolute(directory / "pixel-ratios.json"), default_pixel_ratio_catalog()},
+          measurement_scales{std::filesystem::absolute(directory / "measurement-scales.json")},
           brush_presets{std::filesystem::absolute(directory / "brush-presets.json")},
           pattern_presets{std::filesystem::absolute(directory / "pattern-presets.json")},
           shape_presets{std::filesystem::absolute(directory / "shape-presets.json")},
@@ -493,6 +648,51 @@ struct State final : std::enable_shared_from_this<State>
         print_resource_directory=program.parent_path()/"resources";
 #endif
 #endif
+#if CONGREGATION_DESKTOP_DOCUMENTS
+#if defined(__APPLE__)
+        scanned_photo_resource_directory=program.parent_path().parent_path()/"Resources";
+#else
+        scanned_photo_resource_directory=program.parent_path()/"resources";
+#endif
+#endif
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        if (auto resources=load_proof_preview_resources(scanned_photo_resource_directory))
+            proof_resources=std::move(*resources);
+        if (proof_resources) try {
+            const auto bytes=iiFileProvider::native::File::read(scanned_photo_resource_directory/"color-mode-policy.json",64U*1024U);
+            if (auto resources=make_color_mode_resources(bytes,*proof_resources)) color_mode_resources=std::move(*resources);
+        } catch (const std::exception&) {}
+        try {
+            const auto policy_bytes=iiFileProvider::native::File::read(
+                scanned_photo_resource_directory/"sequence-render-policy.json",64U*1024U);
+            if (auto policy=parse_sequence_render_policy(policy_bytes)) sequence_render_policy=std::move(*policy);
+        } catch (const std::exception&) {}
+        try {
+            const auto policy_bytes=iiFileProvider::native::File::read(
+                scanned_photo_resource_directory/"sequence-caption-policy.json",64U*1024U);
+            if (auto policy=parse_sequence_caption_policy(policy_bytes)) sequence_caption_policy=std::move(*policy);
+        } catch (const std::exception&) {}
+        try {
+            const auto policy_bytes=iiFileProvider::native::File::read(
+                scanned_photo_resource_directory/"scene-3d-policy.json",64U*1024U);
+            if (auto policy=parse_scene_3d_policy(policy_bytes)) scene_3d_policy=std::move(*policy);
+        } catch (const std::exception&) {}
+        try {
+            const auto bytes=iiFileProvider::native::File::read(
+                scanned_photo_resource_directory/"scene-3d-mesh-presets.json",64U*1024U);
+            if (auto catalog=parse_scene_3d_mesh_presets(bytes)) scene_3d_mesh_presets=std::move(*catalog);
+        } catch (const std::exception&) {}
+        try {
+            const auto policy_bytes=iiFileProvider::native::File::read(
+                scanned_photo_resource_directory/"shape-merge-policy.json",64U*1024U);
+            if (auto policy=parse_shape_merge_policy(policy_bytes)) shape_merge_policy=*policy;
+        } catch (const std::exception&) {}
+        try {
+            const auto policy_bytes=iiFileProvider::native::File::read(
+                scanned_photo_resource_directory/"script-policy.json",64U*1024U);
+            if (auto policy=parse_script_limits(policy_bytes)) script_policy=*policy;
+        } catch (const std::exception&) {}
+#endif
 #if CONGREGATION_DESKTOP_SEMANTIC
 #if defined(__APPLE__)
         semantic_resource_directory=program.parent_path().parent_path()/"Resources"/"models"/"semantic-selection";
@@ -502,6 +702,12 @@ struct State final : std::enable_shared_from_this<State>
 #endif
     }
     ~State() {
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        sequence_owner_closed->store(true,std::memory_order_relaxed);
+        if (sequence_render_cancel) sequence_render_cancel->store(true,std::memory_order_relaxed);
+        if (sequence_batch_cancel) sequence_batch_cancel->store(true,std::memory_order_relaxed);
+        if (sequence_audio_cancel) sequence_audio_cancel->store(true,std::memory_order_relaxed);
+#endif
 #if CONGREGATION_DESKTOP_PRINT
         if (print_stop) print_stop->store(true,std::memory_order_relaxed);
 #endif
@@ -514,6 +720,33 @@ struct State final : std::enable_shared_from_this<State>
     // Borrow only the active document; the window owns its lifetime.
     Artwork& current_artwork() noexcept { return *active_artwork; }
     const Artwork& current_artwork() const noexcept { return *active_artwork; }
+#if CONGREGATION_DESKTOP_DOCUMENTS
+    // Clipboard I/O occurs only for an explicit copy or paste command. The
+    // host supplies its native endpoint; no document reference is exported.
+    std::expected<void,std::string> write_style_clipboard(const CopiedLayerStyle& style) {
+        if (test) return {};
+        if (!host) return std::unexpected("The desktop clipboard is unavailable");
+        auto bytes=encode_layer_style(style);if (!bytes) return std::unexpected(bytes.error());
+        auto endpoint=host->clipboard_endpoint();if (!endpoint) return std::unexpected(endpoint.error().message);
+        auto payload=ii::gui::MultiFormatClipboardPayload{}.execute({},
+            {{std::string(layer_style_clipboard_mime()),std::move(*bytes)}});
+        if (!payload) return std::unexpected(payload.error().message);
+        auto written=ii::gui::write_multiformat_pasteboard(*endpoint,*payload);
+        if (!written) return std::unexpected(written.error().message);
+        return {};
+    }
+    std::expected<std::optional<CopiedLayerStyle>,std::string> read_style_clipboard() {
+        if (test) return copied_layer_style;
+        if (!host) return std::unexpected("The desktop clipboard is unavailable");
+        auto endpoint=host->clipboard_endpoint();if (!endpoint) return std::unexpected(endpoint.error().message);
+        auto contents=ii::gui::read_multiformat_pasteboard(*endpoint,{std::string(layer_style_clipboard_mime())});
+        if (!contents) return std::unexpected(contents.error().message);
+        const auto item=std::ranges::find(contents->formats,layer_style_clipboard_mime(),&ii::gui::ClipboardRepresentation::mime);
+        if (item==contents->formats.end()) return std::optional<CopiedLayerStyle>{};
+        auto value=decode_layer_style(item->bytes);if (!value) return std::unexpected(value.error());
+        return std::optional<CopiedLayerStyle>{std::move(*value)};
+    }
+#endif
     // Commands edit the frame displayed by the canvas, including when the
     // playhead is positioned exactly at the end of the document duration.
     [[nodiscard]] FrameIndex editing_frame() const noexcept {
@@ -529,9 +762,12 @@ struct State final : std::enable_shared_from_this<State>
         if (!owner.artwork || owner.artwork.get()!=active_artwork) return std::nullopt;
         const auto frame=editing_frame();
         if (frame>static_cast<FrameIndex>(std::numeric_limits<int>::max())) return std::nullopt;
+        const bool group_mask=current_artwork().group_mask_selected();
+        const auto node=current_artwork().active_layer_node();
         return ObjectMaskTicket{{owner.id,current_artwork().revision(),current_artwork().history_generation(),
             static_cast<int>(frame),{current_artwork().selection_mask_handle(),current_artwork().tiled_selection_handle()},
-            current_artwork().active_canvas_region()},current_artwork().selected()};
+            current_artwork().active_canvas_region()},group_mask ? node : current_artwork().selected(),
+            node,current_artwork().layer_mask_selected(),group_mask};
     }
     // Snapshot only the app-owned image identity; no OS clipboard is read.
     std::optional<ClipboardImageFingerprint> purge_all_clipboard_identity() const {
@@ -916,12 +1152,13 @@ struct State final : std::enable_shared_from_this<State>
         status("Brush preset selected");
     }
 
-    void load_brush_presets()
+    bool load_brush_presets()
     {
         const auto loaded = execute_brush_preset_session(brush_presets, {});
         if (!loaded) report_error("Cannot load brush presets: " + loaded.error());
         publish_saved_brushes();
         refresh_feather_menu();
+        return bool(loaded);
     }
 
     // The ticket owns only data snapshots and explicit generation tokens.
@@ -1057,12 +1294,13 @@ struct State final : std::enable_shared_from_this<State>
                "Pattern applied");
     }
 
-    void load_pattern_presets()
+    bool load_pattern_presets()
     {
         const auto loaded = execute_pattern_preset_session(pattern_presets, {});
         if (!loaded) report_error("Cannot load pattern presets: " + loaded.error());
         publish_saved_patterns();
         refresh_feather_menu();
+        return bool(loaded);
     }
 
     // The name sheet is backed by a revision ticket. It does not retain any
@@ -1177,8 +1415,7 @@ struct State final : std::enable_shared_from_this<State>
                 !vector->properties.motion.empty()) return false;
             const auto* asset = findVectorAsset(document, vector->content.assetId);
             if (!asset || asset->paths.empty() ||
-                std::ranges::any_of(vector->properties.appearance.filters, [](const auto& filter) { return filter.enabled; }) ||
-                std::ranges::any_of(vector->properties.appearance.styles.effects, [](const auto& effect) { return effect.enabled; }))
+                std::ranges::any_of(vector->properties.appearance.filters, [](const auto& filter) { return filter.enabled; }))
                 return false;
         }
         return true;
@@ -1197,8 +1434,21 @@ struct State final : std::enable_shared_from_this<State>
         for (const auto& id : selected) {
             const auto* layer = findLayer(document, id);
             const auto* video = layer ? std::get_if<VideoLayer>(layer) : nullptr;
-            if (!video || document.relations.locks.effective(document, id) != LayerLock::None ||
-                !resolveVideoFrameAt(document, *video, static_cast<FrameIndex>(frame))) return false;
+            const auto* dynamic = layer ? std::get_if<DynamicBitmapLayer>(layer) : nullptr;
+#if CONGREGATION_LAYER_SLICE_API
+            const bool dynamic_video=dynamic && !dynamic->originalFrames.empty();
+#else
+            const bool dynamic_video=false;
+#endif
+            if ((!video && !dynamic_video) || document.relations.locks.effective(document, id) != LayerLock::None)
+                return false;
+            if (dynamic_video) {
+                if (!resolveAssetAt(document,*layer,static_cast<FrameIndex>(frame))) return false;
+            } else {
+                const auto range=video->properties.frameRange.value_or(LayerFrameRange{0,document.timeline.frameCount-1});
+                if (static_cast<FrameIndex>(frame)<range.firstFrame || static_cast<FrameIndex>(frame)>range.lastFrame)
+                    return false;
+            }
         }
         return true;
     }
@@ -1209,6 +1459,20 @@ struct State final : std::enable_shared_from_this<State>
     {
         if (placeholder || pending_document_effect) return false;
         const auto& document = current_artwork().document();
+        const auto nodes=current_artwork().selected_layer_nodes();
+        const bool has_group=std::ranges::any_of(nodes,[&](const auto& id){return document.relations.groups.find(id)!=nullptr;});
+        if (has_group) {
+#if defined(IISHAREDCANVAS_GROUP_VECTOR_MASK_API)
+            const auto* group=nodes.size()==1 ? document.relations.groups.find(nodes.front()) : nullptr;
+            return group && group->vectorMask &&
+                (!group->mask ? (group->vectorMask->outsideCoverage==0 || group->vectorMask->outsideCoverage==1) :
+                                (group->mask->enabled && group->vectorMask->enabled)) &&
+                findVectorAsset(document,group->vectorMask->assetId) &&
+                document.relations.locks.effectiveGroup(document,group->id)==LayerLock::None;
+#else
+            return false;
+#endif
+        }
         const auto selected = current_artwork().selected_layers();
         if (selected.empty()) return false;
         for (const auto& id : selected) {
@@ -1292,12 +1556,92 @@ struct State final : std::enable_shared_from_this<State>
         result(current_artwork().insert_custom_shape(shape, origin, color, static_cast<FrameIndex>(frame)), "Shape inserted");
     }
 
-    void load_shape_presets()
+    bool load_shape_presets()
     {
         const auto loaded = execute_custom_shape_preset_session(shape_presets, {});
         if (!loaded) report_error("Cannot load shape presets: " + loaded.error());
         publish_saved_shapes();
         refresh_feather_menu();
+        return bool(loaded);
+    }
+
+    // The picker grants one previous data directory. The worker holds only
+    // paths and owned results; it never borrows the window's catalog state.
+    // Catalog definitions stay serialized until the callback refreshes the
+    // retained snapshots, including after a partially completed migration.
+    void request_preset_migration()
+    {
+        if (!host || closed || preset_migration_pending) {
+            status("A preset migration is already in progress"); return;
+        }
+        if (!brush_presets.loaded || !pattern_presets.loaded || !shape_presets.loaded) {
+            status("The current preset catalogs are unavailable"); return;
+        }
+        if (!test && !license.local_edits_allowed()) { status("Sign in to verify your Congregation license"); return; }
+        preset_migration_pending = true;
+        const auto weak = weak_from_this();
+        auto selected = host->choose_file({.mode=ii::gui::FileDialogMode::directory,
+                                          .title="Choose the previous Congregation data folder"},
+            [weak](auto choice) {
+                auto owner = weak.lock();
+                if (!owner || owner->closed) return;
+                if (!choice) { owner->preset_migration_pending=false; owner->report_error(choice.error().message); return; }
+                if (choice->canceled || choice->paths.empty()) { owner->preset_migration_pending=false; return; }
+                try {
+                    const auto source = std::filesystem::absolute(native_path(choice->paths.front()));
+                    const auto destination = std::filesystem::absolute(owner->directory);
+                    const auto executor = owner->host->executor();
+                    const auto owner_closed = owner->sequence_owner_closed;
+                    auto outcome = std::make_shared<std::expected<PresetMigrationResult, std::string>>(
+                        std::unexpected(std::string{"Preset migration did not complete"}));
+                    owner->status("Migrating presets…");
+                    std::thread([weak, executor, owner_closed, outcome, source, destination] {
+                        try { *outcome = execute_preset_migration({source, destination}); } catch (...) {}
+                        try {
+                            while (!owner_closed->load(std::memory_order_relaxed) && !weak.expired()) {
+                                auto posted = executor.post([weak, outcome] {
+                                    auto state = weak.lock();
+                                    if (!state || state->closed) return;
+                                    state->preset_migration_pending = false;
+                                    if (!*outcome) { state->report_error(outcome->error()); return; }
+                                    auto& result = **outcome;
+                                    std::size_t imported=0, skipped=0;
+                                    bool changed=false;
+                                    for (const auto& catalog : result.catalogs) {
+                                        imported += catalog.imported_entries;
+                                        skipped += catalog.skipped_entries;
+                                        changed = changed || catalog.written;
+                                    }
+                                    if (changed) {
+                                        state->brush_presets.loaded=false;
+                                        state->pattern_presets.loaded=false;
+                                        state->shape_presets.loaded=false;
+                                        const bool brushes=state->load_brush_presets();
+                                        const bool patterns=state->load_pattern_presets();
+                                        const bool shapes=state->load_shape_presets();
+                                        if (!brushes || !patterns || !shapes) {
+                                            state->report_error("Presets were imported, but a catalog could not be refreshed");
+                                            return;
+                                        }
+                                    }
+                                    const auto summary = std::to_string(imported) + " imported; " +
+                                        std::to_string(skipped) + " existing names or IDs skipped";
+                                    if (!result.publication_error.empty())
+                                        state->report_error("Preset migration stopped after " + summary + ": " + result.publication_error);
+                                    else state->status("Preset migration: " + summary);
+                                });
+                                if (posted || (posted.error != ii::runtime::SubmitError::full &&
+                                               posted.error != ii::runtime::SubmitError::overloaded)) return;
+                                std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                            }
+                        } catch (...) {}
+                    }).detach();
+                } catch (const std::exception& failure) {
+                    owner->preset_migration_pending=false;
+                    owner->report_error(failure.what());
+                }
+            });
+        if (!selected) { preset_migration_pending=false; report_error(selected.error().message); }
     }
 
     void request_custom_shape_definition()
@@ -1400,6 +1744,39 @@ struct State final : std::enable_shared_from_this<State>
         if (global_menu_items.empty()) return;
         const auto& ratio = current_artwork().document().pixelAspectRatio;
         const bool ready = !placeholder && !pending_document_effect && !pending_save_replacement;
+        const auto scale_pages=measurement_scales.entries.empty() ? 1 :
+            1+(measurement_scales.entries.size()-1)/measurement_scale_page_size;
+        measurement_scale_page=std::min(measurement_scale_page,scale_pages-1);
+        const auto scale_generation=measurement_scales.generation;
+        const auto scale_target=current_artwork().recovery();
+        const auto scale_owner=weak_from_this();
+        if (!project_measurement_scale_menu(global_menu_items,measurement_scales,
+                current_artwork().document().measurementScale,ready,measurement_scale_page,
+                [scale_owner,scale_generation,scale_target](std::string id) {
+                    if (auto owner=scale_owner.lock();owner && owner->host && !owner->closed) {
+                        const auto queued=owner->host->executor().post([scale_owner,scale_generation,scale_target,id=std::move(id)] {
+                            if (auto state=scale_owner.lock();state && !state->closed) {
+                                if (state->measurement_scales.generation!=scale_generation ||
+                                    state->current_artwork().recovery()!=scale_target) {
+                                    state->status("The document or measurement scale list changed; choose again");return;
+                                }
+                                state->pending_measurement_scale_selection=id;
+                                state->act(Action::measurement_scale_catalog_apply);
+                            }
+                        });
+                        if (!queued) owner->report_error("Cannot apply the measurement scale");
+                    }
+                },[scale_owner,scale_generation](std::size_t page) {
+                    if (auto owner=scale_owner.lock();owner && owner->host && !owner->closed) {
+                        const auto queued=owner->host->executor().post([scale_owner,scale_generation,page] {
+                            if (auto state=scale_owner.lock();state && !state->closed &&
+                                state->measurement_scales.generation==scale_generation) {
+                                state->measurement_scale_page=page;state->publish_pixel_ratio_menu();
+                            }
+                        });
+                        if (!queued) owner->report_error("Cannot change the measurement scale page");
+                    }
+                })) {report_error("Cannot update the measurement scale menu");return;}
         PixelRatioMenuState state{pixel_ratios.loaded ? pixel_ratios.entries : pixel_ratios.defaults,
                                   ratio.numerator, ratio.denominator, ready, ready && pixel_ratios.loaded};
         state.page_size = pixel_ratio_menu_page_size;
@@ -1407,8 +1784,9 @@ struct State final : std::enable_shared_from_this<State>
         pixel_ratio_menu_page = std::min(pixel_ratio_menu_page, pages - 1);
         state.page = pixel_ratio_menu_page;
         const auto reserve = document_menu_reserved_capacity(global_menu_items);
-        if (!reserve) { report_error("Cannot reserve document menu capacity"); return; }
-        state.reserved_menu_items = *reserve;
+        const auto measurement_reserve = measurement_scale_reserved_capacity(global_menu_items);
+        if (!reserve || !measurement_reserve) { report_error("Cannot reserve dynamic menu capacity"); return; }
+        state.reserved_menu_items = *reserve + *measurement_reserve;
         const auto generation = pixel_ratios.generation;
         const auto weak = weak_from_this();
         if (!update_pixel_ratio_menu(global_menu_items, state, [weak, generation](std::string id) {
@@ -1475,8 +1853,9 @@ struct State final : std::enable_shared_from_this<State>
         menu.page_size = pixel_ratio_menu_page_size;
         menu.page = pixel_ratio_menu_page;
         const auto reserve = document_menu_reserved_capacity(global_menu_items);
-        if (!reserve) return std::unexpected("Cannot reserve document menu capacity");
-        menu.reserved_menu_items = *reserve;
+        const auto measurement_reserve = measurement_scale_reserved_capacity(global_menu_items);
+        if (!reserve || !measurement_reserve) return std::unexpected("Cannot reserve dynamic menu capacity");
+        menu.reserved_menu_items = *reserve + *measurement_reserve;
         return preflight_pixel_ratio_menu_change(global_menu_items, menu, pixel_ratios.defaults, proposed);
     }
 
@@ -1696,6 +2075,13 @@ struct State final : std::enable_shared_from_this<State>
             return;
         }
         const bool available = !menu.busy && !menu.documents.empty();
+        (void)set_menu_command_state(global_menu_items,"script-browse","Browse…",
+                                     available && !placeholder && script_policy.has_value() && !script_pending);
+#if CONGREGATION_LAYER_SLICE_API
+        (void)set_menu_command_state(global_menu_items,"script-delete-empty-layers","Delete All Empty Layers",available && !placeholder);
+        (void)set_menu_command_state(global_menu_items,"script-flatten-layer-effects","Flatten All Layer Effects",available && !placeholder);
+        (void)set_menu_command_state(global_menu_items,"script-flatten-masks","Flatten All Masks",available && !placeholder);
+#endif
         configure_paste_special_menu(global_menu_items, [weak](Action action) {
             if (auto owner = weak.lock(); owner && !owner->closed) owner->act(action);
         }, available && !placeholder, current_artwork().has_selection());
@@ -1926,6 +2312,51 @@ struct State final : std::enable_shared_from_this<State>
         auto result = transition_document(request);
         if (!result.error.empty()) report_error(result.error);
         else if (result.session.status != ii::document::Status::ok) report_error("The document is no longer available");
+    }
+
+    // Eligibility reads only the owner-thread state. Exact scan geometry and
+    // selection validation remain the workspace's responsibility at execution.
+    bool scanned_photo_available() {
+        if (video_import_interacting() || pending_duplicate || session.state!=CanvasSession::State::idle ||
+            !timeline_model || timeline_model->frame()<0 || current_artwork().recovery().empty() ||
+            document_workspace.active_index>=document_workspace.documents.size() ||
+            active_workspace_artwork(document_workspace)!=active_artwork) return false;
+        const auto& document=current_artwork().document();
+        return document.canvasMode==CanvasMode::Finite && document.artboards.empty() &&
+            document.extent.width>0 && document.extent.height>0 && document.pixelAspectRatio.numerator!=0 &&
+            document.pixelAspectRatio.numerator==document.pixelAspectRatio.denominator &&
+            editing_frame()<document.timeline.frameCount;
+    }
+
+    // Read the replaceable resource and prepare a revision-bound batch on the
+    // window thread. The workspace publishes all resulting owners together;
+    // no modal, user file write or borrowed document survives this call.
+    void split_scanned_photo_documents() {
+        if (!scanned_photo_available()) { status("Open a supported scan and finish the current interaction"); return; }
+        try {
+            const auto bytes=iiFileProvider::native::File::read(scanned_photo_resource_directory/"scanned-photo-policy.json",64U*1024U);
+            const auto policy=parse_scanned_photo_policy(bytes);
+            if (!policy) { report_error(std::string(policy.error())); return; }
+            WorkspaceRequest sync;sync.operation=WorkspaceOperation::synchronize;
+            const auto current=transition_document(sync);
+            if (!current.error.empty()) { report_error(current.error); return; }
+            const auto source=std::ranges::find(current.session.documents,current.session.active,&ii::document::Document::id);
+            if (source==current.session.documents.end() || !scanned_photo_available()) {
+                status("The scan document is no longer available"); return;
+            }
+            WorkspaceRequest request;request.operation=WorkspaceOperation::split_scanned_photos;
+            request.id=allocate_document_id();request.source_id=source->id;request.expected_revision=source->revision;
+            request.display_name=source->path.empty() ? document_display_name(*source) : path_text(native_path(source->path).stem());
+            if (request.display_name.empty()) request.display_name=document_display_name(*source);
+            request.frame=editing_frame();request.scanned_photo_limits=*policy;
+            if (request.id.empty()) { report_error("Cannot allocate photograph document identities"); return; }
+            const auto result=transition_document(request);
+            if (!result.error.empty()) report_error(result.error);
+            else if (result.session.status!=ii::document::Status::ok) status("The scan changed; try again");
+            else status("Photographs separated into new documents");
+        } catch (const std::exception&) {
+            report_error("Cannot read the scan separation policy");
+        }
     }
 
     // Capture the exact active source and session revision before presenting
@@ -2562,11 +2993,1027 @@ struct State final : std::enable_shared_from_this<State>
     }
     void update_timing()
     {
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        const auto state=timeline_model->sequence.get();
+        if (state.active && current_artwork().document().sequenceProject) {
+            const auto* sequence=findTimelineSequence(*current_artwork().document().sequenceProject,state.sequence_id);
+            if (sequence && sequence->editingFrameRate.denominator && sequence->timeBase.denominator) {
+                const auto rate=double(sequence->editingFrameRate.numerator)/sequence->editingFrameRate.denominator;
+                const auto duration=double(sequence->durationTicks)*sequence->timeBase.numerator/sequence->timeBase.denominator;
+                if (std::isfinite(rate) && rate>0 && rate<=240 && std::isfinite(duration) && duration>0) {
+                    timeline_model->set_rate(rate);timeline_model->set_duration(duration);return;
+                }
+            }
+        }
+#endif
         const auto& timing = current_artwork().document().timeline;
         const auto rate = double(timing.frameRate.numerator) / std::max(1u, timing.frameRate.denominator);
         timeline_model->set_rate(rate);
         timeline_model->set_duration(double(timing.frameCount) / timeline_model->state.get().rate);
     }
+#if CONGREGATION_DESKTOP_DOCUMENTS
+    // The workspace ID is stable for this document owner even if its visible
+    // file name changes. Reopening a file obtains a different owner identity.
+    std::optional<std::string> sequence_cache_document_id() const
+    {
+        if (document_workspace.active_index>=document_workspace.documents.size()) return std::nullopt;
+        const auto& entry=document_workspace.documents[document_workspace.active_index];
+        if (!entry.artwork || entry.artwork.get()!=active_artwork || entry.id.empty()) return std::nullopt;
+        return entry.id;
+    }
+
+    // Every native and LVUI menu receives the same detached window state.
+    // Eligibility is recomputed on the owner thread after document changes.
+    void publish_sequence_menu()
+    {
+        if (!main || global_menu_items.empty()) return;
+        const auto state=timeline_model->sequence.get();
+        const auto& document=current_artwork().document();
+        const TimelineSequence* sequence=nullptr;
+        if (document.sequenceProject)
+            sequence=findTimelineSequence(*document.sequenceProject,state.active ? state.sequence_id : document.sequenceProject->activeSequenceId);
+        const bool idle=!placeholder && !mobile_storage_pending && !pending_document_effect && !pending_save_replacement &&
+            !pending_equalize && !canvas.interaction_active() && !canvas.crop_active() && !canvas.polygon_active() &&
+            !canvas.quick_mask_active() && !current_artwork().stroke_active();
+        const auto cache_document=sequence_cache_document_id();
+        const bool cached=cache_document && (std::ranges::any_of(sequence_cache.index.entries,[&](const auto& entry) {
+            return entry.document==*cache_document && entry.profile==state.sequence_id;
+        }) || std::ranges::any_of(sequence_cache.audio_artifacts,[&](const auto& entry) {
+            return entry.document==*cache_document && entry.sequence==state.sequence_id;
+        }));
+        const bool captions=sequence && std::ranges::any_of(sequence->tracks,[](const auto& item) {
+            const auto* track=std::get_if<TimelineSubtitleTrack>(&item);
+            return track && track->properties.enabled &&
+                std::ranges::any_of(track->clips,[](const auto& clip){return clip.properties.enabled;});
+        });
+        const bool caption_tracks=sequence && std::ranges::any_of(sequence->tracks,[](const auto& item) {
+            return std::holds_alternative<TimelineSubtitleTrack>(item);
+        });
+        const bool targeted_captions=sequence && std::ranges::any_of(sequence->tracks,[&](const auto& item) {
+            const auto* track=std::get_if<TimelineSubtitleTrack>(&item);
+            return track && track->properties.id==state.active_caption_track_id &&
+                std::ranges::find(state.target_track_ids,track->properties.id)!=state.target_track_ids.end();
+        });
+        const bool merge_captions=sequence && state.selected_clip_ids.size()>=2 && [&] {
+            const std::unordered_set<std::string_view> selected(state.selected_clip_ids.begin(),state.selected_clip_ids.end());
+            return std::ranges::any_of(sequence->tracks,[&](const auto& item) {
+                const auto* track=std::get_if<TimelineSubtitleTrack>(&item);
+                return track && !track->properties.locked && std::ranges::count_if(track->clips,[&](const auto& clip) {
+                    return selected.contains(clip.properties.id);
+                })==static_cast<std::ptrdiff_t>(state.selected_clip_ids.size());
+            });
+        }();
+        const bool editable_caption_track=sequence && std::ranges::any_of(sequence->tracks,[&](const auto& item) {
+            const auto* track=std::get_if<TimelineSubtitleTrack>(&item);
+            return track && !track->properties.locked && track->properties.id==state.active_caption_track_id;
+        });
+        const bool editable_caption=bool(sequence_caption_policy) && editable_caption_track;
+        const SequenceMenuState menu{bool(sequence_render_policy) && sequence, state.active,idle,
+            !state.selected_clip_ids.empty(),!state.target_track_ids.empty(),
+            sequence && sequence->workArea && sequence->workArea->duration>0,
+            state.linked_selection,state.selection_follows_playhead,state.show_through_edits,
+            sequence_batch_pending,cached,bool(cache_document),captions,caption_tracks,targeted_captions,
+            state.caption_visibility,merge_captions,editable_caption,editable_caption_track && captions};
+        if (published_sequence_menu==menu) return;
+        const auto weak=weak_from_this();
+        configure_sequence_commands(global_menu_items,[weak](Action action) {
+            if (auto owner=weak.lock();owner && !owner->closed) owner->act(action);
+        },menu);
+        main->global_menu.replace(global_menu_items);
+        if (host) install_menu();
+        published_sequence_menu=menu;
+    }
+
+    // Coalesce playhead changes into one worker at a time. The worker owns a
+    // detached project/media snapshot, and only an identical live revision may
+    // publish its pixels back to this window.
+    void request_sequence_frame(int frame)
+    {
+        const auto state=timeline_model->sequence.get();
+        if (!state.active || !sequence_render_policy || !host || frame<0) return;
+        const auto& document=current_artwork().document();
+        if (!document.sequenceProject || current_artwork().recovery()!=sequence_bound_recovery) return;
+        const auto* sequence=findTimelineSequence(*document.sequenceProject,state.sequence_id);
+        if (!sequence || sequence->pixelAspectRatio.numerator<=0 || !sequence->pixelAspectRatio.denominator) return;
+        if (!sequence_render_pending && sequence_displayed_frame==std::pair{current_artwork().revision(),frame}) return;
+        if (sequence_render_pending) {
+            if (sequence_running_frame==frame && sequence_running_revision==current_artwork().revision() && sequence_render_cancel &&
+                !sequence_render_cancel->load(std::memory_order_relaxed)) return;
+            sequence_queued_frame=frame;
+            if (sequence_render_cancel) sequence_render_cancel->store(true,std::memory_order_relaxed);
+            return;
+        }
+        if (sequence_render_generation==std::numeric_limits<std::uint64_t>::max()) {
+            report_error("Sequence render identities are exhausted");return;
+        }
+        try {
+            Document snapshot;snapshot.sequenceProject=document.sequenceProject;snapshot.sequenceMedia=document.sequenceMedia;
+            const auto recovery=current_artwork().recovery();const auto revision=current_artwork().revision();
+            const auto generation=++sequence_render_generation;
+            const double aspect=double(sequence->pixelAspectRatio.numerator)/double(sequence->pixelAspectRatio.denominator);
+            if (!std::isfinite(aspect) || aspect<=0) {report_error("The sequence pixel aspect is invalid");return;}
+            auto cancel=std::make_shared<std::atomic_bool>(false);
+            auto outcome=std::make_shared<std::expected<RasterLayer,std::string>>(
+                std::unexpected(std::string("The sequence frame could not be rendered")));
+            const auto cache_document=sequence_cache_document_id();
+            const auto cached_root=sequence_cache_directory;
+            std::optional<SequenceRenderArtifact> cached;
+            if (cached_root && cache_document) {
+                const auto entry=std::ranges::find_if(sequence_cache.index.entries,[&](const auto& value) {
+                    return value.document==*cache_document && value.revision==std::to_string(revision) &&
+                        value.profile==state.sequence_id && value.frame==frame;
+                });
+                if (entry!=sequence_cache.index.entries.end()) {
+                    const auto artifact=sequence_cache.artifacts.find(entry->artifact);
+                    if (artifact!=sequence_cache.artifacts.end()) cached=artifact->second;
+                }
+            }
+            // Native text services belong to the UI owner; workers receive only
+            // detached bitmaps and never access the window's font environment.
+            auto caption_bitmaps=rasterize_sequence_captions(*sequence,std::uint64_t(frame),std::uint64_t(frame),
+                sequence_caption_policy ? &*sequence_caption_policy : nullptr,
+                sequence_render_policy->maximum_items,sequence_render_policy->maximum_total_pixels,
+                native_sequence_caption_text_backend());
+            if (!caption_bitmaps) {report_error(caption_bitmaps.error());return;}
+            auto invalid_cache=std::make_shared<std::atomic_bool>(false);
+            sequence_render_cancel=cancel;sequence_render_pending=true;sequence_running_frame=frame;sequence_running_revision=revision;
+            const auto weak=weak_from_this();const auto executor=host->executor();const auto policy=*sequence_render_policy;
+            const auto owner_closed=sequence_owner_closed;
+            std::thread([weak,executor,cancel,owner_closed,outcome,invalid_cache,cached_root,cached,cache_document,
+                         snapshot=std::move(snapshot),caption_bitmaps=std::move(*caption_bitmaps),policy,recovery,revision,
+                         generation,sequence_id=state.sequence_id,frame,aspect]() mutable {
+                try {
+                    if (cached && cached_root && !cancel->load(std::memory_order_relaxed)) {
+                        auto read=read_sequence_artifact(cached_root->path(),*cached,policy.maximum_output_pixels);
+                        if (read) *outcome=std::move(*read);
+                        else invalid_cache->store(true,std::memory_order_relaxed);
+                    }
+                    if (!*outcome && !cancel->load(std::memory_order_relaxed))
+                        *outcome=render_sequence_frame({snapshot,sequence_id,std::uint64_t(frame),policy,
+                            [cancel]{return cancel->load(std::memory_order_relaxed);},caption_bitmaps});
+                } catch (...) {}
+                try {
+                    while (!owner_closed->load(std::memory_order_relaxed) && !weak.expired()) {
+                        auto submitted=executor.post([weak,cancel,outcome,invalid_cache,cached_root,cache_document,
+                                                      recovery,revision,generation,sequence_id,frame,aspect] {
+                            auto owner=weak.lock();if (!owner || owner->closed || owner->sequence_render_cancel!=cancel) return;
+                            owner->sequence_render_pending=false;owner->sequence_render_cancel.reset();owner->sequence_running_frame.reset();
+                            owner->sequence_running_revision.reset();
+                            if (invalid_cache->load(std::memory_order_relaxed) && cache_document && cached_root &&
+                                owner->sequence_cache_directory==cached_root) {
+                                const auto removed=invalidate_sequence_cache(owner->sequence_cache,cached_root->path(),
+                                    {*cache_document,std::to_string(revision),sequence_id,
+                                     iiTimelineRender::FrameRange{frame,std::int64_t(frame)+1}});
+                                if (!removed) owner->report_error(removed.error());
+                                owner->published_sequence_menu.reset();owner->publish_sequence_menu();
+                            }
+                            if (owner->sequence_queued_frame) {
+                                const auto queued=*owner->sequence_queued_frame;owner->sequence_queued_frame.reset();
+                                if (owner->timeline_model->sequence.get().active) owner->request_sequence_frame(queued);
+                                return;
+                            }
+                            const auto current=owner->timeline_model->sequence.get();
+                            if (cancel->load(std::memory_order_relaxed) || !current.active || current.sequence_id!=sequence_id ||
+                                owner->sequence_render_generation!=generation) return;
+                            if (owner->current_artwork().recovery()!=recovery || owner->current_artwork().revision()!=revision ||
+                                owner->timeline_model->frame()!=frame) {
+                                owner->request_sequence_frame(owner->timeline_model->frame());return;
+                            }
+                            if (!*outcome) {
+                                owner->report_error(outcome->error());
+                                if (!owner->canvas.sequence_preview_active()) owner->leave_sequence_timeline();
+                                return;
+                            }
+                            try {
+                                auto pixels=std::make_shared<const RasterLayer>(std::move(**outcome));
+                                const auto shown=owner->canvas.set_sequence_preview(std::move(pixels),aspect);
+                                if (!shown) owner->report_error(shown.error());
+                                else owner->sequence_displayed_frame=std::pair{revision,frame};
+                            } catch (const std::exception& error) {owner->report_error(error.what());}
+                        });
+                        if (submitted) break;
+                        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                    }
+                } catch (...) {}
+            }).detach();
+        } catch (const std::exception& error) {
+            sequence_render_pending=false;sequence_render_cancel.reset();sequence_running_frame.reset();sequence_running_revision.reset();
+            report_error(error.what());
+        }
+    }
+
+    // A play request owns one worker and one explicitly opened output device.
+    // Preparing freezes the window's playhead; detached output is accepted
+    // only for the same document, revision, sequence and starting frame.
+    void synchronize_sequence_audio(const TimelinePosition& position)
+    {
+        auto state=timeline_model->sequence.get();
+        const auto stop=[&] {
+            if (sequence_audio_cancel) sequence_audio_cancel->store(true,std::memory_order_relaxed);
+            sequence_audio_cancel.reset();sequence_audio_revision.reset();
+            if (state.audio_preparing) {state.audio_preparing=false;timeline_model->sequence.set(state);}
+        };
+        if (!state.active || !position.playing || !sequence_render_policy || !host ||
+            current_artwork().recovery()!=sequence_bound_recovery || !current_artwork().document().sequenceProject) {
+            stop();return;
+        }
+        const auto revision=current_artwork().revision();
+        if (sequence_audio_cancel && sequence_audio_revision==revision) return;
+        stop();
+        const auto& document=current_artwork().document();const auto& project=*document.sequenceProject;
+        const auto* sequence=findTimelineSequence(project,state.sequence_id);
+        if (!sequence) {timeline_model->playing(false);report_error("The audio sequence is unavailable");return;}
+        const bool has_audio=std::ranges::any_of(sequence->tracks,[](const auto& value) {
+            const auto* track=std::get_if<TimelineAudioTrack>(&value);
+            return track && track->properties.enabled && !track->properties.muted && !track->clips.empty();
+        });
+        if (!has_audio) return;
+        auto projection=project_sequence({project,state.sequence_id,{},false,state.maximum_items});
+        const auto tick=projection && position.frame>=0 ? sequence_frame_to_ticks(*projection,std::uint64_t(position.frame)) :
+            std::expected<std::int64_t,std::string_view>{std::unexpected("Invalid sequence playhead")};
+        if (!sequence->audioSampleRate || !sequence->timeBase.numerator || !sequence->timeBase.denominator ||
+            !tick || sequence->durationTicks<=0 || sequence->startTicks>std::numeric_limits<std::int64_t>::max()-sequence->durationTicks) {
+            timeline_model->playing(false);report_error("The sequence audio timing is invalid");return;
+        }
+        const auto sequence_end=sequence->startTicks+sequence->durationTicks;
+        if (*tick>=sequence_end) {timeline_model->playing(false);return;}
+        const auto tick_limit=std::floor(static_cast<long double>(sequence_render_policy->maximum_audio_frames)*
+            sequence->timeBase.denominator/(static_cast<long double>(sequence->audioSampleRate)*sequence->timeBase.numerator));
+        if (!std::isfinite(tick_limit) || tick_limit<1) {
+            timeline_model->playing(false);report_error("The sequence audio playback budget is too small");return;
+        }
+        const auto maximum_ticks=tick_limit>=std::ldexp(1.0L,std::numeric_limits<std::int64_t>::digits) ?
+            std::numeric_limits<std::int64_t>::max() : std::int64_t(tick_limit);
+        const TimelineTickRange requested{*tick,std::min(sequence_end-*tick,maximum_ticks)};
+        const auto cache_document=sequence_cache_document_id();
+        std::optional<SequenceAudioArtifact> cached;
+        if (cache_document && sequence_cache_directory) {
+            const auto found=std::find_if(sequence_cache.audio_artifacts.rbegin(),sequence_cache.audio_artifacts.rend(),[&](const auto& item) {
+                return item.document==*cache_document && item.revision==std::to_string(revision) && item.sequence==state.sequence_id &&
+                    item.ticks.duration>0 && item.ticks.start<=*tick &&
+                    item.ticks.start<=std::numeric_limits<std::int64_t>::max()-item.ticks.duration &&
+                    *tick<item.ticks.start+item.ticks.duration;
+            });
+            if (found!=sequence_cache.audio_artifacts.rend()) cached=*found;
+        }
+        try {
+            Document snapshot;snapshot.sequenceProject=document.sequenceProject;snapshot.sequenceMedia=document.sequenceMedia;
+            auto cancel=std::make_shared<std::atomic_bool>(false);
+            const auto policy=*sequence_render_policy;const auto weak=weak_from_this();const auto executor=host->executor();
+            const auto root=sequence_cache_directory;const auto owner_closed=sequence_owner_closed;
+            const auto recovery=current_artwork().recovery();const auto sequence_id=state.sequence_id;
+            const auto time_base=sequence->timeBase;const auto start_frame=position.frame;
+            sequence_audio_cancel=cancel;sequence_audio_revision=revision;
+            state.audio_preparing=true;timeline_model->sequence.set(state);
+            std::thread([weak,executor,cancel,owner_closed,root,cached=std::move(cached),snapshot=std::move(snapshot),
+                         policy,recovery,revision,sequence_id,time_base,start_frame,requested,sequence_end]() mutable {
+              try {
+                std::expected<SequenceAudio,std::string> audio=std::unexpected(std::string("No cached audio preview"));
+                if (cached && root) audio=read_sequence_audio_artifact(root->path(),*cached,policy.maximum_audio_frames);
+                if (!audio) audio=render_sequence_audio({snapshot,sequence_id,requested,policy,
+                    [cancel]{return cancel->load(std::memory_order_relaxed);}});
+                auto outcome=std::make_shared<std::expected<void,std::string>>(
+                    std::unexpected(audio ? std::string("Sequence audio playback did not complete") : audio.error()));
+                std::int64_t rendered_end=requested.start+requested.duration;
+                if (audio && !cancel->load(std::memory_order_relaxed)) {
+                    rendered_end=audio->range.start+audio->range.duration;
+                    const long double offset=static_cast<long double>(requested.start-audio->range.start)*
+                        time_base.numerator*audio->sample_rate/time_base.denominator;
+                    if (!std::isfinite(offset) || offset<0 || offset>=audio->samples.size()/audio->channels) {
+                        *outcome=std::unexpected("The cached audio preview does not cover the playhead");
+                    } else {
+                        const auto started=[weak,executor,cancel,owner_closed,recovery,revision,sequence_id,start_frame]() {
+                            while (!owner_closed->load(std::memory_order_relaxed) && !cancel->load(std::memory_order_relaxed) && !weak.expired()) {
+                                auto submitted=executor.post([weak,cancel,recovery,revision,sequence_id,start_frame] {
+                                    auto owner=weak.lock();
+                                    if (!owner || owner->closed || owner->sequence_audio_cancel!=cancel ||
+                                        owner->current_artwork().recovery()!=recovery || owner->current_artwork().revision()!=revision ||
+                                        owner->timeline_model->frame()!=start_frame || !owner->timeline_model->state.get().playing) {
+                                        cancel->store(true,std::memory_order_relaxed);return;
+                                    }
+                                    auto current=owner->timeline_model->sequence.get();
+                                    if (!current.active || current.sequence_id!=sequence_id) {
+                                        cancel->store(true,std::memory_order_relaxed);return;
+                                    }
+                                    current.audio_preparing=false;owner->timeline_model->sequence.set(std::move(current));
+                                });
+                                if (submitted) return true;
+                                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                            }
+                            return false;
+                        };
+                        *outcome=play_sequence_audio({*audio,std::size_t(offset),"",policy.audio_playback_buffer_frames,
+                            policy.audio_playback_queued_frames,[cancel]{return cancel->load(std::memory_order_relaxed);},started});
+                    }
+                }
+                try {
+                    while (!owner_closed->load(std::memory_order_relaxed) && !weak.expired()) {
+                        auto submitted=executor.post([weak,cancel,outcome,recovery,revision,sequence_id,rendered_end,sequence_end] {
+                            auto owner=weak.lock();
+                            if (!owner || owner->closed || owner->sequence_audio_cancel!=cancel) return;
+                            owner->sequence_audio_cancel.reset();owner->sequence_audio_revision.reset();
+                            auto current=owner->timeline_model->sequence.get();current.audio_preparing=false;
+                            owner->timeline_model->sequence.set(current);
+                            if (cancel->load(std::memory_order_relaxed) || !current.active || current.sequence_id!=sequence_id ||
+                                owner->current_artwork().recovery()!=recovery || owner->current_artwork().revision()!=revision) return;
+                            if (!*outcome) {owner->timeline_model->playing(false);owner->report_error(outcome->error());return;}
+                            if (rendered_end>=sequence_end) owner->timeline_model->playing(false);
+                            else if (owner->timeline_model->state.get().playing)
+                                owner->synchronize_sequence_audio(owner->timeline_model->state.get());
+                        });
+                        if (submitted) break;
+                        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                    }
+                } catch (...) {}
+              } catch (...) {
+                // Detached workers must never let allocation or executor
+                // failures terminate the process. The owner clears only this
+                // worker's token, preserving any later playback request.
+                try {
+                    while (!owner_closed->load(std::memory_order_relaxed) && !weak.expired()) {
+                        auto submitted=executor.post([weak,cancel] {
+                            auto owner=weak.lock();
+                            if (!owner || owner->closed || owner->sequence_audio_cancel!=cancel) return;
+                            owner->sequence_audio_cancel.reset();owner->sequence_audio_revision.reset();
+                            auto current=owner->timeline_model->sequence.get();current.audio_preparing=false;
+                            owner->timeline_model->sequence.set(current);
+                            owner->timeline_model->playing(false);
+                            owner->report_error("Sequence audio preparation failed");
+                        });
+                        if (submitted) break;
+                        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                    }
+                } catch (...) {}
+              }
+            }).detach();
+        } catch (const std::exception& error) {
+            stop();timeline_model->playing(false);report_error(error.what());
+        }
+    }
+
+    // Restore the prior canvas timeline, including its playback position, and
+    // invalidate pending work before releasing this window's preview pixels.
+    void leave_sequence_timeline()
+    {
+        // Keep the model and viewport in agreement if a gesture or rendering
+        // failure prevents the existing canvas preview from being restored.
+        const auto restored=canvas.set_sequence_preview({});
+        if (!restored) {report_error(restored.error());return;}
+        sequence_move_gesture.reset();
+        (void)canvas.set_sequence_navigation_only(false);
+        if (sequence_render_cancel) sequence_render_cancel->store(true,std::memory_order_relaxed);
+        if (sequence_audio_cancel) sequence_audio_cancel->store(true,std::memory_order_relaxed);
+        sequence_audio_cancel.reset();sequence_audio_revision.reset();
+        sequence_queued_frame.reset();
+        sequence_displayed_frame.reset();
+        auto state=timeline_model->sequence.get();state.active=false;state.audio_preparing=false;timeline_model->sequence.set(std::move(state));
+        if (pre_sequence_position) {timeline_model->state.set(*pre_sequence_position);pre_sequence_position.reset();}
+        sequence_bound_recovery.clear();
+        if (view) {view->refresh_document(current_artwork().document(),current_artwork().selected());
+                   view->select_layers(current_artwork().selected(),current_artwork().selected_layers());}
+        published_sequence_menu.reset();refresh_layer_menus();
+    }
+
+    // Enter the document's active sequence without reusing layer identities as
+    // clip identities. The prior canvas position is retained for later return.
+    void enter_sequence_timeline()
+    {
+        if (!sequence_render_policy || placeholder || mobile_storage_pending || pending_document_effect ||
+            pending_save_replacement || pending_equalize || canvas.interaction_active() || canvas.crop_active() ||
+            canvas.polygon_active() || canvas.quick_mask_active() || current_artwork().stroke_active()) {
+            status("Finish the current interaction and open a sequence document");return;
+        }
+        const auto& document=current_artwork().document();
+        if (!document.sequenceProject) {status("The document has no sequence");return;}
+        const auto* sequence=findTimelineSequence(*document.sequenceProject,document.sequenceProject->activeSequenceId);
+        if (!sequence || !sequence->editingFrameRate.denominator || !sequence->timeBase.denominator) {
+            report_error("The active sequence timing is invalid");return;
+        }
+        const auto rate=double(sequence->editingFrameRate.numerator)/sequence->editingFrameRate.denominator;
+        const auto duration=double(sequence->durationTicks)*sequence->timeBase.numerator/sequence->timeBase.denominator;
+        if (!std::isfinite(rate) || rate<=0 || rate>240 || !std::isfinite(duration) || duration<=0 ||
+            duration*rate>std::numeric_limits<int>::max()) {
+            report_error("The sequence timing exceeds the timeline view limits");return;
+        }
+        auto projection=project_sequence({*document.sequenceProject,sequence->id,{},false,sequence_render_policy->maximum_items});
+        if (!projection) {report_error(projection.error());return;}
+        if (canvas.pattern_preview()) {
+            if (main) main->pattern_preview.set(false);
+            if (canvas.pattern_preview()) {status("Finish Pattern Preview before opening the sequence");return;}
+        }
+        if (!canvas.set_sequence_navigation_only(true)) {
+            status("Finish the current canvas interaction first");return;
+        }
+        auto state=timeline_model->sequence.get();state.active=true;state.sequence_id=sequence->id;
+        state.maximum_items=sequence_render_policy->maximum_items;
+        state.first_track_is_bottom=sequence_render_policy->track_order==SequenceTrackOrder::first_is_bottom;
+        state.selected_clip_ids.clear();state.target_track_ids.clear();state.active_caption_track_id.clear();
+        for (const auto& track:projection->tracks) {
+            state.target_track_ids.push_back(track.id);
+            if (track.kind==TimelineStreamKind::Subtitle) state.active_caption_track_id=track.id;
+        }
+        pre_sequence_position=timeline_model->state.get();sequence_bound_recovery=current_artwork().recovery();
+        timeline_model->sequence.set(std::move(state));
+        auto position=timeline_model->state.get();position.frame=0;position.rate=rate;position.duration=duration;position.playing=false;
+        {
+            applying_document_timing=true;
+            const ScopeExit release([&] {applying_document_timing=false;});
+            timeline_model->state.set(position);
+        }
+        if (view) view->refresh_document(document,current_artwork().selected());
+        published_sequence_menu.reset();refresh_layer_menus();request_sequence_frame(0);
+    }
+
+    // Resolve selection against the current project instead of granting a row
+    // callback authority to mutate document or window state directly.
+    void select_sequence_clip(const std::string& track_id,const std::string& clip_id,bool additive)
+    {
+        auto state=timeline_model->sequence.get();const auto& document=current_artwork().document();
+        if (!state.active || !document.sequenceProject) return;
+        const auto* sequence=findTimelineSequence(*document.sequenceProject,state.sequence_id);
+        const auto* track=sequence ? findTimelineTrack(*sequence,track_id) : nullptr;
+        if (!track) {report_error("The sequence track is unavailable");return;}
+        bool contains=clip_id.empty();
+        std::visit([&](const auto& typed) {
+            contains=contains || std::ranges::any_of(typed.clips,[&](const auto& clip){return clip.properties.id==clip_id;});
+        },*track);
+        if (!contains) {report_error("The selected clip is not on that track");return;}
+        std::vector<std::string> requested;if (!clip_id.empty()) requested.push_back(clip_id);
+        auto resolved=SequenceSelectionPlanner{}.execute({*document.sequenceProject,state.sequence_id,{},requested,
+                                                           false,state.linked_selection,state.maximum_items});
+        if (!resolved) {report_error(resolved.error());return;}
+        if (additive && !clip_id.empty()) {
+            const bool remove=std::ranges::find(state.selected_clip_ids,clip_id)!=state.selected_clip_ids.end();
+            if (remove) {
+                std::erase_if(state.selected_clip_ids,[&](const auto& id){return std::ranges::find(*resolved,id)!=resolved->end();});
+            } else {
+                auto combined=SequenceSelectionPlanner{}.execute({*document.sequenceProject,state.sequence_id,
+                    state.selected_clip_ids,*resolved,true,false,state.maximum_items});
+                if (!combined) {report_error(combined.error());return;}
+                state.selected_clip_ids=std::move(*combined);
+            }
+        } else state.selected_clip_ids=std::move(*resolved);
+        timeline_model->sequence.set(std::move(state));published_sequence_menu.reset();refresh_layer_menus();
+    }
+
+    bool begin_sequence_move()
+    {
+        sequence_move_gesture.reset();
+        const auto state=timeline_model->sequence.get();
+        if (!test && !license.local_edits_allowed()) {status("Sign in to verify your Congregation license");return false;}
+        if (!state.active || state.selected_clip_ids.empty() || placeholder || mobile_storage_pending ||
+            pending_document_effect || pending_save_replacement || pending_equalize ||
+            canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() ||
+            canvas.quick_mask_active() || current_artwork().stroke_active() || timeline_model->frame()<0 ||
+            current_artwork().recovery()!=sequence_bound_recovery || !current_artwork().document().sequenceProject) {
+            status("Finish the current interaction before moving sequence clips");return false;
+        }
+        timeline_model->playing(false);
+        sequence_move_gesture=SequenceMoveGesture{current_artwork().recovery(),state.sequence_id,
+            state.selected_clip_ids,current_artwork().revision(),std::uint64_t(timeline_model->frame()),state.maximum_items};
+        return true;
+    }
+
+    bool sequence_move_is_current(const SequenceMoveGesture& gesture)
+    {
+        const auto state=timeline_model->sequence.get();
+        return state.active && state.sequence_id==gesture.sequence_id && state.selected_clip_ids==gesture.clip_ids &&
+            current_artwork().recovery()==gesture.recovery && current_artwork().revision()==gesture.revision &&
+            current_artwork().document().sequenceProject && !current_artwork().stroke_active() &&
+            !placeholder && !mobile_storage_pending &&
+            !pending_document_effect && !pending_save_replacement && !pending_equalize &&
+            !canvas.interaction_active() && !canvas.crop_active() && !canvas.polygon_active() && !canvas.quick_mask_active();
+    }
+
+    std::optional<SequenceMovePreview> preview_sequence_move(double delta,double scale,double tolerance,
+                                                              const std::string& source={},const std::string& target={})
+    {
+        if (!sequence_move_gesture || !sequence_move_is_current(*sequence_move_gesture)) return {};
+        const auto& gesture=*sequence_move_gesture;
+        const auto candidate=move_sequence_clips({*current_artwork().document().sequenceProject,gesture.sequence_id,
+            gesture.clip_ids,delta,scale,tolerance,gesture.playhead_frame,timeline_model->snap_enabled.get(),gesture.maximum_items,
+            source,target,true});
+        if (!candidate) return {};
+        return SequenceMovePreview{candidate->plan.delta_frames,candidate->plan.snapped_frame,candidate->plan.track_destinations};
+    }
+
+    void commit_sequence_move(double delta,double scale,double tolerance,
+                              const std::string& source={},const std::string& target={})
+    {
+        auto gesture=std::exchange(sequence_move_gesture,std::nullopt);
+        if (!gesture || !sequence_move_is_current(*gesture)) {
+            status("The sequence changed before the clip move");return;
+        }
+        if (!test && !license.local_edits_allowed()) {status("Sign in to verify your Congregation license");return;}
+        auto result=move_sequence_clips({*current_artwork().document().sequenceProject,gesture->sequence_id,
+            gesture->clip_ids,delta,scale,tolerance,gesture->playhead_frame,timeline_model->snap_enabled.get(),gesture->maximum_items,
+            source,target,true});
+        if (!result) {report_error(result.error());return;}
+        if (!result->plan.delta_ticks && result->plan.track_destinations.empty()) return;
+        if (!current_artwork().publish_sequence_project(std::move(result->project),gesture->revision)) {
+            report_error(current_artwork().error());return;
+        }
+        published_sequence_menu.reset();publish_sequence_menu();status("Sequence clips moved");
+    }
+
+    void target_sequence_track(const std::string& id,bool additive)
+    {
+        auto state=timeline_model->sequence.get();const auto& document=current_artwork().document();
+        const auto* sequence=state.active && document.sequenceProject ? findTimelineSequence(*document.sequenceProject,state.sequence_id) : nullptr;
+        if (!sequence || !findTimelineTrack(*sequence,id)) {report_error("The sequence track is unavailable");return;}
+        const auto found=std::ranges::find(state.target_track_ids,id);
+        if (!additive) state.target_track_ids={id};
+        else if (found==state.target_track_ids.end()) state.target_track_ids.push_back(id);
+        else state.target_track_ids.erase(found);
+        const auto* target=findTimelineTrack(*sequence,id);
+        const bool selected=std::ranges::find(state.target_track_ids,id)!=state.target_track_ids.end();
+        if (target && std::holds_alternative<TimelineSubtitleTrack>(*target) && selected)
+            state.active_caption_track_id=id;
+        else if (!additive || state.active_caption_track_id==id)
+            state.active_caption_track_id.clear();
+        const bool refresh_caption_rows=state.caption_visibility==CaptionTrackVisibility::targeted;
+        timeline_model->sequence.set(std::move(state));
+        if (refresh_caption_rows && view) view->refresh_document(document,current_artwork().selected());
+        published_sequence_menu.reset();refresh_layer_menus();publish_sequence_menu();
+    }
+
+    void follow_sequence_playhead(int frame)
+    {
+        auto state=timeline_model->sequence.get();const auto& document=current_artwork().document();
+        if (!state.active || !state.selection_follows_playhead || !document.sequenceProject || frame<0) return;
+        const auto projected=project_sequence({*document.sequenceProject,state.sequence_id,{},false,state.maximum_items});
+        if (!projected) {report_error(projected.error());return;}
+        const auto ticks=sequence_frame_to_ticks(*projected,std::uint64_t(frame));
+        if (!ticks) {report_error(std::string(ticks.error()));return;}
+        auto selected=SequencePlayheadSelection{}.execute({*document.sequenceProject,state.sequence_id,
+            state.target_track_ids,*ticks,state.linked_selection,state.maximum_items});
+        if (!selected) {report_error(selected.error());return;}
+        state.selected_clip_ids=std::move(*selected);timeline_model->sequence.set(std::move(state));
+        published_sequence_menu.reset();publish_sequence_menu();
+    }
+
+    // Undo, document switching or remote edits can remove the sequence or its
+    // selected identities. Keep only IDs still owned by this exact document.
+    void reconcile_sequence_window()
+    {
+        auto state=timeline_model->sequence.get();
+        if (!state.active) return;
+        const auto& document=current_artwork().document();
+        if (current_artwork().recovery()!=sequence_bound_recovery || !document.sequenceProject ||
+            !findTimelineSequence(*document.sequenceProject,state.sequence_id)) {
+            leave_sequence_timeline();return;
+        }
+        const auto* sequence=findTimelineSequence(*document.sequenceProject,state.sequence_id);
+        std::erase_if(state.selected_clip_ids,[&](const auto& id){return !findTimelineClip(*sequence,id);});
+        std::erase_if(state.target_track_ids,[&](const auto& id){return !findTimelineTrack(*sequence,id);});
+        if (std::ranges::find(state.target_track_ids,state.active_caption_track_id)==state.target_track_ids.end())
+            state.active_caption_track_id.clear();
+        timeline_model->sequence.set(std::move(state));
+        published_sequence_menu.reset();publish_sequence_menu();
+    }
+
+    // A render job owns only a detached project/media snapshot and a private
+    // temporary directory. The owner adopts all artifacts together only while
+    // the same workspace document and revision remain present.
+    void perform_sequence_cache_action(Action action)
+    {
+        if (action==Action::sequence_cancel_render) {
+            if (sequence_batch_cancel) sequence_batch_cancel->store(true,std::memory_order_relaxed);
+            status("Cancelling sequence render");return;
+        }
+        const auto state=timeline_model->sequence.get();
+        const auto document_id=sequence_cache_document_id();
+        const auto& document=current_artwork().document();
+        if (!state.active || !sequence_render_policy || !document_id || !document.sequenceProject ||
+            current_artwork().recovery()!=sequence_bound_recovery || sequence_batch_pending) {
+            status("Open a sequence and finish its current render first");return;
+        }
+        const auto projected=project_sequence({*document.sequenceProject,state.sequence_id,state.selected_clip_ids,
+                                                false,state.maximum_items});
+        if (!projected) {report_error(projected.error());return;}
+        std::optional<TimelineTickRange> ticks;
+        if (action==Action::sequence_render_selection) {
+            std::optional<std::int64_t> start,end;
+            for (const auto& track:projected->tracks) for (const auto& clip:track.clips) {
+                if (!clip.selected || clip.duration_ticks<=0 ||
+                    clip.start_ticks>std::numeric_limits<std::int64_t>::max()-clip.duration_ticks) continue;
+                start=start ? std::min(*start,clip.start_ticks) : clip.start_ticks;
+                const auto clip_end=clip.start_ticks+clip.duration_ticks;
+                end=end ? std::max(*end,clip_end) : clip_end;
+            }
+            if (start && end && *end>*start) ticks=TimelineTickRange{*start,*end-*start};
+        } else if (action!=Action::sequence_delete_render_files) ticks=projected->work_area;
+        std::optional<iiTimelineRender::FrameRange> range;
+        if (ticks) {
+            const auto maximum=action==Action::sequence_delete_work_area_render_files
+                ? std::numeric_limits<std::size_t>::max() : sequence_render_policy->maximum_render_batch_frames;
+            auto value=sequence_render_frame_range(*projected,*ticks,maximum);
+            if (!value) {report_error(value.error());return;}range=*value;
+        }
+        if (action!=Action::sequence_delete_render_files && !range) {
+            status(action==Action::sequence_render_selection ? "Select sequence clips first" : "Set a sequence work area first");return;
+        }
+        if (action==Action::sequence_delete_render_files || action==Action::sequence_delete_work_area_render_files) {
+            if (!sequence_cache_directory) {status("No sequence render files to delete");return;}
+            const auto removed=invalidate_sequence_cache(sequence_cache,sequence_cache_directory->path(),
+                {*document_id,std::nullopt,state.sequence_id,range});
+            published_sequence_menu.reset();publish_sequence_menu();
+            if (!removed) {report_error(removed.error());return;}
+            status(*removed ? "Sequence render files deleted" : "No sequence render files to delete");return;
+        }
+        if (!host || sequence_batch_generation==std::numeric_limits<std::uint64_t>::max()) {
+            report_error("The sequence render worker is unavailable");return;
+        }
+        try {
+            if (!sequence_cache_directory) {
+                const auto parent=std::filesystem::absolute(directory/"render-cache");
+                iiFileProvider::native::File::createDirectories(parent);
+                auto created=std::make_shared<iiFileProvider::native::TemporaryDirectory>(parent);
+                if (!created->isValid()) {report_error("Cannot create the private sequence render directory");return;}
+                sequence_cache_directory=std::move(created);
+            }
+            const auto generation=++sequence_batch_generation;
+            const auto revision=current_artwork().revision();
+            if (action==Action::sequence_render_audio) {
+                if (sequence_cache.stored_bytes>sequence_render_policy->maximum_cached_bytes) {
+                    report_error("The sequence render cache exceeds its configured limit");return;
+                }
+                auto cancel=std::make_shared<std::atomic_bool>(false);
+                auto outcome=std::make_shared<std::expected<SequenceAudioArtifact,std::string>>(
+                    std::unexpected(std::string("The sequence audio render did not complete")));
+                Document snapshot;snapshot.sequenceProject=document.sequenceProject;snapshot.sequenceMedia=document.sequenceMedia;
+                const auto recovery=current_artwork().recovery();const auto policy=*sequence_render_policy;
+                const auto root=sequence_cache_directory;const auto weak=weak_from_this();const auto executor=host->executor();
+                const auto owner_closed=sequence_owner_closed;
+                const auto allowance=policy.maximum_cached_bytes-sequence_cache.stored_bytes;
+                sequence_batch_cancel=cancel;sequence_batch_pending=true;
+                published_sequence_menu.reset();publish_sequence_menu();
+                std::thread([weak,executor,cancel,owner_closed,outcome,root,snapshot=std::move(snapshot),policy,
+                             recovery,revision,generation,document_id=*document_id,sequence_id=state.sequence_id,
+                             tick_range=*ticks,frame_range=*range,allowance]() mutable {
+                    try {
+                        *outcome=render_sequence_audio_batch({snapshot,document_id,std::to_string(revision),sequence_id,
+                            "audio-"+std::to_string(generation),tick_range,frame_range,policy,root->path(),allowance,
+                            [cancel]{return cancel->load(std::memory_order_relaxed);}});
+                    } catch (...) {}
+                    bool delivered=false;
+                    try {
+                        while (!owner_closed->load(std::memory_order_relaxed) && !weak.expired()) {
+                            auto submitted=executor.post([weak,cancel,outcome,root,recovery,revision,generation,document_id,sequence_id] {
+                                auto owner=weak.lock();
+                                if (!owner || owner->closed || owner->sequence_batch_cancel!=cancel) {
+                                    if (*outcome) discard_sequence_audio(root->path(),**outcome);return;
+                                }
+                                owner->sequence_batch_cancel.reset();owner->sequence_batch_pending=false;
+                                const auto target=std::ranges::find(owner->document_workspace.documents,document_id,&WorkspaceDocument::id);
+                                const bool valid=target!=owner->document_workspace.documents.end() && target->artwork &&
+                                    target->artwork->recovery()==recovery && target->artwork->revision()==revision &&
+                                    target->artwork->document().sequenceProject &&
+                                    findTimelineSequence(*target->artwork->document().sequenceProject,sequence_id);
+                                if (cancel->load(std::memory_order_relaxed) || !valid || owner->sequence_batch_generation!=generation) {
+                                    if (*outcome) discard_sequence_audio(root->path(),**outcome);
+                                    owner->status("Sequence audio render cancelled or document changed");
+                                } else if (!*outcome) owner->report_error(outcome->error());
+                                else {
+                                    auto adopted=adopt_sequence_audio(owner->sequence_cache,**outcome,
+                                                                      owner->sequence_render_policy->maximum_cached_bytes);
+                                    if (!adopted) {discard_sequence_audio(root->path(),**outcome);owner->report_error(adopted.error());}
+                                    else owner->status("Sequence audio render completed");
+                                }
+                                owner->published_sequence_menu.reset();owner->publish_sequence_menu();
+                            });
+                            if (submitted) {delivered=true;break;}
+                            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                        }
+                    } catch (...) {}
+                    if (!delivered && *outcome) discard_sequence_audio(root->path(),**outcome);
+                }).detach();
+                status("Rendering sequence audio");return;
+            }
+            iiTimelineRender::RenderRequest wanted{"batch-"+std::to_string(generation),*document_id,
+                std::to_string(revision),state.sequence_id,*range,std::nullopt,std::nullopt};
+            auto plan=iiTimelineRender::plan(sequence_cache.index,wanted);
+            std::vector<SequenceCaptionBitmap> caption_bitmaps;
+            if (!plan.frames_to_render.empty()) {
+                const auto bounds=std::ranges::minmax(plan.frames_to_render);
+                const auto* source=findTimelineSequence(*document.sequenceProject,state.sequence_id);
+                if (!source || bounds.min<0) {report_error("The sequence caption render interval is invalid");return;}
+                auto prepared=rasterize_sequence_captions(*source,std::uint64_t(bounds.min),std::uint64_t(bounds.max),
+                    sequence_caption_policy ? &*sequence_caption_policy : nullptr,
+                    sequence_render_policy->maximum_items,sequence_render_policy->maximum_total_pixels,
+                    native_sequence_caption_text_backend());
+                if (!prepared) {report_error(prepared.error());return;}
+                caption_bitmaps=std::move(*prepared);
+            }
+            auto cached_artifacts=sequence_cache.artifacts;
+            auto cache_index=sequence_cache.index;
+            if (sequence_cache.stored_bytes>sequence_render_policy->maximum_cached_bytes) {
+                report_error("The sequence render cache exceeds its configured limit");return;
+            }
+            const auto allowance=sequence_render_policy->maximum_cached_bytes-sequence_cache.stored_bytes;
+            auto cancel=std::make_shared<std::atomic_bool>(false);
+            auto outcome=std::make_shared<std::expected<SequenceRenderBatchGroup,std::string>>(
+                std::unexpected(std::string("The sequence render did not complete")));
+            Document snapshot;snapshot.sequenceProject=document.sequenceProject;snapshot.sequenceMedia=document.sequenceMedia;
+            const auto recovery=current_artwork().recovery();const auto policy=*sequence_render_policy;
+            const auto root=sequence_cache_directory;const auto weak=weak_from_this();const auto executor=host->executor();
+            const auto owner_closed=sequence_owner_closed;
+            sequence_batch_cancel=cancel;sequence_batch_pending=true;
+            published_sequence_menu.reset();publish_sequence_menu();
+            const bool effects_only=action==Action::sequence_render_effects;
+            std::thread([weak,executor,cancel,owner_closed,outcome,root,plan=std::move(plan),
+                         cached_artifacts=std::move(cached_artifacts),cache_index=std::move(cache_index),snapshot=std::move(snapshot),
+                         caption_bitmaps=std::move(caption_bitmaps),policy,recovery,revision,generation,
+                         document_id=*document_id,sequence_id=state.sequence_id,allowance,effects_only]() mutable {
+                try {
+                    *outcome=render_sequence_batch_group({snapshot,plan,cached_artifacts,sequence_id,"batch-"+std::to_string(generation),policy,
+                        root->path(),allowance,policy.maximum_render_batch_frames,
+                        [cancel]{return cancel->load(std::memory_order_relaxed);},caption_bitmaps},cache_index,effects_only,
+                        software_sequence_frame_requires_preview);
+                } catch (...) {}
+                bool delivered=false;
+                try {
+                    while (!owner_closed->load(std::memory_order_relaxed) && !weak.expired()) {
+                        auto submitted=executor.post([weak,cancel,outcome,root,recovery,revision,generation,document_id,sequence_id,effects_only] {
+                            auto owner=weak.lock();
+                            if (!owner || owner->closed || owner->sequence_batch_cancel!=cancel) {
+                                if (*outcome) discard_sequence_batch_group(root->path(),**outcome);return;
+                            }
+                            owner->sequence_batch_cancel.reset();owner->sequence_batch_pending=false;
+                            const auto target=std::ranges::find(owner->document_workspace.documents,document_id,&WorkspaceDocument::id);
+                            const bool valid=target!=owner->document_workspace.documents.end() && target->artwork &&
+                                target->artwork->recovery()==recovery && target->artwork->revision()==revision &&
+                                target->artwork->document().sequenceProject &&
+                                findTimelineSequence(*target->artwork->document().sequenceProject,sequence_id);
+                            if (cancel->load(std::memory_order_relaxed) || !valid || owner->sequence_batch_generation!=generation) {
+                                if (*outcome) discard_sequence_batch_group(root->path(),**outcome);
+                                owner->status("Sequence render cancelled or document changed");
+                            } else if (!*outcome) owner->report_error(outcome->error());
+                            else {
+                                auto adopted=adopt_sequence_batch_group(owner->sequence_cache,**outcome,
+                                                                  owner->sequence_render_policy->maximum_cached_bytes);
+                                if (!adopted) {discard_sequence_batch_group(root->path(),**outcome);owner->report_error(adopted.error());}
+                                else owner->status(effects_only && outcome->value().batches.empty()
+                                    ? "No unrendered sequence effects in the work area" : "Sequence render completed");
+                            }
+                            owner->published_sequence_menu.reset();owner->publish_sequence_menu();
+                        });
+                        if (submitted) {delivered=true;break;}
+                        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                    }
+                } catch (...) {}
+                if (!delivered && *outcome) discard_sequence_batch_group(root->path(),**outcome);
+            }).detach();
+            status("Rendering sequence frames");
+        } catch (const std::exception& error) {
+            sequence_batch_cancel.reset();sequence_batch_pending=false;
+            published_sequence_menu.reset();publish_sequence_menu();report_error(error.what());
+        }
+    }
+
+    // All menu edits first produce a detached SDK plan, then publish only if
+    // the document revision still matches. Work-area operations use the
+    // sequence's explicit half-open range and never alter canvas layers.
+    void perform_sequence_action(Action action)
+    {
+        if (action==Action::toggle_sequence_timeline) {
+            if (timeline_model->sequence.get().active) leave_sequence_timeline();else enter_sequence_timeline();
+            return;
+        }
+        auto state=timeline_model->sequence.get();
+        if (!state.active || !sequence_render_policy || current_artwork().recovery()!=sequence_bound_recovery ||
+            !current_artwork().document().sequenceProject) {status("Open the sequence timeline first");return;}
+        if (action==Action::sequence_linked_selection || action==Action::sequence_selection_follows ||
+            action==Action::sequence_show_through) {
+            if (action==Action::sequence_linked_selection) state.linked_selection=!state.linked_selection;
+            else if (action==Action::sequence_selection_follows) state.selection_follows_playhead=!state.selection_follows_playhead;
+            else state.show_through_edits=!state.show_through_edits;
+            timeline_model->sequence.set(state);
+            if (action==Action::sequence_show_through && view)
+                view->refresh_document(current_artwork().document(),current_artwork().selected());
+            if (action==Action::sequence_selection_follows && state.selection_follows_playhead)
+                follow_sequence_playhead(timeline_model->frame());
+            published_sequence_menu.reset();publish_sequence_menu();return;
+        }
+        if (action==Action::sequence_show_caption_tracks || action==Action::sequence_hide_caption_tracks ||
+            action==Action::sequence_show_targeted_caption_tracks) {
+            const auto* sequence=findTimelineSequence(*current_artwork().document().sequenceProject,state.sequence_id);
+            const bool targeted=sequence && std::ranges::any_of(sequence->tracks,[&](const auto& item) {
+                const auto* track=std::get_if<TimelineSubtitleTrack>(&item);
+                return track && track->properties.id==state.active_caption_track_id &&
+                    std::ranges::find(state.target_track_ids,track->properties.id)!=state.target_track_ids.end();
+            });
+            if (action==Action::sequence_show_targeted_caption_tracks && !targeted) {
+                status("Select a caption track first");return;
+            }
+            state.caption_visibility=action==Action::sequence_show_caption_tracks ? CaptionTrackVisibility::all :
+                action==Action::sequence_hide_caption_tracks ? CaptionTrackVisibility::hidden : CaptionTrackVisibility::targeted;
+            timeline_model->sequence.set(std::move(state));
+            if (view) view->refresh_document(current_artwork().document(),current_artwork().selected());
+            published_sequence_menu.reset();publish_sequence_menu();return;
+        }
+        if (action==Action::sequence_next_caption || action==Action::sequence_previous_caption) {
+            if (placeholder || mobile_storage_pending || pending_document_effect || pending_save_replacement ||
+                pending_equalize || canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() ||
+                canvas.quick_mask_active() || current_artwork().stroke_active() || timeline_model->frame()<0) {
+                status("Finish the current interaction before navigating captions");return;
+            }
+            const auto found=navigate_sequence_caption({*current_artwork().document().sequenceProject,
+                state.sequence_id,std::uint64_t(timeline_model->frame()),
+                action==Action::sequence_previous_caption,state.maximum_items});
+            if (!found) {report_error(found.error());return;}
+            if (!*found) {status("No caption in that direction");return;}
+            const auto timing=timeline_model->state.get();
+            const auto time=timeline_gap_seek_time(static_cast<FrameIndex>(**found),timing.rate,timing.duration);
+            if (!time) {report_error(std::string(time.error()));return;}
+            timeline_model->playing(false);
+            if (!timeline_model->scrub(*time)) {report_error("The timeline playhead could not move to the caption");return;}
+            status("Moved to caption");return;
+        }
+        if (!test && !license.local_edits_allowed()) {status("Sign in to verify your Congregation license");return;}
+        if (pending_document_effect || pending_save_replacement || pending_equalize || canvas.interaction_active() ||
+            canvas.crop_active() || canvas.polygon_active() || canvas.quick_mask_active() || current_artwork().stroke_active()) {
+            status("Finish the current interaction before editing the sequence");return;
+        }
+        const auto revision=current_artwork().revision();
+        const auto& project=*current_artwork().document().sequenceProject;
+        const auto* sequence=findTimelineSequence(project,state.sequence_id);
+        const auto projection=project_sequence({project,state.sequence_id,state.selected_clip_ids,
+                                                 state.show_through_edits,state.maximum_items});
+        if (!sequence || !projection || timeline_model->frame()<0) {
+            report_error(projection ? "The sequence playhead is invalid" : projection.error());return;
+        }
+        const auto tick=sequence_frame_to_ticks(*projection,std::uint64_t(timeline_model->frame()));
+        if (!tick) {report_error(std::string(tick.error()));return;}
+        if (action==Action::sequence_set_work_start || action==Action::sequence_set_work_end) {
+            if (sequence->durationTicks<=0 || sequence->startTicks>std::numeric_limits<std::int64_t>::max()-sequence->durationTicks) {
+                report_error("The sequence range is invalid");return;
+            }
+            const auto sequence_end=sequence->startTicks+sequence->durationTicks;
+            auto start=sequence->workArea ? sequence->workArea->start : sequence->startTicks;
+            auto end=sequence->workArea ? start+sequence->workArea->duration : sequence_end;
+            if (action==Action::sequence_set_work_start) {
+                start=*tick;if (start>=end) end=sequence_end;
+            } else {
+                end=*tick;if (end<=start) start=sequence->startTicks;
+            }
+            if (start<sequence->startTicks || end>sequence_end || start>=end) {
+                status("Place the playhead inside the sequence work area");return;
+            }
+            auto candidate=project;
+            auto* editable=findTimelineSequence(candidate,state.sequence_id);
+            if (!editable) {report_error("The sequence is unavailable");return;}
+            editable->workArea=TimelineTickRange{start,end-start};
+            if (!current_artwork().publish_sequence_project(std::move(candidate),revision)) {
+                report_error(current_artwork().error());return;
+            }
+            published_sequence_menu.reset();publish_sequence_menu();status("Sequence work area updated");return;
+        }
+        if (sequence_identity_counter==std::numeric_limits<std::uint64_t>::max()) {
+            report_error("Sequence edit identities are exhausted");return;
+        }
+        const auto prefix="sequence-"+std::to_string(revision)+"-"+std::to_string(++sequence_identity_counter);
+        if (action==Action::sequence_add_caption) {
+            if (!sequence_caption_policy) {report_error("Caption creation policy is unavailable");return;}
+            auto candidate=plan_sequence_caption_insert({project,state.sequence_id,state.active_caption_track_id,
+                prefix+"-caption",sequence_caption_policy->initial_text,*tick,
+                sequence_caption_policy->default_duration_milliseconds,state.maximum_items});
+            if (!candidate) {report_error(candidate.error());return;}
+            const auto clip_id=candidate->clip_id;
+            if (!current_artwork().publish_sequence_project(std::move(candidate->project),revision)) {
+                report_error(current_artwork().error());return;
+            }
+            auto next=timeline_model->sequence.get();next.selected_clip_ids={clip_id};
+            timeline_model->sequence.set(std::move(next));
+            if (view) view->refresh_document(current_artwork().document(),current_artwork().selected());
+            request_sequence_frame(timeline_model->frame());
+            published_sequence_menu.reset();publish_sequence_menu();status("Caption added");return;
+        }
+        if (action==Action::sequence_split_caption) {
+            auto candidate=plan_sequence_caption_split({project,state.sequence_id,state.active_caption_track_id,
+                                                        prefix,*tick,state.maximum_items});
+            if (!candidate) {report_error(candidate.error());return;}
+            const auto left=candidate->left_clip_id,right=candidate->right_clip_id;
+            if (!current_artwork().publish_sequence_project(std::move(candidate->project),revision)) {
+                report_error(current_artwork().error());return;
+            }
+            auto next=timeline_model->sequence.get();next.selected_clip_ids={left,right};
+            timeline_model->sequence.set(std::move(next));
+            if (view) view->refresh_document(current_artwork().document(),current_artwork().selected());
+            request_sequence_frame(timeline_model->frame());
+            published_sequence_menu.reset();publish_sequence_menu();status("Caption split");return;
+        }
+        if (action==Action::sequence_merge_captions) {
+            auto candidate=plan_sequence_caption_merge({project,state.sequence_id,state.selected_clip_ids,
+                state.maximum_items,current_artwork().history_budget()});
+            if (!candidate) {report_error(candidate.error());return;}
+            const auto merged_id=candidate->clip_id;
+            if (!current_artwork().publish_sequence_project(std::move(candidate->project),revision)) {
+                report_error(current_artwork().error());return;
+            }
+            auto next=timeline_model->sequence.get();next.selected_clip_ids={merged_id};
+            timeline_model->sequence.set(std::move(next));
+            if (view) view->refresh_document(current_artwork().document(),current_artwork().selected());
+            request_sequence_frame(timeline_model->frame());
+            published_sequence_menu.reset();publish_sequence_menu();status("Captions merged");return;
+        }
+        if (action==Action::sequence_video_transition || action==Action::sequence_audio_transition ||
+            action==Action::sequence_default_transitions) {
+            const auto scope=action==Action::sequence_video_transition ? SequenceDefaultTransitionScope::video :
+                action==Action::sequence_audio_transition ? SequenceDefaultTransitionScope::audio :
+                SequenceDefaultTransitionScope::selection;
+            auto candidate=plan_default_sequence_transitions({project,state.sequence_id,prefix,state.selected_clip_ids,
+                state.target_track_ids,*tick,scope,sequence_render_policy->default_video_transition_frames,
+                sequence_render_policy->default_audio_transition_milliseconds,state.maximum_items});
+            if (!candidate) {report_error(candidate.error());return;}
+            if (!current_artwork().publish_sequence_project(std::move(*candidate),revision)) {
+                report_error(current_artwork().error());return;
+            }
+            published_sequence_menu.reset();publish_sequence_menu();status("Default sequence transitions applied");return;
+        }
+        SequenceCommandRequest request{project,state.sequence_id,SequenceCommand::split};
+        request.maximum_items=state.maximum_items;request.playhead_ticks=*tick;request.id_prefix=prefix;
+        request.track_ids=state.target_track_ids;
+        if (action==Action::sequence_add_edit || action==Action::sequence_add_edit_all) {
+            std::vector<std::string> candidates;
+            if (action==Action::sequence_add_edit && !state.selected_clip_ids.empty()) candidates=state.selected_clip_ids;
+            else for (const auto& track:sequence->tracks) {
+                const auto& properties=timelineTrackProperties(track);
+                if (action!=Action::sequence_add_edit_all &&
+                    std::ranges::find(state.target_track_ids,properties.id)==state.target_track_ids.end()) continue;
+                std::visit([&](const auto& typed) {
+                    for (const auto& clip:typed.clips) candidates.push_back(clip.properties.id);
+                },track);
+            }
+            std::vector<std::string> crossing;
+            for (const auto& id:candidates) {
+                const auto clip=findTimelineClip(*sequence,id);
+                if (!clip) {report_error("A selected sequence clip is unavailable");return;}
+                const auto& range=timelineClipProperties(clip).timelineRange;
+                if (range.duration>0 && range.start<=std::numeric_limits<std::int64_t>::max()-range.duration &&
+                    range.start<*tick && *tick<range.start+range.duration) crossing.push_back(id);
+            }
+            if (crossing.empty()) {status("No selected clip crosses the playhead");return;}
+            if (state.linked_selection) {
+                auto linked=SequenceSelectionPlanner{}.execute({project,state.sequence_id,{},crossing,false,true,state.maximum_items});
+                if (!linked) {report_error(linked.error());return;}crossing=std::move(*linked);
+            }
+            auto identities=prepare_sequence_split({project,state.sequence_id,prefix,crossing,*tick,state.maximum_items});
+            if (!identities) {report_error(identities.error());return;}
+            request.split_targets=std::move(identities->clips);request.split_links=std::move(identities->links);
+        } else if (action==Action::sequence_extend_edit) {
+            if (state.selected_clip_ids.empty()) {status("Select an edit before extending it");return;}
+            bool before=true,after=true;
+            for (const auto& id:state.selected_clip_ids) {
+                const auto clip=findTimelineClip(*sequence,id);
+                if (!clip) {report_error("A selected sequence clip is unavailable");return;}
+                const auto& range=timelineClipProperties(clip).timelineRange;
+                if (range.duration<=0 || range.start>std::numeric_limits<std::int64_t>::max()-range.duration) {
+                    report_error("A selected sequence clip has invalid timing");return;
+                }
+                before=before && *tick<=range.start;after=after && *tick>=range.start+range.duration;
+            }
+            if (!before && !after) {status("Place the playhead beyond the selected clip edge");return;}
+            request.command=before ? SequenceCommand::extend_start : SequenceCommand::extend_end;
+            request.clip_ids=state.selected_clip_ids;
+        } else if (action==Action::sequence_close_gap) {
+            auto gap=sequence_gap_at_playhead({project,state.sequence_id,state.target_track_ids,*tick,state.maximum_items});
+            if (!gap) {report_error(gap.error());return;}
+            if (!*gap) {status("There is no common gap at the playhead");return;}
+            request.command=SequenceCommand::close_gap;request.range=**gap;
+        } else {
+            if (!sequence->workArea || sequence->workArea->duration<=0) {status("Set a sequence work area first");return;}
+            request.range=*sequence->workArea;
+            if (action==Action::sequence_lift) request.command=SequenceCommand::lift;
+            else if (action==Action::sequence_extract) request.command=SequenceCommand::extract;
+            else if (action==Action::sequence_make_subsequence) {
+                request.command=SequenceCommand::make_subsequence;request.new_sequence_id=prefix+"-subsequence";
+            } else return;
+        }
+        auto candidate=plan_sequence_command(request);
+        if (!candidate) {report_error(candidate.error());return;}
+        const auto new_sequence=request.new_sequence_id;
+        if (!new_sequence.empty()) candidate->activeSequenceId=new_sequence;
+        if (!current_artwork().publish_sequence_project(std::move(*candidate),revision)) {
+            report_error(current_artwork().error());return;
+        }
+        if (!new_sequence.empty()) {
+            auto next=timeline_model->sequence.get();next.sequence_id=new_sequence;next.selected_clip_ids.clear();
+            next.target_track_ids.clear();next.active_caption_track_id.clear();
+            const auto* created=findTimelineSequence(*current_artwork().document().sequenceProject,new_sequence);
+            if (created) for (const auto& track:created->tracks) {
+                const auto& id=timelineTrackProperties(track).id;next.target_track_ids.push_back(id);
+                if (std::holds_alternative<TimelineSubtitleTrack>(track)) next.active_caption_track_id=id;
+            }
+            timeline_model->sequence.set(std::move(next));
+            {applying_document_timing=true;const ScopeExit release([&]{applying_document_timing=false;});
+             auto position=timeline_model->state.get();position.frame=0;position.playing=false;timeline_model->state.set(position);update_timing();}
+            if (view) view->refresh_document(current_artwork().document(),current_artwork().selected());
+            request_sequence_frame(0);
+        }
+        published_sequence_menu.reset();publish_sequence_menu();status("Sequence edit applied");
+    }
+#endif
     void update_layer_rows()
     {
         std::vector<ui::PresentationRow> rows;
@@ -2609,10 +4056,22 @@ struct State final : std::enable_shared_from_this<State>
             main->title.set(title);
         if (secondary)
             secondary->title.set(title);
-        if (main)
-            main->document_info.set(std::to_string(current_artwork().document().extent.width) + " × " +
-                                    std::to_string(current_artwork().document().extent.height) +
-                                    " · RGB / 8-bit · sRGB");
+        if (main) {
+            const auto& document=current_artwork().document();
+            std::string color="RGB / 8-bit · sRGB";
+#if defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+            if (document.colorEncoding) {
+                const auto& encoding=*document.colorEncoding;
+                const char* model=encoding.model==DocumentColorModel::Gray ? "Grayscale" :
+                    encoding.model==DocumentColorModel::Cmyk ? "CMYK" :
+                    encoding.model==DocumentColorModel::Lab ? "Lab" :
+                    encoding.model==DocumentColorModel::Multichannel ? "Multichannel" : "RGB";
+                color=std::string(model)+" / "+std::to_string(static_cast<unsigned>(encoding.depth))+"-bit · "+encoding.working.id;
+            }
+#endif
+            main->document_info.set(std::to_string(document.extent.width)+" × "+
+                                    std::to_string(document.extent.height)+" · "+color);
+        }
         if (main)
             main->zoom.set(
                 ii::core::format_decimal(std::round(canvas.viewport().scale * 1000) / 10) + "%");
@@ -2630,6 +4089,9 @@ struct State final : std::enable_shared_from_this<State>
     }
     void refresh()
     {
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        reconcile_sequence_window();
+#endif
         update_timing();
         publish_selection();
         update_layer_rows();
@@ -2637,23 +4099,32 @@ struct State final : std::enable_shared_from_this<State>
         canvas.initialize_document();
         view->refresh_document(current_artwork().document(), current_artwork().selected());
         view->select_layers(current_artwork().selected(), current_artwork().selected_layers());
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        if (timeline_model->sequence.get().active) request_sequence_frame(timeline_model->frame());
+#endif
     }
     bool applying_document_timing = false;
     void changed(const DocumentChange& change)
     {
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        reconcile_sequence_window();
+#endif
         if (change.kind == DocumentChangeKind::selection || change.kind == DocumentChangeKind::reset ||
             change.kind == DocumentChangeKind::structure || change.kind == DocumentChangeKind::properties)
             refresh_feather_menu();
         if (change.kind == DocumentChangeKind::selection || change.kind == DocumentChangeKind::reset ||
-            (change.kind == DocumentChangeKind::structure && !selected_group.empty() &&
-             !current_artwork().document().relations.groups.find(selected_group)))
-            set_selected_group({});
+            change.kind == DocumentChangeKind::structure) {
+            const auto nodes=current_artwork().selected_layer_nodes();
+            const auto group=nodes.size()==1 && current_artwork().document().relations.groups.find(nodes.front())
+                ? nodes.front() : std::string{};
+            set_selected_group(group);
+        }
         if (change.kind == DocumentChangeKind::selection || change.kind == DocumentChangeKind::reset ||
             change.kind == DocumentChangeKind::structure || change.kind == DocumentChangeKind::properties)
             refresh_layer_menus();
         // Undo, redo, recovery, and imported documents can all change the
         // stored ratio without originating from a menu command.
-        if ((change.geometry || change.kind == DocumentChangeKind::reset) && main && !global_menu_items.empty()) {
+        if ((change.geometry || change.kind == DocumentChangeKind::reset || change.kind == DocumentChangeKind::properties) && main && !global_menu_items.empty()) {
 #if CONGREGATION_DESKTOP_DOCUMENTS
             project_pixel_ratio_menu();
 #else
@@ -2668,8 +4139,8 @@ struct State final : std::enable_shared_from_this<State>
             main->layer_name_search_query.set(std::string{});
             layer_selection_anchor.clear();
         }
-        if (main) main->layer_mask_editing.set(current_artwork().layer_mask_selected());
-        if (secondary) secondary->layer_mask_editing.set(current_artwork().layer_mask_selected());
+        if (main) main->layer_mask_editing.set(current_artwork().layer_mask_selected() || current_artwork().group_mask_selected());
+        if (secondary) secondary->layer_mask_editing.set(current_artwork().layer_mask_selected() || current_artwork().group_mask_selected());
         if (change.kind == DocumentChangeKind::reset) ++selection_document_generation;
         const auto& previous = selected_content->current.get();
         const PixelSelectionIdentity before{previous.dense_mask, previous.tiled_mask};
@@ -2693,12 +4164,15 @@ struct State final : std::enable_shared_from_this<State>
             const ScopeExit release([&] { applying_document_timing = false; });
             update_timing();
         }
-        if (change.geometry) update_document_info();
+        if (change.geometry || (change.impact && change.impact->header)) update_document_info();
         if (change.impact && (!change.impact->layers.empty() || !change.impact->audioTracks.empty()))
             update_layer_rows(*change.impact);
         canvas.refresh_change(change);
         view->apply_document_change(current_artwork().document(), current_artwork().selected(), change);
         view->select_layers(current_artwork().selected(), current_artwork().selected_layers());
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        if (timeline_model->sequence.get().active) request_sequence_frame(timeline_model->frame());
+#endif
         if (previous_frame != timeline_model->frame()) {
             canvas.set_frame(timeline_model->frame());
             publish_selection();
@@ -2738,8 +4212,1065 @@ struct State final : std::enable_shared_from_this<State>
     }
     bool video_import_interacting() {
         return placeholder || mobile_storage_pending || pending_document_effect || pending_save_replacement ||
-            pending_equalize || pending_purge_all || document_close_guard.pending || canvas.interaction_active() ||
+            pending_equalize || pending_purge_all || video_replacement_pending || document_close_guard.pending || canvas.interaction_active() ||
             canvas.crop_active() || canvas.polygon_active() || canvas.quick_mask_active() || current_artwork().stroke_active();
+    }
+    struct ScriptTicket final {
+        std::filesystem::path recovery;
+        std::uint64_t revision=0,generation=0;
+        std::vector<std::string> nodes;
+        std::string active_node;
+        bool layer_mask=false;
+        std::shared_ptr<const iiSharedCanvas::RasterMask> dense;
+        std::shared_ptr<const iiSharedCanvas::TiledMask> tiled;
+        friend bool operator==(const ScriptTicket&,const ScriptTicket&)=default;
+    };
+    // Values only: neither the picker nor the worker retains a live document.
+    std::optional<ScriptTicket> script_ticket() {
+        if (!host || !script_policy || script_pending || video_import_interacting() || pending_duplicate ||
+            session.state!=CanvasSession::State::idle || current_artwork().recovery().empty() ||
+            (timeline_model && timeline_model->sequence.get().active)) return {};
+        const auto& art=current_artwork();
+        return ScriptTicket{art.recovery(),art.revision(),art.history_generation(),
+            art.selected_layer_nodes(),art.active_layer_node(),art.layer_mask_selected(),
+            art.selection_mask_handle(),art.tiled_selection_handle()};
+    }
+    void refresh_script_menu() {
+        if (main) refresh_document_menus(execute_document_workspace(document_workspace,{}).session);
+    }
+    void run_chosen_script(ScriptTicket ticket,std::filesystem::path path) {
+        if (!script_policy || !host || !path.is_absolute()) {report_error("The script path or policy is unavailable");return;}
+        try {
+            auto& art=current_artwork();
+            auto snapshot=art.snapshot();
+            if (snapshot.empty() || snapshot.size()>art.history_budget()) {
+                report_error("The document exceeds the script snapshot budget");return;
+            }
+            AgentScriptSelection selection{art.selected_layers(),art.selected(),art.layer_mask_selected(),
+                                            art.selection_mask_handle(),art.tiled_selection_handle(),
+                                            art.selected_layer_nodes(),art.active_layer_node()};
+            const auto policy=*script_policy;const auto root=directory;const auto weak=weak_from_this();
+            const auto document_budget=art.history_budget();
+            const auto executor=host->executor();const auto owner_closed=sequence_owner_closed;
+            auto outcome=std::make_shared<std::expected<AgentScriptResult,std::string>>(
+                std::unexpected(std::string("The script did not complete")));
+            script_pending=true;refresh_script_menu();
+            std::thread([weak,executor,owner_closed,outcome,ticket,path=std::move(path),root,policy,document_budget,
+                         snapshot=std::move(snapshot),selection=std::move(selection)]() mutable {
+                try {
+                    const auto source=iiFileProvider::native::File::read(path,policy.source_bytes);
+                    MaskAgentSession isolated(root);
+                    const auto initialized=isolated.begin_script(snapshot,selection);
+                    if (!initialized) *outcome=std::unexpected(initialized.error());
+                    else {
+                        const auto deadline=std::chrono::steady_clock::now()+std::chrono::milliseconds(policy.timeout_milliseconds);
+                        const auto interrupted=[owner_closed,deadline] {
+                            return owner_closed->load(std::memory_order_relaxed) || std::chrono::steady_clock::now()>=deadline;
+                        };
+                        const auto executed=run_document_script({source,path_text(path.filename()),policy,
+                            [&](const ii::json::Value& request){return isolated.invoke(request);},interrupted});
+                        if (!executed) *outcome=std::unexpected(executed.error());
+                        else *outcome=isolated.finish_script(document_budget);
+                    }
+                } catch (const std::exception& error) {*outcome=std::unexpected(std::string(error.what()));}
+                  catch (...) {*outcome=std::unexpected(std::string("Cannot execute the script"));}
+                try {
+                    while (!owner_closed->load(std::memory_order_relaxed) && !weak.expired()) {
+                        auto submitted=executor.post([weak,outcome,ticket] {
+                            auto owner=weak.lock();if (!owner || owner->closed) return;
+                            owner->script_pending=false;
+                            const auto current=owner->script_ticket();
+                            if ((!owner->test && !owner->license.local_edits_allowed()) || !current || *current!=ticket)
+                                owner->status("The document or selection changed; run the script again");
+                            else if (!*outcome) owner->report_error(outcome->error());
+                            else {
+                                auto& value=**outcome;
+                                owner->result(owner->current_artwork().publish_script_result(std::move(value.document),
+                                    std::move(value.selection.layers),std::move(value.selection.active),value.selection.layer_mask,
+                                    std::move(value.selection.dense),std::move(value.selection.tiled),ticket.revision,ticket.generation,
+                                    std::move(value.selection.nodes),std::move(value.selection.active_node)),
+                                    "Script completed");
+                            }
+                            owner->refresh_script_menu();owner->refresh_layer_menus();
+                        });
+                        if (submitted) break;
+                        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                    }
+                } catch (...) {}
+            }).detach();
+            status("Running script");
+        } catch (const std::exception& error) {
+            script_pending=false;refresh_script_menu();report_error(error.what());
+        }
+    }
+    void request_script() {
+        const auto ticket=script_ticket();
+        if (!ticket) {status("Open a document and finish the current interaction first");return;}
+        ii::gui::FileDialogOptions options;options.title="Choose a JavaScript file";
+        options.filters={{"JavaScript",{"js","jsx"}}};
+        const auto weak=weak_from_this();
+        good(host->choose_file(std::move(options),[weak,ticket=*ticket](auto chosen) {
+            auto owner=weak.lock();if (!owner || owner->closed) return;
+            if (!chosen) {owner->report_error(chosen.error().message);return;}
+            if (chosen->canceled || chosen->paths.empty()) return;
+            if (!owner->test && !owner->license.local_edits_allowed()) {owner->status("Sign in to verify your Congregation license");return;}
+            if (const auto current=owner->script_ticket();!current || *current!=ticket) {
+                owner->status("The document or selection changed; choose the script again");return;
+            }
+            owner->run_chosen_script(ticket,std::filesystem::absolute(native_path(chosen->paths.front())));
+        }));
+    }
+    // Selection and document are observed only on the owner thread. The
+    // eventual publication repeats these checks after the file job finishes.
+    bool video_replacement_available() {
+        if (!host || video_import_interacting() || !selected_group.empty() || current_artwork().layer_mask_selected() ||
+            current_artwork().selected_layers().size()!=1) return false;
+        const auto& document=current_artwork().document();
+        const auto* layer=findVideoLayer(document,current_artwork().selected());
+        const auto* source=layer ? std::get_if<StaticSource>(&layer->source) : nullptr;
+        const auto* dynamic=findDynamicBitmapLayer(document,current_artwork().selected());
+        return ((source && findVideoAsset(document,source->assetId)) ||
+                (dynamic && dynamic->properties.frameRange && !dynamic->originalFrames.empty())) &&
+            document.relations.locks.effective(document,current_artwork().selected())==LayerLock::None;
+    }
+
+    // Menu projection is intentionally cheap. Full source, profile, lock and
+    // memory validation happens on the detached conversion worker.
+    ColorModeMenuState color_mode_menu_state() {
+        const auto& art=current_artwork();const auto& document=art.document();
+        ColorModeMenuState state;
+        if (document.colorEncoding) {state.model=document.colorEncoding->model;state.depth=document.colorEncoding->depth;}
+        state.available=main && host && color_mode_resources && !color_mode_pending && !pending_color_mode_confirmation &&
+            !placeholder && !mobile_storage_pending && !pending_document_effect && !pending_save_replacement &&
+            !pending_equalize && !canvas.interaction_active() && !canvas.crop_active() && !canvas.polygon_active() &&
+            !canvas.quick_mask_active() && !art.stroke_active() && !art.recovery().empty() &&
+            session.state==CanvasSession::State::idle && (!timeline_model || !timeline_model->sequence.get().active);
+        return state;
+    }
+    bool color_mode_ticket_current(const ColorModeTicket& ticket) {
+        const auto& art=current_artwork();
+        return !placeholder && !mobile_storage_pending && !pending_document_effect && !pending_save_replacement &&
+            !pending_equalize && !canvas.interaction_active() && !canvas.crop_active() && !canvas.polygon_active() &&
+            !canvas.quick_mask_active() && !art.stroke_active() && art.recovery()==ticket.recovery &&
+            art.revision()==ticket.revision && art.history_generation()==ticket.generation &&
+            session.state==CanvasSession::State::idle && (!timeline_model || !timeline_model->sequence.get().active);
+    }
+    // The worker owns an encoded document snapshot and explicit ICC bytes.
+    // It cannot access the live session; publication rechecks its ticket.
+    void start_color_mode_job(ColorModeTicket ticket) {
+        if (!host || !color_mode_resources || color_mode_pending || !color_mode_ticket_current(ticket)) {
+            status("The document changed; request the color conversion again");return;
+        }
+        try {
+            auto& art=current_artwork();
+            std::optional<DocumentColorEncoding> encoding;
+            if (ticket.model!=DocumentColorModel::Multichannel) {
+                auto resolved=color_mode_encoding(art.document(),ticket.model,ticket.depth,*color_mode_resources);
+                if (!resolved) {report_error(resolved.error());return;}
+                encoding=std::move(*resolved);
+            } else if (art.document().colorEncoding && art.document().colorEncoding->model==DocumentColorModel::Multichannel) {
+                encoding=*art.document().colorEncoding;encoding->depth=ticket.depth;
+            }
+            DocumentColorProfile legacySrgb{color_mode_resources->rgb.id,color_mode_resources->rgb.bytes};
+            DocumentColorProfile labProfile{color_mode_resources->lab.id,color_mode_resources->lab.bytes};
+            DocumentColorProfile grayProfile{color_mode_resources->gray.id,color_mode_resources->gray.bytes};
+            auto layerId=congregation::uuid(),assetPrefix=congregation::uuid();
+            auto work=color_mode_resources->limits;
+            const auto budget=art.history_budget();
+            const auto workingBudget=budget>std::numeric_limits<std::size_t>::max()/4 ?
+                std::numeric_limits<std::size_t>::max() : budget*4;
+            work.maximumBytes=std::min(work.maximumBytes,workingBudget);
+            SerializationLimits limits;
+            limits.maximumContainerBytes=std::min<std::uint64_t>(limits.maximumContainerBytes,budget);
+            limits.maximumEmbeddedCanvasBytes=std::min<std::uint64_t>(limits.maximumEmbeddedCanvasBytes,budget);
+            limits.maximumNativeColorBytes=std::min<std::uint64_t>(limits.maximumNativeColorBytes,budget);
+            limits.maximumTotalRasterPixels=std::min<std::uint64_t>(limits.maximumTotalRasterPixels,budget/4);
+            auto snapshot=encodeIisc(art.document(),limits);
+            if (!snapshot.ok()) {report_error(snapshot.error.message);return;}
+            const auto weak=weak_from_this();const auto executor=host->executor();const auto owner_closed=sequence_owner_closed;
+            auto outcome=std::make_shared<std::expected<ColorModeConversionPlan,std::string>>(
+                std::unexpected(std::string("Color conversion did not complete")));
+            color_mode_pending=true;published_color_mode_menu.reset();refresh_layer_menus();
+            std::thread([weak,executor,owner_closed,outcome,ticket,work,limits,
+                         bytes=std::move(snapshot.bytes),encoding=std::move(encoding),legacySrgb=std::move(legacySrgb),
+                         labProfile=std::move(labProfile),grayProfile=std::move(grayProfile),
+                         layerId=std::move(layerId),assetPrefix=std::move(assetPrefix)]() mutable {
+                try {
+                    auto decoded=decodeIisc(bytes,limits);
+                    std::vector<std::uint8_t>{}.swap(bytes);
+                    if (!decoded.ok()) *outcome=std::unexpected(decoded.error.message);
+                    else if (decoded.document.colorEncoding &&
+                             decoded.document.colorEncoding->model==DocumentColorModel::Multichannel && encoding)
+                        *outcome=prepare_multichannel_reencoding(decoded.document,std::move(*encoding),grayProfile,legacySrgb,work);
+                    else if (ticket.model==DocumentColorModel::Multichannel)
+                        *outcome=prepare_multichannel_conversion(decoded.document,legacySrgb,labProfile,work,
+                                                                 std::move(layerId),std::move(assetPrefix));
+                    else *outcome=prepare_color_mode_conversion(decoded.document,std::move(*encoding),work,legacySrgb);
+                } catch (const std::exception& error) {*outcome=std::unexpected(std::string(error.what()));}
+                  catch (...) {*outcome=std::unexpected(std::string("Cannot prepare the color conversion"));}
+                try {
+                    while (!owner_closed->load(std::memory_order_relaxed) && !weak.expired()) {
+                        auto submitted=executor.post([weak,outcome,ticket] {
+                            auto owner=weak.lock();if (!owner || owner->closed) return;
+                            owner->color_mode_pending=false;owner->published_color_mode_menu.reset();
+                            if ((!owner->test && !owner->license.local_edits_allowed()) || !owner->color_mode_ticket_current(ticket))
+                                owner->status("The document changed; request the color conversion again");
+                            else if (!*outcome) owner->report_error(outcome->error());
+                            else owner->result(owner->current_artwork().apply_color_mode_plan(std::move(**outcome)),"Color mode changed");
+                            owner->refresh_layer_menus();
+                        });
+                        if (submitted) break;
+                        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                    }
+                } catch (...) {}
+            }).detach();
+            status("Converting document color");
+        } catch (const std::exception& error) {
+            color_mode_pending=false;published_color_mode_menu.reset();refresh_layer_menus();report_error(error.what());
+        }
+    }
+    void request_color_mode(Action action) {
+        using M=DocumentColorModel;using D=DocumentSampleDepth;
+        const auto state=color_mode_menu_state();
+        if (!state.available) {status("Finish the current interaction before changing color mode");return;}
+        auto model=state.model;auto depth=state.depth;
+        switch (action) {
+        case Action::image_mode_grayscale:model=M::Gray;break;
+        case Action::image_mode_rgb:model=M::Rgb;break;
+        case Action::image_mode_cmyk:model=M::Cmyk;break;
+        case Action::image_mode_lab:model=M::Lab;break;
+        case Action::image_mode_multichannel:model=M::Multichannel;break;
+        case Action::image_depth_8:depth=D::U8;break;
+        case Action::image_depth_16:depth=D::U16;break;
+        case Action::image_depth_32:depth=D::F32;break;
+        default:return;
+        }
+        if (state.model==model && state.depth==depth) return;
+        if ((depth==D::F32 && model!=M::Rgb && model!=M::Gray) || (state.depth==D::F32 && depth!=D::F32)) {
+            status("This conversion requires the HDR toning interface");return;
+        }
+        auto& art=current_artwork();
+        ColorModeTicket ticket{art.recovery(),art.revision(),art.history_generation(),model,depth};
+        if ((model==M::Gray && state.model!=M::Gray) || (model==M::Multichannel && state.model!=M::Multichannel) ||
+            (state.model==M::Multichannel && model!=M::Multichannel)) {
+            main->color_mode_confirmation_title.set(model==M::Multichannel ? "Convert to Multichannel?" : "Convert to Grayscale?");
+            if (state.model==M::Multichannel && model!=M::Multichannel) {
+                main->color_mode_confirmation_title.set("Convert Multichannel Image?");
+                main->color_mode_confirmation_message.set("Converting combines visible inks and discards independent channel definitions. You can undo this change.");
+            } else main->color_mode_confirmation_message.set(model==M::Multichannel ?
+                    "Converting flattens layers into independent channels. You can undo this change." :
+                    "Converting discards color information. You can undo this change.");
+            pending_color_mode_confirmation=ticket;main->color_mode_confirmation.set(true);
+            published_color_mode_menu.reset();refresh_layer_menus();return;
+        }
+        start_color_mode_job(std::move(ticket));
+    }
+
+    // A ticket contains values and an immutable scene snapshot only. It does
+    // not retain the document, window or filesystem authority for the worker.
+    struct Scene3DTicket final {
+        std::filesystem::path recovery;
+        std::uint64_t revision=0,history_generation=0;
+        std::string selected,asset;
+        CanvasRegion canvas;
+        std::uint32_t width=0,height=0;
+        std::shared_ptr<const std::vector<std::uint8_t>> archive;
+    };
+    enum class Scene3DOperation { load,postcard,tiled,preset,group_all,group,ground,pack,split,unify,render };
+    // Borrow an eligible static raster only on the window thread. The worker
+    // must own a separate snapshot and a revision-bound publication ticket.
+    const RasterAsset* scene_3d_postcard_source() const {
+        if (!scene_3d_policy || !selected_group.empty() || current_artwork().layer_mask_selected() ||
+            current_artwork().selected_layers().size()!=1) return nullptr;
+        const auto& document=current_artwork().document();
+        const auto* layer=findLayer(document,current_artwork().selected());
+        const auto* source=layer ? staticLayerSource(*layer) : nullptr;
+        const auto* raster=source ? findRasterAsset(document,source->assetId) : nullptr;
+        if (!layer || !std::holds_alternative<StaticBitmapLayer>(*layer) || !raster || raster->scene3D || raster->nativeColor ||
+            raster->pixels.width<=0 || raster->pixels.height<=0 ||
+            std::uint64_t(raster->pixels.width)*raster->pixels.height!=raster->pixels.pixels.size() ||
+            raster->pixels.pixels.size()>scene_3d_policy->limits.maximum_texture_pixels) return nullptr;
+        const auto lock=document.relations.locks.effective(document,current_artwork().selected());
+        return hasLayerLock(lock,LayerLock::Pixels) || hasLayerLock(lock,LayerLock::Transparency) ||
+            hasLayerLock(lock,LayerLock::Structure) ? nullptr : raster;
+    }
+    // A direct local-space extrusion is exact only when no layer-level
+    // appearance needs baking into the silhouette. Other static layers use
+    // the detached composite path and retain their original content hidden.
+    const RasterAsset* scene_3d_direct_extrusion_source() const {
+        const auto* source=scene_3d_postcard_source();
+        const auto* layer=source ? findLayer(current_artwork().document(),current_artwork().selected()) : nullptr;
+        if (!layer) return nullptr;
+        const auto& p=layerProperties(*layer);
+        return p.appearance==LayerAppearance{} && p.opacity==1 && p.blendMode==RasterBlendMode::SourceOver ? source : nullptr;
+    }
+    std::optional<Scene3DTicket> scene_3d_ticket(bool selected_scene,bool read_only=false) {
+        if (!host || !scene_3d_policy || scene_3d_pending || video_import_interacting() || pending_duplicate ||
+            session.state!=CanvasSession::State::idle || current_artwork().recovery().empty() ||
+            (timeline_model && timeline_model->sequence.get().active)) return {};
+        auto& art=current_artwork();const auto region=art.active_canvas_region();
+        if (region.extent.width<=0 || region.extent.height<=0) return {};
+        Scene3DTicket result{art.recovery(),art.revision(),art.history_generation(),art.selected(),{},region};
+        if (selected_scene) {
+            if (art.layer_mask_selected() || art.selected_layers().size()!=1) return {};
+            const auto* layer=findLayer(art.document(),art.selected());
+            const auto* source=layer ? staticLayerSource(*layer) : nullptr;
+            const auto* raster=source ? findRasterAsset(art.document(),source->assetId) : nullptr;
+            if (!layer || !std::holds_alternative<StaticBitmapLayer>(*layer) || !raster || !raster->scene3D ||
+                raster->pixels.width<=0 || raster->pixels.height<=0 ||
+                (!read_only && assetReferences(art.document(),source->assetId).size()!=1))
+                return {};
+            const auto locks=art.document().relations.locks.effective(art.document(),art.selected());
+            if (!read_only && (hasLayerLock(locks,LayerLock::Pixels) || hasLayerLock(locks,LayerLock::Transparency))) return {};
+            result.asset=source->assetId;result.archive=raster->scene3D;
+            result.width=std::uint32_t(raster->pixels.width);result.height=std::uint32_t(raster->pixels.height);
+        }
+        return result;
+    }
+    bool scene_3d_ticket_current(const Scene3DTicket& ticket,bool selected_scene,bool read_only=false) {
+        const auto current=scene_3d_ticket(selected_scene,read_only);
+        return current && current->recovery==ticket.recovery && current->revision==ticket.revision &&
+            current->history_generation==ticket.history_generation && current->selected==ticket.selected &&
+            (!selected_scene || current->asset==ticket.asset) && current->canvas.origin.x==ticket.canvas.origin.x &&
+            current->canvas.origin.y==ticket.canvas.origin.y && current->canvas.extent.width==ticket.canvas.extent.width &&
+            current->canvas.extent.height==ticket.canvas.extent.height && current->width==ticket.width &&
+            current->height==ticket.height && current->archive==ticket.archive;
+    }
+    static Scene3DInspectionKey scene_3d_key(const Scene3DTicket& ticket) {
+        return {ticket.recovery,ticket.selected,ticket.asset,ticket.revision};
+    }
+    void inspect_scene_3d_objects(Scene3DTicket ticket) {
+        if (scene_3d_inspection_pending || !scene_3d_policy || !host) return;
+        try {
+            const auto policy=*scene_3d_policy;const auto key=scene_3d_key(ticket);
+            const auto weak=weak_from_this();const auto executor=host->executor();const auto owner_closed=sequence_owner_closed;
+            auto outcome=std::make_shared<std::expected<std::vector<Scene3DObjectRow>,std::string>>(
+                std::unexpected(std::string("Cannot inspect 3D objects")));
+            scene_3d_inspection_pending=true;
+            std::thread([weak,executor,owner_closed,outcome,ticket=std::move(ticket),key,policy] {
+                try {
+                    auto scene=decode_scene_archive(*ticket.archive,policy.limits,policy.maximum_archive_bytes,policy.maximum_lights);
+                    if (!scene) *outcome=std::unexpected(scene.error());
+                    else {
+                        std::vector<Scene3DObjectRow> rows;rows.reserve(scene->state.graph.objects.size());
+                        for (const auto& object:scene->state.graph.objects) {
+                            const auto name=scene->state.labels.find(object.id);
+                            rows.push_back({object.id,object.parent,name==scene->state.labels.end() ? std::string{} : name->second});
+                        }
+                        *outcome=std::move(rows);
+                    }
+                } catch (const std::exception& error) {*outcome=std::unexpected(std::string(error.what()));}
+                  catch (...) {*outcome=std::unexpected(std::string("Cannot inspect 3D objects"));}
+                try {
+                    while (!owner_closed->load(std::memory_order_relaxed) && !weak.expired()) {
+                        auto submitted=executor.post([weak,outcome,ticket,key] {
+                            auto owner=weak.lock();if (!owner || owner->closed) return;
+                            owner->scene_3d_inspection_pending=false;
+                            if (owner->scene_3d_ticket_current(ticket,true)) {
+                                owner->scene_3d_inspected=key;
+                                if (*outcome) {
+                                    owner->scene_3d_objects=std::move(**outcome);
+                                    try {
+                                        std::set<ii::scene3d::Id> retained;
+                                        for (const auto& row:owner->scene_3d_objects)
+                                            if (owner->scene_3d_selection.contains(row.id)) retained.insert(row.id);
+                                        owner->scene_3d_selection=std::move(retained);
+                                        owner->scene_3d_inspection_error.clear();
+                                    } catch (const std::bad_alloc&) {
+                                        owner->scene_3d_selection.clear();
+                                        owner->scene_3d_inspection_error="Insufficient memory to restore the 3D object selection";
+                                    }
+                                }
+                                else {owner->scene_3d_objects.clear();owner->scene_3d_inspection_error=outcome->error();}
+                            }
+                            owner->published_scene_3d_menu.reset();owner->publish_scene_3d_menu();
+                        });
+                        if (submitted) break;
+                        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                    }
+                } catch (...) {}
+            }).detach();
+        } catch (const std::exception& error) {
+            scene_3d_inspection_pending=false;scene_3d_inspected=scene_3d_key(ticket);
+            scene_3d_inspection_error=error.what();
+        }
+    }
+    void publish_scene_3d_menu() {
+        if (!main || global_menu_items.empty()) return;
+        const auto ticket=scene_3d_ticket(true);
+        const auto key=ticket ? std::optional{scene_3d_key(*ticket)} : std::nullopt;
+        if (key) {
+            if (!scene_3d_selection_owner || scene_3d_selection_owner->recovery!=key->recovery ||
+                scene_3d_selection_owner->layer!=key->layer || scene_3d_selection_owner->asset!=key->asset) {
+                scene_3d_selection.clear();
+                scene_3d_selection_owner=key;
+            }
+            if (scene_3d_inspected!=key) {
+                scene_3d_inspected.reset();scene_3d_objects.clear();scene_3d_inspection_error.clear();
+                if (!scene_3d_inspection_pending) inspect_scene_3d_objects(*ticket);
+            }
+        }
+        const bool can_import=scene_3d_ticket(false).has_value();
+        const auto selected=current_artwork().selected_layers();
+        const bool can_merge=can_import && scene_3d_policy &&
+            bool(plan_scene_3d_merge(current_artwork().document(),selected,current_artwork().selected(),scene_3d_policy->limits.maximum_nodes));
+        const bool extrusion=can_import && scene_3d_policy && scene_3d_policy->maximum_extrusion_work &&
+            scene_3d_policy->extrusion_minimum_alpha;
+        const auto& document=current_artwork().document();
+        const bool work_path=document.workPathAssetId && findVectorAsset(document,*document.workPathAssetId);
+        const bool tiled_stack=can_import && scene_3d_policy && selected_group.empty() &&
+            !current_artwork().layer_mask_selected() &&
+            bool(plan_scene_3d_layer_capture(document,selected,current_artwork().selected(),
+                current_artwork().active_canvas_region(),scene_3d_policy->limits.maximum_nodes,
+                scene_3d_policy->limits.maximum_texture_pixels,scene_3d_policy->maximum_render_work));
+        const Scene3DMenuState state{can_import,ticket.has_value(),can_merge,can_import && scene_3d_postcard_source(),
+                                     scene_3d_policy && scene_3d_policy->path_minimum_alpha &&
+                                         scene_3d_ticket(true,true).has_value(),
+                                     scene_3d_policy && scene_3d_policy->paintability.default_texture_width &&
+                                         scene_3d_ticket(true,true).has_value(),
+                                     key && scene_3d_inspected==key && scene_3d_inspection_error.empty()
+                                         ? scene_3d_selection.size() : 0,
+                                     scene_3d_texture_channel,scene_3d_live_texture_paint,
+                                     extrusion && (scene_3d_direct_extrusion_source() || (selected.size()==1 && tiled_stack)),extrusion && work_path,
+                                     extrusion && current_artwork().has_selection(),tiled_stack};
+        if (published_scene_3d_menu==state) return;
+        const auto weak=weak_from_this();
+        configure_scene_3d_menu(global_menu_items,[weak](Action action) {
+            if (auto owner=weak.lock();owner && !owner->closed) owner->act(action);
+        },state.can_import,state.selected_scene,state.selected_objects,state.can_merge,state.can_postcard,state.can_work_path,state.can_paintable,
+          state.extrusion_layer,state.extrusion_path,state.extrusion_selection,state.can_tiled_stack);
+        auto root=std::ranges::find(global_menu_items,"3d",&ii::gui::AppMenuItem::id);
+        if (root!=global_menu_items.end()) {
+            auto system_menu=std::ranges::find(root->children,"3d-paint-system",&ii::gui::AppMenuItem::id);
+            if(system_menu!=root->children.end()) {
+                system_menu->children.clear();
+                system_menu->enabled=state.selected_scene && scene_3d_policy && scene_3d_policy->maximum_paint_bytes;
+                for(const auto [id,title,live]:std::array{
+                    std::tuple{"3d-paint-system-texture","Texture",true},
+                    std::tuple{"3d-paint-system-projection","Projection",false}}) {
+                    ii::gui::AppMenuItem item{.id=id,.title=title,.enabled=system_menu->enabled,.checked=state.live_texture_paint==live};
+                    if(item.enabled)item.triggered=[weak,live] {
+                        auto owner=weak.lock();if(!owner || owner->closed || !owner->host)return;
+                        const auto posted=owner->host->executor().post([weak,live] {
+                            auto current=weak.lock();if(!current || current->closed || current->canvas.interaction_active() ||
+                                !current->scene_3d_ticket(true))return;
+                            current->scene_3d_live_texture_paint=live;current->published_scene_3d_menu.reset();
+                            current->publish_scene_3d_menu();
+                        });
+                        if(!posted)owner->report_error("Cannot change the 3D paint system");
+                    };
+                    system_menu->children.push_back(std::move(item));
+                }
+            }
+            auto target_menu=std::ranges::find(root->children,"3d-paint-on-target-texture",&ii::gui::AppMenuItem::id);
+            if(target_menu!=root->children.end()) {
+                target_menu->children.clear();
+                target_menu->enabled=state.selected_scene && scene_3d_policy && scene_3d_policy->maximum_paint_bytes;
+                struct Choice {const char* id;const char* title;Scene3DTextureChannel value;};
+                constexpr std::array choices{
+                    Choice{"diffuse","Diffuse",Scene3DTextureChannel::diffuse},
+                    Choice{"bump","Bump",Scene3DTextureChannel::bump},
+                    Choice{"specular-color","Specular Color",Scene3DTextureChannel::specular_color},
+                    Choice{"opacity","Opacity",Scene3DTextureChannel::opacity},
+                    Choice{"shininess","Shininess",Scene3DTextureChannel::shininess},
+                    Choice{"self-illumination","Self-Illumination",Scene3DTextureChannel::self_illumination},
+                    Choice{"reflectivity","Reflectivity",Scene3DTextureChannel::reflectivity},
+                    Choice{"roughness","Roughness",Scene3DTextureChannel::roughness},
+                    Choice{"depth","Depth",Scene3DTextureChannel::depth}};
+                for(const auto& choice:choices) {
+                    ii::gui::AppMenuItem item{.id=std::string("3d-target-")+choice.id,.title=choice.title,
+                        .enabled=target_menu->enabled,.checked=choice.value==state.texture_channel};
+                    if(item.enabled)item.triggered=[weak,value=choice.value] {
+                        auto owner=weak.lock();if(!owner || owner->closed || !owner->host)return;
+                        const auto posted=owner->host->executor().post([weak,value] {
+                            auto current=weak.lock();if(!current || current->closed || current->canvas.interaction_active() ||
+                                !current->scene_3d_ticket(true))return;
+                            current->scene_3d_texture_channel=value;current->published_scene_3d_menu.reset();
+                            current->publish_scene_3d_menu();
+                        });
+                        if(!posted)owner->report_error("Cannot change the 3D paint target");
+                    };
+                    target_menu->children.push_back(std::move(item));
+                }
+            }
+            auto mesh_menu=std::ranges::find(root->children,"3d-mesh-from-layer",&ii::gui::AppMenuItem::id);
+            if (mesh_menu!=root->children.end()) {
+                for (const auto [menu_id,want_depth]:std::array{std::pair{"3d-mesh-preset",false},std::pair{"3d-mesh-depth",true}}) {
+                    auto presets=std::ranges::find(mesh_menu->children,menu_id,&ii::gui::AppMenuItem::id);
+                    if (presets==mesh_menu->children.end()) continue;
+                    presets->children.clear();
+                    const bool available=std::ranges::any_of(scene_3d_mesh_presets,[&](const auto& preset) {
+                        return (preset.kind==Scene3DMeshKind::depth)==want_depth;
+                    });
+                    presets->enabled=state.can_postcard && available;
+                    if (!available)
+                        presets->children.push_back({.id=std::string(menu_id)+"-unavailable",.title="Mesh presets unavailable",.enabled=false});
+                    else for (const auto& preset:scene_3d_mesh_presets) {
+                        if ((preset.kind==Scene3DMeshKind::depth)!=want_depth) continue;
+                        ii::gui::AppMenuItem item{.id="3d-mesh-preset-"+preset.id,.title=preset.title,.enabled=presets->enabled};
+                        if (item.enabled) item.triggered=[weak,id=preset.id] {
+                            auto owner=weak.lock();if (!owner || owner->closed || !owner->host) return;
+                            const auto posted=owner->host->executor().post([weak,id] {
+                                if (auto current=weak.lock();current && !current->closed) current->create_scene_3d_preset(id);
+                            });
+                            if (!posted) owner->report_error("Cannot create the 3D mesh preset");
+                        };
+                        presets->children.push_back(std::move(item));
+                    }
+                }
+            }
+            auto menu=std::ranges::find(root->children,"3d-select-objects",&ii::gui::AppMenuItem::id);
+            if (menu!=root->children.end()) {
+                menu->children.clear();
+                menu->enabled=key && scene_3d_inspected==key && !scene_3d_objects.empty();
+                if (!menu->enabled) menu->children.push_back({.id="3d-object-status",.title=
+                    scene_3d_inspection_pending ? "Loading 3D objects…" : "No 3D objects available",.enabled=false});
+                else for (const auto& object:scene_3d_objects) {
+                    auto label=object.label;
+                    if (label.size()>128) label.clear();
+                    std::erase_if(label,[](unsigned char c){return c<32 || c==127;});
+                    auto title=std::string("Object ")+std::to_string(object.id);
+                    if (!label.empty()) title+=" · "+label;
+                    ii::gui::AppMenuItem item{.id="3d-object-"+std::to_string(object.id),.title=std::move(title),
+                        .checked=scene_3d_selection.contains(object.id)};
+                    item.triggered=[weak,key=*key,id=object.id] {
+                        auto owner=weak.lock();if (!owner || owner->closed || !owner->host) return;
+                        const auto posted=owner->host->executor().post([weak,key,id] {
+                            auto current=weak.lock();if (!current || current->closed) return;
+                            const auto ticket=current->scene_3d_ticket(true);
+                            if (!ticket || scene_3d_key(*ticket)!=key || current->scene_3d_inspected!=key) return;
+                            if (!current->scene_3d_selection.erase(id)) current->scene_3d_selection.insert(id);
+                            current->published_scene_3d_menu.reset();current->publish_scene_3d_menu();
+                        });
+                        if (!posted) owner->report_error("Cannot update the 3D object selection");
+                    };
+                    menu->children.push_back(std::move(item));
+                }
+            }
+        }
+        main->global_menu.replace(global_menu_items);
+        if (host) install_menu();
+        published_scene_3d_menu=state;
+    }
+
+    // The detached worker may read exactly the selected file or immutable
+    // archive. Only the owner executor can commit the resulting transaction.
+    void start_scene_3d_job(Scene3DTicket ticket,Scene3DOperation operation,std::filesystem::path path={},
+                            std::vector<ii::scene3d::Id> selected_objects={},
+                            std::shared_ptr<const RasterLayer> postcard={},
+                            std::optional<Scene3DMeshPreset> mesh_preset={}) {
+        if (!scene_3d_policy || !host || scene_3d_pending) return;
+        try {
+            const auto policy=*scene_3d_policy;const auto weak=weak_from_this();const auto executor=host->executor();
+            const auto owner_closed=sequence_owner_closed;
+            auto outcome=std::make_shared<std::expected<Scene3DPrepared,std::string>>(
+                std::unexpected(std::string("The 3D operation did not complete")));
+            scene_3d_pending=true;published_scene_3d_menu.reset();publish_scene_3d_menu();
+            std::thread([weak,executor,owner_closed,outcome,ticket=std::move(ticket),operation,path=std::move(path),
+                         selected_objects=std::move(selected_objects),postcard=std::move(postcard),
+                         mesh_preset=std::move(mesh_preset),policy]() mutable {
+                try {
+                    if (operation==Scene3DOperation::load) {
+                        if (!path.is_absolute()) *outcome=std::unexpected(std::string("Choose an absolute 3D file path"));
+                        else {
+                            const auto bytes=iiFileProvider::native::File::read(path,policy.limits.geometry.input_bytes);
+                            auto extension=path_text(path.extension());
+                            std::transform(extension.begin(),extension.end(),extension.begin(),[](unsigned char c){return char(std::tolower(c));});
+                            const auto input=std::span<const std::uint8_t>(reinterpret_cast<const std::uint8_t*>(bytes.data()),bytes.size());
+                            *outcome=prepare_scene_3d_import(input,extension,std::uint32_t(ticket.canvas.extent.width),
+                                                             std::uint32_t(ticket.canvas.extent.height),policy);
+                        }
+                    } else if (operation==Scene3DOperation::postcard) {
+                        if (!postcard) *outcome=std::unexpected(std::string("The 3D postcard source is unavailable"));
+                        else *outcome=prepare_scene_3d_postcard(*postcard,"Postcard",policy);
+                    } else if (operation==Scene3DOperation::tiled) {
+                        if (!postcard) *outcome=std::unexpected(std::string("The tiled painting source is unavailable"));
+                        else *outcome=prepare_scene_3d_tiled_painting(*postcard,"Tiled painting",policy);
+                    } else if (operation==Scene3DOperation::preset) {
+                        if (!postcard || !mesh_preset) *outcome=std::unexpected(std::string("The mesh preset source is unavailable"));
+                        else *outcome=prepare_scene_3d_preset(*postcard,*mesh_preset,policy);
+                    } else if (operation==Scene3DOperation::group_all) {
+                        *outcome=prepare_group_all_scene_3d(*ticket.archive,"3D Group",ticket.width,ticket.height,policy);
+                    } else if (operation==Scene3DOperation::unify) {
+                        *outcome=prepare_unify_scene_3d(*ticket.archive,ticket.width,ticket.height,policy);
+                    } else if (operation==Scene3DOperation::group || operation==Scene3DOperation::ground ||
+                               operation==Scene3DOperation::pack || operation==Scene3DOperation::split) {
+                        const auto mode=operation==Scene3DOperation::group ? Scene3DSelectionEdit::group :
+                            operation==Scene3DOperation::ground ? Scene3DSelectionEdit::ground :
+                            operation==Scene3DOperation::split ? Scene3DSelectionEdit::split : Scene3DSelectionEdit::pack;
+                        *outcome=prepare_scene_3d_selection_edit(*ticket.archive,mode,selected_objects,"3D Group",
+                                                                 ticket.width,ticket.height,policy);
+                    } else {
+                        *outcome=prepare_scene_3d_edit(*ticket.archive,{},"",ticket.width,ticket.height,policy);
+                    }
+                } catch (const std::exception& error) {*outcome=std::unexpected(std::string(error.what()));}
+                  catch (...) {*outcome=std::unexpected(std::string("Cannot prepare the 3D scene"));}
+                try {
+                    while (!owner_closed->load(std::memory_order_relaxed) && !weak.expired()) {
+                        auto submitted=executor.post([weak,outcome,ticket,operation,path] {
+                            auto owner=weak.lock();if (!owner || owner->closed) return;
+                            owner->scene_3d_pending=false;owner->published_scene_3d_menu.reset();
+                            const bool selected_scene=operation!=Scene3DOperation::load && operation!=Scene3DOperation::postcard && operation!=Scene3DOperation::tiled &&
+                                operation!=Scene3DOperation::preset;
+                            if ((!owner->test && !owner->license.local_edits_allowed()) ||
+                                !owner->scene_3d_ticket_current(ticket,selected_scene)) {
+                                owner->status("The document or 3D selection changed; request the operation again");
+                            } else if (!*outcome) owner->report_error(outcome->error());
+                            else if (operation==Scene3DOperation::load) {
+                                auto name=path_text(path.stem());if (name.empty()) name="3D Layer";
+                                owner->result(owner->current_artwork().insert_scene_3d(std::move((**outcome).preview),
+                                    std::move((**outcome).archive),std::move(name),ticket.canvas,ticket.revision),"3D layer imported");
+                            } else if (operation==Scene3DOperation::postcard || operation==Scene3DOperation::tiled || operation==Scene3DOperation::preset) {
+                                owner->result(owner->current_artwork().convert_raster_to_scene_3d(std::move((**outcome).preview),
+                                    std::move((**outcome).archive),ticket.selected,ticket.asset,ticket.revision),
+                                    operation==Scene3DOperation::postcard ? "3D postcard created" :
+                                    operation==Scene3DOperation::tiled ? "Tiled 3D painting created" : "Textured 3D mesh created");
+                            } else {
+                                owner->result(owner->current_artwork().update_scene_3d(std::move((**outcome).preview),
+                                    std::move((**outcome).archive),ticket.selected,ticket.asset,ticket.revision),
+                                    operation==Scene3DOperation::group_all || operation==Scene3DOperation::group ? "3D objects grouped" :
+                                    operation==Scene3DOperation::ground ? "3D objects moved to the ground" :
+                                    operation==Scene3DOperation::pack ? "3D objects packed" :
+                                    operation==Scene3DOperation::split ? "3D extrusion split" :
+                                    operation==Scene3DOperation::unify ? "3D scene unified" : "3D layer rendered");
+                            }
+                            owner->publish_scene_3d_menu();owner->refresh_layer_menus();
+                        });
+                        if (submitted) break;
+                        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                    }
+                } catch (...) {}
+            }).detach();
+            status(operation==Scene3DOperation::load ? "Importing 3D layer" :
+                   operation==Scene3DOperation::postcard ? "Creating 3D postcard" :
+                   operation==Scene3DOperation::tiled ? "Creating tiled 3D painting" :
+                   operation==Scene3DOperation::preset ? "Creating textured 3D mesh" : "Rendering 3D scene");
+        } catch (const std::exception& error) {
+            scene_3d_pending=false;published_scene_3d_menu.reset();publish_scene_3d_menu();report_error(error.what());
+        }
+    }
+#if CONGREGATION_LAYER_SLICE_API
+    // Coalesce live texture previews while a detached worker is active. A
+    // completed preview carries an epoch and is discarded after cancellation,
+    // document changes or stroke release; it never creates a history entry.
+    void request_scene_3d_live_preview() {
+        if(!scene_3d_live_texture_paint || !scene_3d_policy || !host || scene_3d_pending)return;
+        scene_3d_preview_dirty=true;
+        if(scene_3d_preview_pending)return;
+        auto snapshot=canvas.scene_3d_preview_snapshot();
+        if(!snapshot) {scene_3d_preview_dirty=false;return;}
+        try {
+            scene_3d_preview_dirty=false;scene_3d_preview_pending=true;
+            const auto policy=*scene_3d_policy;const auto channel=scene_3d_texture_channel;
+            const std::vector<ii::scene3d::Id> objects(scene_3d_selection.begin(),scene_3d_selection.end());
+            const auto weak=weak_from_this();const auto executor=host->executor();const auto owner_closed=sequence_owner_closed;
+            auto outcome=std::make_shared<std::expected<std::optional<Scene3DPrepared>,std::string>>(
+                std::unexpected(std::string("The 3D preview did not complete")));
+            std::thread([weak,executor,owner_closed,outcome,snapshot=std::move(*snapshot),policy,channel,objects]() mutable {
+                try {*outcome=prepare_scene_3d_paint(*snapshot.archive,snapshot.pixels,channel,snapshot.erase,policy,objects);}
+                catch(...) {*outcome=std::unexpected(std::string("Cannot render the 3D paint preview"));}
+                try {
+                    while(!owner_closed->load(std::memory_order_relaxed) && !weak.expired()) {
+                        auto submitted=executor.post([weak,outcome,epoch=snapshot.epoch] {
+                            auto owner=weak.lock();if(!owner || owner->closed)return;
+                            owner->scene_3d_preview_pending=false;
+                            if(owner->scene_3d_live_texture_paint && !owner->scene_3d_pending && *outcome && **outcome)
+                                (void)owner->canvas.publish_scene_3d_preview(epoch,std::move((***outcome).preview));
+                            if(owner->scene_3d_preview_dirty)owner->request_scene_3d_live_preview();
+                        });
+                        if(submitted)break;
+                        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                    }
+                } catch(...) {}
+            }).detach();
+        } catch(const std::exception&) {scene_3d_preview_pending=false;scene_3d_preview_dirty=false;}
+    }
+    // The canvas supplies a finished, selection-clipped brush value. A worker
+    // owns the immutable archive and detached pixels; only this window can
+    // publish a matching scene and preview as one undoable document change.
+    void paint_scene_3d(std::unique_ptr<Scene3DStroke> stroke,RasterLayer pixels) {
+        auto ticket=scene_3d_ticket(true);
+        if(!stroke || !ticket || !scene_3d_policy || !scene_3d_policy->maximum_paint_bytes ||
+           ticket->selected!=stroke->layer || ticket->asset!=stroke->asset || ticket->archive!=stroke->archive ||
+           editing_frame()!=stroke->frame || current_artwork().selection_mask_handle()!=stroke->selection ||
+           current_artwork().tiled_selection_handle()!=stroke->tiled_selection ||
+           (!test && !license.local_edits_allowed())) {
+            status("The 3D layer or selection changed; paint the stroke again");return;
+        }
+        try {
+            const auto policy=*scene_3d_policy;const auto channel=scene_3d_texture_channel;
+            const std::vector<ii::scene3d::Id> objects(scene_3d_selection.begin(),scene_3d_selection.end());
+            const auto selection=stroke->selection;const auto tiled=stroke->tiled_selection;
+            const auto frame=stroke->frame;const auto erase=stroke->erase;
+            const auto weak=weak_from_this();const auto executor=host->executor();const auto owner_closed=sequence_owner_closed;
+            auto outcome=std::make_shared<std::expected<std::optional<Scene3DPrepared>,std::string>>(
+                std::unexpected(std::string("The 3D paint operation did not complete")));
+            scene_3d_pending=true;published_scene_3d_menu.reset();publish_scene_3d_menu();
+            std::thread([weak,executor,owner_closed,outcome,ticket=*ticket,pixels=std::move(pixels),
+                         policy,channel,objects,selection,tiled,frame,erase]() mutable {
+                try {*outcome=prepare_scene_3d_paint(*ticket.archive,pixels,channel,erase,policy,objects);}
+                catch(const std::exception& error) {*outcome=std::unexpected(std::string(error.what()));}
+                catch(...) {*outcome=std::unexpected(std::string("Cannot paint the 3D texture"));}
+                try {
+                    while(!owner_closed->load(std::memory_order_relaxed) && !weak.expired()) {
+                        auto submitted=executor.post([weak,outcome,ticket,selection,tiled,frame] {
+                            auto owner=weak.lock();if(!owner || owner->closed)return;
+                            owner->scene_3d_pending=false;owner->published_scene_3d_menu.reset();
+                            if((!owner->test && !owner->license.local_edits_allowed()) ||
+                               !owner->scene_3d_ticket_current(ticket,true) || owner->editing_frame()!=frame ||
+                               owner->current_artwork().selection_mask_handle()!=selection ||
+                               owner->current_artwork().tiled_selection_handle()!=tiled)
+                                owner->status("The 3D layer or selection changed; paint the stroke again");
+                            else if(!*outcome)owner->report_error(outcome->error());
+                            else if(!**outcome)owner->status("The stroke did not reach a paintable 3D surface");
+                            else {
+                                auto& prepared=***outcome;
+                                owner->result(owner->current_artwork().update_scene_3d(std::move(prepared.preview),
+                                    std::move(prepared.archive),ticket.selected,ticket.asset,ticket.revision),"3D texture painted");
+                            }
+                            owner->publish_scene_3d_menu();owner->refresh_layer_menus();
+                        });
+                        if(submitted)break;
+                        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                    }
+                } catch(...) {}
+            }).detach();
+            status("Painting 3D texture");
+        } catch(const std::exception& error) {
+            scene_3d_pending=false;published_scene_3d_menu.reset();publish_scene_3d_menu();report_error(error.what());
+        }
+    }
+#endif
+    // Snapshot the document on its owner thread; render only the selected
+    // layers on a worker. Publication requires the same revision, frame and
+    // complete layer selection, and retains the original layers hidden.
+    void create_scene_3d_tiled_stack() {
+        auto ticket=scene_3d_ticket(false);
+        if (!ticket || !scene_3d_policy || !selected_group.empty() || current_artwork().layer_mask_selected()) {
+            status("Select compatible layers before creating a tiled painting");return;
+        }
+        try {
+            auto& art=current_artwork();const auto policy=*scene_3d_policy;const auto selected=art.selected_layers();
+            auto plan=plan_scene_3d_layer_capture(art.document(),selected,art.selected(),ticket->canvas,
+                policy.limits.maximum_nodes,policy.limits.maximum_texture_pixels,policy.maximum_render_work);
+            if (!plan) {report_error(plan.error());return;}
+            const auto budget=art.history_budget();SerializationLimits limits;
+            limits.maximumContainerBytes=std::min<std::uint64_t>(limits.maximumContainerBytes,budget);
+            limits.maximumEmbeddedCanvasBytes=std::min<std::uint64_t>(limits.maximumEmbeddedCanvasBytes,budget);
+            limits.maximumTotalRasterPixels=std::min<std::uint64_t>(limits.maximumTotalRasterPixels,budget/sizeof(std::uint32_t));
+            limits.maximumTotalAudioSamples=std::min<std::uint64_t>(limits.maximumTotalAudioSamples,budget/sizeof(std::int16_t));
+            limits.maximumTimelineMediaBytes=std::min<std::uint64_t>(limits.maximumTimelineMediaBytes,budget);
+            limits.maximumScene3DBytes=std::min<std::uint64_t>(limits.maximumScene3DBytes,budget);
+            auto snapshot=encodeIisc(art.document(),limits);
+            if (!snapshot.ok()) {report_error(snapshot.error.message.empty() ? "The document exceeds the tiled-painting snapshot budget" : snapshot.error.message);return;}
+            const auto frame=editing_frame();const auto weak=weak_from_this();const auto executor=host->executor();
+            const auto owner_closed=sequence_owner_closed;
+            auto outcome=std::make_shared<std::expected<Scene3DPrepared,std::string>>(
+                std::unexpected(std::string("The tiled painting did not complete")));
+            scene_3d_pending=true;published_scene_3d_menu.reset();publish_scene_3d_menu();
+            std::thread([weak,executor,owner_closed,outcome,ticket=*ticket,plan=std::move(*plan),
+                         bytes=std::move(snapshot.bytes),limits,policy,frame]() mutable {
+                try {
+                    auto decoded=decodeIisc(bytes,limits);
+                    if (!decoded.ok()) *outcome=std::unexpected(decoded.error.message);
+                    else {
+                        auto pixels=capture_scene_3d_layer_composite(decoded.document,frame,plan);
+                        if (!pixels) *outcome=std::unexpected(pixels.error());
+                        else *outcome=prepare_scene_3d_tiled_painting(*pixels,"Tiled painting",policy);
+                    }
+                } catch (const std::exception& error) {*outcome=std::unexpected(std::string(error.what()));}
+                  catch (...) {*outcome=std::unexpected(std::string("Cannot prepare the tiled painting"));}
+                try {
+                    while (!owner_closed->load(std::memory_order_relaxed) && !weak.expired()) {
+                        auto submitted=executor.post([weak,outcome,ticket,plan,policy,frame] {
+                            auto owner=weak.lock();if (!owner || owner->closed) return;
+                            owner->scene_3d_pending=false;owner->published_scene_3d_menu.reset();
+                            if ((!owner->test && !owner->license.local_edits_allowed()) ||
+                                !owner->scene_3d_ticket_current(ticket,false) || owner->editing_frame()!=frame ||
+                                owner->current_artwork().selected_layers()!=plan.layers || !owner->selected_group.empty())
+                                owner->status("The document or layer selection changed; request the tiled painting again");
+                            else if (!*outcome) owner->report_error(outcome->error());
+                            else owner->result(owner->current_artwork().insert_scene_3d_over_layers(
+                                std::move((**outcome).preview),std::move((**outcome).archive),plan.layers,plan.region,
+                                policy.limits.maximum_nodes,policy.limits.maximum_texture_pixels,policy.maximum_render_work,
+                                ticket.revision),"Tiled 3D painting created");
+                            owner->publish_scene_3d_menu();owner->refresh_layer_menus();
+                        });
+                        if (submitted) break;
+                        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                    }
+                } catch (...) {}
+            }).detach();
+            status("Creating tiled 3D painting");
+        } catch (const std::exception& error) {
+            scene_3d_pending=false;published_scene_3d_menu.reset();publish_scene_3d_menu();report_error(error.what());
+        }
+    }
+    void create_scene_3d_postcard(bool tiled=false) {
+        if (tiled && !scene_3d_postcard_source()) {create_scene_3d_tiled_stack();return;}
+        auto ticket=scene_3d_ticket(false);const auto* source=scene_3d_postcard_source();
+        if (!ticket || !source) {status("Select one unlocked static raster layer");return;}
+        try {
+            ticket->asset=source->id;
+            auto pixels=std::make_shared<const RasterLayer>(source->pixels);
+            start_scene_3d_job(std::move(*ticket),tiled ? Scene3DOperation::tiled : Scene3DOperation::postcard,{}, {},std::move(pixels));
+        } catch (const std::exception& error) {report_error(error.what());}
+    }
+    // The callback carries only a resource identity. The source raster and
+    // preset are copied before a worker starts; publication rechecks the
+    // document, history and layer ticket on the owner thread.
+    void create_scene_3d_preset(std::string_view id) {
+        if (placeholder || mobile_storage_pending || pending_ungroup_discard || canvas.quick_mask_active() ||
+            canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() || current_artwork().stroke_active()) {
+            status("Finish the current canvas interaction before creating a 3D mesh");return;
+        }
+        auto ticket=scene_3d_ticket(false);const auto* source=scene_3d_postcard_source();
+        const auto preset=std::ranges::find(scene_3d_mesh_presets,id,&Scene3DMeshPreset::id);
+        if (!ticket || !source || preset==scene_3d_mesh_presets.end()) {
+            status("Select one unlocked static raster layer and an available mesh preset");return;
+        }
+        if (!test && !license.local_edits_allowed()) {status("Sign in to verify your Congregation license");return;}
+        try {
+            ticket->asset=source->id;
+            auto pixels=std::make_shared<const RasterLayer>(source->pixels);
+            start_scene_3d_job(std::move(*ticket),Scene3DOperation::preset,{}, {},std::move(pixels),*preset);
+        } catch (const std::exception& error) {report_error(error.what());}
+    }
+    enum class Scene3DExtrusionKind {layer,path,selection};
+    // Snapshot the selected source and current foreground on the owner
+    // thread. Geometry generation and rendering run on a detached worker;
+    // the resulting layer is published only against the captured revision.
+    void create_scene_3d_extrusion(Scene3DExtrusionKind kind) {
+        auto ticket=scene_3d_ticket(false);
+        if(!ticket || !scene_3d_policy || !scene_3d_policy->maximum_extrusion_work || !main ||
+           current_artwork().layer_mask_selected()) {
+            status("Finish the current interaction before creating a 3D extrusion");return;
+        }
+        if(!test && !license.local_edits_allowed()) {status("Sign in to verify your Congregation license");return;}
+        try {
+            auto& art=current_artwork();const auto selection=art.selection_mask_handle();
+            const auto tiled=art.tiled_selection_handle();
+            const auto frame=editing_frame();const auto policy=*scene_3d_policy;
+            const auto maximum=std::min(policy.limits.maximum_texture_pixels,art.history_budget()/8);
+            const auto current=main->current_color.get();
+            if(!std::isfinite(current.red)||!std::isfinite(current.green)||!std::isfinite(current.blue)||!std::isfinite(current.alpha))
+                throw std::runtime_error("The current color is invalid");
+            const auto component=[](double v){return std::uint32_t(std::lround(std::clamp(v,0.,1.)*255));};
+            const auto color=(component(current.alpha)<<24)|(component(current.red)<<16)|(component(current.green)<<8)|component(current.blue);
+            std::expected<Scene3DExtrusionInput,std::string> input=std::unexpected(std::string("The extrusion source is unavailable"));
+            std::optional<Scene3DLayerCapturePlan> layer_plan;
+            if(kind==Scene3DExtrusionKind::layer) {
+                const auto* source=scene_3d_direct_extrusion_source();
+                if(source) {
+                    ticket->asset=source->id;
+                    input=capture_scene_3d_extrusion_layer(art.document(),ticket->selected,frame,selection.get(),tiled.get(),maximum);
+                } else {
+                    const auto layers=art.selected_layers();
+                    if (layers.size()!=1 || !selected_group.empty()) {status("Select one compatible layer");return;}
+                    auto plan=plan_scene_3d_layer_capture(art.document(),layers,art.selected(),ticket->canvas,
+                        policy.limits.maximum_nodes,maximum,policy.maximum_render_work);
+                    if (!plan) {report_error(plan.error());return;}
+                    input=capture_scene_3d_extrusion_composite(art.document(),frame,*plan,selection.get(),tiled.get(),maximum);
+                    layer_plan=std::move(*plan);
+                }
+            } else if(kind==Scene3DExtrusionKind::selection)
+                input=capture_scene_3d_extrusion_selection(art.document(),ticket->canvas,selection.get(),tiled.get(),color,maximum);
+            else input=capture_scene_3d_extrusion_path(art.document(),ticket->canvas,color,maximum,policy.maximum_extrusion_work);
+            if(!input) {report_error(input.error());return;}
+            const auto weak=weak_from_this();const auto executor=host->executor();const auto owner_closed=sequence_owner_closed;
+            auto outcome=std::make_shared<std::expected<Scene3DPrepared,std::string>>(
+                std::unexpected(std::string("The 3D extrusion did not complete")));
+            scene_3d_pending=true;published_scene_3d_menu.reset();publish_scene_3d_menu();
+            std::thread([weak,executor,owner_closed,outcome,ticket=*ticket,input=std::move(*input),policy,kind,
+                         layer_plan=std::move(layer_plan),selection,tiled,frame]() mutable {
+                try {*outcome=prepare_scene_3d_extrusion(input.pixels,input.silhouette,"3D Extrusion",policy);}
+                catch(const std::exception& error) {*outcome=std::unexpected(std::string(error.what()));}
+                catch(...) {*outcome=std::unexpected(std::string("Cannot create the 3D extrusion"));}
+                try {
+                    while(!owner_closed->load(std::memory_order_relaxed) && !weak.expired()) {
+                        auto submitted=executor.post([weak,outcome,ticket,kind,layer_plan,policy,selection,tiled,frame] {
+                            auto owner=weak.lock();if(!owner || owner->closed)return;
+                            owner->scene_3d_pending=false;owner->published_scene_3d_menu.reset();
+                            if((!owner->test && !owner->license.local_edits_allowed()) || !owner->scene_3d_ticket_current(ticket,false) ||
+                               owner->editing_frame()!=frame || owner->current_artwork().selection_mask_handle()!=selection ||
+                               owner->current_artwork().tiled_selection_handle()!=tiled ||
+                               (layer_plan && (owner->current_artwork().selected_layers()!=layer_plan->layers || !owner->selected_group.empty())))
+                                owner->status("The source or selection changed; request the 3D extrusion again");
+                            else if(!*outcome)owner->report_error(outcome->error());
+                            else if(kind==Scene3DExtrusionKind::layer && layer_plan)
+                                owner->result(owner->current_artwork().insert_scene_3d_over_layers(std::move((**outcome).preview),
+                                    std::move((**outcome).archive),layer_plan->layers,layer_plan->region,policy.limits.maximum_nodes,
+                                    policy.limits.maximum_texture_pixels,policy.maximum_render_work,ticket.revision,"3D Extrusion"),"3D extrusion created");
+                            else if(kind==Scene3DExtrusionKind::layer)
+                                owner->result(owner->current_artwork().convert_raster_to_scene_3d(std::move((**outcome).preview),
+                                    std::move((**outcome).archive),ticket.selected,ticket.asset,ticket.revision),"3D extrusion created");
+                            else owner->result(owner->current_artwork().insert_scene_3d(std::move((**outcome).preview),
+                                std::move((**outcome).archive),"3D Extrusion",ticket.canvas,ticket.revision),"3D extrusion created");
+                            owner->publish_scene_3d_menu();owner->refresh_layer_menus();
+                        });
+                        if(submitted)break;
+                        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                    }
+                } catch(...) {}
+            }).detach();
+            status("Creating 3D extrusion");
+        } catch(const std::exception& error) {
+            scene_3d_pending=false;published_scene_3d_menu.reset();publish_scene_3d_menu();report_error(error.what());
+        }
+    }
+    // Capture the visible layer on its owning thread; the worker receives only
+    // detached pixels and bounded policy. Publication returns to the owner and
+    // rechecks the original document, layer, frame and history generation.
+    void create_scene_3d_work_path() {
+        const auto ticket=scene_3d_ticket(true,true);
+        if (!ticket || !scene_3d_policy || !host) {status("Select a visible 3D layer first");return;}
+        try {
+            const auto allowance=current_artwork().history_budget()/4;
+            AlphaPathTraceLimits limits{scene_3d_policy->path_minimum_alpha,
+                std::min(scene_3d_policy->maximum_path_pixels,allowance/sizeof(std::uint32_t)),
+                std::min(scene_3d_policy->maximum_path_edges,allowance/128),
+                std::min(scene_3d_policy->maximum_path_commands,allowance/sizeof(PathCommand))};
+            if (!limits.maximumPixels || !limits.maximumEdges || !limits.maximumCommands)
+                throw std::runtime_error("The work path budget is too small");
+            const auto frame=editing_frame();
+            auto captured=capture_scene_3d_path_alpha(current_artwork().document(),ticket->selected,frame,
+                                                      ticket->canvas,limits.maximumPixels);
+            if (!captured) {report_error(captured.error());return;}
+            auto pixels=std::make_shared<const RasterLayer>(std::move(*captured));
+            auto outcome=std::make_shared<AlphaPathTraceResult>();
+            const auto identity=congregation::uuid();const auto weak=weak_from_this();
+            const auto executor=host->executor();const auto owner_closed=sequence_owner_closed;
+            scene_3d_pending=true;published_scene_3d_menu.reset();publish_scene_3d_menu();
+            std::thread([weak,executor,owner_closed,outcome,pixels,limits,identity,ticket=*ticket,frame] {
+                *outcome=AlphaPathTrace{}.execute({*pixels,identity,limits});
+                try {
+                    while (!owner_closed->load(std::memory_order_relaxed) && !weak.expired()) {
+                        const auto queued=executor.post([weak,outcome,ticket,frame] {
+                            auto owner=weak.lock();if (!owner || owner->closed) return;
+                            owner->scene_3d_pending=false;
+                            if ((!owner->test && !owner->license.local_edits_allowed()) ||
+                                !owner->scene_3d_ticket_current(ticket,true,true) || owner->editing_frame()!=frame)
+                                owner->status("The 3D layer or frame changed; request the work path again");
+                            else if (!outcome->ok()) owner->report_error(outcome->error);
+                            else owner->result(owner->current_artwork().publish_3d_work_path(
+                                std::move(*outcome->asset),ticket.canvas.origin,ticket.selected,ticket.asset,
+                                ticket.revision,ticket.history_generation),"Work path created from 3D layer");
+                            owner->published_scene_3d_menu.reset();owner->refresh_layer_menus();
+                        });
+                        if (queued) break;
+                        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                    }
+                } catch (...) {}
+            }).detach();
+            status("Creating work path from 3D layer");
+        } catch (const std::exception& error) {
+            scene_3d_pending=false;published_scene_3d_menu.reset();publish_scene_3d_menu();report_error(error.what());
+        }
+    }
+    // Snapshot selection context on the window owner. The worker receives no
+    // window/document authority and the callback rejects stale selection or
+    // scene state before publishing one selection-history entry.
+    void select_scene_3d_paintable() {
+        const auto ticket=scene_3d_ticket(true,true);
+        if (!ticket || !scene_3d_policy || !scene_3d_policy->paintability.default_texture_width || !host) {
+            status("Select a visible 3D layer first");return;
+        }
+        try {
+            const auto budget=current_artwork().history_budget();
+            const auto pixels=std::min(scene_3d_policy->maximum_path_pixels,budget/16);
+            const auto frame=editing_frame();
+            auto snapshot=snapshot_scene_3d_paintable(current_artwork().document(),ticket->selected,frame,pixels,budget/2);
+            if (!snapshot) {report_error(snapshot.error());return;}
+            TiledMaskLimits tileLimits;
+            tileLimits.maximumDenseBytes=std::min(tileLimits.maximumDenseBytes,budget/4);
+            tileLimits.maximumTiles=std::min(tileLimits.maximumTiles,budget/4096);
+            const auto policy=*scene_3d_policy;const auto weak=weak_from_this();const auto executor=host->executor();
+            const auto owner_closed=sequence_owner_closed;
+            auto outcome=std::make_shared<std::expected<Scene3DPaintableSelection,std::string>>(
+                std::unexpected(std::string("The paintable-area calculation did not complete")));
+            scene_3d_pending=true;published_scene_3d_menu.reset();publish_scene_3d_menu();
+            std::thread([weak,executor,owner_closed,outcome,ticket=*ticket,frame,policy,pixels,tileLimits,
+                         snapshot=std::move(*snapshot)]() mutable {
+                try {*outcome=prepare_scene_3d_paintable(std::move(snapshot),policy,tileLimits,pixels);}
+                catch (...) {}
+                try {
+                    while (!owner_closed->load(std::memory_order_relaxed) && !weak.expired()) {
+                        const auto queued=executor.post([weak,outcome,ticket,frame] {
+                            auto owner=weak.lock();if (!owner || owner->closed) return;
+                            owner->scene_3d_pending=false;
+                            if ((!owner->test && !owner->license.local_edits_allowed()) ||
+                                !owner->scene_3d_ticket_current(ticket,true,true) || owner->editing_frame()!=frame)
+                                owner->status("The 3D layer or selection changed; request the selection again");
+                            else if (!*outcome) owner->report_error(outcome->error());
+                            else if ((**outcome).dense)
+                                owner->result(owner->current_artwork().apply_selection_mask(std::move(*(**outcome).dense)),"Paintable areas selected");
+                            else if ((**outcome).tiled)
+                                owner->result(owner->current_artwork().apply_tiled_selection_mask(std::move(*(**outcome).tiled)),"Paintable areas selected");
+                            else owner->report_error("The paintable-area selection is unavailable");
+                            owner->published_scene_3d_menu.reset();owner->refresh_layer_menus();
+                        });
+                        if (queued) break;
+                        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                    }
+                } catch (...) {}
+            }).detach();
+            status("Selecting paintable 3D areas");
+        } catch (const std::exception& error) {
+            scene_3d_pending=false;published_scene_3d_menu.reset();publish_scene_3d_menu();report_error(error.what());
+        }
+    }
+    void merge_scene_3d_layers() {
+        const auto ticket=scene_3d_ticket(false);
+        if (!ticket || !scene_3d_policy) {status("Finish the current interaction before merging 3D layers");return;}
+        try {
+            auto plan=plan_scene_3d_merge(current_artwork().document(),current_artwork().selected_layers(),
+                                          current_artwork().selected(),scene_3d_policy->limits.maximum_nodes);
+            if (!plan) {status(plan.error());return;}
+            const auto policy=*scene_3d_policy;const auto weak=weak_from_this();const auto executor=host->executor();
+            const auto owner_closed=sequence_owner_closed;
+            auto outcome=std::make_shared<std::expected<Scene3DPrepared,std::string>>(
+                std::unexpected(std::string("The 3D merge did not complete")));
+            scene_3d_pending=true;published_scene_3d_menu.reset();publish_scene_3d_menu();
+            std::thread([weak,executor,owner_closed,outcome,ticket=*ticket,plan=std::move(*plan),policy]() mutable {
+                try {*outcome=prepare_scene_3d_merge(plan.archives,plan.active_index,plan.width,plan.height,policy);}
+                catch (const std::exception& error) {*outcome=std::unexpected(std::string(error.what()));}
+                catch (...) {*outcome=std::unexpected(std::string("Cannot prepare the 3D merge"));}
+                try {
+                    while (!owner_closed->load(std::memory_order_relaxed) && !weak.expired()) {
+                        auto submitted=executor.post([weak,outcome,ticket,plan,policy] {
+                            auto owner=weak.lock();if (!owner || owner->closed) return;
+                            owner->scene_3d_pending=false;owner->published_scene_3d_menu.reset();
+                            if (!owner->scene_3d_ticket_current(ticket,false) || owner->current_artwork().selected_layers()!=plan.layers)
+                                owner->status("The 3D layer selection changed before the merge");
+                            else if (!*outcome) owner->report_error(outcome->error());
+                            else owner->result(owner->current_artwork().merge_scene_3d(std::move((**outcome).preview),
+                                std::move((**outcome).archive),plan.layers,policy.limits.maximum_nodes,ticket.revision),"3D layers merged");
+                            owner->publish_scene_3d_menu();owner->refresh_layer_menus();
+                        });
+                        if (submitted) break;
+                        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                    }
+                } catch (...) {}
+            }).detach();
+            status("Merging 3D layers");
+        } catch (const std::exception& error) {
+            scene_3d_pending=false;published_scene_3d_menu.reset();publish_scene_3d_menu();report_error(error.what());
+        }
+    }
+    void request_scene_3d_import() {
+        const auto ticket=scene_3d_ticket(false);
+        if (!ticket) {status("Open a canvas and finish the current interaction first");return;}
+        ii::gui::FileDialogOptions options;options.title="Choose a 3D asset";
+        options.filters={{"3D assets",{"glb","gltf","obj","stl","ply","dae","fbx"}}};
+        const auto weak=weak_from_this();
+        good(host->choose_file(std::move(options),[weak,ticket=*ticket](auto chosen) {
+            auto owner=weak.lock();if (!owner || owner->closed) return;
+            if (!chosen) {owner->report_error(chosen.error().message);return;}
+            if (chosen->canceled || chosen->paths.empty()) return;
+            if (!owner->test && !owner->license.local_edits_allowed()) {owner->status("Sign in to verify your Congregation license");return;}
+            if (!owner->scene_3d_ticket_current(ticket,false)) {owner->status("The document changed; choose the 3D file again");return;}
+            owner->start_scene_3d_job(ticket,Scene3DOperation::load,native_path(chosen->paths.front()));
+        }));
     }
     void request_video_import() {
         const auto ticket=video_import_ticket();
@@ -2775,6 +5306,77 @@ struct State final : std::enable_shared_from_this<State>
             } catch (const std::exception& error) { owner->report_error(error.what()); }
         }));
     }
+    // File acquisition and decoding happen on a detached worker. The ticket
+    // and explicit paths own no UI or document references; only the window
+    // executor can publish a complete result after rechecking the live owner.
+    void request_video_replacement() {
+        const auto ticket=video_import_ticket();
+        if (!ticket || !video_replacement_available()) {
+            status("Select an unlocked source video layer and finish the current interaction");return;
+        }
+        auto options=video_import_dialog_options(current_artwork().source().empty() ? std::string{} :
+            path_text(current_artwork().source().parent_path()));
+        options.title="Choose replacement video or image frames";
+        const auto weak=weak_from_this();
+        good(host->choose_file(std::move(options),[weak,ticket=*ticket](auto chosen) {
+            auto owner=weak.lock();if (!owner || owner->closed) return;
+            if (!chosen) {owner->report_error(chosen.error().message);return;}
+            if (chosen->canceled || chosen->paths.empty()) return;
+            if (!owner->test && !owner->license.local_edits_allowed()) {
+                owner->status("Sign in to verify your Congregation license");return;
+            }
+            const auto current=owner->video_import_ticket();
+            if (!current || !video_import_ticket_is_current(ticket,*current,owner->video_import_interacting()) ||
+                !owner->video_replacement_available()) {
+                owner->status("The document or video selection changed; choose the footage again");return;
+            }
+            try {
+                VideoReplacementRequest request;request.image_frame_rate=owner->current_artwork().document().timeline.frameRate;
+                request.paths.reserve(chosen->paths.size());
+                for (const auto& path:chosen->paths) request.paths.push_back(native_path(path));
+                const auto allowance=owner->current_artwork().history_budget()/2;
+                request.video.limits.maxDecodedBytes=std::min<std::uint64_t>(request.video.limits.maxDecodedBytes,allowance);
+                request.images.limits.maxDecodedBytes=std::min<std::uint64_t>(request.images.limits.maxDecodedBytes,allowance);
+                const auto owner_closed=owner->sequence_owner_closed;
+                request.video.cancelled=[owner_closed] {return owner_closed->load(std::memory_order_relaxed);};
+                const auto executor=owner->host->executor();
+                auto outcome=std::make_shared<std::expected<VideoReplacementResult,std::string>>(
+                    std::unexpected(std::string("Video replacement did not complete")));
+                owner->video_replacement_pending=true;owner->refresh_layer_menus();
+                std::thread([weak,executor,owner_closed,outcome,ticket,request=std::move(request)]() mutable {
+                    try {*outcome=prepare_video_replacement(std::move(request));}
+                    catch (const std::exception& error) {*outcome=std::unexpected(std::string(error.what()));}
+                    catch (...) {*outcome=std::unexpected(std::string("Cannot prepare the replacement footage"));}
+                    try {
+                        while (!owner_closed->load(std::memory_order_relaxed) && !weak.expired()) {
+                            auto submitted=executor.post([weak,outcome,ticket] {
+                                auto owner=weak.lock();if (!owner || owner->closed) return;
+                                owner->video_replacement_pending=false;
+                                const auto current=owner->video_import_ticket();
+                                if ((!owner->test && !owner->license.local_edits_allowed()) || !current ||
+                                    !video_import_ticket_is_current(ticket,*current,owner->video_import_interacting()) ||
+                                    !owner->video_replacement_available())
+                                    owner->status("The document or video selection changed; choose the footage again");
+                                else if (!*outcome) owner->report_error(outcome->error());
+                                else {
+                                    std::string message="Video footage replaced";
+                                    for (const auto& warning:(**outcome).warnings) message+="; "+warning;
+                                    owner->result(owner->current_artwork().publish_video_replacement(
+                                        std::move((**outcome).asset),ticket.layer,ticket.revision,ticket.generation),message);
+                                }
+                                owner->refresh_layer_menus();
+                            });
+                            if (submitted) break;
+                            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                        }
+                    } catch (...) {}
+                }).detach();
+                owner->status("Replacing video footage");
+            } catch (const std::exception& error) {
+                owner->video_replacement_pending=false;owner->refresh_layer_menus();owner->report_error(error.what());
+            }
+        }));
+    }
 #endif
     // The primary host and its LVUI view may attach in either order. Both
     // receive one shared menu snapshot whose callbacks do not own the State.
@@ -2785,6 +5387,12 @@ struct State final : std::enable_shared_from_this<State>
         global_menu_items = application_menu([owner](Action action) {
             if (auto state = owner.lock()) state->act(action);
         }, ii::gui::host_capabilities().backend);
+        configure_timeline_gap_menu(global_menu_items, [owner](Action action) {
+            if (auto state = owner.lock(); state && !state->closed) state->act(action);
+        }, false, false);
+        configure_timeline_snap_menu(global_menu_items, [owner](Action action) {
+            if (auto state = owner.lock(); state && !state->closed) state->act(action);
+        }, true);
         configure_blank_video_menu(global_menu_items, [owner](Action action) {
             if (auto state = owner.lock(); state && !state->closed) state->act(action);
         }, false);
@@ -2800,6 +5408,29 @@ struct State final : std::enable_shared_from_this<State>
         configure_layer_style_menu(global_menu_items, [owner](Action action) {
             if (auto state = owner.lock(); state && !state->closed) state->act(action);
         }, {});
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        configure_scanned_photo_menu(global_menu_items,[owner](Action action) {
+            if (auto state=owner.lock();state && !state->closed) state->act(action);
+        },false);
+        configure_proof_preview_menu(global_menu_items,[owner](Action action) {
+            if (auto state=owner.lock();state && !state->closed) state->act(action);
+        },{});
+        configure_sequence_commands(global_menu_items,[owner](Action action) {
+            if (auto state=owner.lock();state && !state->closed) state->act(action);
+        },{});
+        configure_scene_3d_menu(global_menu_items,[owner](Action action) {
+            if (auto state=owner.lock();state && !state->closed) state->act(action);
+        },false,false);
+        published_scene_3d_menu.reset();
+#endif
+#if CONGREGATION_LAYER_SLICE_API
+        configure_layer_slice_menu(global_menu_items,[owner](Action action) {
+            if (auto state=owner.lock();state && !state->closed) state->act(action);
+        },false,false,false);
+        configure_guide_menu(global_menu_items,[owner](Action action) {
+            if (auto state=owner.lock();state && !state->closed) state->act(action);
+        },{});
+#endif
         configure_immediate_adjustments_menu(global_menu_items, [owner](Action action) {
             if (auto state = owner.lock(); state && !state->closed) state->act(action);
         }, false);
@@ -2850,29 +5481,207 @@ struct State final : std::enable_shared_from_this<State>
         refresh_feather_menu();
 #endif
     }
+#if CONGREGATION_LAYER_SLICE_API
+    // Compute an immutable menu projection from this window's active document.
+    // Neither native nor LVUI menus retain access to document ownership.
+    void publish_guide_menu()
+    {
+        if (!main || global_menu_items.empty()) return;
+        const auto& document=current_artwork().document();
+        const bool available=!placeholder && !mobile_storage_pending && !current_artwork().recovery().empty();
+        bool idle=available && !canvas.interaction_active() && !canvas.crop_active() &&
+            !canvas.polygon_active() && !canvas.quick_mask_active() && !current_artwork().stroke_active();
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        idle=idle && !pending_document_effect && !pending_save_replacement && !pending_equalize &&
+            !timeline_model->sequence.get().active;
+#endif
+        const auto selected=current_artwork().selected_layers();
+        const auto* layer=findLayer(document,current_artwork().selected());
+        const auto board=layer ? layerProperties(*layer).artboardId.value_or(std::string{}) : std::string{};
+        const bool has_board=!board.empty() && std::ranges::any_of(document.relations.guides,
+            [&](const auto& guide){return guide.artboardId==board;});
+        const bool has_canvas=std::ranges::any_of(document.relations.guides,
+            [](const auto& guide){return guide.artboardId.empty();});
+        const GuideMenuState menu{available,idle,!document.relations.guides.empty(),
+            !canvas.selected_guides().empty(),has_board,has_canvas,
+            layer && selected.size()==1 && selected_group.empty() && !current_artwork().layer_mask_selected(),
+            main->guides_visible.get(),main->guides_locked.get()};
+        if (published_guide_menu==menu) return;
+        const auto weak=weak_from_this();
+        configure_guide_menu(global_menu_items,[weak](Action action) {
+            if (auto owner=weak.lock();owner && !owner->closed) owner->act(action);
+        },menu);
+        main->global_menu.replace(global_menu_items);
+        if (host) install_menu();
+        published_guide_menu=menu;
+    }
+    // Validate the current authority and revision before publishing the
+    // caller-owned plan as one document-history transaction.
+    bool apply_guide_request(const GuideRequest& request,std::uint64_t revision)
+    {
+        if ((!test && !license.local_edits_allowed()) || placeholder || mobile_storage_pending ||
+            current_artwork().recovery().empty() || canvas.interaction_active() || canvas.crop_active() ||
+            canvas.polygon_active() || canvas.quick_mask_active() || current_artwork().stroke_active()
+#if CONGREGATION_DESKTOP_DOCUMENTS
+            || pending_document_effect || pending_save_replacement || pending_equalize || timeline_model->sequence.get().active
+#endif
+            ) {status("Finish the current interaction and open an editable document");return false;}
+        if (current_artwork().revision()!=revision) {status("The document changed; retry the guide edit");return false;}
+        auto plan=plan_guide_edit(current_artwork().document(),request);
+        if (!plan) {report_error(plan.error());return false;}
+        if (!current_artwork().set_document_guides(std::move(plan->guides),revision,request.maximum_guides)) {
+            report_error(current_artwork().error());return false;
+        }
+        canvas.render();publish_guide_menu();return true;
+    }
+#endif
+#if CONGREGATION_DESKTOP_DOCUMENTS
+    // The returned pointer is borrowed only on the owner thread. The worker
+    // receives a separate asset value and cannot mutate the open document.
+    const VectorAsset* merge_shape_source() const {
+        if (!host || !shape_merge_policy || shape_merge_pending || placeholder || mobile_storage_pending ||
+            (!test && !license.local_edits_allowed()) || current_artwork().recovery().empty() ||
+            pending_document_effect || pending_save_replacement || pending_equalize ||
+            canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() ||
+            canvas.quick_mask_active() || current_artwork().stroke_active() ||
+            !selected_group.empty() || current_artwork().layer_mask_selected() ||
+            (timeline_model && timeline_model->sequence.get().active)) return nullptr;
+        const auto selected=current_artwork().selected_layers();
+        if (selected.size()!=1 || selected.front()!=current_artwork().selected()) return nullptr;
+        const auto& document=current_artwork().document();
+        const auto* layer=findLayer(document,selected.front());
+        const auto* vector=layer ? std::get_if<StaticVectorLayer>(layer) : nullptr;
+        const auto* asset=vector ? findVectorAsset(document,vector->content.assetId) : nullptr;
+        const auto lock=document.relations.locks.effective(document,selected.front());
+        if (!asset || !asset->shape || hasLayerLock(lock,LayerLock::Pixels) ||
+            hasLayerLock(lock,LayerLock::Transparency) || hasLayerLock(lock,LayerLock::Structure)) return nullptr;
+        return asset;
+    }
+    void start_shape_merge() {
+        const auto* source=merge_shape_source();
+        if (!source) {status("Select one unlocked compound shape and finish the current interaction");return;}
+        try {
+            auto limits=*shape_merge_policy;
+            limits.maximumSegments=std::min(limits.maximumSegments,current_artwork().history_budget()/64);
+            std::size_t commands=0;
+            if (!limits.maximumSegments || source->shape->nodes.size()>limits.maximumNodes || source->paths.size()>limits.maximumNodes)
+                throw std::runtime_error("Shape exceeds the merge work budget");
+            for (const auto& path:source->paths) {
+                if (path.commands.size()>limits.maximumSegments-commands)
+                    throw std::runtime_error("Shape exceeds the merge work budget");
+                commands+=path.commands.size();
+            }
+            commands=0;
+            for (const auto& node:source->shape->nodes) if (node.kind==ShapeExpressionKind::Path) {
+                if (node.first>=source->paths.size() || source->paths[node.first].commands.size()>limits.maximumSegments-commands)
+                    throw std::runtime_error("Shape exceeds the merge work budget");
+                commands+=source->paths[node.first].commands.size();
+            }
+            auto snapshot=std::make_shared<VectorAsset>(*source);
+            const auto recovery=current_artwork().recovery();
+            const auto layer=current_artwork().selected(),asset=source->id;
+            const auto revision=current_artwork().revision(),generation=current_artwork().history_generation();
+            const auto weak=weak_from_this();const auto executor=host->executor();const auto owner_closed=sequence_owner_closed;
+            auto outcome=std::make_shared<ShapeCombinationResult>();
+            outcome->error="The shape merge did not complete";
+            shape_merge_pending=true;refresh_layer_menus();
+            std::thread([weak,executor,owner_closed,outcome,snapshot,limits,recovery,layer,asset,revision,generation] {
+                *outcome=ShapeMerge{}.execute({*snapshot,limits});
+                try {
+                    while (!owner_closed->load(std::memory_order_relaxed) && !weak.expired()) {
+                        auto submitted=executor.post([weak,outcome,recovery,layer,asset,revision,generation] {
+                            auto owner=weak.lock();if (!owner || owner->closed) return;
+                            owner->shape_merge_pending=false;
+                            const auto* current=owner->merge_shape_source();
+                            if (!current || owner->current_artwork().recovery()!=recovery ||
+                                owner->current_artwork().selected()!=layer || current->id!=asset ||
+                                owner->current_artwork().revision()!=revision ||
+                                owner->current_artwork().history_generation()!=generation)
+                                owner->status("The document or shape changed; request the merge again");
+                            else if (!outcome->ok()) owner->report_error(outcome->error);
+                            else owner->result(owner->current_artwork().publish_merged_shape(
+                                std::move(outcome->asset),layer,asset,revision),"Shape components merged");
+                            owner->refresh_layer_menus();
+                        });
+                        if (submitted) break;
+                        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                    }
+                } catch (...) {}
+            }).detach();
+            status("Merging shape components");
+        } catch (const std::exception& error) {
+            shape_merge_pending=false;refresh_layer_menus();report_error(error.what());
+        }
+    }
+#endif
     void refresh_layer_menus()
     {
         if (!main || global_menu_items.empty()) return;
+#if CONGREGATION_LAYER_SLICE_API
+        publish_guide_menu();
+#endif
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        publish_sequence_menu();
+        publish_scene_3d_menu();
+#endif
         const auto selected = current_artwork().selected_layers();
-        const auto state = layer_link_menu_state(current_artwork().document(), selected);
-        const auto layout = layer_layout_menu_state(selected.size(), current_artwork().has_selection(),
-                                                     current_artwork().layer_mask_selected());
-        const auto grouping = layer_group_menu_state(current_artwork().document(), selected, selected_group,
-                                                      current_artwork().layer_mask_selected());
+        const auto selected_nodes=current_artwork().selected_layer_nodes();
+        std::vector<std::string> selected_groups;
+        for (const auto& id:selected_nodes)
+            if (current_artwork().document().relations.groups.find(id)) selected_groups.push_back(id);
+        const auto logical_group=selected_nodes.size()==1 && selected_groups.size()==1 ? selected_groups.front() : std::string{};
+        if (selected_group!=logical_group) {
+            selected_group=logical_group;
+            main->selected_group.set(selected_group);
+            if (secondary) secondary->selected_group.set(selected_group);
+        }
+        if (main && main->selected_group_ids.get()!=selected_groups) main->selected_group_ids.set(selected_groups);
+        if (secondary && secondary->selected_group_ids.get()!=selected_groups) secondary->selected_group_ids.set(selected_groups);
+        const auto state = layer_link_menu_state(current_artwork().document(), selected_nodes);
+        const auto layout=layer_layout_menu_state(selected_nodes.size(),current_artwork().has_selection(),
+                                                  current_artwork().layer_mask_selected());
+        const auto grouping = layer_node_group_menu_state(current_artwork().document(), selected_nodes, selected_group,
+                                                      current_artwork().layer_mask_selected(),bool(main));
         bool style_idle = !placeholder && !mobile_storage_pending && !canvas.interaction_active() && !canvas.crop_active() &&
                           !canvas.polygon_active() && !canvas.quick_mask_active() && !current_artwork().stroke_active();
 #if CONGREGATION_DESKTOP_DOCUMENTS
         style_idle = style_idle && !pending_document_effect && !pending_save_replacement && !pending_equalize;
 #endif
-        const auto style = layer_style_menu_state(current_artwork().document(), selected, !selected_group.empty(),
-                                                  current_artwork().layer_mask_selected(), copied_layer_style.has_value(), style_idle);
+        const auto style = layer_style_menu_state(current_artwork().document(), selected, std::string_view(selected_group),
+                                                  current_artwork().layer_mask_selected(), copied_layer_style.has_value()
+#if CONGREGATION_DESKTOP_DOCUMENTS
+                                                  || (!test && bool(host))
+#endif
+                                                  , style_idle);
         const auto& document=current_artwork().document();
+#if CONGREGATION_LAYER_SLICE_API
+        const auto slice_state=layer_slice_menu_state(document,selected,
+            current_artwork().layer_mask_selected() || !selected_group.empty(),style_idle,
+            !placeholder && !mobile_storage_pending && !current_artwork().recovery().empty(),
+            layer_slice_work_budget(current_artwork().history_budget()).maximum_slices,main->slices_locked.get());
+#endif
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        const bool scan_available=scanned_photo_available();
+        const bool proof_available=bool(proof_resources) && style_idle;
+        const auto color_state=color_mode_menu_state();
+        const auto sequence_window=timeline_model->sequence.get();
+        const bool gap_sequence_available = style_idle && (sequence_window.active
+            ? bool(document.sequenceProject) : document.timeline.frameCount != 0);
+        const bool gap_tracks_available = gap_sequence_available && (sequence_window.active
+            ? !sequence_window.target_track_ids.empty() : selected_group.empty() &&
+              (!selected.empty() || findAudioTrack(document, current_artwork().selected())));
+        const auto gap_state = std::pair{gap_sequence_available, gap_tracks_available};
+#else
+        const auto gap_state = std::pair{false, false};
+#endif
         const bool blank_video_available = style_idle && !current_artwork().recovery().empty() &&
             timeline_model->frame() >= 0 && document.timeline.frameCount != 0;
 #if CONGREGATION_DESKTOP_DOCUMENTS
         const bool video_import_available=blank_video_available && video_import_supported();
+        const bool video_replacement_ready=video_replacement_available();
 #else
         const bool video_import_available=false;
+        const bool video_replacement_ready=false;
 #endif
         const auto video_frame_state=blank_video_available
             ? video_frame_menu_state(document,selected,editing_frame(),true,
@@ -2880,40 +5689,96 @@ struct State final : std::enable_shared_from_this<State>
             : VideoFrameMenuState{};
         const bool video_frames_available=video_frame_state.edit;
         const bool video_frame_remove_available=video_frame_state.remove;
-        bool combine_available=style_idle && selected_group.empty() && !current_artwork().layer_mask_selected() &&
-            selected.size()>=2 && document.canvasMode==CanvasMode::Finite && document.artboards.empty() &&
-            document.relations.groups.groups().empty();
-        for (const auto& id : selected) {
-            const auto* layer=findLayer(document,id);
-            const auto* vector=layer ? std::get_if<StaticVectorLayer>(layer) : nullptr;
-            if (!vector || layerRole(*layer)!=LayerRole::Artwork || !vector->properties.visible ||
-                vector->properties.opacity!=1 || vector->properties.blendMode!=RasterBlendMode::SourceOver ||
-                vector->properties.appearance!=LayerAppearance{} || vector->properties.frameRange ||
-                !vector->properties.motion.empty() || vector->properties.artboardId ||
-                document.relations.locks.effective(document,id)!=LayerLock::None) combine_available=false;
+        const bool video_frame_restore_available=video_frame_state.restore;
+        const bool video_restore_all_available=video_frame_state.restore_all;
+#if CONGREGATION_LAYER_SLICE_API
+        const auto* path_target=selected.size()==1 ? findLayer(document,selected.front()) : nullptr;
+        const auto path_locks=path_target ? document.relations.locks.effective(document,selected.front()) : LayerLock::None;
+        bool group_path_mask_available=false;
+#if defined(IISHAREDCANVAS_GROUP_VECTOR_MASK_API)
+        const auto* path_group=selected_group.empty() ? nullptr : document.relations.groups.find(selected_group);
+        if (path_group && selected_nodes.size()==1) {
+            const auto locks=document.relations.locks.effectiveGroup(document,selected_group);
+            group_path_mask_available=!path_group->vectorMask &&
+                !hasLayerLock(locks,LayerLock::Structure) && !hasLayerLock(locks,LayerLock::Pixels) &&
+                !hasLayerLock(locks,LayerLock::Transparency);
         }
+#endif
+        const bool layer_path_mask_available=selected_group.empty() && path_target &&
+            layerRole(*path_target)==LayerRole::Artwork && !layerProperties(*path_target).appearance.vectorMask &&
+            !hasLayerLock(path_locks,LayerLock::Structure) && !hasLayerLock(path_locks,LayerLock::Pixels) &&
+            !hasLayerLock(path_locks,LayerLock::Transparency);
+        const bool path_mask_available=style_idle && !current_artwork().layer_mask_selected() &&
+            !current_artwork().group_mask_selected() && document.workPathAssetId && (layer_path_mask_available || group_path_mask_available);
+#else
+        const bool path_mask_available=false;
+#endif
+        const bool combine_available=style_idle && selected_groups.empty() &&
+            !current_artwork().layer_mask_selected() && !current_artwork().group_mask_selected() &&
+            can_combine_shape_layers(document,selected);
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        const bool merge_available=style_idle && merge_shape_source();
+#else
+        const bool merge_available=false;
+#endif
         if (published_layer_link_state == state && published_layer_layout_state == layout &&
             published_layer_group_state == grouping && published_layer_style_state == style &&
-            published_combine_shapes_available == combine_available && published_blank_video_available == blank_video_available &&
+            published_combine_shapes_available == combine_available && published_merge_shape_available == merge_available &&
+            published_blank_video_available == blank_video_available &&
             published_video_frames_available == video_frames_available &&
             published_video_frame_remove_available == video_frame_remove_available &&
-            published_video_import_available == video_import_available) return;
+            published_video_frame_restore_available == video_frame_restore_available &&
+            published_video_restore_all_available == video_restore_all_available &&
+            published_video_import_available == video_import_available &&
+            published_video_replacement_available == video_replacement_ready && published_timeline_gap_state == gap_state
+            && published_work_path_mask_available == path_mask_available
+#if CONGREGATION_DESKTOP_DOCUMENTS
+            && published_scanned_photo_available == scan_available
+            && published_proof_available == proof_available
+            && published_color_mode_menu == color_state
+#endif
+#if CONGREGATION_LAYER_SLICE_API
+            && published_layer_slice_state == slice_state
+#endif
+            ) return;
         const auto weak = weak_from_this();
+        (void)set_menu_command_state(global_menu_items,"vector-mask-current-path","Current Path",path_mask_available);
+        published_work_path_mask_available=path_mask_available;
+        configure_timeline_gap_menu(global_menu_items, [weak](Action action) {
+            if (auto owner = weak.lock(); owner && !owner->closed) owner->act(action);
+        }, gap_state.first, gap_state.second);
         configure_layer_style_menu(global_menu_items, [weak](Action action) {
             if (auto owner = weak.lock(); owner && !owner->closed) owner->act(action);
         }, style);
         configure_combine_shapes_menu(global_menu_items, [weak](Action action) {
             if (auto owner=weak.lock(); owner && !owner->closed) owner->act(action);
-        }, combine_available);
+        }, combine_available,merge_available);
         configure_blank_video_menu(global_menu_items, [weak](Action action) {
             if (auto owner=weak.lock(); owner && !owner->closed) owner->act(action);
         }, blank_video_available);
         configure_video_import_menu(global_menu_items, [weak](Action action) {
             if (auto owner=weak.lock(); owner && !owner->closed) owner->act(action);
-        }, video_import_available);
+        }, video_import_available,video_replacement_ready);
         configure_video_frames_menu(global_menu_items, [weak](Action action) {
             if (auto owner=weak.lock(); owner && !owner->closed) owner->act(action);
-        }, video_frames_available, video_frame_remove_available);
+        }, video_frames_available, video_frame_remove_available,video_frame_restore_available,video_restore_all_available);
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        configure_scanned_photo_menu(global_menu_items,[weak](Action action) {
+            if (auto owner=weak.lock();owner && !owner->closed) owner->act(action);
+        },scan_available);
+        configure_proof_preview_menu(global_menu_items,[weak](Action action) {
+            if (auto owner=weak.lock();owner && !owner->closed) owner->act(action);
+        },{proof_available,main->proof_colors.get(),main->gamut_warning.get(),main->proof_mode.get()});
+        configure_color_mode_menu(global_menu_items,[weak](Action action) {
+            if (auto owner=weak.lock();owner && !owner->closed) owner->act(action);
+        },color_state);
+        published_color_mode_menu=color_state;
+#endif
+#if CONGREGATION_LAYER_SLICE_API
+        configure_layer_slice_menu(global_menu_items,[weak](Action action) {
+            if (auto owner=weak.lock();owner && !owner->closed) owner->act(action);
+        },slice_state.create,slice_state.clear,slice_state.view,slice_state.locked);
+#endif
         (void)set_menu_command_state(global_menu_items, "link-layers",
                                      state.unlink ? "Unlink Layers" : "Link Layers", state.enabled);
         (void)set_menu_command_state(global_menu_items, "select-linked-layers", "Select Linked Layers", state.selectable);
@@ -2927,10 +5792,22 @@ struct State final : std::enable_shared_from_this<State>
         published_layer_group_state = grouping;
         published_layer_style_state = style;
         published_combine_shapes_available = combine_available;
+        published_merge_shape_available = merge_available;
         published_blank_video_available = blank_video_available;
         published_video_frames_available = video_frames_available;
         published_video_frame_remove_available = video_frame_remove_available;
+        published_video_frame_restore_available = video_frame_restore_available;
+        published_video_restore_all_available = video_restore_all_available;
         published_video_import_available = video_import_available;
+        published_video_replacement_available = video_replacement_ready;
+        published_timeline_gap_state = gap_state;
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        published_scanned_photo_available = scan_available;
+        published_proof_available = proof_available;
+#endif
+#if CONGREGATION_LAYER_SLICE_API
+        published_layer_slice_state = slice_state;
+#endif
     }
     // Keep the native and LVUI menu copies consistent with the selected mask.
     void refresh_feather_menu()
@@ -3049,6 +5926,12 @@ struct State final : std::enable_shared_from_this<State>
 #endif
         backend.selected_content = selected_content;
         backend.selected_group.set(selected_group);
+        {
+            std::vector<std::string> groups;
+            for (const auto& id:current_artwork().selected_layer_nodes())
+                if (current_artwork().document().relations.groups.find(id)) groups.push_back(id);
+            backend.selected_group_ids.set(std::move(groups));
+        }
         backend.set_presentation_lists(layer_source, member_source);
         const auto new_layer_owner = weak_from_this();
         backend.new_layer_requested = [new_layer_owner](NewLayerType type) {
@@ -3070,9 +5953,62 @@ struct State final : std::enable_shared_from_this<State>
             canvas.snap_settings = backend.snap_settings.get();
             canvas.extras = backend.extras_visible.get();
             canvas.selection_edges = backend.selection_edges_visible.get();
+            canvas.layer_edges = backend.layer_edges_visible.get();
+            canvas.pixel_grid = backend.pixel_grid_visible.get();
+#if CONGREGATION_LAYER_SLICE_API
+            canvas.target_path = backend.target_path_visible.get();
+#endif
+#if CONGREGATION_LAYER_SLICE_API
+            canvas.slices = backend.slices_visible.get();
+            canvas.guides_visible=backend.guides_visible.get();
+            canvas.canvas_guides_visible=backend.canvas_guides_visible.get();
+            canvas.artboard_guides_visible=backend.artboard_guides_visible.get();
+            canvas.guides_locked=backend.guides_locked.get();
+#endif
             backend.view_flipped.set(canvas.view_flipped());
+            backend.pattern_preview.set(canvas.pattern_preview());
             backend.pixel_aspect_correction.set(canvas.pixel_aspect_correction());
             const auto owner = weak_from_this();
+#if CONGREGATION_LAYER_SLICE_API
+            canvas.guide_edit_requested=[owner](const GuideRequest& request,std::uint64_t revision) {
+                auto state=owner.lock();
+                return state && !state->closed && state->apply_guide_request(request,revision);
+            };
+            canvas.guide_selection_changed=[owner] {
+                if (auto state=owner.lock();state && !state->closed) state->publish_guide_menu();
+            };
+#endif
+            canvas.pattern_preview_changed=[owner](bool enabled) {
+                if (auto state=owner.lock();state && !state->closed && state->main)
+                    state->main->pattern_preview.set(enabled);
+            };
+            pattern_preview_subscription=backend.pattern_preview.observe([owner](const bool& enabled,std::uint64_t) {
+                if (auto state=owner.lock();state && !state->closed && state->main) {
+                    try {
+                        if (state->placeholder || !state->canvas.set_pattern_preview(enabled)) {
+                            state->main->pattern_preview.set(state->canvas.pattern_preview());
+                            state->status("Pattern Preview requires an idle, finite canvas without artboards");return;
+                        }
+                    } catch (...) {state->main->pattern_preview.set(state->canvas.pattern_preview());throw;}
+                    state->prepare_global_menu();
+                    (void)set_menu_checked(state->global_menu_items,"view-pattern-preview",enabled);
+                    state->main->global_menu.replace(state->global_menu_items);
+                    if (state->host) state->install_menu();
+                }
+            });
+            // The shared window timeline owns the value; menu and LVUI button
+            // observe it without acquiring authority over the document.
+            timeline_snap_subscription = timeline_model->snap_enabled.observe([owner](const bool& enabled, std::uint64_t) {
+                if (auto state=owner.lock(); state && !state->closed && state->main) {
+                    state->prepare_global_menu();
+                    if (!set_menu_checked(state->global_menu_items,"sequence-snap",enabled)) {
+                        state->report_error("Timeline snap menu command is unavailable");
+                        return;
+                    }
+                    state->main->global_menu.replace(state->global_menu_items);
+                    if (state->host) state->install_menu();
+                }
+            });
             ruler_visibility_subscription = backend.rulers_visible.observe([owner](const bool& visible, std::uint64_t) {
                 if (auto state = owner.lock(); state && !state->closed) {
                     state->canvas.rulers = visible;
@@ -3195,6 +6131,75 @@ struct State final : std::enable_shared_from_this<State>
                     if (state->host) state->install_menu();
                 }
             });
+            layer_edges_visibility_subscription=backend.layer_edges_visible.observe([owner](const bool& visible,std::uint64_t) {
+                if (auto state=owner.lock();state && !state->closed && state->main) {
+                    state->canvas.layer_edges=visible;state->canvas.render();state->prepare_global_menu();
+                    (void)set_menu_checked(state->global_menu_items,"view-show-layer-edges",visible);
+                    state->main->global_menu.replace(state->global_menu_items);
+                    if (state->host) state->install_menu();
+                }
+            });
+            pixel_grid_visibility_subscription=backend.pixel_grid_visible.observe([owner](const bool& visible,std::uint64_t) {
+                if (auto state=owner.lock();state && !state->closed && state->main) {
+                    state->canvas.pixel_grid=visible;state->canvas.render();state->prepare_global_menu();
+                    (void)set_menu_checked(state->global_menu_items,"view-show-pixel-grid",visible);
+                    state->main->global_menu.replace(state->global_menu_items);
+                    if (state->host) state->install_menu();
+                }
+            });
+#if CONGREGATION_LAYER_SLICE_API
+            target_path_visibility_subscription=backend.target_path_visible.observe([owner](const bool& visible,std::uint64_t) {
+                if (auto state=owner.lock();state && !state->closed && state->main) {
+                    state->canvas.target_path=visible;state->canvas.render();state->prepare_global_menu();
+                    (void)set_menu_checked(state->global_menu_items,"view-show-target-path",visible);
+                    state->main->global_menu.replace(state->global_menu_items);
+                    if (state->host) state->install_menu();
+                }
+            });
+            slices_visibility_subscription = backend.slices_visible.observe([owner](const bool& visible,std::uint64_t) {
+                if (auto state=owner.lock();state && !state->closed && state->main) {
+                    state->canvas.slices=visible;
+                    state->canvas.render();
+                    state->prepare_global_menu();
+                    if (!set_menu_checked(state->global_menu_items,"view-show-slices",visible)) {
+                        state->report_error("Slice visibility menu command is unavailable"); return;
+                    }
+                    state->main->global_menu.replace(state->global_menu_items);
+                    if (state->host) state->install_menu();
+                }
+            });
+            slices_lock_subscription=backend.slices_locked.observe([owner](const bool&,std::uint64_t) {
+                if (auto state=owner.lock();state && !state->closed) state->refresh_layer_menus();
+            });
+            guides_visibility_subscription=backend.guides_visible.observe([owner](const bool& visible,std::uint64_t) {
+                if (auto state=owner.lock();state && !state->closed && state->main) {
+                    state->canvas.guides_visible=visible;
+                    state->canvas.render();state->publish_guide_menu();
+                }
+            });
+            canvas_guides_visibility_subscription=backend.canvas_guides_visible.observe([owner](const bool& visible,std::uint64_t) {
+                if (auto state=owner.lock();state && !state->closed && state->main) {
+                    state->canvas.canvas_guides_visible=visible;state->canvas.render();state->prepare_global_menu();
+                    (void)set_menu_checked(state->global_menu_items,"view-show-canvas-guides",visible);
+                    state->main->global_menu.replace(state->global_menu_items);
+                    if (state->host) state->install_menu();
+                }
+            });
+            artboard_guides_visibility_subscription=backend.artboard_guides_visible.observe([owner](const bool& visible,std::uint64_t) {
+                if (auto state=owner.lock();state && !state->closed && state->main) {
+                    state->canvas.artboard_guides_visible=visible;state->canvas.render();state->prepare_global_menu();
+                    (void)set_menu_checked(state->global_menu_items,"view-show-artboard-guides",visible);
+                    state->main->global_menu.replace(state->global_menu_items);
+                    if (state->host) state->install_menu();
+                }
+            });
+            guides_lock_subscription=backend.guides_locked.observe([owner](const bool& locked,std::uint64_t) {
+                if (auto state=owner.lock();state && !state->closed && state->main) {
+                    state->canvas.guides_locked=locked;
+                    state->publish_guide_menu();
+                }
+            });
+#endif
             // The same session-only state drives both the timeline projection
             // and the native/LVUI menu checkmark on the owner thread.
             layer_isolation_subscription = backend.isolated_layer_filter.observe([owner](const bool& enabled, std::uint64_t) {
@@ -3233,11 +6238,23 @@ struct State final : std::enable_shared_from_this<State>
             backend.global_menu_visible.set(ui::windowed_global_application_menu(platform));
             prepare_global_menu();
             (void)set_menu_checked(global_menu_items, "view-show-grid", backend.grid_visible.get());
+            (void)set_menu_checked(global_menu_items, "sequence-snap", timeline_model->snap_enabled.get());
             set_snap_menu_state(global_menu_items, backend.snap_settings.get(),
                                 backend.grid_visible.get() && backend.extras_visible.get());
             (void)set_menu_checked(global_menu_items, "view-extras", backend.extras_visible.get());
             (void)set_menu_checked(global_menu_items, "view-show-selection-edges", backend.selection_edges_visible.get());
+            (void)set_menu_checked(global_menu_items, "view-show-layer-edges", backend.layer_edges_visible.get());
+            (void)set_menu_checked(global_menu_items, "view-show-pixel-grid", backend.pixel_grid_visible.get());
+#if CONGREGATION_LAYER_SLICE_API
+            (void)set_menu_checked(global_menu_items, "view-show-target-path", backend.target_path_visible.get());
+            (void)set_menu_checked(global_menu_items, "view-show-canvas-guides", backend.canvas_guides_visible.get());
+            (void)set_menu_checked(global_menu_items, "view-show-artboard-guides", backend.artboard_guides_visible.get());
+#endif
+#if CONGREGATION_LAYER_SLICE_API
+            (void)set_menu_checked(global_menu_items, "view-show-slices", backend.slices_visible.get());
+#endif
             (void)set_menu_checked(global_menu_items, "view-flip-horizontal", backend.view_flipped.get());
+            (void)set_menu_checked(global_menu_items, "view-pattern-preview", backend.pattern_preview.get());
             (void)set_menu_checked(global_menu_items, "view-pixel-aspect-correction", backend.pixel_aspect_correction.get());
 #if CONGREGATION_DESKTOP_DOCUMENTS
             project_pixel_ratio_menu();
@@ -3245,13 +6262,17 @@ struct State final : std::enable_shared_from_this<State>
             set_pixel_aspect_menu_checked(global_menu_items, current_artwork().document().pixelAspectRatio);
 #endif
             (void)set_menu_checked(global_menu_items, "isolate-layers", backend.isolated_layer_filter.get());
-            const auto link_state = layer_link_menu_state(current_artwork().document(), current_artwork().selected_layers());
+            const auto nodes=current_artwork().selected_layer_nodes();
+            std::vector<std::string> groups;
+            for (const auto& id:nodes) if (current_artwork().document().relations.groups.find(id)) groups.push_back(id);
+            backend.selected_group_ids.set(groups);
+            const auto link_state = layer_link_menu_state(current_artwork().document(), nodes);
             (void)set_menu_command_state(global_menu_items, "link-layers",
                                          link_state.unlink ? "Unlink Layers" : "Link Layers", link_state.enabled);
             (void)set_menu_command_state(global_menu_items, "select-linked-layers", "Select Linked Layers", link_state.selectable);
             published_layer_link_state = link_state;
-            const auto layout_state = layer_layout_menu_state(current_artwork().selected_layers().size(),
-                                                               current_artwork().has_selection(), current_artwork().layer_mask_selected());
+            const auto layout_state=layer_layout_menu_state(nodes.size(),current_artwork().has_selection(),
+                                                            current_artwork().layer_mask_selected());
             set_layer_layout_menu_state(global_menu_items, layout_state);
             published_layer_layout_state = layout_state;
             const bool feather_available = current_artwork().has_selection();
@@ -3261,13 +6282,56 @@ struct State final : std::enable_shared_from_this<State>
             (void)set_menu_command_state(global_menu_items, "select-modify-expand", "Expand…", feather_available);
             (void)set_menu_command_state(global_menu_items, "select-modify-contract", "Contract…", feather_available);
             published_feather_available = feather_available;
-            const auto group_state = layer_group_menu_state(current_artwork().document(), current_artwork().selected_layers(),
-                                                             selected_group, current_artwork().layer_mask_selected());
+            const auto group_state = layer_node_group_menu_state(current_artwork().document(), nodes,
+                                                             selected_group, current_artwork().layer_mask_selected(),bool(main));
             (void)set_menu_command_state(global_menu_items, "group-layers", "Group Layers", group_state.group);
             (void)set_menu_command_state(global_menu_items, "ungroup-layers", "Ungroup Layers", group_state.ungroup);
             published_layer_group_state = group_state;
             const auto menu_owner=weak_from_this();
+#if CONGREGATION_DESKTOP_DOCUMENTS
+            const bool scan_available=scanned_photo_available();
+            configure_scanned_photo_menu(global_menu_items,[menu_owner](Action action) {
+                if (auto state=menu_owner.lock();state && !state->closed) state->act(action);
+            },scan_available);
+            published_scanned_photo_available=scan_available;
+            const bool proof_available=bool(proof_resources) && !placeholder && !mobile_storage_pending &&
+                !canvas.interaction_active() && !canvas.crop_active() && !canvas.polygon_active() &&
+                !canvas.quick_mask_active() && !current_artwork().stroke_active() &&
+                !pending_document_effect && !pending_save_replacement && !pending_equalize;
+            configure_proof_preview_menu(global_menu_items,[menu_owner](Action action) {
+                if (auto state=menu_owner.lock();state && !state->closed) state->act(action);
+            },{proof_available,backend.proof_colors.get(),backend.gamut_warning.get(),backend.proof_mode.get()});
+            published_proof_available=proof_available;
+            const auto color_state=color_mode_menu_state();
+            configure_color_mode_menu(global_menu_items,[menu_owner](Action action) {
+                if (auto state=menu_owner.lock();state && !state->closed) state->act(action);
+            },color_state);
+            published_color_mode_menu=color_state;
+#endif
+#if CONGREGATION_LAYER_SLICE_API
+            const bool slice_idle=!placeholder && !mobile_storage_pending && !canvas.interaction_active() &&
+                !canvas.crop_active() && !canvas.polygon_active() && !canvas.quick_mask_active() &&
+                !current_artwork().stroke_active()
+#if CONGREGATION_DESKTOP_DOCUMENTS
+                && !pending_document_effect && !pending_save_replacement && !pending_equalize
+#endif
+                ;
+            const auto slices=layer_slice_menu_state(current_artwork().document(),current_artwork().selected_layers(),
+                current_artwork().layer_mask_selected() || !selected_group.empty(),slice_idle,
+                !placeholder && !mobile_storage_pending && !current_artwork().recovery().empty(),
+                layer_slice_work_budget(current_artwork().history_budget()).maximum_slices,backend.slices_locked.get());
+            configure_layer_slice_menu(global_menu_items,[menu_owner](Action action) {
+                if (auto state=menu_owner.lock();state && !state->closed) state->act(action);
+            },slices.create,slices.clear,slices.view,slices.locked);
+            published_layer_slice_state=slices;
+#endif
             backend.global_menu.replace(global_menu_items);
+#if CONGREGATION_LAYER_SLICE_API
+            published_guide_menu.reset();publish_guide_menu();
+#endif
+#if CONGREGATION_DESKTOP_DOCUMENTS
+            published_sequence_menu.reset();publish_sequence_menu();
+#endif
             backend.global_menu_open=[menu_owner](const std::string& id) {
                 if (auto p=menu_owner.lock()) p->open_global_menu(id);
             };
@@ -3387,44 +6451,70 @@ struct State final : std::enable_shared_from_this<State>
                 if (selected) { p->layer_selection_anchor = std::move(anchor); p->set_selected_group({}); }
             }
         };
-        backend.layer_selection_requested = [weak](std::string key, bool shift, bool toggle, std::vector<std::string> visible)
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        backend.sequence_clip_selection_requested=[weak](std::string track,std::string clip,bool additive) {
+            if (auto owner=weak.lock();owner && !owner->closed) owner->select_sequence_clip(track,clip,additive);
+        };
+        backend.sequence_track_target_requested=[weak](std::string track,bool additive) {
+            if (auto owner=weak.lock();owner && !owner->closed) owner->target_sequence_track(track,additive);
+        };
+        backend.sequence_move_begin=[weak] {
+            if (auto owner=weak.lock();owner && !owner->closed) return owner->begin_sequence_move();
+            return false;
+        };
+        backend.sequence_move_preview=[weak](double delta,double scale,double tolerance) -> std::optional<SequenceMovePreview> {
+            if (auto owner=weak.lock();owner && !owner->closed) return owner->preview_sequence_move(delta,scale,tolerance);
+            return {};
+        };
+        backend.sequence_move_commit=[weak](double delta,double scale,double tolerance) {
+            if (auto owner=weak.lock();owner && !owner->closed) owner->commit_sequence_move(delta,scale,tolerance);
+        };
+        backend.sequence_track_move_preview=[weak](double delta,double scale,double tolerance,std::string source,std::string target)
+            -> std::optional<SequenceMovePreview> {
+            if (auto owner=weak.lock();owner && !owner->closed)
+                return owner->preview_sequence_move(delta,scale,tolerance,source,target);
+            return {};
+        };
+        backend.sequence_track_move_commit=[weak](double delta,double scale,double tolerance,std::string source,std::string target) {
+            if (auto owner=weak.lock();owner && !owner->closed)
+                owner->commit_sequence_move(delta,scale,tolerance,source,target);
+        };
+        backend.sequence_move_cancel=[weak] {
+            if (auto owner=weak.lock();owner && !owner->closed) owner->sequence_move_gesture.reset();
+        };
+#endif
+        const auto select_layer_node = [weak](std::string key, bool shift, bool toggle, std::vector<std::string> visible)
         {
             if (auto p = weak.lock()) {
                 if (p->canvas.quick_mask_active() || p->canvas.interaction_active() || p->canvas.crop_active() ||
                     p->canvas.polygon_active() || p->current_artwork().stroke_active()) {
                     p->status("Finish the current canvas interaction before selecting layers"); return;
                 }
-                auto selected_ids = p->current_artwork().selected_layers();
-                auto active = p->current_artwork().selected();
-                // Audio can be the active timeline target while the visual
-                // selection is empty. A visual click must still select a row.
+                auto selected_ids = p->current_artwork().selected_layer_nodes();
+                auto active = p->current_artwork().active_layer_node();
                 if (std::ranges::find(selected_ids, active) == selected_ids.end()) active.clear();
                 auto anchor = active.empty() ? std::string{} : p->layer_selection_anchor;
                 auto plan = plan_layer_selection({std::move(visible), std::move(selected_ids),
                     std::move(active), std::move(anchor), std::move(key), shift, toggle});
                 if (!plan) { p->report_error("The layer selection changed; try again"); return; }
                 anchor = plan->anchor;
-                const bool selected = p->current_artwork().select_layers(std::move(plan->ids), std::move(plan->active));
+                const bool selected = p->current_artwork().select_layer_nodes(std::move(plan->ids), std::move(plan->active));
                 p->result(selected);
-                if (selected) { p->layer_selection_anchor = std::move(anchor); p->set_selected_group({}); }
+                if (selected) {
+                    p->layer_selection_anchor = std::move(anchor);
+                    const auto nodes=p->current_artwork().selected_layer_nodes();
+                    const auto group=nodes.size()==1 && p->current_artwork().document().relations.groups.find(nodes.front())
+                        ? nodes.front() : std::string{};
+                    p->set_selected_group(group);
+                    p->refresh_layer_menus();
+                }
             }
         };
-        backend.group_selection_requested = [weak](std::string id)
-        {
-            if (auto p = weak.lock()) {
-                if (p->canvas.quick_mask_active() || p->canvas.interaction_active() || p->canvas.crop_active() ||
-                    p->canvas.polygon_active() || p->current_artwork().stroke_active()) {
-                    p->status("Finish the current canvas interaction before selecting a group"); return;
-                }
-                if (!p->current_artwork().document().relations.groups.find(id)) {
-                    p->status("The layer group is no longer available"); return;
-                }
-                auto layers = descendant_layer_ids(p->current_artwork().document(), id);
-                const auto active = layers.empty() ? std::string{} : layers.front();
-                const bool selected = p->current_artwork().select_layers(std::move(layers), active);
-                p->result(selected);
-                if (selected) { p->layer_selection_anchor = active; p->set_selected_group(std::move(id)); }
-            }
+        backend.layer_selection_requested=select_layer_node;
+        backend.group_node_selection_requested=select_layer_node;
+        backend.group_selection_requested=[select_layer_node](std::string id) {
+            auto visible=std::vector<std::string>{id};
+            select_layer_node(std::move(id),false,false,std::move(visible));
         };
         backend.group_visibility_requested = [weak](std::string id, bool visible)
         {
@@ -3443,9 +6533,11 @@ struct State final : std::enable_shared_from_this<State>
         {
             if (auto p = weak.lock()) {
                 if (p->canvas.quick_mask_active()) { p->status("Apply or cancel quick mask before selecting a layer mask"); return; }
+                const bool is_group=p->current_artwork().document().relations.groups.find(key)!=nullptr;
+                const auto group=is_group ? key : std::string{};
                 const bool selected = p->current_artwork().select_layer_mask(std::move(key));
                 p->result(selected, "Layer mask selected for painting");
-                if (selected) p->set_selected_group({});
+                if (selected) p->set_selected_group(group);
             }
         };
         backend.renamed = [weak](std::string key, std::string name)
@@ -3741,6 +6833,7 @@ struct State final : std::enable_shared_from_this<State>
         }
         if (name == "grid")
         {
+            if (!main->grid_visible.get()) main->extras_visible.set(true);
             main->grid_visible.set(!main->grid_visible.get());
             return;
         }
@@ -4074,7 +7167,28 @@ struct State final : std::enable_shared_from_this<State>
         {
             if (auto p = weak.lock()) p->report_error(std::move(message));
         };
-        canvas.quick_mask_changed = [weak](bool active) { if (auto p=weak.lock(); p && p->main) p->main->quick_mask_mode.set(active); };
+#if CONGREGATION_DESKTOP_DOCUMENTS && CONGREGATION_LAYER_SLICE_API
+        if(scene_3d_policy && scene_3d_policy->maximum_paint_bytes)
+            canvas.scene_3d_stroke_maximum_pixels=scene_3d_policy->maximum_paint_bytes/(8*(sizeof(ii::render3d::Color)+1));
+        canvas.scene_3d_paint_allowed=[weak] {
+            const auto owner=weak.lock();return owner && !owner->closed && !owner->scene_3d_pending &&
+                !owner->placeholder && !owner->pending_duplicate && owner->session.state==CanvasSession::State::idle &&
+                !(owner->timeline_model && owner->timeline_model->sequence.get().active) &&
+                (owner->test || owner->license.local_edits_allowed());
+        };
+        canvas.scene_3d_paint_requested=[weak](std::unique_ptr<Scene3DStroke> stroke,RasterLayer pixels) {
+            if(auto owner=weak.lock();owner && !owner->closed)owner->paint_scene_3d(std::move(stroke),std::move(pixels));
+        };
+        canvas.scene_3d_preview_changed=[weak] {
+            if(auto owner=weak.lock();owner && !owner->closed)owner->request_scene_3d_live_preview();
+        };
+#endif
+        canvas.quick_mask_changed = [weak](bool active) {
+            if (auto p=weak.lock(); p && p->main) {
+                p->main->quick_mask_mode.set(active);
+                p->refresh_layer_menus();
+            }
+        };
         // Pointer shortcuts and panel controls edit the same active brush settings.
         canvas.brush_parameter_requested = [weak](ToolParameter parameter, double value)
         {
@@ -4107,6 +7221,16 @@ struct State final : std::enable_shared_from_this<State>
             [weak](const TimelinePosition& value, std::uint64_t)
             {
                 if (auto p = weak.lock(); p && !p->applying_document_timing) {
+#if CONGREGATION_DESKTOP_DOCUMENTS
+                    if (p->timeline_model->sequence.get().active) {
+                        p->synchronize_sequence_audio(value);
+                        p->follow_sequence_playhead(value.frame);
+                        p->request_sequence_frame(value.frame);
+                        p->view->refresh_frame(p->current_artwork().document(),value.frame);
+                        p->refresh_layer_menus();
+                        return;
+                    }
+#endif
                     p->canvas.set_frame(value.frame);
                     p->publish_selection();
                     p->view->refresh_frame(p->current_artwork().document(), value.frame);
@@ -4245,6 +7369,8 @@ struct State final : std::enable_shared_from_this<State>
         }
 #if CONGREGATION_DESKTOP_DOCUMENTS
         load_recent_documents();
+        if (auto loaded=execute_measurement_scale(measurement_scales,{});!loaded)
+            report_error("Cannot load measurement scales: "+loaded.error());
         load_pixel_ratios();
         load_brush_presets();
         load_pattern_presets();
@@ -4491,6 +7617,24 @@ struct State final : std::enable_shared_from_this<State>
             act(Action::toggle_rulers);
             return true;
         }
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        // In sequence mode a bare timeline command has priority over paint
+        // tools. Text fields retain all characters, including shifted letters.
+        if (main && timeline_model->sequence.get().active && !event.text_input_active &&
+            !event.control && !event.meta && !event.alt) {
+            if (event.key==ii::gui::WidgetKey::enter && !event.shift) {
+                act(Action::sequence_render_effects);return true;
+            }
+            const auto sequence=std::ranges::find_if(global_menu_items,[](const auto& item){return item.id=="sequence";});
+            if (sequence!=global_menu_items.end()) {
+                auto command=resolve_menu_shortcut(sequence->children,event,ii::gui::host_capabilities().backend);
+                if (command.status==MenuShortcutStatus::conflict) {
+                    status("This sequence shortcut is assigned to multiple commands");return true;
+                }
+                if (command.status==MenuShortcutStatus::matched) {command.action();return true;}
+            }
+        }
+#endif
         if (main)
             if (const auto command = tool_shortcuts.resolve(event, main->selected_tool.get()))
             {
@@ -4531,6 +7675,11 @@ struct State final : std::enable_shared_from_this<State>
         if (event.key == ii::gui::WidgetKey::delete_forward ||
             event.key == ii::gui::WidgetKey::backspace)
         {
+#if CONGREGATION_DESKTOP_DOCUMENTS
+            if (timeline_model->sequence.get().active) {
+                status("Use sequence editing commands for the selected clips");return true;
+            }
+#endif
             if (canvas.polygon_active()) return canvas.input(event);
             act(delete_key_action(current_artwork().has_selection()));
             return true;
@@ -4660,6 +7809,35 @@ struct State final : std::enable_shared_from_this<State>
     void act(Action action)
     {
 #if CONGREGATION_DESKTOP_DOCUMENTS
+        if (action==Action::confirm_color_mode || action==Action::cancel_color_mode) {
+            auto ticket=std::exchange(pending_color_mode_confirmation,std::nullopt);
+            if (main) main->color_mode_confirmation.set(false);
+            published_color_mode_menu.reset();refresh_layer_menus();
+            if (!ticket || action==Action::cancel_color_mode) return;
+            if (!test && !license.local_edits_allowed()) {status("Sign in to verify your Congregation license");return;}
+            start_color_mode_job(std::move(*ticket));return;
+        }
+        if (pending_color_mode_confirmation) {status("Complete the color conversion decision first");return;}
+#endif
+        if (action==Action::cancel_ungroup_discard || action==Action::confirm_ungroup_discard) {
+            const auto ticket=std::exchange(pending_ungroup_discard,std::nullopt);
+            if (main) main->ungroup_discard_confirmation.set(false);
+            if (!ticket || action==Action::cancel_ungroup_discard) return;
+            auto& artwork=current_artwork();
+            if ((!test && !license.local_edits_allowed()) || placeholder || mobile_storage_pending ||
+                canvas.quick_mask_active() || canvas.interaction_active() || canvas.crop_active() ||
+                canvas.polygon_active() || artwork.stroke_active() || artwork.layer_mask_selected() ||
+                artwork.recovery()!=ticket->recovery || artwork.revision()!=ticket->revision ||
+                artwork.history_generation()!=ticket->generation || artwork.selected_layer_nodes()!=ticket->groups) {
+                status("The group or document changed; request ungrouping again");return;
+            }
+            const bool ungrouped=artwork.ungroup_layers(ticket->groups,true,true);
+            result(ungrouped,"Layers ungrouped");
+            if (ungrouped) set_selected_group({});
+            return;
+        }
+        if (pending_ungroup_discard) {status("Complete the ungroup decision first");return;}
+#if CONGREGATION_DESKTOP_DOCUMENTS
         if (action == Action::cancel_purge_all) {
             pending_purge_all.reset();
             if (main) main->purge_all_confirmation.set(false);
@@ -4703,6 +7881,11 @@ struct State final : std::enable_shared_from_this<State>
         if (pending_brush_definition) { status("Complete the brush name first"); return; }
         if (pending_pattern_definition) { status("Complete the pattern name first"); return; }
         if (pending_shape_definition) { status("Complete the shape name first"); return; }
+        if (preset_migration_pending && (action == Action::define_brush_preset ||
+            action == Action::define_pattern_preset || action == Action::define_custom_shape_preset ||
+            action == Action::migrate_presets)) {
+            status("Wait for preset migration to finish"); return;
+        }
         if (action == Action::confirm_pixel_aspect_custom) { finish_custom_pixel_ratio(true); return; }
         if (action == Action::cancel_pixel_aspect_custom) { finish_custom_pixel_ratio(false); return; }
         if (action == Action::append_pixel_aspect_defaults) { finish_pixel_ratio_reset(PixelRatioSessionOperation::reset_append); return; }
@@ -4743,6 +7926,26 @@ struct State final : std::enable_shared_from_this<State>
         }
         if (pending_save_replacement) { status("Complete the current replacement decision first"); return; }
         if (pending_document_effect) { status("Complete the current document decision first"); return; }
+        if (action==Action::sequence_render_effects || action==Action::sequence_render_work_area ||
+            action==Action::sequence_render_selection || action==Action::sequence_render_audio || action==Action::sequence_delete_render_files ||
+            action==Action::sequence_delete_work_area_render_files || action==Action::sequence_cancel_render) {
+            perform_sequence_cache_action(action);return;
+        }
+        if (action==Action::toggle_sequence_timeline || action==Action::sequence_linked_selection ||
+            action==Action::sequence_selection_follows || action==Action::sequence_show_through ||
+            action==Action::sequence_add_edit || action==Action::sequence_add_edit_all ||
+            action==Action::sequence_extend_edit || action==Action::sequence_close_gap ||
+            action==Action::sequence_lift || action==Action::sequence_extract ||
+            action==Action::sequence_make_subsequence || action==Action::sequence_set_work_start ||
+            action==Action::sequence_set_work_end || action==Action::sequence_video_transition ||
+            action==Action::sequence_audio_transition || action==Action::sequence_default_transitions ||
+            action==Action::sequence_add_caption ||
+            action==Action::sequence_split_caption || action==Action::sequence_next_caption ||
+            action==Action::sequence_previous_caption || action==Action::sequence_show_caption_tracks ||
+            action==Action::sequence_hide_caption_tracks || action==Action::sequence_show_targeted_caption_tracks ||
+            action==Action::sequence_merge_captions) {
+            perform_sequence_action(action);return;
+        }
 #endif
         if (action == Action::cancel_selection_resize) {
             pending_selection_resize.reset(); selection_resize_operation.reset(); selection_refinement_operation.reset();
@@ -4948,6 +8151,15 @@ struct State final : std::enable_shared_from_this<State>
                         }
             }
         }
+        // Text controls have already received their own commands. Restrict
+        // only operations which would otherwise treat group children as
+        // independently selected rows; document and view actions still work.
+        if (menu_action_requires_individual_layer_nodes(action)) {
+            const auto nodes=current_artwork().selected_layer_nodes();
+            if (nodes.size()>1 && std::ranges::any_of(nodes,[&](const auto& id) {
+                    return current_artwork().document().relations.groups.find(id)!=nullptr;
+                })) {status("Select individual layers or a single group for this command");return;}
+        }
 #if CONGREGATION_DESKTOP_DOCUMENTS
         if (action == Action::purge_all) {
             if (!main || pending_purge_all) return;
@@ -4993,24 +8205,85 @@ struct State final : std::enable_shared_from_this<State>
             return;
         }
         if (action == Action::toggle_snap || action == Action::snap_to_grid ||
-            action == Action::snap_to_document_bounds || action == Action::snap_to_layers ||
+            action == Action::snap_to_document_bounds || action == Action::snap_to_layers || action == Action::snap_to_slices || action == Action::snap_to_guides ||
             action == Action::snap_to_all || action == Action::snap_to_none)
         {
             if (!main) return;
             const auto operation = action == Action::toggle_snap ? SnapSettingsAction::toggle :
                 action == Action::snap_to_grid ? SnapSettingsAction::grid :
                 action == Action::snap_to_layers ? SnapSettingsAction::layers :
+                action == Action::snap_to_slices ? SnapSettingsAction::slices :
+                action == Action::snap_to_guides ? SnapSettingsAction::guides :
                 action == Action::snap_to_all ? SnapSettingsAction::all :
                 action == Action::snap_to_document_bounds ? SnapSettingsAction::document_bounds : SnapSettingsAction::none;
             const auto next = update_snap_settings({main->snap_settings.get(), operation,
-                main->grid_visible.get() && main->extras_visible.get()});
+                main->grid_visible.get() && main->extras_visible.get(),
+#if CONGREGATION_LAYER_SLICE_API
+                !placeholder && !current_artwork().recovery().empty() &&
+                    current_artwork().document().canvasMode==CanvasMode::Finite,
+                !placeholder && !current_artwork().recovery().empty()
+#else
+                false, false
+#endif
+                });
             if (!next) { status(std::string(next.error())); return; }
             main->snap_settings.set(*next);
             return;
         }
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        if (action==Action::proof_working_cmyk || action==Action::proof_protanopia ||
+            action==Action::proof_deuteranopia || action==Action::toggle_proof_colors ||
+            action==Action::toggle_gamut_warning)
+        {
+            if (!main || !proof_resources || placeholder || mobile_storage_pending || pending_document_effect ||
+                pending_save_replacement || pending_equalize) {
+                status("A document and valid proof resources are required"); return;
+            }
+            bool proof=main->proof_colors.get(),gamut=main->gamut_warning.get();
+            auto mode=main->proof_mode.get();
+            if (action==Action::proof_working_cmyk || action==Action::proof_protanopia ||
+                action==Action::proof_deuteranopia) {
+                proof=true;
+                mode=action==Action::proof_working_cmyk ? ProofMode::working_cmyk :
+                    action==Action::proof_protanopia ? ProofMode::protanopia : ProofMode::deuteranopia;
+            }
+            else if (action==Action::toggle_proof_colors) proof=!proof;
+            else gamut=!gamut;
+            std::optional<ProofPreviewSettings> next;
+            if (proof || gamut) {
+                next=proof_resources->settings;
+                next->proof_colors=proof;next->gamut_warning=gamut;
+                next->mode=mode;
+                if (mode==ProofMode::protanopia) next->vision_matrix=proof_resources->policy.protanopia_matrix;
+                else if (mode==ProofMode::deuteranopia) next->vision_matrix=proof_resources->policy.deuteranopia_matrix;
+            }
+            const auto applied=canvas.set_proof_preview(std::move(next));
+            if (!applied) { report_error(applied.error()); return; }
+            main->proof_colors.set(proof);main->gamut_warning.set(gamut);main->proof_mode.set(mode);
+            prepare_global_menu();
+            const auto weak=weak_from_this();
+            configure_proof_preview_menu(global_menu_items,[weak](Action selected) {
+                if (auto owner=weak.lock();owner && !owner->closed) owner->act(selected);
+            },{true,proof,gamut,mode});
+            main->global_menu.replace(global_menu_items);
+            if (host) install_menu();
+            if (action==Action::toggle_gamut_warning) status(gamut ? "Gamut warning enabled" : "Gamut warning disabled");
+            else {
+                const auto label=mode==ProofMode::working_cmyk ? proof_resources->policy.proof_label :
+                    mode==ProofMode::protanopia ? "Protanopia-type" : "Deuteranopia-type";
+                status(proof ? "Proof colors enabled: "+label : "Proof colors disabled");
+            }
+            return;
+        }
+#endif
         if (action == Action::view_flip_horizontal)
         {
             if (main) main->view_flipped.set(!main->view_flipped.get());
+            return;
+        }
+        if (action == Action::toggle_pattern_preview)
+        {
+            if (main && !placeholder) main->pattern_preview.set(!main->pattern_preview.get());
             return;
         }
         if (action == Action::toggle_pixel_aspect_correction)
@@ -5023,6 +8296,68 @@ struct State final : std::enable_shared_from_this<State>
             if (main) main->extras_visible.set(!main->extras_visible.get());
             return;
         }
+        if (action==Action::show_all_extras || action==Action::show_no_extras) {
+            if (!main || canvas.interaction_active()) return;
+            const bool visible=action==Action::show_all_extras;
+            main->layer_edges_visible.set(visible);
+            main->selection_edges_visible.set(visible);
+            main->target_path_visible.set(visible);
+            main->grid_visible.set(visible);
+            main->pixel_grid_visible.set(visible);
+            main->slices_visible.set(visible);
+            main->canvas_guides_visible.set(visible);
+            main->artboard_guides_visible.set(visible);
+            main->guides_visible.set(visible);
+            main->extras_visible.set(visible);
+            return;
+        }
+        if (action==Action::toggle_layer_edges || action==Action::toggle_pixel_grid) {
+            if (main) {
+                auto& property=action==Action::toggle_layer_edges ? main->layer_edges_visible : main->pixel_grid_visible;
+                const bool visible=!property.get();
+                if (visible && !main->extras_visible.get()) main->extras_visible.set(true);
+                property.set(visible);
+            }
+            return;
+        }
+#if CONGREGATION_LAYER_SLICE_API
+        if (action==Action::toggle_canvas_guides || action==Action::toggle_artboard_guides) {
+            if (main && !canvas.interaction_active()) {
+                auto& property=action==Action::toggle_canvas_guides ? main->canvas_guides_visible : main->artboard_guides_visible;
+                const bool visible=!property.get();
+                if (visible) {main->extras_visible.set(true);main->guides_visible.set(true);}
+                property.set(visible);
+            }
+            return;
+        }
+        if (action==Action::toggle_slice_lock) {
+            if (main && !placeholder && !current_artwork().recovery().empty() && !canvas.interaction_active())
+                main->slices_locked.set(!main->slices_locked.get());
+            return;
+        }
+        if (action == Action::toggle_guides || action == Action::toggle_guide_lock) {
+            if (main && !placeholder && !current_artwork().recovery().empty() && !canvas.interaction_active()) {
+                if (action==Action::toggle_guides) {
+                    const bool visible=!main->guides_visible.get();
+                    if (visible && !main->extras_visible.get()) main->extras_visible.set(true);
+                    if (visible && !main->canvas_guides_visible.get() && !main->artboard_guides_visible.get()) {
+                        main->canvas_guides_visible.set(true);main->artboard_guides_visible.set(true);
+                    }
+                    main->guides_visible.set(visible);
+                } else main->guides_locked.set(!main->guides_locked.get());
+            }
+            return;
+        }
+        if (action == Action::toggle_slices)
+        {
+            if (main && !placeholder && current_artwork().document().canvasMode==CanvasMode::Finite) {
+                const bool visible=!main->slices_visible.get();
+                if (visible && !main->extras_visible.get()) main->extras_visible.set(true);
+                main->slices_visible.set(visible);
+            }
+            return;
+        }
+#endif
         if (action == Action::toggle_selection_edges)
         {
             if (main) {
@@ -5032,6 +8367,16 @@ struct State final : std::enable_shared_from_this<State>
             }
             return;
         }
+#if CONGREGATION_LAYER_SLICE_API
+        if (action==Action::toggle_target_path) {
+            if (main) {
+                const bool visible=!main->target_path_visible.get();
+                if (visible && !main->extras_visible.get()) main->extras_visible.set(true);
+                main->target_path_visible.set(visible);
+            }
+            return;
+        }
+#endif
         if (action == Action::isolate_layers)
         {
             if (!main || placeholder) return;
@@ -5160,6 +8505,51 @@ struct State final : std::enable_shared_from_this<State>
             return;
         }
 #if CONGREGATION_DESKTOP_DOCUMENTS
+        if (action==Action::script_delete_empty_layers) {
+            if (canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() || current_artwork().stroke_active() ||
+                pending_document_effect || pending_save_replacement || timeline_model->sequence.get().active) {
+                status("Finish the current interaction before cleaning empty layers");return;
+            }
+#if CONGREGATION_LAYER_SLICE_API
+            result(current_artwork().delete_empty_layers(empty_layer_cleanup_limits(current_artwork().history_budget())),"Empty layers removed");
+#endif
+            return;
+        }
+        if (action==Action::script_flatten_layer_effects || action==Action::script_flatten_masks) {
+            if (canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() || current_artwork().stroke_active() ||
+                pending_document_effect || pending_save_replacement || timeline_model->sequence.get().active) {
+                status("Finish the current interaction before flattening layer appearance");return;
+            }
+#if CONGREGATION_LAYER_SLICE_API
+            const auto kind=action==Action::script_flatten_masks ? iiSharedCanvas::AppearanceBakeKind::Masks :
+                iiSharedCanvas::AppearanceBakeKind::Effects;
+            const auto skipped=current_artwork().flatten_layer_appearance(kind,appearance_bake_limits(current_artwork().history_budget()));
+            if (!skipped) result(false);
+            else {
+                auto message=action==Action::script_flatten_masks ? std::string("Layer masks flattened") : std::string("Layer effects flattened");
+                if (*skipped) message+="; "+std::to_string(*skipped)+" locked layer(s) skipped";
+                status(std::move(message));
+            }
+#endif
+            return;
+        }
+        if (action==Action::measurement_scale_default || action==Action::measurement_scale_catalog_apply) {
+            std::optional<iiSharedCanvas::DocumentMeasurementScale> selected_scale;
+            if (action==Action::measurement_scale_catalog_apply) {
+                const auto id=std::exchange(pending_measurement_scale_selection,std::nullopt);
+                if (!id) return;
+                const auto selected=std::ranges::find(measurement_scales.entries,*id,&MeasurementScalePreset::id);
+                if (!measurement_scales.loaded || selected==measurement_scales.entries.end()) {
+                    status("The measurement scale is no longer available");return;
+                }
+                selected_scale=selected->scale;
+            }
+            if (canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() || current_artwork().stroke_active()) {
+                status("Finish the current canvas interaction before changing measurement scale");return;
+            }
+            result(current_artwork().set_measurement_scale(std::move(selected_scale)),"Measurement scale changed");
+            return;
+        }
         if (action == Action::pixel_aspect_catalog_apply) {
             const auto identity = std::exchange(pending_pixel_ratio_selection, std::nullopt);
             if (!identity) return;
@@ -5185,25 +8575,98 @@ struct State final : std::enable_shared_from_this<State>
             if (canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() || current_artwork().stroke_active()) {
                 status("Finish the current canvas interaction before arranging layers"); return;
             }
-            result(current_artwork().layout_selected_layers(*layout, static_cast<FrameIndex>(timeline_model->frame())));
+            result(current_artwork().layout_selected_layers(*layout, static_cast<FrameIndex>(timeline_model->frame()),
+                                                            selected_group));
             return;
         }
+#if CONGREGATION_LAYER_SLICE_API
+        if (action==Action::clear_guides || action==Action::clear_selected_guides ||
+            action==Action::clear_artboard_guides || action==Action::clear_canvas_guides ||
+            action==Action::new_guides_from_shape) {
+            if (!main || canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() ||
+                canvas.quick_mask_active() || current_artwork().stroke_active()
+#if CONGREGATION_DESKTOP_DOCUMENTS
+                || pending_document_effect || pending_save_replacement || pending_equalize || timeline_model->sequence.get().active
+#endif
+                ) {status("Finish the current interaction before editing guides");return;}
+            const auto revision=current_artwork().revision();
+            constexpr auto maximum=SerializationLimits{}.maximumGuides;
+            if (action==Action::new_guides_from_shape) {
+                if (!selected_group.empty()) {status("Select one visible layer");return;}
+                result(current_artwork().new_guides_from_selected_layer(static_cast<FrameIndex>(editing_frame()),
+                    "guide-shape-"+std::to_string(revision),64ULL*1024*1024,maximum),"Guides created from layer");
+                canvas.render();publish_guide_menu();return;
+            }
+            GuideRequest request;request.maximum_guides=maximum;
+            std::vector<std::string> ids;
+            if (action==Action::clear_guides) request.operation=GuideOperation::clear_all;
+            else if (action==Action::clear_canvas_guides) request.operation=GuideOperation::clear_canvas;
+            else if (action==Action::clear_selected_guides) {
+                request.operation=GuideOperation::remove;ids=canvas.selected_guides();request.ids=ids;
+            } else {
+                request.operation=GuideOperation::clear_artboard;
+                const auto* layer=findLayer(current_artwork().document(),current_artwork().selected());
+                request.artboard=layer ? layerProperties(*layer).artboardId.value_or(std::string{}) : std::string{};
+            }
+            if (apply_guide_request(request,revision)) {
+                if (action==Action::clear_selected_guides || action==Action::clear_guides) canvas.clear_guide_selection();
+                status("Guides cleared");
+            }
+            return;
+        }
+        if (action == Action::new_layer_based_slice || action == Action::clear_slices) {
+            const bool idle=!canvas.interaction_active() && !canvas.crop_active() && !canvas.polygon_active() &&
+                !canvas.quick_mask_active() && !current_artwork().stroke_active()
+#if CONGREGATION_DESKTOP_DOCUMENTS
+                && !pending_document_effect && !pending_save_replacement && !pending_equalize
+#endif
+                ;
+            const auto budget=layer_slice_work_budget(current_artwork().history_budget());
+            const auto state=layer_slice_menu_state(current_artwork().document(),current_artwork().selected_layers(),
+                current_artwork().layer_mask_selected() || !selected_group.empty(),idle,
+                !placeholder && !mobile_storage_pending && !current_artwork().recovery().empty(),budget.maximum_slices,
+                main && main->slices_locked.get());
+            if (action==Action::clear_slices) {
+                if (!state.clear) { status("No editable slices are available"); return; }
+                result(current_artwork().clear_layer_slices(),"Slices cleared");
+            } else {
+                if (!state.create) { status("Select one layer without an existing slice"); return; }
+                const auto id=next_layer_slice_identity(current_artwork().document(),budget.maximum_slices);
+                if (!id) { status("Cannot allocate a slice identity"); return; }
+                result(current_artwork().new_layer_based_slice(*id,budget),"Layer-based slice created");
+            }
+            return;
+        }
+#endif
         if (action == Action::group_layers || action == Action::ungroup_layers) {
             if (canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() || current_artwork().stroke_active()) {
                 status("Finish the current canvas interaction before editing groups"); return;
             }
-            const auto state = layer_group_menu_state(current_artwork().document(), current_artwork().selected_layers(),
-                                                       selected_group, current_artwork().layer_mask_selected());
+            const auto state = layer_node_group_menu_state(current_artwork().document(), current_artwork().selected_layer_nodes(),
+                                                       selected_group, current_artwork().layer_mask_selected(),bool(main));
             if (action == Action::group_layers) {
                 if (!state.group) { status("Select compatible layers to group"); return; }
                 const auto identity = next_layer_group_identity(current_artwork().document());
                 const bool grouped = current_artwork().group_selected_layers(identity.id, identity.name);
                 result(grouped, "Layers grouped");
-                if (grouped) set_selected_group(identity.id);
+                if (grouped) {
+                    if (current_artwork().select_layer_nodes({identity.id},identity.id))
+                        set_selected_group(identity.id);
+                    else report_error(current_artwork().error());
+                }
             } else {
                 if (!state.ungroup) { status("Select a compatible group to ungroup"); return; }
-                const auto id = selected_group;
-                const bool ungrouped = current_artwork().ungroup_layer(id);
+                const auto groups=current_artwork().selected_layer_nodes();
+                const bool needs_discard=std::ranges::any_of(groups,[&](const auto& id) {
+                    return !plan_layer_node_ungroup(current_artwork().document(),id,false,true);
+                });
+                if (needs_discard) {
+                    if (!main) {status("Cannot confirm removal of the group properties");return;}
+                    auto& artwork=current_artwork();
+                    pending_ungroup_discard=UngroupDiscardTicket{artwork.recovery(),groups,artwork.revision(),artwork.history_generation()};
+                    main->ungroup_discard_confirmation.set(true);return;
+                }
+                const bool ungrouped = current_artwork().ungroup_layers(groups,false,true);
                 result(ungrouped, "Layers ungrouped");
                 if (ungrouped) set_selected_group({});
             }
@@ -5213,10 +8676,17 @@ struct State final : std::enable_shared_from_this<State>
             if (canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() || current_artwork().stroke_active()) {
                 status("Finish the current canvas interaction before editing layer links"); return;
             }
-            const auto state = layer_link_menu_state(current_artwork().document(), current_artwork().selected_layers());
+            const auto state = layer_link_menu_state(current_artwork().document(), current_artwork().selected_layer_nodes());
             if (action == Action::select_linked_layers) {
                 if (!state.selectable) { status("Select a linked layer first"); return; }
-                result(current_artwork().select_linked_layers());
+                const bool selected=current_artwork().select_linked_layers();
+                result(selected);
+                if (selected) {
+                    const auto nodes=current_artwork().selected_layer_nodes();
+                    set_selected_group(nodes.size()==1 && current_artwork().document().relations.groups.find(nodes.front())
+                                           ? nodes.front() : std::string{});
+                    refresh_layer_menus();
+                }
             } else {
                 if (!state.enabled) { status("Select at least two layers to link"); return; }
                 result(current_artwork().set_selected_layers_linked(!state.unlink),
@@ -5245,6 +8715,60 @@ struct State final : std::enable_shared_from_this<State>
             }
         switch (action)
         {
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        case Action::crop_and_straighten_photos:
+            split_scanned_photo_documents();break;
+        case Action::script_browse:
+            request_script();break;
+        case Action::scene_3d_import:
+            request_scene_3d_import();break;
+        case Action::scene_3d_postcard:
+            create_scene_3d_postcard();break;
+        case Action::scene_3d_tiled_painting:
+            create_scene_3d_postcard(true);break;
+        case Action::scene_3d_extrude_layer:
+            create_scene_3d_extrusion(Scene3DExtrusionKind::layer);break;
+        case Action::scene_3d_extrude_path:
+            create_scene_3d_extrusion(Scene3DExtrusionKind::path);break;
+        case Action::scene_3d_extrude_selection:
+            create_scene_3d_extrusion(Scene3DExtrusionKind::selection);break;
+        case Action::scene_3d_merge:
+            merge_scene_3d_layers();break;
+        case Action::scene_3d_group_all:
+        case Action::scene_3d_group:
+        case Action::scene_3d_ground:
+        case Action::scene_3d_pack:
+        case Action::scene_3d_split_extrusion:
+        case Action::scene_3d_unify:
+        case Action::scene_3d_render:
+        {
+            const auto ticket=scene_3d_ticket(true);
+            if (!ticket) {status("Select an unlocked 3D layer and finish the current interaction");break;}
+            const auto operation=action==Action::scene_3d_group_all ? Scene3DOperation::group_all :
+                action==Action::scene_3d_group ? Scene3DOperation::group : action==Action::scene_3d_ground ? Scene3DOperation::ground :
+                action==Action::scene_3d_pack ? Scene3DOperation::pack :
+                action==Action::scene_3d_split_extrusion ? Scene3DOperation::split :
+                action==Action::scene_3d_unify ? Scene3DOperation::unify : Scene3DOperation::render;
+            if ((operation==Scene3DOperation::group || operation==Scene3DOperation::ground ||
+                 operation==Scene3DOperation::pack || operation==Scene3DOperation::split) &&
+                (scene_3d_inspected!=std::optional{scene_3d_key(*ticket)} || scene_3d_selection.empty())) {
+                status("Select 3D objects from the 3D menu first");break;
+            }
+            std::vector<ii::scene3d::Id> selected(scene_3d_selection.begin(),scene_3d_selection.end());
+            start_scene_3d_job(*ticket,operation,{},std::move(selected));
+            break;
+        }
+        case Action::scene_3d_rasterize:
+            if (!scene_3d_ticket(true)) status("Select an unlocked 3D layer first");
+            else result(current_artwork().rasterize_selected_scene_3d(),"3D layer rasterized");
+            break;
+        case Action::scene_3d_make_work_path:
+            create_scene_3d_work_path();
+            break;
+        case Action::scene_3d_select_paintable:
+            select_scene_3d_paintable();
+            break;
+#endif
 #if CONGREGATION_DESKTOP_PRINT
         case Action::print_one_copy:
             start_print_one_copy();break;
@@ -5325,11 +8849,7 @@ struct State final : std::enable_shared_from_this<State>
             present_error();
             break;
         case Action::toggle_layer_visibility:
-            if (current_artwork().selected_layers().size() > 1) { status("Select one layer to change visibility"); break; }
-            for(const auto& layer:current_artwork().document().layers)if(layerProperties(layer).id==current_artwork().selected()) {
-                const auto key=current_artwork().selected();const bool visible=layerProperties(layer).visible;
-                result(current_artwork().visible(key,!visible));break;
-            }
+            result(current_artwork().toggle_selected_layer_nodes_visible());
             break;
         case Action::open_join:
             if(preferences_view) {
@@ -5627,6 +9147,13 @@ struct State final : std::enable_shared_from_this<State>
             status("Defining a brush preset is available on desktop");
 #endif
             break;
+        case Action::migrate_presets:
+#if CONGREGATION_DESKTOP_DOCUMENTS
+            request_preset_migration();
+#else
+            status("Preset migration is available on desktop");
+#endif
+            break;
         case Action::define_pattern_preset:
 #if CONGREGATION_DESKTOP_DOCUMENTS
             request_pattern_definition();
@@ -5646,6 +9173,20 @@ struct State final : std::enable_shared_from_this<State>
             request_image_duplicate();
 #else
             status("Image duplication is available on desktop");
+#endif
+            break;
+        case Action::image_mode_grayscale:
+        case Action::image_mode_rgb:
+        case Action::image_mode_cmyk:
+        case Action::image_mode_lab:
+        case Action::image_mode_multichannel:
+        case Action::image_depth_8:
+        case Action::image_depth_16:
+        case Action::image_depth_32:
+#if CONGREGATION_DESKTOP_DOCUMENTS
+            request_color_mode(action);
+#else
+            status("Color mode conversion is available on desktop");
 #endif
             break;
         case Action::image_auto_tone:
@@ -5797,7 +9338,7 @@ struct State final : std::enable_shared_from_this<State>
                 action == Action::transform_fixed_clockwise ? FixedLayerTransform::rotate_clockwise :
                 action == Action::transform_fixed_counterclockwise ? FixedLayerTransform::rotate_counterclockwise :
                 action == Action::transform_fixed_horizontal ? FixedLayerTransform::flip_horizontal : FixedLayerTransform::flip_vertical;
-            result(current_artwork().transform_fixed_layers(operation, static_cast<FrameIndex>(timeline_model->frame())),
+            result(current_artwork().transform_fixed_active_target(operation, static_cast<FrameIndex>(timeline_model->frame()),tool_settings->background()),
                    "Selected layers transformed");
             break;
         }
@@ -5900,6 +9441,13 @@ struct State final : std::enable_shared_from_this<State>
             status("Video import is unavailable in this build");
 #endif
             break;
+        case Action::replace_video_footage:
+#if CONGREGATION_DESKTOP_DOCUMENTS
+            request_video_replacement();
+#else
+            status("Video replacement is unavailable in this build");
+#endif
+            break;
         case Action::insert_blank_video_frame:
         case Action::duplicate_video_frame:
         case Action::delete_video_frame:
@@ -5920,6 +9468,20 @@ struct State final : std::enable_shared_from_this<State>
                    "Video frame updated");
             break;
         }
+        case Action::restore_video_frame:
+        case Action::restore_all_video_frames:
+#if CONGREGATION_LAYER_SLICE_API
+            if (mobile_storage_pending || !selected_group.empty() || current_artwork().recovery().empty() ||
+                timeline_model->frame()<0 || canvas.interaction_active() || canvas.crop_active() ||
+                canvas.polygon_active() || canvas.quick_mask_active() || current_artwork().stroke_active()) {
+                status("Select a video layer and finish the current interaction");break;
+            }
+            result(current_artwork().restore_video_frames(action==Action::restore_video_frame
+                ? std::optional<FrameIndex>{editing_frame()} : std::nullopt,current_artwork().revision()),"Video frames restored");
+#else
+            status("Restoring video frames is available on desktop");
+#endif
+            break;
         case Action::open_new_layer_menu:
         {
             auto mount = view->widgets();
@@ -5949,6 +9511,13 @@ struct State final : std::enable_shared_from_this<State>
             result(current_artwork().combine_selected_shapes(operation),"Shapes combined");
             break;
         }
+        case Action::combine_shapes_merge_components:
+#if CONGREGATION_DESKTOP_DOCUMENTS
+            start_shape_merge();
+#else
+            status("Shape component merging is available on desktop");
+#endif
+            break;
         case Action::copy_layer_style_command:
         case Action::paste_layer_style_command:
         case Action::clear_layer_style_command:
@@ -5956,20 +9525,35 @@ struct State final : std::enable_shared_from_this<State>
             const bool idle = !canvas.interaction_active() && !canvas.crop_active() && !canvas.polygon_active() &&
                               !canvas.quick_mask_active() && !current_artwork().stroke_active();
             const auto selection = current_artwork().selected_layers();
-            const auto allowed = layer_style_menu_state(current_artwork().document(), selection, !selected_group.empty(),
-                current_artwork().layer_mask_selected(), copied_layer_style.has_value(), idle);
+            const auto allowed = layer_style_menu_state(current_artwork().document(), selection, std::string_view(selected_group),
+                current_artwork().layer_mask_selected(), copied_layer_style.has_value()
+#if CONGREGATION_DESKTOP_DOCUMENTS
+                || (!test && bool(host))
+#endif
+                , idle);
             if (action == Action::copy_layer_style_command) {
                 if (!allowed.copy) { status("Select one layer and finish the current interaction"); break; }
-                auto copied = current_artwork().copy_layer_style();
+                auto copied = current_artwork().copy_layer_style(selected_group);
                 if (!copied) { report_error(copied.error()); break; }
+#if CONGREGATION_DESKTOP_DOCUMENTS
+                if (auto written=write_style_clipboard(*copied);!written) {report_error(written.error());break;}
+#endif
                 copied_layer_style = std::move(*copied);
                 refresh_layer_menus(); status("Layer style copied");
             } else if (action == Action::paste_layer_style_command) {
-                if (!allowed.paste || !copied_layer_style) { status("Copy a style and select unlocked layers"); break; }
-                result(current_artwork().paste_layer_style(*copied_layer_style), "Layer style pasted");
+                if (!allowed.paste) { status("Select unlocked layers before pasting a style"); break; }
+#if CONGREGATION_DESKTOP_DOCUMENTS
+                auto clipboard=read_style_clipboard();
+                if (!clipboard) {report_error(clipboard.error());break;}
+                if (!*clipboard) {status("Copy a layer style first");break;}
+                result(current_artwork().paste_layer_style(**clipboard,selected_group), "Layer style pasted");
+#else
+                if (!copied_layer_style) {status("Copy a layer style first");break;}
+                result(current_artwork().paste_layer_style(*copied_layer_style,selected_group), "Layer style pasted");
+#endif
             } else {
                 if (!allowed.clear) { status("Select unlocked layers with effects"); break; }
-                result(current_artwork().clear_layer_style(), "Layer style cleared");
+                result(current_artwork().clear_layer_style(selected_group), "Layer style cleared");
             }
             break;
         }
@@ -6115,17 +9699,20 @@ struct State final : std::enable_shared_from_this<State>
                 action == Action::layer_arrange_forward ? LayerArrangement::Forward :
                 action == Action::layer_arrange_backward ? LayerArrangement::Backward : LayerArrangement::Back;
             const auto revision = current_artwork().revision();
-            const auto selected = current_artwork().selected();
-            const auto plan = LayerArrangementPlanner{}(current_artwork().document(),
-                current_artwork().selected_layers(), direction);
+            const auto selected = current_artwork().selected_layer_nodes();
+            auto plan = LayerArrangementPlanner{}(current_artwork().document(),selected,direction);
             if (!plan.ok()) { report_error(plan.error); break; }
-            result(current_artwork().apply_layer_order(plan.order, revision, selected));
+            result(current_artwork().apply_layer_arrangement(std::move(plan),revision,selected));
             break;
         }
         case Action::create_layer_mask:
+        {
+            const auto nodes=current_artwork().selected_layer_nodes();
+            const bool group=nodes.size()==1 && current_artwork().document().relations.groups.find(nodes.front());
             result(current_artwork().create_layer_mask(static_cast<iiSharedCanvas::FrameIndex>(timeline_model->frame())),
-                   "Layer mask selected for painting");
+                   group ? "Group mask ready; select a layer to paint" : "Layer mask selected for painting");
             break;
+        }
         case Action::layer_mask_reveal_all:
         case Action::layer_mask_hide_all:
         case Action::layer_mask_reveal_selection:
@@ -6154,6 +9741,7 @@ struct State final : std::enable_shared_from_this<State>
             break;
         case Action::vector_mask_reveal_all:
         case Action::vector_mask_hide_all:
+        case Action::vector_mask_current_path:
         case Action::vector_mask_delete:
         case Action::vector_mask_disable:
         case Action::vector_mask_enable:
@@ -6162,7 +9750,11 @@ struct State final : std::enable_shared_from_this<State>
                 status("Finish the current canvas interaction before changing a vector mask");
                 break;
             }
-            if (action == Action::vector_mask_reveal_all || action == Action::vector_mask_hide_all) {
+            if (action == Action::vector_mask_current_path) {
+#if CONGREGATION_LAYER_SLICE_API
+                result(current_artwork().create_vector_mask_from_work_path(congregation::uuid()), "Vector mask created from work path");
+#endif
+            } else if (action == Action::vector_mask_reveal_all || action == Action::vector_mask_hide_all) {
                 const auto mode = action == Action::vector_mask_reveal_all ? VectorMaskInitialization::reveal_all
                                                                           : VectorMaskInitialization::hide_all;
                 result(current_artwork().create_vector_mask(mode, congregation::uuid()), "Vector mask created");
@@ -6226,21 +9818,112 @@ struct State final : std::enable_shared_from_this<State>
         case Action::zoom_200:
             canvas.set_zoom(2.0);
             break;
+        case Action::view_print_size:
+        case Action::view_actual_size:
+        {
+#if CONGREGATION_DESKTOP_DOCUMENTS && defined(IIGUI_HOST_DISPLAY_PHYSICAL_API)
+            if (placeholder || !host || timeline_model->sequence.get().active) {
+                status("Open a canvas with a known print resolution first");
+                break;
+            }
+            const auto ppi=current_artwork().document().pixelsPerInch;
+            if (!ppi) {status("The document has no recorded print resolution");break;}
+            const auto pixels=host->display_pixels();
+            if (!pixels) {report_error(pixels.error().message);break;}
+            const auto size=host->display_physical_size();
+            if (!size) {report_error(size.error().message);break;}
+            const auto window=host->snapshot();
+            if (!window) {report_error(window.error().message);break;}
+            const auto scale=physical_zoom({*ppi,double(pixels->height),size->height_mm,window->backing_scale});
+            if (!scale) {report_error(scale.error());break;}
+            if (*scale<1./64 || *scale>editor::maximum_canvas_zoom) {
+                status("Physical size exceeds the available canvas zoom range");break;
+            }
+            canvas.set_zoom(*scale);
+            status("Physical size estimated from the display's reported dimensions");
+#else
+            status("Physical display dimensions are unavailable on this platform");
+#endif
+            break;
+        }
         case Action::timeline_zoom_in:
             (void)timeline_model->set_zoom(timeline_model->zoom.get() * 2.0);
             break;
         case Action::timeline_zoom_out:
             (void)timeline_model->set_zoom(timeline_model->zoom.get() / 2.0);
             break;
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        case Action::timeline_gap_next_sequence:
+        case Action::timeline_gap_previous_sequence:
+        case Action::timeline_gap_next_track:
+        case Action::timeline_gap_previous_track:
+        {
+            if (placeholder || mobile_storage_pending || canvas.interaction_active() || canvas.crop_active() ||
+                canvas.polygon_active() || canvas.quick_mask_active() || current_artwork().stroke_active()) {
+                status("Finish the current interaction before navigating the timeline");
+                break;
+            }
+            const bool tracks = action == Action::timeline_gap_next_track || action == Action::timeline_gap_previous_track;
+            const bool previous = action == Action::timeline_gap_previous_sequence || action == Action::timeline_gap_previous_track;
+            const auto sequence_window=timeline_model->sequence.get();
+            if (sequence_window.active) {
+                const auto& document=current_artwork().document();
+                if (!document.sequenceProject || timeline_model->frame()<0) {
+                    status("The sequence playhead is unavailable");break;
+                }
+                const auto found=navigate_sequence_gap({*document.sequenceProject,sequence_window.sequence_id,
+                    sequence_window.target_track_ids,std::uint64_t(timeline_model->frame()),!tracks,previous,
+                    sequence_window.maximum_items});
+                if (!found) {report_error(found.error());break;}
+                if (!*found) {status("No sequence gap in that direction");break;}
+                const auto timing=timeline_model->state.get();
+                const auto time=timeline_gap_seek_time(static_cast<FrameIndex>(**found),timing.rate,timing.duration);
+                if (time) timeline_model->playing(false);
+                if (!time || !timeline_model->scrub(time ? *time : 0.)) {
+                    report_error(time ? "The timeline playhead could not move to the gap" : std::string(time.error()));break;
+                }
+                status("Moved to sequence gap");break;
+            }
+            auto selected = tracks && selected_group.empty() ? current_artwork().selected_layers() : std::vector<std::string>{};
+            if (tracks && selected.empty() && selected_group.empty() &&
+                findAudioTrack(current_artwork().document(), current_artwork().selected()))
+                selected.push_back(current_artwork().selected());
+            const auto frame = timeline_model->frame();
+            if (frame < 0) { status("The timeline position is invalid"); break; }
+            const auto result = find_timeline_gap({current_artwork().document(), selected,
+                static_cast<FrameIndex>(frame), tracks ? TimelineGapScope::tracks : TimelineGapScope::sequence,
+                previous ? TimelineGapDirection::previous : TimelineGapDirection::next,
+                current_artwork().history_budget() / sizeof(iiSharedCanvas::TimelineVideoClip)});
+            if (!result) { report_error(result.error()); break; }
+            if (!*result) { status("No timeline gap in that direction"); break; }
+            const auto timing = timeline_model->state.get();
+            const auto time = timeline_gap_seek_time(**result, timing.rate, timing.duration);
+            if (!time) { report_error(std::string(time.error())); break; }
+            if (!timeline_model->scrub(*time)) {
+                report_error("The timeline playhead could not move to the gap");
+                break;
+            }
+            status("Moved to timeline gap");
+            break;
+        }
+#endif
+        case Action::toggle_timeline_snap:
+            timeline_model->snap_enabled.set(!timeline_model->snap_enabled.get());
+            break;
         case Action::fit:
             canvas.fit();
             break;
         case Action::fit_layer:
         {
-            const auto bounds = selected_layer_content_bounds(current_artwork().document(), current_artwork().selected(),
-                static_cast<FrameIndex>(timeline_model->frame()), current_artwork().active_canvas_region(), 64ULL * 1024 * 1024);
-            if (!bounds.ok() || !bounds.bounds || !canvas.fit_layer(*bounds.bounds))
-                status(bounds.error.empty() ? "Cannot fit the selected layer in the current view" : bounds.error);
+            auto& artwork=current_artwork();
+            std::uint64_t remaining=artwork.history_budget();
+            auto bounds=try_unclipped_layer_bounds(artwork.document(),artwork.selected(),
+                static_cast<FrameIndex>(timeline_model->frame()),remaining);
+            if (!bounds) bounds=selected_layer_content_bounds(artwork.document(),artwork.selected(),
+                static_cast<FrameIndex>(timeline_model->frame()),artwork.active_canvas_region(),
+                static_cast<std::size_t>(std::min<std::uint64_t>(remaining,std::numeric_limits<std::size_t>::max())));
+            if (!bounds->ok() || !bounds->bounds || !canvas.fit_layer(*bounds->bounds))
+                status(bounds->error.empty() ? "Cannot fit the selected layer in the current view" : bounds->error);
             break;
         }
         case Action::fit_artboard:
@@ -6265,7 +9948,7 @@ struct State final : std::enable_shared_from_this<State>
         }
         case Action::cut:
         {
-            auto prepared = current_artwork().prepare_selected_pixels(editing_frame(), true);
+            auto prepared = current_artwork().prepare_selected_pixels(editing_frame(), true,tool_settings->background());
             if (!prepared) { result(false); break; }
             const bool has_pixels = prepared->clipboard.width > 0 && prepared->clipboard.height > 0;
             if (has_pixels) {
@@ -6283,7 +9966,7 @@ struct State final : std::enable_shared_from_this<State>
         }
         case Action::clear_pixels:
         {
-            auto prepared = current_artwork().prepare_selected_pixels(editing_frame(), false);
+            auto prepared = current_artwork().prepare_selected_pixels(editing_frame(), false,tool_settings->background());
             if (!prepared) { result(false); break; }
             result(current_artwork().commit_selected_pixels(std::move(*prepared)));
             break;
@@ -7162,6 +10845,13 @@ ii::core::Result<void> ii::runtime::configure_application(Application& app)
                                      if (auto p = weak.lock())
                                      {
                                          p->closed = true;
+#if CONGREGATION_DESKTOP_DOCUMENTS
+                                         p->sequence_owner_closed->store(true,std::memory_order_relaxed);
+                                         if (p->sequence_render_cancel)
+                                             p->sequence_render_cancel->store(true,std::memory_order_relaxed);
+                                         if (p->sequence_batch_cancel)
+                                             p->sequence_batch_cancel->store(true,std::memory_order_relaxed);
+#endif
 #if CONGREGATION_DESKTOP_PRINT
                                          if (p->print_stop) p->print_stop->store(true,std::memory_order_relaxed);
 #endif

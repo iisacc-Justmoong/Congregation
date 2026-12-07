@@ -7,6 +7,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace congregation::native {
@@ -33,4 +34,33 @@ plan_layer_layout(const iiSharedCanvas::Document& document,
                   iiSharedCanvas::FrameIndex frame,
                   std::optional<iiSharedCanvas::CanvasRegion> reference,
                   LayerLayoutCommand command, std::uint64_t max_pixels);
+
+// Align one selected group as a rigid object to an explicit pixel-selection
+// boundary. The borrowed selection must still contain exactly its descendants.
+// The returned layer offsets have equal displacement, including hidden members;
+// a document-space group mask or an external link cannot be moved safely here
+// and is rejected before publication. The caller owns the work budget and must
+// apply the complete result atomically against the same unchanged document.
+[[nodiscard]] std::expected<std::vector<iiSharedCanvas::LayerOffset>, std::string>
+plan_group_alignment(const iiSharedCanvas::Document& document,
+                     std::span<const std::string> selected, std::string_view group_id,
+                     iiSharedCanvas::FrameIndex frame, iiSharedCanvas::CanvasRegion reference,
+                     LayerLayoutCommand command, std::uint64_t max_pixels);
+
+// A logical row may be a layer or an entire group. The plan contains the
+// resulting document-space displacement for every affected descendant,
+// linked layer and group; callers must apply both lists in one transaction.
+// Borrowed input stays immutable for this call, and the returned values own
+// their identities. Conflicting linked displacements and exhausted work
+// budgets are rejected without changing the document.
+struct NodeLayoutPlan final {
+    std::vector<iiSharedCanvas::LayerOffset> layers;
+    std::vector<iiSharedCanvas::LayerOffset> groups;
+};
+[[nodiscard]] std::expected<NodeLayoutPlan, std::string>
+plan_node_layout(const iiSharedCanvas::Document& document,
+                 std::span<const std::string> selected_nodes,
+                 iiSharedCanvas::FrameIndex frame,
+                 std::optional<iiSharedCanvas::CanvasRegion> reference,
+                 LayerLayoutCommand command, std::uint64_t max_pixels);
 } // namespace congregation::native

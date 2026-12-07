@@ -96,6 +96,73 @@ int main(int argc, char** argv) try {
             locked.snapshot() == locked_before && locked.revision() == locked_revision,
             "a locked layer permitted a partial alignment");
 
+    auto group_doc = fixture();
+    require(group_doc.relations.groups.insert({"group", "Group", "", LayerGroupMode::PassThrough, true}) &&
+            group_doc.relations.groups.insert({"nested", "Nested", "group", LayerGroupMode::PassThrough, true}) &&
+            group_doc.relations.groups.assign("a", "group") && group_doc.relations.groups.assign("b", "nested") &&
+            group_doc.relations.groups.assign("c", "nested"), "cannot construct group alignment fixture");
+    layerProperties(group_doc.layers[2]).visible = false;
+    Artwork group_art(temporary.path());
+    require(group_art.replace(std::move(group_doc)) && group_art.select_layers({"a", "b", "c"}, "b"),
+            "cannot select the group alignment fixture");
+    const auto group_before = group_art.snapshot();
+    require(!group_art.layout_selected_layers(LayerLayoutCommand::align_right, 0, "group") &&
+            group_art.snapshot() == group_before, "a group moved without a reference selection");
+    require(group_art.set_selection(SelectionGeometry::Rectangle, {4,3}, {13,12}) &&
+            group_art.layout_selected_layers(LayerLayoutCommand::align_right, 0, "group") &&
+            near(x(group_art.document(), "a"), 2) && near(x(group_art.document(), "b"), 11) &&
+            near(x(group_art.document(), "c"), 21), "group alignment changed the spacing of its descendants");
+    const auto group_after = group_art.snapshot();
+    require(group_art.undo() && group_art.snapshot() == group_before &&
+            group_art.redo() && group_art.snapshot() == group_after,
+            "group alignment was not one reversible transaction");
+
+    auto group_locked_doc = fixture();
+    require(group_locked_doc.relations.groups.insert({"group", "Group", "", LayerGroupMode::PassThrough, true}) &&
+            group_locked_doc.relations.groups.assign("a", "group") &&
+            group_locked_doc.relations.groups.assign("b", "group"), "cannot construct locked group fixture");
+    group_locked_doc.relations.locks.setLayer("b", LayerLock::Transform);
+    Artwork group_locked(temporary.path());
+    require(group_locked.replace(std::move(group_locked_doc)) && group_locked.select_layers({"a", "b"}, "a") &&
+            group_locked.set_selection(SelectionGeometry::Rectangle, {4,3}, {13,12}),
+            "cannot select locked group fixture");
+    const auto group_locked_before = group_locked.snapshot();
+    require(!group_locked.layout_selected_layers(LayerLayoutCommand::align_right, 0, "group") &&
+            group_locked.snapshot() == group_locked_before,
+            "a locked group member allowed a partial rigid alignment");
+
+    {
+        auto mixed=fixture();
+        require(mixed.relations.groups.insert({"g","Group","",LayerGroupMode::PassThrough,true}) &&
+                mixed.relations.groups.assign("a","g") && mixed.relations.groups.assign("b","g"),
+                "cannot create mixed group alignment fixture");
+        const auto coverage=TiledMask::fromRaster({{0,0},{4,2}},{0,0},RasterMask{{4,2},{255,0,0,255,255,0,0,255}});
+        require(coverage.ok() && mixed.relations.groups.setMask("g",LayerGroupMask{std::make_shared<TiledMask>(coverage.mask)}),
+                "cannot create group alignment coverage");
+        Artwork rows(temporary.path());
+        require(rows.replace(std::move(mixed)) && rows.select_layer_nodes({"g","c"},"g"),
+                "cannot select a group and layer for alignment");
+        const auto start=rows.snapshot();
+        require(rows.layout_selected_layers(LayerLayoutCommand::align_right,0) &&
+                near(x(rows.document(),"a"),12) && near(x(rows.document(),"b"),21) &&
+                near(x(rows.document(),"c"),20) &&
+                near(rows.document().relations.groups.find("g")->mask->transform.translationX,11),
+                "mixed alignment did not move a group and its mask as one object");
+        require(rows.undo() && rows.snapshot()==start,"mixed group alignment did not undo atomically");
+        require(rows.set_selected_layers_linked(true),"cannot link mixed alignment targets");
+        const auto linked=rows.snapshot();
+        require(!rows.layout_selected_layers(LayerLayoutCommand::align_right,0) && rows.snapshot()==linked,
+                "conflicting linked target movements were published partially");
+        require(rows.select_layer_nodes({"g"},"g") &&
+                rows.set_selection(SelectionGeometry::Rectangle,{4,3},{13,12}) &&
+                rows.layout_selected_layers(LayerLayoutCommand::align_right,0) &&
+                near(x(rows.document(),"a"),2) && near(x(rows.document(),"b"),11) &&
+                near(x(rows.document(),"c"),21) &&
+                near(rows.document().relations.groups.find("g")->mask->transform.translationX,1),
+                "alignment did not move a linked outside layer with a masked group");
+        require(rows.undo() && rows.snapshot()==linked,"linked group alignment did not undo atomically");
+    }
+
     const std::vector<std::string> ids{"a", "b", "c"};
     require(!plan_layer_layout(art.document(), ids, 0, std::nullopt,
                                LayerLayoutCommand::align_left, 1),

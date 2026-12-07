@@ -20,13 +20,26 @@ update_snap_settings(const SnapSettingsRequest& request) noexcept {
         if (!next.enabled) next = {.enabled=true, .grid=false, .document_bounds=false, .layers=true};
         else next.layers = !next.layers;
         break;
+    case SnapSettingsAction::slices:
+        if (!request.slices_available) return std::unexpected("Slice targets are unavailable");
+        if (!next.enabled) next = {.enabled=true, .grid=false, .document_bounds=false, .layers=false, .slices=true};
+        else next.slices = !next.slices;
+        break;
+    case SnapSettingsAction::guides:
+        if (!request.guides_available) return std::unexpected("Guide targets are unavailable");
+        if (!next.enabled) next = {.enabled=true, .grid=false, .document_bounds=false, .layers=false, .slices=false, .guides=true};
+        else next.guides = !next.guides;
+        break;
     case SnapSettingsAction::all:
-        next = {.enabled=true, .grid=request.grid_visible, .document_bounds=true, .layers=true};
+        next = {.enabled=true, .grid=request.grid_visible, .document_bounds=true, .layers=true,
+                .slices=request.slices_available, .guides=request.guides_available};
         break;
     case SnapSettingsAction::none:
         next.grid = false;
         next.document_bounds = false;
         next.layers = false;
+        next.slices = false;
+        next.guides = false;
         break;
     default:
         return std::unexpected("Unknown snap setting action");

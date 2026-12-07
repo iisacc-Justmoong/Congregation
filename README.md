@@ -24,7 +24,7 @@ The editor's native view model exposes LVUI-compatible, revisioned list sources 
 
 ## Build
 
-A C++23 compiler, CMake 3.31+, Python 3.9+, iiSDKBuilder, and a compatible native iiSDK kit are required. The standard entry point builds iiSDKCore and iiDocumentSession before the app; select a host or explicitly configured desktop kit:
+A C++23 compiler, CMake 3.31+, Python 3.9+, iiSDKBuilder, and a compatible native iiSDK kit are required. The standard entry point builds iiSDKCore, iiDocumentSession, iiSharedCanvas, iiPrint, iiColorManager, and iiPresetManager before the app; select a host or explicitly configured desktop kit:
 
 ```sh
 iisdk-builder build --manifest iiSDKBuilder.json --platform host

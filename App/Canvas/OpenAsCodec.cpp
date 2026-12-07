@@ -60,6 +60,9 @@ std::expected<DecodedOpenAs,std::string> decode_open_as(const std::filesystem::p
         if(!decoded.ok()) return std::unexpected(decoded.result.message.empty()?"Cannot decode the chosen bitmap format":decoded.result.message);
         Document document;
         document.extent={decoded.asset.pixels.width,decoded.asset.pixels.height};
+#if CONGREGATION_LAYER_SLICE_API
+        document.pixelsPerInch=decoded.pixelsPerInch;
+#endif
         document.layers.emplace_back(StaticBitmapLayer{{"image-layer",utf8_path(path.filename())},StaticSource{decoded.asset.id}});
         document.assets.emplace_back(std::move(decoded.asset));
         return DecodedOpenAs{std::move(document),false};

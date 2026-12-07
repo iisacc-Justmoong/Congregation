@@ -1,4 +1,5 @@
 #include "Artwork.h"
+#include "LayerContentGeometry.h"
 #include "SelectionAffineTransform.h"
 #include "SelectionStoragePolicy.h"
 #include "Tools/StreamingBrush.h"
@@ -8,6 +9,9 @@
 #include "Document/LegacyCanvas.h"
 #include "Document/ImageSequencePlan.h"
 #include "Document/VideoExtensions.h"
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+#include "ColorModeConversion.h"
+#endif
 #if CONGREGATION_VIDEO_IMPORT
 #include "VideoDecoder.h"
 #endif
@@ -17,12 +21,15 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <mutex>
 #include <numbers>
 #include <optional>
+#include <set>
 #include <type_traits>
+#include <unordered_set>
 #include <utility>
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -259,6 +266,24 @@ bool includeReferenceAsset(const Asset& asset,const Document& document,const Aff
         if(raster->pixels.width<=0 || raster->pixels.height<=0 ||
            std::uint64_t(raster->pixels.width)*raster->pixels.height>64ULL*1024*1024)return false;
         right=raster->pixels.width;bottom=raster->pixels.height;
+    } else if (const auto* vector=std::get_if<VectorAsset>(&asset)) {
+        std::uint64_t work=64ULL*1024*1024;
+        const auto bounds=vector_content_bounds(*vector,work);
+        if (!bounds) return false;
+        if (!bounds->any) return true;
+        left=bounds->left;top=bounds->top;right=bounds->right;bottom=bounds->bottom;
+    } else if (const auto* fill=std::get_if<FillLayerContent>(&asset)) {
+        if (fill->extent.width<=0 || fill->extent.height<=0) return false;
+        right=fill->extent.width;bottom=fill->extent.height;
+    } else if (const auto* adjustment=std::get_if<AdjustmentLayerContent>(&asset)) {
+        if (adjustment->extent.width<=0 || adjustment->extent.height<=0) return false;
+        right=adjustment->extent.width;bottom=adjustment->extent.height;
+    } else if (const auto* video=std::get_if<VideoAsset>(&asset)) {
+        if (video->frames.empty()) return false;
+        for (const auto& frame:video->frames) {
+            if (frame.width<=0 || frame.height<=0) return false;
+            right=std::max(right,double(frame.width));bottom=std::max(bottom,double(frame.height));
+        }
     } else if(const auto* chunks=std::get_if<ChunkedRasterAsset>(&asset)) {
         const auto size=document.infiniteCanvas.chunkSize;
         if(size<=0 || size>4096 || chunks->chunks.size()>65536)return false;
@@ -299,7 +324,14 @@ Artwork::Artwork(std::filesystem::path directory, std::size_t history_budget)
 {
     iiFileProvider::native::File::createDirectories(directory_);
 }
-Artwork::~Artwork() { close_temporary(); }
+Artwork::~Artwork()
+{
+    // A detached group-mask scratch must outlive its bitmap-editor binding.
+    if (group_mask_stroke_) {
+        try {cancel();} catch (...) {raster_.unbind();group_mask_stroke_.reset();}
+    }
+    close_temporary();
+}
 bool Artwork::create_startup_placeholder()
 {
     if (file_.isOpen()) return fail("A startup placeholder requires an empty artwork owner");
@@ -456,21 +488,114 @@ void Artwork::restore_draft()
         if (repair.ok()) applyIiscEdit(draft_, repair.bytes);
     }
 }
-bool Artwork::prepare_event(DocumentChange& change, bool bitmap)
+bool Artwork::prepare_event(DocumentChange& change, bool bitmap, bool scene_transaction)
 {
     const auto* before = file_.document();
     if (!before) return fail("The working file is unavailable");
     auto delta = bitmap ? encodeIiscBitmapEdit(*before, draft_, change.asset, change.region)
                         : encodeIiscEdit(*before, draft_);
     if (!delta.ok()) return fail(delta.error.message);
-    return prepare_event(change, std::make_shared<const std::vector<std::uint8_t>>(std::move(delta.bytes)));
+    return prepare_event(change, std::make_shared<const std::vector<std::uint8_t>>(std::move(delta.bytes)),scene_transaction);
 }
-bool Artwork::prepare_event(DocumentChange& change, std::shared_ptr<const std::vector<std::uint8_t>> bytes)
+bool Artwork::prepare_event(DocumentChange& change, std::shared_ptr<const std::vector<std::uint8_t>> bytes, bool scene_transaction)
 {
     auto impact = std::make_shared<IiscEditImpact>();
     if (const auto error = describeIiscEdit(*bytes, *impact); error.code != IiscErrorCode::None)
         return fail(error.message);
     const auto& before = *file_.document();
+#if CONGREGATION_LAYER_SLICE_API
+    // A 3D layer's raster is its preview, not the authoritative scene. Reject
+    // ordinary pixel edits that would leave the retained source out of sync.
+    // An explicit scene transaction may replace both archive and preview.
+    const auto check_scene_preview=[&](const std::string& id) {
+        const auto* old=findRasterAsset(before,id);const auto* next=findRasterAsset(draft_,id);
+        if (!old || !old->scene3D) return true;
+        if (scene_transaction) return true;
+        if (!next) return !findAsset(draft_,id);
+        if (!next->scene3D) return false;
+        const bool same=old->scene3D==next->scene3D || *old->scene3D==*next->scene3D;
+        return same && old->pixels.width==next->pixels.width && old->pixels.height==next->pixels.height &&
+               old->pixels.pixels==next->pixels.pixels;
+    };
+    for (const auto& id:impact->assets) if (!check_scene_preview(id))
+        return fail("Rasterize the 3D layer before editing its preview pixels");
+    for (const auto& pixels:impact->pixels) if (!check_scene_preview(pixels.asset))
+        return fail("Rasterize the 3D layer before editing its preview pixels");
+    if (!scene_transaction) for (const auto& old_layer:before.layers) {
+        const auto* old_source=staticLayerSource(old_layer);
+        const auto* old_raster=old_source ? findRasterAsset(before,old_source->assetId) : nullptr;
+        if (!old_raster || !old_raster->scene3D) continue;
+        const auto* next_layer=findLayer(draft_,layerProperties(old_layer).id);
+        if (!next_layer) continue; // Explicit layer deletion or flattening.
+        const auto* next_source=staticLayerSource(*next_layer);
+        const auto* next_raster=next_source ? findRasterAsset(draft_,next_source->assetId) : nullptr;
+        if (!next_raster || !next_raster->scene3D)
+            return fail("Rasterize the 3D layer before replacing its source");
+    }
+#endif
+#if defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+    if (draft_.colorEncoding) {
+        // Newly introduced visual pixels must be converted before publication;
+        // otherwise a gray/CMYK/high-depth document could silently acquire an
+        // ordinary RGB8 layer that does not belong to its working color space.
+        std::unordered_set<std::string> nativeIds,dynamicLayers;
+        for (const auto& asset:draft_.assets)
+            if (const auto* raster=std::get_if<RasterAsset>(&asset);raster && raster->nativeColor)
+                nativeIds.insert(raster->id);
+        for (const auto& group:draft_.relations.groups.groups())
+            if (!group.appearance.styles.effects.empty())
+                return fail("Group effects need color-aware rendering in this document mode");
+        for (const auto& layer:draft_.layers) {
+            const auto& properties=layerProperties(layer);const auto& appearance=properties.appearance;
+            for (const auto* mask:{&appearance.rasterMask,&appearance.vectorMask,&appearance.filterMask})
+                if (*mask && nativeIds.contains((*mask)->assetId))
+                    return fail("A native color source cannot also be used as a mask");
+            for (const auto& mask:appearance.maskStack)
+                if (nativeIds.contains(mask.mask.assetId)) return fail("A native color source cannot also be used as a mask");
+            if (layerRole(layer)!=LayerRole::Artwork) continue;
+            if (!appearance.styles.effects.empty() || !appearance.filters.empty())
+                return fail("Layer effects need color-aware rendering in this document mode");
+            if (const auto* source=staticLayerSource(layer)) {
+                if (!std::holds_alternative<StaticBitmapLayer>(layer) || !nativeIds.contains(source->assetId))
+                    return fail("The new visual source needs native color channels");
+            } else if (const auto* dynamic=std::get_if<DynamicBitmapLayer>(&layer)) {
+                dynamicLayers.insert(properties.id);
+                for (const auto& frame:dynamic->originalFrames)
+                    if (!nativeIds.contains(frame.assetId)) return fail("A video original needs native color channels");
+                if (dynamic->sourceFootage) for (const auto& id:dynamic->sourceFootage->frames)
+                    if (!nativeIds.contains(id)) return fail("Source footage needs native color channels");
+            } else return fail("This visual source needs color-aware rendering in the document mode");
+        }
+        for (const auto& frame:draft_.frames) for (const auto& key:frame.keyframes)
+            if (dynamicLayers.contains(key.layerId) && !nativeIds.contains(key.assetId))
+                return fail("A visual frame needs native color channels");
+    }
+    // A native raster owns more information than its display preview. An
+    // ordinary source replacement may not discard that information while the
+    // same layer survives. A mode transaction changes the document encoding
+    // and is validated with all native rasters together by DocumentEditor.
+    if (before.colorEncoding==draft_.colorEncoding) {
+        const auto preserves_color=[&](const std::string& id) {
+            const auto* old=findRasterAsset(before,id);
+            if (!old || !old->nativeColor) return true;
+            const auto* next=findRasterAsset(draft_,id);
+            return !next ? !findAsset(draft_,id) : bool(next->nativeColor);
+        };
+        for (const auto& id:impact->assets) if (!preserves_color(id))
+            return fail("The edit must preserve the raster's native color channels");
+        for (const auto& old_layer:before.layers) {
+            const auto* old_source=staticLayerSource(old_layer);
+            const auto* old_raster=old_source ? findRasterAsset(before,old_source->assetId) : nullptr;
+            if (!old_raster || !old_raster->nativeColor) continue;
+            const auto* next_layer=findLayer(draft_,layerProperties(old_layer).id);
+            if (!next_layer) continue;
+            const auto* next_source=staticLayerSource(*next_layer);
+            const auto* next_raster=next_source ? findRasterAsset(draft_,next_source->assetId) : nullptr;
+            if (!next_raster || !next_raster->nativeColor)
+                return fail("The replacement source must retain native color channels");
+        }
+    }
+#endif
     change.timing = before.timeline.frameCount != draft_.timeline.frameCount ||
                     before.timeline.frameRate.numerator != draft_.timeline.frameRate.numerator ||
                     before.timeline.frameRate.denominator != draft_.timeline.frameRate.denominator;
@@ -548,7 +673,7 @@ bool Artwork::replace(Document document)
     creation_.reset();
     selected_ = draft_.layers.empty() ? "" : layerProperties(draft_.layers.back()).id;
     multi_selected_layers_.clear(); multi_selection_anchor_.clear();
-    mask_edit_layer_.clear();
+    mask_edit_layer_.clear();group_mask_edit_group_.clear();
     undo_.clear();
     redo_.clear();
     history_bytes_ = 0;
@@ -597,11 +722,17 @@ bool Artwork::create(const CanvasDefinition& value)
     if (value.pixel_width < 1 || value.pixel_height < 1 || value.pixel_width > CanvasMaximumDimension ||
         value.pixel_height > CanvasMaximumDimension ||
         std::uint64_t(value.pixel_width) * value.pixel_height > CanvasMaximumPixels ||
+        !std::isfinite(value.ppi) || value.ppi<=0 || value.ppi>2400 ||
         (value.background != "White" && value.background != "Transparent" &&
          value.background != "Black"))
         return fail("Enter valid canvas dimensions and background");
     Document document;
     document.extent = {value.pixel_width, value.pixel_height};
+#if CONGREGATION_LAYER_SLICE_API
+    // Preserve the authored physical density with the document; older SDK
+    // kits keep their existing format and do not infer a monitor resolution.
+    document.pixelsPerInch=value.ppi;
+#endif
     if (value.background != "Transparent")
     {
         VectorPath path;
@@ -694,6 +825,9 @@ bool Artwork::open(const std::filesystem::path& path)
     if (!bitmap.ok())
         return fail(bitmap.result.message);
     doc.extent = {bitmap.asset.pixels.width, bitmap.asset.pixels.height};
+#if CONGREGATION_LAYER_SLICE_API
+    doc.pixelsPerInch=bitmap.pixelsPerInch;
+#endif
     doc.layers.emplace_back(StaticBitmapLayer{{"image-layer", path_text(path.filename())},
                                               StaticSource{bitmap.asset.id}});
     doc.assets.emplace_back(std::move(bitmap.asset));
@@ -857,8 +991,14 @@ bool Artwork::bind()
     if (mask_edit_layer_ != selected_) mask_edit_layer_.clear();
     if (!mask_edit_layer_.empty()) {
         const auto& mask = layerProperties(*current).appearance.rasterMask;
-        if (mask && findRasterAsset(draft_, mask->assetId))
-            return raster_.bind(draft_, mask->assetId);
+        if (mask) if (const auto* value=findRasterAsset(draft_,mask->assetId)) {
+#if defined(IISHAREDCANVAS_NATIVE_MASK_API)
+            // A high-precision mask is bound to a detached preview when a
+            // stroke starts, so selecting it must not bind its durable data.
+            if (value->nativeMask) return true;
+#endif
+            return raster_.bind(draft_,mask->assetId);
+        }
         mask_edit_layer_.clear();
     }
     auto* source = staticLayerSource(*current);
@@ -874,7 +1014,11 @@ bool Artwork::bind()
     return false;
 }
 bool Artwork::replace_frame_bitmap(DocumentEditor& editor, FrameIndex frame,
-                                   RasterLayer pixels, std::string& replacement)
+                                   RasterLayer pixels, std::string& replacement
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+                                   ,std::shared_ptr<const NativeRasterColor> preparedColor
+#endif
+                                   )
 {
     const auto* selected = layer(draft_, selected_);
     if (!selected || frame >= draft_.timeline.frameCount)
@@ -892,14 +1036,42 @@ bool Artwork::replace_frame_bitmap(DocumentEditor& editor, FrameIndex frame,
     const bool restore_next = dynamic && frame + 1 < draft_.timeline.frameCount &&
         !findKeyframe(draft_, selected_, frame + 1);
     replacement = uuid();
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+    std::shared_ptr<const NativeRasterColor> nativeColor;
+    if (preparedColor) {
+        if (!bitmap->nativeColor || !draft_.colorEncoding || preparedColor->preview!=pixels.pixels)
+            return fail("The prepared native color replacement is invalid");
+        nativeColor=std::move(preparedColor);
+    } else if (bitmap->nativeColor) {
+        if (!draft_.colorEncoding) return fail("The native raster has no color encoding");
+        if (pixels.width==bitmap->pixels.width && pixels.height==bitmap->pixels.height &&
+            pixels.pixels==bitmap->pixels.pixels) nativeColor=bitmap->nativeColor;
+        else {
+            auto converted=prepare_native_preview_edit(*draft_.colorEncoding,*bitmap,replacement,pixels,history_budget_);
+            if (!converted) return fail(converted.error());
+            pixels=std::move(converted->pixels);nativeColor=std::move(converted->nativeColor);
+        }
+    }
+#endif
     auto apply = [&](const DocumentEditResult& result) {
         return result.ok() || fail(result.message.empty() ? "Cannot replace frame bitmap" : result.message);
     };
     if (dynamic) {
-        if (!apply(editor.setDynamicFrameContent(selected_, frame, RasterAsset{replacement, std::move(pixels)}))) return false;
+        RasterAsset content{replacement,std::move(pixels)};
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+        content.nativeColor=std::move(nativeColor);
+#endif
+        if (!apply(editor.setDynamicFrameContent(selected_, frame, std::move(content)))) return false;
         if (restore_next && !apply(editor.insertKeyframe(selected_, frame + 1, prior))) return false;
     } else {
         if (!apply(editor.insertRasterAsset(replacement, std::move(pixels)))) return false;
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+        if (nativeColor) {
+            auto* inserted=findRasterAsset(draft_,replacement);
+            if (!inserted) return fail("The native raster replacement is unavailable");
+            inserted->nativeColor=std::move(nativeColor);
+        }
+#endif
         if (one_frame) {
             if (!apply(editor.setStaticSource(selected_, replacement))) return false;
         } else {
@@ -913,6 +1085,63 @@ bool Artwork::replace_frame_bitmap(DocumentEditor& editor, FrameIndex frame,
     if (assetReferences(draft_, prior).empty() && !apply(editor.removeAsset(prior))) return false;
     return true;
 }
+
+#if CONGREGATION_LAYER_SLICE_API
+bool Artwork::replace_video_frame_bitmap(DocumentEditor& editor,FrameIndex frame,
+                                         RasterLayer pixels,std::string& replacement
+#if defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+                                         ,std::shared_ptr<const NativeRasterColor> preparedColor
+#endif
+                                         )
+{
+    const auto* video=findVideoLayer(draft_,selected_);
+    if (!video || !draft_.timeline.frameCount) return fail("Select a source video layer");
+    const auto range=video->properties.frameRange.value_or(LayerFrameRange{0,draft_.timeline.frameCount-1});
+    if (frame<range.firstFrame || frame>range.lastFrame || frame>=draft_.timeline.frameCount)
+        return fail("The frame is outside the video exposure");
+    auto playback=video->playback;
+    const auto offset=FrameIndex(frame-range.firstFrame);
+    auto entry=std::lower_bound(playback.editedFrames.begin(),playback.editedFrames.end(),offset,
+        [](const VideoFrameOverride& value,FrameIndex position){return value.offset<position;});
+    const std::string previous=entry!=playback.editedFrames.end() && entry->offset==offset ? entry->assetId : std::string{};
+    replacement=uuid();
+#if defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+    const auto* original=previous.empty() ? nullptr : findRasterAsset(draft_,previous);
+    std::shared_ptr<const NativeRasterColor> nativeColor;
+    if (preparedColor) {
+        if (!original || !original->nativeColor || !draft_.colorEncoding || preparedColor->preview!=pixels.pixels)
+            return fail("The prepared native video frame is invalid");
+        nativeColor=std::move(preparedColor);
+    } else if (original && original->nativeColor) {
+        if (!draft_.colorEncoding) return fail("The native video frame has no color encoding");
+        if (pixels.width==original->pixels.width && pixels.height==original->pixels.height &&
+            pixels.pixels==original->pixels.pixels) nativeColor=original->nativeColor;
+        else {
+            auto converted=prepare_native_preview_edit(*draft_.colorEncoding,*original,replacement,pixels,history_budget_);
+            if (!converted) return fail(converted.error());
+            pixels=std::move(converted->pixels);nativeColor=std::move(converted->nativeColor);
+        }
+    }
+#endif
+    if (entry!=playback.editedFrames.end() && entry->offset==offset) entry->assetId=replacement;
+    else playback.editedFrames.insert(entry,{offset,replacement});
+    const auto apply=[&](const DocumentEditResult& result) {
+        return result.ok() || fail(result.message.empty() ? "Cannot replace the video frame" : result.message);
+    };
+    if (!apply(editor.insertRasterAsset(replacement,std::move(pixels)))) return false;
+#if defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+    if (nativeColor) {
+        auto* inserted=findRasterAsset(draft_,replacement);
+        if (!inserted) return fail("The native video frame replacement is unavailable");
+        inserted->nativeColor=std::move(nativeColor);
+    }
+#endif
+    if (!apply(editor.setVideoPlayback(selected_,std::move(playback)))) return false;
+    if (!previous.empty() && assetReferences(draft_,previous).empty() &&
+        !apply(editor.removeAsset(previous))) return false;
+    return true;
+}
+#endif
 
 std::optional<Artwork::FrameSourceHistory> Artwork::capture_frame_source(const Document& doc, const std::string& id)
 {
@@ -1010,9 +1239,12 @@ bool Artwork::select_all_layers()
         for (const auto& item : draft_.layers) next.push_back(layerProperties(item).id);
         auto active = findLayer(draft_, selected_) ? selected_ : next.empty() ? std::string{} : next.back();
         auto anchor = active; // Complete allocations before publishing session state.
-        const bool different = selected_layers() != next || selected_ != active || !mask_edit_layer_.empty();
+        const bool different = selected_layers() != next || selected_ != active || !mask_edit_layer_.empty() ||
+                               !selected_layer_nodes_.empty();
         if (!different) { error_.clear(); return true; }
-        selected_.swap(active); mask_edit_layer_.clear();
+        selected_layer_nodes_.clear(); selected_node_projection_.clear(); selected_node_active_.clear();
+        selected_node_layer_anchor_.clear();
+        selected_.swap(active); mask_edit_layer_.clear();group_mask_edit_group_.clear();
         if (next.size() > 1) { multi_selected_layers_.swap(next); multi_selection_anchor_.swap(anchor); }
         else { multi_selected_layers_.clear(); multi_selection_anchor_.clear(); }
         (void)bind(); error_.clear();
@@ -1027,10 +1259,13 @@ bool Artwork::select(std::string key)
         cancel();
     if (!layer(draft_, key) && !findAudioTrack(draft_, key))
         return fail("Layer no longer exists");
-    const bool different = selected_ != key || !mask_edit_layer_.empty() || selected_layers().size() > 1;
+    const bool different = selected_ != key || !mask_edit_layer_.empty() || selected_layers().size() > 1 ||
+                           !selected_layer_nodes_.empty();
+    selected_layer_nodes_.clear(); selected_node_projection_.clear(); selected_node_active_.clear();
+    selected_node_layer_anchor_.clear();
     selected_ = std::move(key);
     multi_selected_layers_.clear(); multi_selection_anchor_.clear();
-    mask_edit_layer_.clear();
+    mask_edit_layer_.clear();group_mask_edit_group_.clear();
     bind();
     if (different) notify_selection();
     return true;
@@ -1042,10 +1277,12 @@ bool Artwork::deselect_layers()
 {
     if (!file_.isOpen()) return fail("The working file is unavailable");
     if (stroke_active()) return fail("Finish the current stroke before deselecting layers");
-    const bool different = !selected_.empty() || !mask_edit_layer_.empty();
+    const bool different = !selected_.empty() || !mask_edit_layer_.empty() || !selected_layer_nodes_.empty();
+    selected_layer_nodes_.clear(); selected_node_projection_.clear(); selected_node_active_.clear();
+    selected_node_layer_anchor_.clear();
     selected_.clear();
     multi_selected_layers_.clear(); multi_selection_anchor_.clear();
-    mask_edit_layer_.clear();
+    mask_edit_layer_.clear();group_mask_edit_group_.clear();
     (void)bind();
     error_.clear();
     if (different) notify_selection();
@@ -1060,16 +1297,36 @@ bool Artwork::layer_mask_selected() const noexcept
     return item && layerProperties(*item).appearance.rasterMask.has_value();
 }
 
-// Select the owning layer's raster mask without changing document contents.
+bool Artwork::group_mask_selected() const
+{
+    if (group_mask_edit_group_.empty()) return false;
+    const auto* group=draft_.relations.groups.find(group_mask_edit_group_);
+    if (!group || !group->mask) return false;
+    const auto nodes=selected_layer_nodes();
+    return nodes.size()==1 && nodes.front()==group_mask_edit_group_ && active_layer_node()==group_mask_edit_group_;
+}
+
+// Select the owning layer or logical group's raster mask without changing
+// document contents; the group path never selects a descendant as its target.
 bool Artwork::select_layer_mask(std::string key)
 {
     if (stroke_active()) cancel();
+    if (const auto* group=draft_.relations.groups.find(key)) {
+        if (!group->mask || !group->mask->coverage) return fail("The group has no raster mask");
+        if (!select_layer_nodes({key},key)) return false;
+        group_mask_edit_group_=std::move(key);mask_edit_layer_.clear();
+        error_.clear();notify_selection();return true;
+    }
     const auto* item = layer(draft_, key);
     if (!item || layerRole(*item) != LayerRole::Artwork)
         return fail("Select an artwork layer with a raster mask");
     const auto& mask = layerProperties(*item).appearance.rasterMask;
     if (!mask || !findRasterAsset(draft_, mask->assetId)) return fail("The layer has no raster mask");
-    const bool different = selected_ != key || mask_edit_layer_ != key || selected_layers().size() > 1;
+    group_mask_edit_group_.clear();
+    const bool different = selected_ != key || mask_edit_layer_ != key || selected_layers().size() > 1 ||
+                           !selected_layer_nodes_.empty();
+    selected_layer_nodes_.clear(); selected_node_projection_.clear(); selected_node_active_.clear();
+    selected_node_layer_anchor_.clear();
     selected_ = key;
     multi_selected_layers_.clear(); multi_selection_anchor_.clear();
     mask_edit_layer_ = std::move(key);
@@ -1133,9 +1390,25 @@ bool Artwork::apply_canvas_insertion(const CanvasInsertion& record, bool forward
         if (!apply(editor.insertArtboard(record.added), "Cannot insert the canvas")) return false;
         if (record.chunked) {
             if (!apply(editor.insertChunkedRasterAsset({record.asset_id, {}}), "Cannot create paint tiles")) return false;
-        } else if (!apply(editor.insertRasterAsset(record.asset_id,
-                    makeRasterLayer(record.added.region.extent.width, record.added.region.extent.height, 0)),
-                    "Cannot create paint pixels")) return false;
+        } else {
+            auto pixels=makeRasterLayer(record.added.region.extent.width,record.added.region.extent.height,0);
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+            std::shared_ptr<const NativeRasterColor> nativeColor;
+            if (draft_.colorEncoding) {
+                auto prepared=prepare_native_color_source(*draft_.colorEncoding,record.asset_id,std::move(pixels),history_budget_);
+                if (!prepared) return fail(prepared.error());
+                pixels=std::move(prepared->pixels);nativeColor=std::move(prepared->nativeColor);
+            }
+#endif
+            if (!apply(editor.insertRasterAsset(record.asset_id,std::move(pixels)),"Cannot create paint pixels")) return false;
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+            if (nativeColor) {
+                auto* inserted=findRasterAsset(draft_,record.asset_id);
+                if (!inserted) return fail("The canvas paint source is unavailable");
+                inserted->nativeColor=std::move(nativeColor);
+            }
+#endif
+        }
         LayerProperties p{record.layer_id, record.added.name + " · Paint layer"};
         p.artboardId = record.added.id;
         if (!apply(editor.insertLayer(StaticBitmapLayer{std::move(p), StaticSource{record.asset_id}}),
@@ -1250,7 +1523,7 @@ bool Artwork::add_canvas(const CanvasDefinition& value)
     return true;
 }
 bool Artwork::commit(std::string before_selection, std::optional<SelectionTransition> selection,
-                     DocumentChange change)
+                     DocumentChange change, bool scene_transaction)
 {
     const auto rollback = [&](std::string message) {
         restore_draft();
@@ -1262,7 +1535,7 @@ bool Artwork::commit(std::string before_selection, std::optional<SelectionTransi
         change = pixel_change(change.layer, change.frame);
     bool staged = false;
     try {
-        if (!prepare_event(change)) return rollback(error_);
+        if (!prepare_event(change,false,scene_transaction)) return rollback(error_);
         if (!change.impact->changed) {
             selected_ = before_selection;
             bind();
@@ -1271,7 +1544,7 @@ bool Artwork::commit(std::string before_selection, std::optional<SelectionTransi
         }
         if (draft_.authorship.dump() == file_.document()->authorship.dump()) {
             recordDocumentChange(draft_);
-            if (!prepare_event(change)) return rollback(error_);
+            if (!prepare_event(change,false,scene_transaction)) return rollback(error_);
         }
         auto inverse = encodeIiscEdit(draft_, *file_.document());
         if (!inverse.ok()) return rollback(inverse.error.message);
@@ -1381,7 +1654,7 @@ bool Artwork::edit_layer_property(std::string key, LayerPropertyField field, Lay
     return true;
 }
 
-bool Artwork::edit(const std::function<bool(DocumentEditor&)>& action, DocumentChange change)
+bool Artwork::edit(const std::function<bool(DocumentEditor&)>& action, DocumentChange change, bool scene_transaction)
 {
     if (!file_.isOpen())
         return fail("The working file is unavailable; reopen it to resolve the external change");
@@ -1396,7 +1669,7 @@ bool Artwork::edit(const std::function<bool(DocumentEditor&)>& action, DocumentC
         bind();
         return fail(failure.empty() ? "Document edit was rejected" : failure);
     }
-    return commit(std::move(selection), std::nullopt, std::move(change));
+    return commit(std::move(selection), std::nullopt, std::move(change),scene_transaction);
 }
 bool Artwork::add_layer(std::string name)
 {
@@ -1430,24 +1703,52 @@ bool Artwork::apply_empty_layer_insertion(const EmptyLayerInsertion& record, boo
         if (bitmap) {
             if (record.chunked) {
                 if (!apply(editor.insertChunkedRasterAsset({record.asset_id, {}}), "Cannot create raster tiles")) return false;
-            } else if (!apply(editor.insertRasterAsset(record.asset_id,
-                        makeRasterLayer(record.extent.width, record.extent.height, 0)), "Cannot create raster pixels")) return false;
+            } else {
+                auto pixels=makeRasterLayer(record.extent.width,record.extent.height,0);
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+                std::shared_ptr<const NativeRasterColor> nativeColor;
+                if (draft_.colorEncoding) {
+                    auto converted=prepare_native_color_source(*draft_.colorEncoding,record.asset_id,pixels,history_budget_);
+                    if (!converted) return fail(converted.error());
+                    pixels=std::move(converted->pixels);nativeColor=std::move(converted->nativeColor);
+                }
+#endif
+                if (!apply(editor.insertRasterAsset(record.asset_id,std::move(pixels)),"Cannot create raster pixels")) return false;
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+                if (nativeColor) {
+                    auto* inserted=findRasterAsset(draft_,record.asset_id);
+                    if (!inserted) return fail("The native raster source is unavailable");
+                    inserted->nativeColor=std::move(nativeColor);
+                }
+#endif
+            }
         } else if (!apply(editor.insertVectorAsset(record.asset_id, record.extent, {}), "Cannot create vector content")) return false;
         LayerProperties properties{record.layer_id, record.name};
         properties.artboardId = record.artboard;
         properties.frameRange = record.frame_range;
         const auto representation = bitmap ? LayerRepresentation::Bitmap : LayerRepresentation::Vector;
-        if (record.frame_range)
+        if (record.frame_range) {
+#if CONGREGATION_LAYER_SLICE_API
+            if (record.type==NewLayerType::animated_raster) {
+                // Keep the sparse or finite transparent original independently
+                // referenced so each painted frame can later be restored.
+                DynamicBitmapLayer layer{std::move(properties),{},{{0,record.asset_id}}};
+                return apply(editor.insertKeyframedLayer(std::move(layer),{{0,record.asset_id}}),
+                             "Cannot create an animated layer");
+            }
+#endif
             return apply(editor.insertDynamicLayer(std::move(properties), representation,
                          // The SDK's frame-zero owner is hidden outside the
                          // layer's exposure; it does not move the playhead.
                          {{0, record.asset_id}}), "Cannot create animated layer");
+        }
         return apply(editor.insertStaticLayer(std::move(properties), representation, record.asset_id), "Cannot create layer");
     }
     const auto* item = layer(draft_, record.layer_id);
     const auto refs = assetReferences(draft_, record.asset_id);
-    if (!item || refs.size() != 1 || refs.front().layerIndex >= draft_.layers.size() ||
-        layerProperties(draft_.layers[refs.front().layerIndex]).id != record.layer_id)
+    if (!item || refs.empty() || std::ranges::any_of(refs,[&](const auto& ref) {
+        return ref.layerIndex>=draft_.layers.size() || layerProperties(draft_.layers[ref.layerIndex]).id!=record.layer_id;
+    }))
         return fail("New layer has unexpected asset references");
     if (!apply(editor.removeLayer(record.layer_id), "Cannot remove the new layer") ||
         !apply(editor.removeAsset(record.asset_id), "Cannot remove the new layer content"))
@@ -1577,6 +1878,18 @@ bool Artwork::add_layer_from_file(NewLayerType type, const std::filesystem::path
         };
         if (auto* content = staticLayerSource(imported); content && !remap(content->assetId))
             return fail("The source layer content is missing");
+#if CONGREGATION_LAYER_SLICE_API
+        if (auto* video=std::get_if<VideoLayer>(&imported))
+            for (auto& frame:video->playback.editedFrames)
+                if (!remap(frame.assetId)) return fail("The edited source video frame is missing");
+        if (auto* video=std::get_if<DynamicBitmapLayer>(&imported))
+        {
+            for (auto& frame:video->originalFrames)
+                if (!remap(frame.assetId)) return fail("The original video frame is missing");
+            if (video->sourceFootage) for (auto& id:video->sourceFootage->frames)
+                if (!remap(id)) return fail("The source footage frame is missing");
+        }
+#endif
         auto remap_mask = [&](std::optional<iiSharedCanvas::LayerMask>& mask) { return !mask || remap(mask->assetId); };
         auto& appearance = properties.appearance;
         if (!remap_mask(appearance.rasterMask) || !remap_mask(appearance.vectorMask) || !remap_mask(appearance.filterMask))
@@ -1639,9 +1952,40 @@ bool Artwork::duplicate_layer()
                 [&](auto value) -> DocumentEditResult
                 {
                     using T = std::decay_t<decltype(value)>;
-                    if constexpr (std::same_as<T, RasterAsset>)
-                        return editor.insertRasterAsset(std::move(value.id),
-                                                        std::move(value.pixels));
+                    if constexpr (std::same_as<T, RasterAsset>) {
+                        const auto id=value.id;
+#if CONGREGATION_LAYER_SLICE_API
+                        auto scene=value.scene3D;
+#if defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+                        auto nativeColor=value.nativeColor;
+#if defined(IISHAREDCANVAS_NATIVE_MASK_API)
+                        auto nativeMask=value.nativeMask;
+#endif
+#endif
+#endif
+                        auto result=editor.insertRasterAsset(std::move(value.id),std::move(value.pixels));
+#if CONGREGATION_LAYER_SLICE_API
+                        if (result.ok() && (scene
+#if defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+                            || nativeColor
+#if defined(IISHAREDCANVAS_NATIVE_MASK_API)
+                            || nativeMask
+#endif
+#endif
+                            )) {
+                            auto* inserted=findRasterAsset(draft_,id);
+                            if (!inserted) return {DocumentEditCode::InvalidArgument,false,{},"The copied raster is unavailable"};
+                            inserted->scene3D=std::move(scene);
+#if defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+                            inserted->nativeColor=std::move(nativeColor);
+#if defined(IISHAREDCANVAS_NATIVE_MASK_API)
+                            inserted->nativeMask=std::move(nativeMask);
+#endif
+#endif
+                        }
+#endif
+                        return result;
+                    }
                     else if constexpr (std::same_as<T, ChunkedRasterAsset>)
                         return editor.insertChunkedRasterAsset(std::move(value));
                     else if constexpr (std::same_as<T, VectorAsset>)
@@ -1680,7 +2024,19 @@ bool Artwork::remove_layer()
             const auto* source = current ? staticLayerSource(*current) : nullptr;
             std::vector<std::string> assets;
             if (source) assets.push_back(source->assetId);
+            if (current && keyframedLayerSource(*current))
+                for (const auto& frame:draft_.frames) for (const auto& entry:frame.keyframes)
+                    if (entry.layerId==key) assets.push_back(entry.assetId);
             if (current) {
+#if CONGREGATION_LAYER_SLICE_API
+                if (const auto* video=std::get_if<VideoLayer>(current))
+                    for (const auto& frame:video->playback.editedFrames) assets.push_back(frame.assetId);
+                if (const auto* video=std::get_if<DynamicBitmapLayer>(current))
+                {
+                    for (const auto& frame:video->originalFrames) assets.push_back(frame.assetId);
+                    if (video->sourceFootage) for (const auto& id:video->sourceFootage->frames) assets.push_back(id);
+                }
+#endif
                 const auto& appearance = layerProperties(*current).appearance;
                 // Masks can be shared with other layers or other mask slots.
                 for (const auto* mask : {&appearance.rasterMask, &appearance.vectorMask, &appearance.filterMask})
@@ -1704,6 +2060,11 @@ bool Artwork::remove_layer()
 // Initialize mask coverage from the canvas selection in the layer's coordinates.
 bool Artwork::create_layer_mask(FrameIndex frame, LayerMaskInitialization initialization)
 {
+    const auto nodes=selected_layer_nodes();
+    if (std::ranges::any_of(nodes,[&](const auto& id){return draft_.relations.groups.find(id)!=nullptr;})) {
+        if (nodes.size()!=1) return fail("Select one layer or group before creating a mask");
+        return create_group_mask(nodes.front(),frame,initialization);
+    }
     if (selected_layers().size() > 1) return fail("This command requires a single selected layer");
     if (stroke_active()) return fail("Finish the current stroke before creating a mask");
     const auto* item = layer(draft_, selected_);
@@ -1768,6 +2129,11 @@ bool Artwork::create_layer_mask(FrameIndex frame, LayerMaskInitialization initia
 // renderer applies the mask. Existing document history owns the reversible edit.
 bool Artwork::set_layer_mask_enabled(bool enabled)
 {
+    const auto nodes=selected_layer_nodes();
+    if (std::ranges::any_of(nodes,[&](const auto& id){return draft_.relations.groups.find(id)!=nullptr;})) {
+        if (nodes.size()!=1) return fail("Select one layer or group before changing a mask");
+        return set_group_mask_enabled(nodes.front(),enabled);
+    }
     if (selected_layers().size() > 1) return fail("This command requires a single selected layer");
     if (stroke_active()) return fail("Finish the current stroke before changing a mask");
     const auto* item = layer(draft_, selected_);
@@ -1785,6 +2151,11 @@ bool Artwork::set_layer_mask_enabled(bool enabled)
 // Remove the mask reference and discard its asset only when it is unshared.
 bool Artwork::remove_layer_mask()
 {
+    const auto nodes=selected_layer_nodes();
+    if (std::ranges::any_of(nodes,[&](const auto& id){return draft_.relations.groups.find(id)!=nullptr;})) {
+        if (nodes.size()!=1) return fail("Select one layer or group before removing a mask");
+        return remove_group_mask(nodes.front());
+    }
     if (selected_layers().size() > 1) return fail("This command requires a single selected layer");
     if (stroke_active()) return fail("Finish the current stroke before removing a mask");
     const auto* item = layer(draft_, selected_);
@@ -1803,6 +2174,7 @@ bool Artwork::remove_layer_mask()
 // Toggle clipping against the base validated by the document editor.
 bool Artwork::toggle_clipping_mask()
 {
+    if (selected_nodes_include_group()) return fail("Select an individual layer before changing clipping");
     const auto* item = layer(draft_, selected_);
     if (!item || layerRole(*item) != LayerRole::Artwork)
         return fail("Select an artwork layer before changing clipping");
@@ -1812,6 +2184,7 @@ bool Artwork::toggle_clipping_mask()
 // Set clipping idempotently and publish the same undoable document change as the UI.
 bool Artwork::set_clipping_mask(bool enabled)
 {
+    if (selected_nodes_include_group()) return fail("Select an individual layer before changing clipping");
     if (selected_layers().size() > 1) return fail("Clipping requires a single selected layer");
     if (stroke_active()) return fail("Finish the current stroke before changing clipping");
     const auto* item = layer(draft_, selected_);
@@ -1922,6 +2295,22 @@ bool Artwork::apply_layer_order(std::span<const std::string> order, std::uint64_
     });
 }
 
+bool Artwork::apply_layer_arrangement(LayerArrangementResult plan,std::uint64_t expected_revision,
+                                      std::span<const std::string> expected_nodes)
+{
+    if (!file_.isOpen()) return fail("The working file is unavailable");
+    if (stroke_active()) return fail("Finish the current stroke before arranging layers");
+    if (file_.revision()!=expected_revision) return fail("The document changed before layer arrangement");
+    const auto current=selected_layer_nodes();
+    if (expected_nodes.empty() || !std::ranges::equal(current,expected_nodes))
+        return fail("The selected rows changed before layer arrangement");
+    if (!plan.ok()) return fail(plan.error);
+    return edit([&](DocumentEditor&) {
+        DocumentHistory transaction(draft_);
+        return transaction.applyLayerArrangement(std::move(plan)).ok();
+    },{DocumentChangeKind::structure});
+}
+
 // Render before mutating the draft, then publish the SDK transaction through
 // Artwork's file-bound history. The temporary frames and transaction are
 // owned by this call; no source file is written. A bounded all-frame request
@@ -1939,6 +2328,16 @@ bool Artwork::flatten_image()
         std::uint64_t(width) * std::uint64_t(height) > maximum_pixels / frames_count)
         return fail("Flatten exceeds the all-frame render budget");
     try {
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+        if (draft_.colorEncoding) {
+            const auto working=history_budget_>std::numeric_limits<std::size_t>::max()/4 ?
+                std::numeric_limits<std::size_t>::max() : history_budget_*4;
+            const ColorModeConversionLimits limits{frames_count,maximum_pixels,working,maximum_pixels*16};
+            auto prepared=prepare_native_flatten(draft_,limits,uuid(),uuid());
+            if (!prepared) return fail(prepared.error());
+            return apply_color_mode_plan(std::move(*prepared));
+        }
+#endif
         std::vector<FrameRenderResult> frames;
         frames.reserve(frames_count);
         for (FrameIndex frame = 0; frame < frames_count; ++frame) {
@@ -1971,6 +2370,7 @@ bool Artwork::flatten_image()
 // The single-selection menu uses Photoshop's adjacent-layer merge behavior.
 bool Artwork::merge_down()
 {
+    if (selected_nodes_include_group()) return fail("Select individual layers before merging down");
     if (selected_layers().size() > 1) return fail("This command requires a single selected layer");
     const auto current = std::ranges::find_if(draft_.layers, [&](const auto& layer) {
         return layerProperties(layer).id == selected_;
@@ -1989,31 +2389,129 @@ bool Artwork::merge_down()
 // retains the established adjacent-layer menu behavior.
 bool Artwork::merge_selected_layers()
 {
+    if (selected_nodes_include_group()) return fail("Select individual layers before merging");
     const auto ids = selected_layers();
     if (ids.size() <= 1) return merge_down();
     return merge_bitmap_layers(ids, true);
 }
 
-// Hidden root layers retain their original relative order and are not merged.
+// Composite all currently visible artwork, including nested group appearance,
+// while leaving hidden layers in place. The detached output region includes
+// source content and style halos beyond the original canvas.
 bool Artwork::merge_visible()
 {
-    if (!draft_.relations.groups.groups().empty())
-        return fail("Visible merge does not yet support layer groups");
+    if (!file_.isOpen()) return fail("The working file is unavailable");
+    if (stroke_active()) return fail("Finish the current stroke before merging layers");
+    if (draft_.canvasMode!=CanvasMode::Finite || !draft_.artboards.empty())
+        return fail("Visible merge requires a finite document without artboards");
     try {
-        std::vector<std::string> ids;
-        for (const auto& layer : draft_.layers)
-            if (layerProperties(layer).visible) ids.push_back(layerProperties(layer).id);
-        if (ids.size() < 2) return fail("At least two visible bitmap layers are required");
-        return merge_bitmap_layers(ids, true);
+        ReferenceBounds total;total.any=true;total.left=0;total.top=0;
+        total.right=draft_.extent.width;total.bottom=draft_.extent.height;
+        bool hasVisible=false;
+        std::vector<std::string> visibleIds;
+        for (const auto& layer:draft_.layers) {
+            const auto& p=layerProperties(layer);
+            if (layerRole(layer)!=LayerRole::Artwork || !p.visible) continue;
+            double groupX=0,groupY=0;auto group=draft_.relations.groups.groupOf(p.id);
+            bool visible=true;std::size_t depth=0;
+            while (!group.empty()) {
+                if (++depth>draft_.relations.groups.groups().size()) return fail("Invalid layer group");
+                const auto* parent=draft_.relations.groups.find(group);
+                if (!parent) return fail("The layer group is unavailable");
+                visible=visible&&parent->visible;
+                double x=0,y=0;
+                for (const auto& effect:parent->appearance.styles.effects) if (effect.enabled) {
+                    x=std::max(x,3*effect.radius+std::abs(effect.offsetX)+2);
+                    y=std::max(y,3*effect.radius+std::abs(effect.offsetY)+2);
+                }
+                groupX+=x;groupY+=y;group=parent->parentId;
+            }
+            if (!visible) continue;
+            hasVisible=true;
+            visibleIds.push_back(p.id);
+            double layerX=0,layerY=0;
+            for (const auto& effect:p.appearance.styles.effects) if (effect.enabled) {
+                layerX=std::max(layerX,3*effect.radius+std::abs(effect.offsetX)+2);
+                layerY=std::max(layerY,3*effect.radius+std::abs(effect.offsetY)+2);
+            }
+            for (FrameIndex frame=0;frame<draft_.timeline.frameCount;++frame) {
+                const auto sampled=sampleLayerAt(draft_,layer,frame);
+                if (!sampled.visible) continue;
+                const auto* asset=resolveAssetAt(draft_,layer,frame);
+                if (const auto* video=std::get_if<VideoLayer>(&layer))
+                    if (const auto* edited=videoFrameOverrideAt(draft_,*video,frame)) asset=findAsset(draft_,edited->id);
+                if (!asset) continue;
+                ReferenceBounds bounds;
+                if (!includeReferenceAsset(*asset,draft_,sampled.transform,bounds))
+                    return fail("Visible merge cannot determine a layer's complete bounds");
+                if (!bounds.any) continue;
+                total.left=std::min(total.left,bounds.left-layerX-groupX);
+                total.top=std::min(total.top,bounds.top-layerY-groupY);
+                total.right=std::max(total.right,bounds.right+layerX+groupX);
+                total.bottom=std::max(total.bottom,bounds.bottom+layerY+groupY);
+            }
+        }
+        if (!hasVisible) return fail("The document contains no visible artwork");
+        const auto left=std::floor(total.left),top=std::floor(total.top);
+        const auto right=std::ceil(total.right),bottom=std::ceil(total.bottom);
+        if (!std::isfinite(left) || !std::isfinite(top) || !std::isfinite(right) || !std::isfinite(bottom) ||
+            left<std::numeric_limits<std::int32_t>::min() || top<std::numeric_limits<std::int32_t>::min() ||
+            right>std::numeric_limits<std::int32_t>::max() || bottom>std::numeric_limits<std::int32_t>::max() ||
+            right-left>std::numeric_limits<std::int32_t>::max() || bottom-top>std::numeric_limits<std::int32_t>::max() ||
+            right<=left || bottom<=top) return fail("Visible merge bounds exceed the supported coordinates");
+        const CanvasRegion region{{std::int32_t(left),std::int32_t(top)},
+                                  {std::int32_t(right-left),std::int32_t(bottom-top)}};
+        constexpr std::size_t maximum_pixels=64ULL*1024*1024;
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+        if (draft_.colorEncoding) {
+            const auto working=history_budget_>std::numeric_limits<std::size_t>::max()/4 ?
+                std::numeric_limits<std::size_t>::max() : history_budget_*4;
+            const ColorModeConversionLimits limits{draft_.timeline.frameCount,maximum_pixels,working,maximum_pixels*16};
+            auto native=prepare_native_layer_merge(draft_,visibleIds,region,limits,uuid(),uuid(),true);
+            if (!native) return fail(native.error());
+            return apply_color_mode_plan(std::move(*native));
+        }
+#endif
+        const auto resultId=uuid();
+        auto prepared=prepareVisibleLayerMerge(draft_,region,maximum_pixels,resultId,uuid());
+        if (!prepared.ok()) return fail(prepared.error);
+        auto resultLayer=std::ranges::find_if(prepared.plan.layers,[&](const auto& layer) {
+            return layerProperties(layer).id==resultId;
+        });
+        if (resultLayer==prepared.plan.layers.end()) return fail("Visible merge did not produce a layer");
+        layerProperties(*resultLayer).name=layerProperties(*findLayer(draft_,visibleIds.front())).name;
+        // In an ungrouped stack the bottommost visible layer is the stable
+        // base. Keep hidden layers on their original side of the result so
+        // unhiding one later does not silently change its stacking order.
+        // Grouped stacks retain the SDK's group-safe appended placement.
+        if (draft_.relations.groups.groups().empty()) {
+            const auto first=std::ranges::find_if(draft_.layers,[&](const auto& layer) {
+                return layerProperties(layer).id==visibleIds.front();
+            });
+            const auto insertion=std::size_t(std::distance(draft_.layers.begin(),first));
+            const auto current=std::size_t(std::distance(prepared.plan.layers.begin(),resultLayer));
+            if (insertion<current)
+                std::rotate(prepared.plan.layers.begin()+static_cast<std::ptrdiff_t>(insertion),
+                            prepared.plan.layers.begin()+static_cast<std::ptrdiff_t>(current),
+                            prepared.plan.layers.begin()+static_cast<std::ptrdiff_t>(current+1));
+        }
+        const auto before=selected_;
+        DocumentHistory history(draft_);
+        const auto applied=history.applyLayerTransaction(std::move(prepared.plan),"Merge visible");
+        if (!applied.ok() || !applied.changed) {restore_draft();bind();return fail("Cannot publish the visible merge");}
+        selected_=resultId;
+        return commit(before,std::nullopt,{DocumentChangeKind::structure});
     } catch (const std::bad_alloc&) {
+        restore_draft();bind();
         return fail("Insufficient memory to merge layers");
+    } catch (const std::exception& exception) {
+        restore_draft();bind();return fail(exception.what());
     }
 }
 
-// Every source extent must fit the output raster. For noncontiguous visible
-// layers a detached temporary order makes the SDK planner's selection
-// contiguous; the final plan restores untouched layers' original order and is
-// independently rendered against the original before any publication.
+// A detached world-space render retains source pixels outside the canvas.
+// Noncontiguous selections are made contiguous only in the working copy; the
+// final layer order and the complete bounded composite are verified again.
 bool Artwork::merge_bitmap_layers(std::span<const std::string> ids, bool visible_stack)
 {
     if (!file_.isOpen()) return fail("The working file is unavailable");
@@ -2021,23 +2519,20 @@ bool Artwork::merge_bitmap_layers(std::span<const std::string> ids, bool visible
     if (draft_.canvasMode != CanvasMode::Finite || !draft_.artboards.empty())
         return fail("Merge requires a finite document without artboards");
     if (ids.size() < 2) return fail("At least two bitmap layers are required");
-    const auto width = draft_.extent.width, height = draft_.extent.height;
     const auto frames = draft_.timeline.frameCount;
     constexpr std::uint64_t maximum_pixels = 64ULL * 1024 * 1024;
-    const auto surfaces = 3ULL * frames + draft_.layers.size() + 2;
-    if (width <= 0 || height <= 0 || frames == 0 || surfaces > maximum_pixels ||
-        std::uint64_t(width) * std::uint64_t(height) > maximum_pixels / surfaces)
+    if (draft_.extent.width<=0 || draft_.extent.height<=0 || frames==0 ||
+        draft_.layers.size()>maximum_pixels/frames)
         return fail("Merge exceeds the all-frame render budget");
-    const auto region = canvasRegion(draft_);
+    ReferenceBounds total;total.any=true;total.left=0;total.top=0;
+    total.right=draft_.extent.width;total.bottom=draft_.extent.height;
     for (const auto& id : ids) {
         const auto* source = findLayer(draft_, id);
         if (!source) return fail("A merge layer is unavailable");
         const auto& properties = layerProperties(*source);
-        if ((!std::holds_alternative<StaticBitmapLayer>(*source) &&
-             !std::holds_alternative<DynamicBitmapLayer>(*source)) ||
-            !properties.visible || properties.artboardId || !(properties.appearance == LayerAppearance{}) ||
+        if (layerRole(*source)!=LayerRole::Artwork || !properties.visible || properties.artboardId ||
             hasLayerLock(draft_.relations.locks.effective(draft_, properties.id), LayerLock::Structure))
-            return fail("Merge requires visible, unlocked bitmap layers without effects or masks");
+            return fail("Merge requires visible, unlocked artwork layers in the same canvas");
         auto group = draft_.relations.groups.groupOf(properties.id);
         std::size_t depth = 0;
         while (!group.empty()) {
@@ -2046,19 +2541,45 @@ bool Artwork::merge_bitmap_layers(std::span<const std::string> ids, bool visible
             if (!parent || !parent->visible) return fail("Merge requires visible layer groups");
             group = parent->parentId;
         }
+        double haloX=0,haloY=0;
+        for (const auto& effect:properties.appearance.styles.effects) if (effect.enabled) {
+            haloX=std::max(haloX,3*effect.radius+std::abs(effect.offsetX)+2);
+            haloY=std::max(haloY,3*effect.radius+std::abs(effect.offsetY)+2);
+        }
         for (FrameIndex frame = 0; frame < frames; ++frame) {
             const auto* asset = resolveAssetAt(draft_, *source, frame);
+            if (const auto* video=std::get_if<VideoLayer>(source))
+                if (const auto* edited=videoFrameOverrideAt(draft_,*video,frame)) asset=findAsset(draft_,edited->id);
             if (!asset) continue;
             ReferenceBounds bounds;
             if (!includeReferenceAsset(*asset, draft_, sampleLayerAt(draft_, *source, frame).transform, bounds))
                 return fail("Merge cannot prove the source bitmap bounds");
-            if (bounds.any && (bounds.left < region.origin.x || bounds.top < region.origin.y ||
-                bounds.right > double(region.origin.x) + region.extent.width ||
-                bounds.bottom > double(region.origin.y) + region.extent.height))
-                return fail("Merge would discard content outside the canvas");
+            if (bounds.any) {
+                total.left=std::min(total.left,bounds.left-haloX);total.top=std::min(total.top,bounds.top-haloY);
+                total.right=std::max(total.right,bounds.right+haloX);total.bottom=std::max(total.bottom,bounds.bottom+haloY);
+            }
         }
     }
     try {
+        const auto left=std::floor(total.left),top=std::floor(total.top);
+        const auto right=std::ceil(total.right),bottom=std::ceil(total.bottom);
+        if (!std::isfinite(left) || !std::isfinite(top) || !std::isfinite(right) || !std::isfinite(bottom) ||
+            left<std::numeric_limits<std::int32_t>::min() || top<std::numeric_limits<std::int32_t>::min() ||
+            right>std::numeric_limits<std::int32_t>::max() || bottom>std::numeric_limits<std::int32_t>::max() ||
+            right-left>std::numeric_limits<std::int32_t>::max() || bottom-top>std::numeric_limits<std::int32_t>::max() ||
+            right<=left || bottom<=top) return fail("Merge bounds exceed the supported coordinates");
+        const CanvasRegion region{{std::int32_t(left),std::int32_t(top)},
+                                  {std::int32_t(right-left),std::int32_t(bottom-top)}};
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+        if (draft_.colorEncoding) {
+            const auto budget=history_budget_>std::numeric_limits<std::size_t>::max()/4 ?
+                std::numeric_limits<std::size_t>::max() : history_budget_*4;
+            const ColorModeConversionLimits limits{frames,maximum_pixels,budget,maximum_pixels*16};
+            auto native=prepare_native_layer_merge(draft_,ids,region,limits,uuid(),uuid(),false);
+            if (!native) return fail(native.error());
+            return apply_color_mode_plan(std::move(*native));
+        }
+#endif
         auto working = draft_;
         if (visible_stack) {
             std::vector<iiSharedCanvas::Layer> contiguous;
@@ -2076,7 +2597,7 @@ bool Artwork::merge_bitmap_layers(std::span<const std::string> ids, bool visible
             working.layers = std::move(contiguous);
         }
         const auto result_id = uuid();
-        auto plan = prepareVerifiedLayerMerge(working, ids, result_id, uuid());
+        auto plan = prepareVerifiedLayerMergeRegion(working,ids,region,maximum_pixels,result_id,uuid());
         if (!plan.ok()) return fail(plan.error);
         const auto output = std::ranges::find_if(plan.plan.layers, [&](const auto& value) {
             return layerProperties(value).id == result_id;
@@ -2098,9 +2619,14 @@ bool Artwork::merge_bitmap_layers(std::span<const std::string> ids, bool visible
             DocumentHistory verification(candidate);
             const auto staged = verification.applyLayerTransaction(plan.plan, "Verify visible merge");
             if (!staged.ok() || !staged.changed) return fail("Cannot verify the visible merge transaction");
+            auto original=draft_;
+            original.canvasMode=CanvasMode::Infinite;original.infiniteCanvas.origin=region.origin;
+            original.extent=region.extent;original.formatVersion.minor=CurrentFormatMinor;
+            candidate.canvasMode=CanvasMode::Infinite;candidate.infiniteCanvas.origin=region.origin;
+            candidate.extent=region.extent;candidate.formatVersion.minor=CurrentFormatMinor;
             for (FrameIndex frame = 0; frame < frames; ++frame) {
-                const auto before = renderFrame(draft_, frame);
-                const auto after = renderFrame(candidate, frame);
+                const auto before = renderFrameRegion(original,frame,region,region.extent,RasterSampling::Nearest);
+                const auto after = renderFrameRegion(candidate,frame,region,region.extent,RasterSampling::Nearest);
                 if (!before.ok() || !after.ok() || before.origin != after.origin ||
                     before.pixels.width != after.pixels.width || before.pixels.height != after.pixels.height ||
                     before.pixels.pixels != after.pixels.pixels)
@@ -2128,15 +2654,52 @@ bool Artwork::translate_selected_layers(double dx, double dy)
     if (stroke_active()) return fail("Finish the current stroke before moving layers");
     if (!std::isfinite(dx) || !std::isfinite(dy)) return fail("Layer movement must be finite");
     try {
+        const auto groups=linked_transform_groups();
+        auto relations=draft_.relations;
+        bool masksChanged=false;
+        for (const auto& id : groups) {
+            const auto* group=relations.groups.find(id);
+            if (!group) return fail("A linked group no longer exists");
+            if (hasLayerLock(draft_.relations.locks.effectiveGroup(draft_,id),LayerLock::Transform))
+                return fail("A linked group is locked");
+            if (group->mask) {
+                auto mask=*group->mask;
+                mask.transform.translationX+=dx;mask.transform.translationY+=dy;
+                if (!valid_layer_affine(mask.transform) || !relations.groups.setMask(id,std::move(mask)))
+                    return fail("The resulting group mask transform is invalid");
+                masksChanged=true;
+            }
+#if defined(IISHAREDCANVAS_GROUP_VECTOR_MASK_API)
+            if (group->vectorMask) {
+                auto mask=*group->vectorMask;
+                mask.transform.translationX+=dx;mask.transform.translationY+=dy;
+                if (!valid_layer_affine(mask.transform) || !relations.groups.setVectorMask(id,std::move(mask)))
+                    return fail("The resulting group vector mask transform is invalid");
+                masksChanged=true;
+            }
+#endif
+        }
         const auto ids = linked_transform_layers();
-        if (ids.empty()) return fail("Select at least one layer to move");
+        if (ids.empty() && !masksChanged) return fail("Select at least one layer or masked group to move");
         std::vector<std::pair<std::string, AffineTransform>> targets;
         targets.reserve(ids.size());
         for (const auto& id : ids) {
             const auto* item = findLayer(draft_, id);
             if (!item) return fail("A selected layer no longer exists");
             auto transform = layerProperties(*item).transform;
-            transform.translationX += dx; transform.translationY += dy;
+            double localX=dx,localY=dy;
+            if (const auto& boardId=layerProperties(*item).artboardId;boardId) {
+                const auto* board=findArtboard(draft_,*boardId);
+                if (!board) return fail("The layer's artboard is unavailable");
+                if (board->geometry) {
+                    const auto& t=board->geometry->transform;
+                    const auto determinant=t.m11*t.m22-t.m12*t.m21;
+                    if (!std::isfinite(determinant) || determinant==0) return fail("The artboard transform is invalid");
+                    localX=(t.m22*dx-t.m21*dy)/determinant;
+                    localY=(-t.m12*dx+t.m11*dy)/determinant;
+                }
+            }
+            transform.translationX += localX; transform.translationY += localY;
             if (!std::isfinite(transform.translationX) || !std::isfinite(transform.translationY))
                 return fail("Layer movement exceeds the coordinate range");
             targets.emplace_back(id, transform);
@@ -2144,6 +2707,7 @@ bool Artwork::translate_selected_layers(double dx, double dy)
         return edit([&](DocumentEditor& editor) {
             for (const auto& [id, transform] : targets)
                 if (!editor.setLayerTransform(id, transform).ok()) return false;
+            if (masksChanged && !editor.setSelectionLayerRelations(std::move(relations)).ok()) return false;
             return true;
         }, {DocumentChangeKind::properties});
     } catch (const std::bad_alloc&) { return fail("Insufficient memory to move layers"); }
@@ -2195,11 +2759,26 @@ bool Artwork::import_pixels(RasterLayer pixels, std::string name, double x, doub
     const auto asset = uuid(), key = uuid();
     const auto* board = target_artboard ? findArtboard(draft_, *target_artboard) : layer_artboard(draft_, selected_);
     if (target_artboard && !board) return fail("The destination canvas is unavailable");
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+    std::shared_ptr<const NativeRasterColor> nativeColor;
+    if (draft_.colorEncoding) {
+        auto converted=prepare_native_color_source(*draft_.colorEncoding,asset,pixels,history_budget_);
+        if (!converted) return fail(converted.error());
+        pixels=std::move(converted->pixels);nativeColor=std::move(converted->nativeColor);
+    }
+#endif
     return edit(
         [&](DocumentEditor& e)
         {
             if (!e.insertRasterAsset(asset, std::move(pixels)).ok())
                 return false;
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+            if (nativeColor) {
+                auto* inserted=findRasterAsset(draft_,asset);
+                if (!inserted) return false;
+                inserted->nativeColor=std::move(nativeColor);
+            }
+#endif
             LayerProperties properties{key, std::move(name)};
             properties.transform.translationX = x;
             properties.transform.translationY = y;
@@ -2420,6 +2999,31 @@ bool Artwork::import_image_sequence(std::vector<std::filesystem::path> paths, do
             prepared_warning+=message;
         }
 
+        // Convert all frames before any document mutation. Each frame keeps
+        // its own channels and the eventual edit publishes the complete
+        // sequence, originals and exposure keys together.
+        std::vector<std::string> frame_ids;frame_ids.reserve(frames.size());
+        for (std::size_t i=0;i<frames.size();++i) frame_ids.push_back(uuid());
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+        std::vector<std::shared_ptr<const NativeRasterColor>> native_frames(frames.size());
+        if (draft_.colorEncoding) {
+            std::size_t retained=0;
+            for (std::size_t i=0;i<frames.size();++i) {
+                if (retained>=history_budget_) return fail("Image sequence color channels exceed the undo budget");
+                auto prepared=prepare_native_color_source(*draft_.colorEncoding,frame_ids[i],std::move(frames[i]),history_budget_-retained);
+                if (!prepared) return fail(prepared.error());
+                frames[i]=std::move(prepared->pixels);native_frames[i]=std::move(prepared->nativeColor);
+                if (!native_frames[i]) return fail("The converted image sequence frame has no native color channels");
+                const auto& native=*native_frames[i];
+                if (native.samples.size()>history_budget_-retained) return fail("Image sequence color channels exceed the undo budget");
+                retained+=native.samples.size();
+                if (native.preview.size()>(history_budget_-retained)/sizeof(std::uint32_t))
+                    return fail("Image sequence color previews exceed the undo budget");
+                retained+=native.preview.size()*sizeof(std::uint32_t);
+            }
+        }
+#endif
+
         const auto layer_id=uuid();
         LayerProperties properties{layer_id,path_text(selection->paths.front().filename())};
         properties.transform.translationX=x;properties.transform.translationY=y;
@@ -2434,14 +3038,31 @@ bool Artwork::import_image_sequence(std::vector<std::filesystem::path> paths, do
             try {
                 if (end>before_count && !editor.setFrameCount(static_cast<FrameIndex>(end)).ok()) return false;
                 std::vector<KeyframePlacement> keys;keys.reserve(frames.size());
+#if CONGREGATION_LAYER_SLICE_API
+                std::vector<DynamicVideoOriginal> originals;originals.reserve(frames.size());
+#endif
                 for (std::size_t i=0;i<frames.size();++i) {
-                    const auto id=uuid();
+                    const auto& id=frame_ids[i];
                     if (!editor.insertRasterAsset(id,std::move(frames[i])).ok()) return false;
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+                    if (native_frames[i]) {
+                        auto* inserted=findRasterAsset(draft_,id);
+                        if (!inserted) return false;
+                        inserted->nativeColor=std::move(native_frames[i]);
+                    }
+#endif
                     // Dynamic sources always own frame zero; exposure hides
                     // the first image until the requested nonzero start.
                     keys.push_back({i==0 ? FrameIndex{0} : static_cast<FrameIndex>(frame+i),id});
+#if CONGREGATION_LAYER_SLICE_API
+                    originals.push_back({static_cast<FrameIndex>(i),id});
+#endif
                 }
+#if CONGREGATION_LAYER_SLICE_API
+                if (!editor.insertKeyframedLayer(DynamicBitmapLayer{std::move(properties),{},std::move(originals)},std::move(keys)).ok()) return false;
+#else
                 if (!editor.insertDynamicLayer(std::move(properties),LayerRepresentation::Bitmap,std::move(keys)).ok()) return false;
+#endif
                 selected_=layer_id;
                 return true;
             } catch (...) {
@@ -2750,7 +3371,12 @@ bool Artwork::clone_target_ready(FrameIndex frame)
 {
     const auto* selected=layer(draft_,selected_);const auto* asset=selected?resolveAssetAt(draft_,*selected,frame):nullptr;
     const auto* raster=asset?std::get_if<RasterAsset>(asset):nullptr;
-    if(!selected || !raster || (!std::holds_alternative<StaticBitmapLayer>(*selected) && !std::holds_alternative<DynamicBitmapLayer>(*selected)))return fail("Clone target requires an editable raster layer");
+    bool editable=selected && raster && (std::holds_alternative<StaticBitmapLayer>(*selected) || std::holds_alternative<DynamicBitmapLayer>(*selected));
+#if CONGREGATION_LAYER_SLICE_API
+    if (const auto* video=selected ? std::get_if<VideoLayer>(selected) : nullptr)
+        editable=resolveVideoFrameAt(draft_,*video,frame) && draft_.relations.locks.effective(draft_,selected_)==LayerLock::None;
+#endif
+    if(!editable)return fail("Clone target requires an editable raster or video frame");
     const auto sample=sampleLayerAt(draft_,*selected,frame);const auto& t=sample.transform;
     if(!sample.visible || t.m11!=1 || t.m12!=0 || t.m21!=0 || t.m22!=1 || t.translationX!=0 || t.translationY!=0 || !layerProperties(*selected).appearance.filters.empty())
         return fail("Clone target requires a visible, untransformed raster layer without filters");
@@ -2773,14 +3399,29 @@ std::optional<SelectionPreview> Artwork::clone_preview(const ::RasterLayer& sour
        source.width!=extent.width || source.height!=extent.height || source.pixels.size()!=count ||
        stroke.width!=extent.width || stroke.height!=extent.height || stroke.pixels.size()!=count)return std::nullopt;
     const auto* selected=layer(draft_,selected_);const auto* asset=selected?resolveAssetAt(draft_,*selected,frame):nullptr;
-    const auto* raster=asset?std::get_if<RasterAsset>(asset):nullptr;if(!selected || !raster)return std::nullopt;
+    const auto* raster=asset?std::get_if<RasterAsset>(asset):nullptr;
+    const RasterLayer* target=raster ? &raster->pixels : nullptr;
+    std::string overlayId=raster ? raster->id : std::string{};
+#if CONGREGATION_LAYER_SLICE_API
+    const auto* video=selected ? std::get_if<VideoLayer>(selected) : nullptr;
+    if (video && asset) {
+        target=resolveVideoFrameAt(draft_,*video,frame);
+        const auto* edited=videoFrameOverrideAt(draft_,*video,frame);
+        overlayId=edited ? edited->id : assetId(*asset);
+    }
+#endif
+    if(!selected || !target)return std::nullopt;
     const auto sample=sampleLayerAt(draft_,*selected,frame);const auto& t=sample.transform;
     if(!sample.visible || t.m11!=1 || t.m12!=0 || t.m21!=0 || t.m22!=1 || t.translationX!=0 || t.translationY!=0 || !layerProperties(*selected).appearance.filters.empty())return std::nullopt;
     constexpr int side=BitmapPreviewTileSide;
     const auto left=std::max(0,dirty.origin.x),top=std::max(0,dirty.origin.y);
-    const auto right=std::min<std::int64_t>({extent.width,raster->pixels.width,std::int64_t(dirty.origin.x)+dirty.width});
-    const auto bottom=std::min<std::int64_t>({extent.height,raster->pixels.height,std::int64_t(dirty.origin.y)+dirty.height});
-    SelectionPreview preview;preview.asset_id=raster->id;if(right<=left || bottom<=top)return preview;
+    const auto right=std::min<std::int64_t>({extent.width,target->width,std::int64_t(dirty.origin.x)+dirty.width});
+    const auto bottom=std::min<std::int64_t>({extent.height,target->height,std::int64_t(dirty.origin.y)+dirty.height});
+    SelectionPreview preview;preview.asset_id=std::move(overlayId);
+#if CONGREGATION_LAYER_SLICE_API
+    if (video) preview.layer_id=selected_;
+#endif
+    if(right<=left || bottom<=top)return preview;
     const auto x0=(left/side)*side,y0=(top/side)*side;const auto tiles=std::uint64_t((right-x0+side-1)/side)*std::uint64_t((bottom-y0+side-1)/side);
     if(tiles>1024)return std::nullopt;
     try {
@@ -2788,8 +3429,8 @@ std::optional<SelectionPreview> Artwork::clone_preview(const ::RasterLayer& sour
         for(int y=y0;y<bottom;y+=side)for(int x=x0;x<right;x+=side) {
             std::vector<std::uint32_t> pixels(side*side,0);bool changed=false;
             for(int dy=0;dy<side;++dy)for(int dx=0;dx<side;++dx) {
-                const int px=x+dx,py=y+dy;if(px>=raster->pixels.width || py>=raster->pixels.height || px>=extent.width || py>=extent.height)continue;
-                auto& value=pixels[std::size_t(dy)*side+dx];value=raster->pixels.pixels[std::size_t(py)*raster->pixels.width+px];
+                const int px=x+dx,py=y+dy;if(px>=target->width || py>=target->height || px>=extent.width || py>=extent.height)continue;
+                auto& value=pixels[std::size_t(dy)*side+dx];value=target->pixels[std::size_t(py)*target->width+px];
                 const auto sx=std::int64_t(px)+offset.x,sy=std::int64_t(py)+offset.y;if(sx<0 || sy<0 || sx>=extent.width || sy>=extent.height)continue;
                 const auto sourcePixel=source.pixels[std::size_t(sy)*extent.width+std::size_t(sx)];
                 const auto mask=stroke.pixels[std::size_t(py)*extent.width+px]>>24;
@@ -2813,9 +3454,16 @@ bool Artwork::clone_stamp(const ::RasterLayer& source,const RasterMask& stroke,C
     if(selection_ && ((selection_->dense && selection_->dense->extent!=extent) ||
        (selection_->tiled && selection_->tiled->domain()!=CanvasRegion{{0,0},extent})))return fail("Selection no longer matches the canvas");
     if(!clone_target_ready(frame))return false;
-    const auto* selected=layer(draft_,selected_);const auto* raster=std::get_if<RasterAsset>(resolveAssetAt(draft_,*selected,frame));
+    const auto* selected=layer(draft_,selected_);const auto* asset=resolveAssetAt(draft_,*selected,frame);
+    const auto* raster=asset ? std::get_if<RasterAsset>(asset) : nullptr;
+    const RasterLayer* target=raster ? &raster->pixels : nullptr;
+#if CONGREGATION_LAYER_SLICE_API
+    const bool video=std::holds_alternative<VideoLayer>(*selected);
+    if (video) target=resolveVideoFrameAt(draft_,std::get<VideoLayer>(*selected),frame);
+#endif
+    if (!target) return fail("The clone target is unavailable");
     try {
-        auto output=raster->pixels;bool changed=false;
+        auto output=*target;bool changed=false;
         for(int y=0;y<output.height && y<extent.height;++y)for(int x=0;x<output.width && x<extent.width;++x) {
             const auto i=std::size_t(y)*extent.width+x;const auto sx=std::int64_t(x)+offset.x,sy=std::int64_t(y)+offset.y;
             if(!stroke.alpha[i] || sx<0 || sy<0 || sx>=extent.width || sy>=extent.height)continue;
@@ -2826,7 +3474,13 @@ bool Artwork::clone_stamp(const ::RasterLayer& source,const RasterMask& stroke,C
             if(value!=destination){destination=value;changed=true;}
         }
         if(!changed){error_.clear();return true;}
-        return edit([&](DocumentEditor& editor){std::string replacement;return replace_frame_bitmap(editor,frame,std::move(output),replacement);}, {DocumentChangeKind::pixels, selected_, {}, frame});
+        return edit([&](DocumentEditor& editor){
+            std::string replacement;
+#if CONGREGATION_LAYER_SLICE_API
+            if (video) return replace_video_frame_bitmap(editor,frame,std::move(output),replacement);
+#endif
+            return replace_frame_bitmap(editor,frame,std::move(output),replacement);
+        }, {DocumentChangeKind::pixels, selected_, {}, frame});
     } catch(const std::bad_alloc&){return fail("Insufficient memory for clone stroke");}
 }
 
@@ -3205,6 +3859,7 @@ std::optional<StrokeDamage> Artwork::take_stroke_damage() noexcept
 
 std::optional<SelectionPreview> Artwork::selection_preview(std::optional<CanvasRegion> document_region) const
 {
+    if (group_mask_stroke_) return std::nullopt;
     if (!selection_ && !stroke_asset_region_) return std::nullopt;
     std::optional<CanvasRegion> local_region;
     if (document_region) {
@@ -3303,6 +3958,134 @@ std::optional<SelectionPreview> Artwork::selection_preview(std::optional<CanvasR
     } catch(const std::bad_alloc&) { return std::nullopt; }
 }
 
+// Create a bounded, detached grayscale raster for the selected group mask.
+// The group's retained transform maps coverage coordinates to document space;
+// no projected child layer or persistent asset becomes an editing target.
+bool Artwork::begin_group_mask_stroke(StrokePoint sample,BitmapBrush brush,FrameIndex frame,
+                                      StrokeTaper taper,StrokeInputSample* profile,bool periodic)
+{
+    if (periodic) return fail("Pattern painting is unavailable for group masks");
+    const auto* group=draft_.relations.groups.find(group_mask_edit_group_);
+    if (!group || !group->mask || !group->mask->coverage) return fail("The group mask is unavailable");
+    const auto locks=draft_.relations.locks.effectiveGroup(draft_,group->id);
+    if (hasLayerLock(locks,LayerLock::Structure) || hasLayerLock(locks,LayerLock::Pixels) ||
+        hasLayerLock(locks,LayerLock::Transparency)) return fail("The selected group is locked");
+    auto parent=std::string_view(group->id);
+    for (std::size_t depth=0;!parent.empty();++depth) {
+        const auto* current=draft_.relations.groups.find(parent);
+        if (!current || !current->visible || depth>=draft_.relations.groups.groups().size())
+            return fail("The selected group is hidden or its hierarchy is invalid");
+        parent=current->parentId;
+    }
+    if (frame>=draft_.timeline.frameCount) return fail("The current frame is outside the document timeline");
+    const auto domain=group->mask->coverage->domain();
+    if (domain.extent.width<=0 || domain.extent.height<=0 ||
+        std::uint64_t(domain.extent.width)*domain.extent.height>std::min<std::uint64_t>(64ULL*1024*1024,history_budget_/4))
+        return fail("The group mask exceeds the working or undo budget");
+    if (selection_ && ((selection_->dense && (selection_->dense->extent!=draft_.extent || draft_.canvasMode!=CanvasMode::Finite)) ||
+        (selection_->tiled && selection_->tiled->domain()!=CanvasRegion{canvasOrigin(draft_),draft_.extent})))
+        return fail("Selection no longer matches the canvas");
+    try {
+        auto coverage=group->mask->coverage->materialize(domain);
+        if (!coverage) return fail(coverage.error());
+        auto state=std::make_unique<GroupMaskStroke>();state->before=*group->mask;
+        state->domain=domain;state->group=group->id;
+        auto pixels=makeRasterLayer(domain.extent.width,domain.extent.height,0);
+        for (std::size_t i=0;i<pixels.pixels.size();++i) {
+            const auto raw=std::uint32_t(coverage->alpha[i]);
+            const auto value=state->before.inverted ? 255U-raw : raw;
+            pixels.pixels[i]=0xff000000U|(value<<16)|(value<<8)|value;
+        }
+        state->scratch.assets.emplace_back(RasterAsset{"group-mask-scratch",std::move(pixels)});
+        stroke_transform_=state->before.transform;
+        stroke_transform_.translationX+=stroke_transform_.m11*domain.origin.x+stroke_transform_.m21*domain.origin.y;
+        stroke_transform_.translationY+=stroke_transform_.m12*domain.origin.x+stroke_transform_.m22*domain.origin.y;
+        const auto point=localPoint(sample.position,stroke_transform_);
+        if (!point) return fail("Cannot paint through a degenerate group mask transform");
+        sample.position=*point;
+        if (brush.eraser) {
+            brush.eraser=false;brush.argb=0xffffffffU;
+            if (brush.engineState) brush.engineState->rasterizer.blendMode=RasterBlendMode::SourceOver;
+        }
+        stroke_sample_all_layers_=false;stroke_tiles_.clear();stroke_tile_columns_=0;
+        stroke_raster_history_=false;stroke_original_.reset();stroke_original_chunks_.reset();
+        stroke_asset_region_.reset();stroke_frame_history_.reset();stroke_compact_=false;stroke_frame_copy_=false;
+        raster_.unbind();chunks_.unbind();group_mask_stroke_=std::move(state);
+        if (!raster_.bind(group_mask_stroke_->scratch,"group-mask-scratch") ||
+            !raster_.setExternalStrokeHistory(true) || !raster_.setBrush(brush)) {
+            const auto reason=raster_.lastError();cancel();return fail(reason);
+        }
+        raster_.clearDirtyBounds();
+        if (!raster_.beginProjectedStroke()) {const auto reason=raster_.lastError();cancel();return fail(reason);}
+        auto brush_state=raster_.currentStrokeBrushState();
+        if (!brush_state) {cancel();return fail("Unable to initialize the active brush");}
+        streaming_brush_=std::make_shared<StreamingBrush>(std::move(*brush_state),taper.start,taper.end,
+                                                          taper.minimum,taper.strength);
+        if (!update_stream_input(sample,false,profile)) {const auto reason=error_;cancel();return fail(reason);}
+        legacy_stroke_time_=sample.time;return true;
+    } catch (const std::bad_alloc&) {
+        cancel();return fail("Insufficient memory to edit the group mask");
+    }
+}
+
+// Replace only affected tiles in a fresh immutable mask. The scratch is in
+// effective grayscale even for inverted masks; this conversion retains the
+// original inversion, outside-domain behavior and document-space selection.
+bool Artwork::update_group_mask_preview()
+{
+    if (!group_mask_stroke_ || !raster_.pixels()) return fail("The group mask stroke is unavailable");
+    const auto& state=*group_mask_stroke_;const auto& image=*raster_.pixels();
+    const auto bounds=stroke_dirty_total_;
+    const auto left=std::max<std::int64_t>(0,bounds.origin.x),top=std::max<std::int64_t>(0,bounds.origin.y);
+    const auto right=std::min<std::int64_t>(image.width,std::int64_t(bounds.origin.x)+bounds.width);
+    const auto bottom=std::min<std::int64_t>(image.height,std::int64_t(bounds.origin.y)+bounds.height);
+    if (right<=left || bottom<=top) return true;
+    if (std::uint64_t(right-left)*(bottom-top)>16ULL*1024*1024)
+        return fail("The group mask stroke exceeds the patch budget");
+    try {
+        TiledMaskPatch patch{{int(std::int64_t(state.domain.origin.x)+left),int(std::int64_t(state.domain.origin.y)+top)},
+            {{int(right-left),int(bottom-top)},std::vector<std::uint8_t>(std::size_t(right-left)*std::size_t(bottom-top))}};
+        for (auto y=top;y<bottom;++y) for (auto x=left;x<right;++x) {
+            const auto pixel=image.pixels[std::size_t(y)*image.width+std::size_t(x)];
+            const auto a=double(pixel>>24),r=double((pixel>>16)&255U),g=double((pixel>>8)&255U),b=double(pixel&255U);
+            const auto painted=std::clamp(int(std::lround(a*(.2126*r+.7152*g+.0722*b)/255.)),0,255);
+            const auto raw=state.before.coverage->coverage(int(std::int64_t(state.domain.origin.x)+x),
+                                                           int(std::int64_t(state.domain.origin.y)+y));
+            const int original=state.before.inverted ? 255-int(raw) : int(raw);
+            const auto& t=stroke_transform_;
+            const auto selected=selection_coverage(t.m11*(x+.5)+t.m21*(y+.5)+t.translationX,
+                                                   t.m12*(x+.5)+t.m22*(y+.5)+t.translationY);
+            const int effective=(original*(255-int(selected))+painted*int(selected)+127)/255;
+            patch.pixels.alpha[std::size_t(y-top)*std::size_t(right-left)+std::size_t(x-left)]=
+                std::uint8_t(state.before.inverted ? 255-effective : effective);
+        }
+        TiledMaskLimits limits;limits.maximumDenseBytes=std::min(limits.maximumDenseBytes,history_budget_);
+        auto coverage=state.before.coverage->patched(std::span<const TiledMaskPatch>(&patch,1),limits);
+        if (!coverage || coverage->storage_bytes()>history_budget_) return fail(coverage ? "Group mask exceeds the undo budget" : coverage.error);
+        auto mask=state.before;mask.coverage=std::make_shared<const TiledMask>(std::move(coverage.mask));
+        if (!draft_.relations.groups.setMask(state.group,std::move(mask))) return fail("Cannot preview the group mask");
+        return true;
+    } catch (const std::bad_alloc&) {return fail("Insufficient memory to preview the group mask");}
+}
+
+bool Artwork::end_group_mask_stroke(StrokePoint sample,StrokeInputSample* profile)
+{
+    if (!group_mask_stroke_ || !raster_.strokeActive()) return fail("No group mask stroke is active");
+    const auto point=localPoint(sample.position,stroke_transform_);
+    if (!point) {cancel();return fail("Cannot paint through a degenerate group mask transform");}
+    sample.position=*point;
+    if (!update_stream_input(sample,true,profile)) {const auto reason=error_;cancel();return fail(reason);}
+    if (!raster_.endProjectedStroke()) {const auto reason=raster_.lastError();cancel();return fail(reason);}
+    collect_stroke_damage();
+    const auto group=group_mask_stroke_->group;
+    const auto* changed=draft_.relations.groups.find(group);
+    const bool unchanged=changed && changed->mask && changed->mask->coverage &&
+        changed->mask->coverage->equivalent(*group_mask_stroke_->before.coverage);
+    raster_.unbind();streaming_brush_.reset();group_mask_stroke_.reset();
+    if (unchanged) {restore_draft();bind();error_.clear();return true;}
+    return commit(selected_,std::nullopt,{DocumentChangeKind::properties,group});
+}
+
 bool Artwork::begin(DocumentPoint point, double pressure, BitmapBrush brush, FrameIndex frame)
 {
     legacy_stroke_time_ = 1.0 / 120.0;
@@ -3310,13 +4093,14 @@ bool Artwork::begin(DocumentPoint point, double pressure, BitmapBrush brush, Fra
     return begin_input(sample, std::move(brush), frame);
 }
 bool Artwork::begin_input(StrokePoint sample, BitmapBrush brush, FrameIndex frame, StrokeTaper taper,
-                          StrokeInputSample* profile, bool sample_all_layers)
+                          StrokeInputSample* profile, bool sample_all_layers, bool periodic)
 {
     if (profile) *profile = {};
     if (!file_.isOpen()) return fail("The working file is unavailable; reopen it to resolve the external change");
     auto point = sample.position;
     if (stroke_active())
         cancel();
+    stroke_period_.reset();
     stroke_reference_tiles_.clear();
     stroke_sample_all_layers_ = sample_all_layers;
     stroke_reference_failed_ = false;
@@ -3328,10 +4112,33 @@ bool Artwork::begin_input(StrokePoint sample, BitmapBrush brush, FrameIndex fram
         return fail("Invalid brush taper settings");
     if (frame >= draft_.timeline.frameCount)
         return fail("The current frame is outside the document timeline");
+    // A selected group projects to a child for display. Only its explicitly
+    // selected group mask is paintable; a group row alone is not a paint target.
+    if (group_mask_selected()) return begin_group_mask_stroke(sample,std::move(brush),frame,taper,profile,periodic);
+    if (selected_nodes_include_group()) return fail("Select a layer before painting");
     const auto* selected = layer(draft_, selected_);
     if (!selected) return fail("Select a bitmap layer before painting");
-    const auto sampled = sampleLayerAt(draft_, *selected, frame);
+    auto sampled = sampleLayerAt(draft_, *selected, frame);
+#if CONGREGATION_LAYER_SLICE_API
+    // A transparent source-video frame remains paintable. Obtain the same
+    // transform and inherited visibility using a detached hold-last sample;
+    // the actual frame map is never changed by this preflight.
+    if (!sampled.visible && !layer_mask_selected()) {
+        if (const auto* video=std::get_if<VideoLayer>(selected);
+            video && !resolveVideoFrameAt(draft_,*video,frame)) {
+            auto probe=*video;probe.playback.frameMap.clear();probe.playback.endBehavior=VideoEndBehavior::Hold;
+            sampled=sampleLayerAt(draft_,iiSharedCanvas::Layer{std::move(probe)},frame);
+        }
+    }
+#endif
     if (!sampled.visible) return fail("The selected layer is not visible on this frame");
+#if CONGREGATION_LAYER_SLICE_API
+    if (!layer_mask_selected()) {
+        const auto* source=resolveAssetAt(draft_,*selected,frame);
+        const auto* raster=source ? std::get_if<RasterAsset>(source) : nullptr;
+        if (raster && raster->scene3D) return fail("Rasterize the 3D layer before painting its preview");
+    }
+#endif
     // Keep the exact displayed transform stable for every point in the stroke.
     stroke_transform_ = sampled.transform;
     const bool mask_target = layer_mask_selected();
@@ -3342,8 +4149,11 @@ bool Artwork::begin_input(StrokePoint sample, BitmapBrush brush, FrameIndex fram
         if (!mask.linkedToLayer && properties.artboardId) {
             const auto* board = findArtboard(draft_, *properties.artboardId);
             if (!board) return fail("The mask's canvas no longer exists");
-            stroke_transform_.translationX += board->region.origin.x;
-            stroke_transform_.translationY += board->region.origin.y;
+            if (board->geometry) stroke_transform_=compose_mask_transform(board->geometry->transform,stroke_transform_);
+            else {
+                stroke_transform_.translationX += board->region.origin.x;
+                stroke_transform_.translationY += board->region.origin.y;
+            }
         }
         // Erasing a mask restores visibility instead of erasing layer content.
         if (brush.eraser) {
@@ -3365,6 +4175,13 @@ bool Artwork::begin_input(StrokePoint sample, BitmapBrush brush, FrameIndex fram
     stroke_compact_ = false;
     stroke_original_.reset(); stroke_original_chunks_.reset(); stroke_asset_region_.reset(); stroke_compact_ = false;
     stroke_frame_copy_ = false;
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+    stroke_native_source_.clear();
+#if defined(IISHAREDCANVAS_NATIVE_MASK_API)
+    stroke_native_mask_source_.clear();
+    stroke_native_mask_alpha_=false;
+#endif
+#endif
     stroke_selection_ = selected_;
     const auto rollback = [&](std::string error)
     {
@@ -3376,9 +4193,17 @@ bool Artwork::begin_input(StrokePoint sample, BitmapBrush brush, FrameIndex fram
         stroke_original_.reset(); stroke_original_chunks_.reset(); stroke_asset_region_.reset(); stroke_compact_ = false;
         stroke_raster_history_ = false;
         streaming_brush_.reset();
+        stroke_period_.reset();
         stroke_reference_tiles_.clear(); stroke_sample_all_layers_ = false;
         stroke_frame_history_.reset();
         stroke_frame_copy_ = false;
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+        stroke_native_source_.clear();
+#if defined(IISHAREDCANVAS_NATIVE_MASK_API)
+        stroke_native_mask_source_.clear();
+        stroke_native_mask_alpha_=false;
+#endif
+#endif
         bind();
         return fail(std::move(error));
     };
@@ -3395,7 +4220,13 @@ bool Artwork::begin_input(StrokePoint sample, BitmapBrush brush, FrameIndex fram
             if (!original) return rollback("The layer mask asset is unavailable");
             const bool shared = assetReferences(draft_, prior_id).size() > 1;
             const bool alpha_channel = appearance.rasterMask->channel == MaskChannel::Alpha;
-            const bool detach = shared || alpha_channel;
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API) && defined(IISHAREDCANVAS_NATIVE_MASK_API)
+            const bool nativeMask=bool(original->nativeMask);
+            if (nativeMask) {stroke_native_mask_source_=prior_id;stroke_native_mask_alpha_=alpha_channel;}
+#else
+            const bool nativeMask=false;
+#endif
+            const bool detach = shared || alpha_channel || nativeMask;
             if (detach) {
                 if (original->pixels.pixels.size() > history_budget_ / sizeof(std::uint32_t))
                     return rollback("Mask editing exceeds the undo budget");
@@ -3408,6 +4239,11 @@ bool Artwork::begin_input(StrokePoint sample, BitmapBrush brush, FrameIndex fram
                         pixel = 0xff000000U | (value << 16) | (value << 8) | value;
                     }
                     appearance.rasterMask->channel = MaskChannel::Luminance;
+                } else if (nativeMask) {
+                    // Paint the luminance channel as an opaque gray surface.
+                    // Its independent alpha is restored from the committed
+                    // mask when the native samples are published.
+                    for (auto& pixel:pixels.pixels) pixel|=0xff000000U;
                 }
                 const auto replacement = uuid();
                 DocumentEditor editor(draft_);
@@ -3434,9 +4270,55 @@ bool Artwork::begin_input(StrokePoint sample, BitmapBrush brush, FrameIndex fram
                 stroke_original_ = *raster_.pixels();
             }
         } else {
+#if CONGREGATION_LAYER_SLICE_API
+        if (const auto* video=std::get_if<VideoLayer>(selected)) {
+            if (draft_.canvasMode!=CanvasMode::Finite ||
+                draft_.relations.locks.effective(draft_,selected_)!=LayerLock::None)
+                return rollback("Unlock a finite video layer before painting a frame");
+            const auto* source=std::get_if<StaticSource>(&video->source);
+            const auto* original=source ? findVideoAsset(draft_,source->assetId) : nullptr;
+            if (!original || original->frames.empty()) return rollback("The source video is unavailable");
+            const auto* framePixels=resolveVideoFrameAt(draft_,*video,frame);
+#if defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+            const auto* originalOverride=videoFrameOverrideAt(draft_,*video,frame);
+            const bool nativeVideo=originalOverride && bool(originalOverride->nativeColor);
+            if (nativeVideo) {
+                if (!draft_.colorEncoding) return rollback("The native video frame has no color encoding");
+                stroke_native_source_=originalOverride->id;
+            }
+#endif
+            const auto width=original->frames.front().width,height=original->frames.front().height;
+            if (width<=0 || height<=0 || std::uint64_t(width)*height>history_budget_/sizeof(std::uint32_t))
+                return rollback("The video frame exceeds the undo budget");
+            stroke_original_=framePixels ? *framePixels : makeRasterLayer(width,height,0);
+            DocumentEditor editor(draft_);
+            std::string replacement;
+            if (!replace_video_frame_bitmap(editor,frame,*stroke_original_,replacement)) return rollback(error_);
+#if defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+            if (nativeVideo) {
+                auto* staged=findRasterAsset(draft_,replacement);
+                if (!staged) return rollback("The native video stroke target is unavailable");
+                staged->nativeColor.reset();
+            }
+#endif
+            raster_.unbind();chunks_.unbind();
+            if (!raster_.bind(draft_,replacement)) return rollback("Cannot bind the edited video frame");
+            stroke_frame_copy_=true;
+        } else
+#endif
+        {
         const auto* resolved = resolveAssetAt(draft_, *selected, frame);
         const auto* bitmap = resolved ? std::get_if<RasterAsset>(resolved) : nullptr;
         const auto* chunked = resolved ? std::get_if<ChunkedRasterAsset>(resolved) : nullptr;
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+        const bool nativeBitmap=bitmap && bool(bitmap->nativeColor);
+        if (nativeBitmap) {
+            if (!draft_.colorEncoding) return rollback("The native raster has no color encoding");
+            stroke_native_source_=bitmap->id;
+        }
+#else
+        const bool nativeBitmap=false;
+#endif
         const bool dynamic = std::holds_alternative<DynamicBitmapLayer>(*selected);
         const auto range = layerProperties(*selected).frameRange;
         const bool spans_frames = draft_.timeline.frameCount > 1 &&
@@ -3447,13 +4329,14 @@ bool Artwork::begin_input(StrokePoint sample, BitmapBrush brush, FrameIndex fram
         constexpr auto minimum_tile_history = std::size_t(BitmapPreviewTileSide) * BitmapPreviewTileSide *
                                               2 * sizeof(std::uint32_t);
         stroke_raster_history_ = bitmap && draft_.canvasMode == CanvasMode::Finite &&
-                                 !copy_frame && history_budget_ >= minimum_tile_history;
+                                 !nativeBitmap && !copy_frame && history_budget_ >= minimum_tile_history;
         // Without the bounded tile journal the fallback has to retain the
         // existing raster. Reject before starting when that snapshot alone
         // cannot fit the caller's undo budget.
         if (bitmap && !stroke_raster_history_ &&
             bitmap->pixels.pixels.size() > history_budget_ / sizeof(std::uint32_t))
             return rollback("Raster stroke exceeds the undo budget");
+        if (nativeBitmap) stroke_original_=bitmap->pixels;
         const auto& transform = stroke_transform_;
         const bool identity = transform.m11 == 1 && transform.m12 == 0 && transform.m21 == 0 &&
                               transform.m22 == 1 && transform.translationX == 0 && transform.translationY == 0;
@@ -3529,13 +4412,29 @@ bool Artwork::begin_input(StrokePoint sample, BitmapBrush brush, FrameIndex fram
             } else {
                 if (!bitmap || draft_.canvasMode != CanvasMode::Finite)
                     return fail("Frame editing currently requires a finite bitmap layer");
-                stroke_original_ = bitmap->pixels;
+                if (!stroke_original_) stroke_original_ = bitmap->pixels;
                 if (!replace_frame_bitmap(editor, frame, *stroke_original_, asset_id)) return rollback(error_);
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+                if (nativeBitmap) {
+                    auto* staged=findRasterAsset(draft_,asset_id);
+                    if (!staged) return rollback("The native stroke target is unavailable");
+                    staged->nativeColor.reset();
+                }
+#endif
                 raster_.unbind(); chunks_.unbind();
                 if (!raster_.bind(draft_, asset_id)) return rollback("Cannot bind the current frame bitmap");
             }
             stroke_frame_copy_ = true;
-        } else if (!bind()) return fail("Select a bitmap layer before painting");
+        } else {
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+            if (nativeBitmap) {
+                auto* mutableRaster=findRasterAsset(draft_,stroke_native_source_);
+                if (!mutableRaster) return rollback("The native stroke target is unavailable");
+                mutableRaster->nativeColor.reset();
+            }
+#endif
+            if (!bind()) return rollback("Select a bitmap layer before painting");
+        }
         if (selection_ || (chunked && copy_frame) || stroke_asset_region_) {
             if (chunks_.isBound()) {
                 const auto* original=findChunkedRasterAsset(draft_,chunks_.boundAssetId());
@@ -3550,7 +4449,19 @@ bool Artwork::begin_input(StrokePoint sample, BitmapBrush brush, FrameIndex fram
             }
         }
         }
+        }
     } catch (const std::bad_alloc&) { return rollback("Insufficient memory for stroke snapshot"); }
+    if (periodic) {
+        const auto& t=stroke_transform_;
+        const auto origin=canvasOrigin(draft_);
+        if (draft_.canvasMode!=CanvasMode::Finite || !draft_.artboards.empty() || mask_target ||
+            origin.x!=0 || origin.y!=0 || t.m11!=1 || t.m12!=0 || t.m21!=0 || t.m22!=1 ||
+            t.translationX!=0 || t.translationY!=0 || stroke_asset_region_ ||
+            draft_.extent.width<=0 || draft_.extent.height<=0 ||
+            (raster_.isBound() && (raster_.width()!=draft_.extent.width || raster_.height()!=draft_.extent.height)))
+            return rollback("Pattern painting requires an untransformed full-canvas raster layer");
+        stroke_period_=DevicePixelRect{{0,0},draft_.extent.width,draft_.extent.height};
+    }
     if (!mask_target && !stroke_asset_region_ && !stroke_compact_ && !grow(point, std::ceil(brush.size / 2) + 2))
         return rollback(error_);
     if (stroke_compact_ && draft_.canvasMode == CanvasMode::Infinite && !selection_ &&
@@ -3610,22 +4521,31 @@ bool Artwork::update_stream_input(StrokePoint sample, bool finish, StrokeInputSa
         const auto region = stroke_asset_region_.value_or(CanvasRegion{canvasOrigin(draft_), draft_.extent});
         clip = {{region.origin.x, region.origin.y}, region.extent.width, region.extent.height};
     }
-    struct Source { Artwork* artwork; DevicePixelPoint origin; };
-    const Source context{this, clip.origin};
+    // The sampler receives coordinates relative to its advertised extent.
+    // A broad finite virtual extent permits mixer/material reads in repeated
+    // copies; the callback folds them into the actual canvas before access.
+    constexpr int virtual_origin=-1000000000, virtual_extent=2000000000;
+    const auto source_origin=stroke_period_ ? DevicePixelPoint{virtual_origin,virtual_origin} : clip.origin;
+    struct Source { Artwork* artwork; DevicePixelPoint origin; std::optional<DevicePixelRect> period; };
+    const Source context{this, source_origin, stroke_period_};
     const RasterSourceSampler source{&context, [](const void* value, DevicePixelPoint point) {
         const auto& source = *static_cast<const Source*>(value);
         point.x += source.origin.x; point.y += source.origin.y;
+        if (source.period) {
+            point.x=periodic_pixel(point.x,source.period->origin.x,source.period->width);
+            point.y=periodic_pixel(point.y,source.period->origin.y,source.period->height);
+        }
         auto& art = *source.artwork;
         if (art.stroke_sample_all_layers_) return art.stroke_reference_pixel(point);
         return art.raster_.isBound() ? art.raster_.strokeSourceAt(point.x, point.y).value_or(0) :
                                        art.chunks_.strokeSourceAt(point.x, point.y).value_or(0);
-    }, clip.origin, clip.width, clip.height};
+    }, source_origin, stroke_period_ ? virtual_extent : clip.width, stroke_period_ ? virtual_extent : clip.height};
     using Clock = std::chrono::steady_clock;
     const auto elapsed = [](Clock::time_point start) {
         return std::uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - start).count());
     };
     const auto projection_started = profile ? Clock::now() : Clock::time_point{};
-    auto pixels = streaming_brush_->append(sample, finish, source, clip, profile != nullptr);
+    auto pixels = streaming_brush_->append(sample, finish, source, clip, profile != nullptr, stroke_period_);
     if (stroke_reference_failed_) return fail("Cannot render the mixer brush reference");
     if (profile) {
         profile->captured = true;
@@ -3643,6 +4563,7 @@ bool Artwork::update_stream_input(StrokePoint sample, bool finish, StrokeInputSa
     if (profile) profile->tile_update_us = elapsed(tiles_started);
     if (!accepted) return fail(raster_.isBound() ? raster_.lastError() : chunks_.lastError());
     collect_stroke_damage();
+    if (group_mask_stroke_ && !update_group_mask_preview()) return false;
     return true;
 }
 
@@ -3690,7 +4611,7 @@ bool Artwork::extend_input(StrokePoint sample, StrokeInputSample* profile)
     if (!converted)
         return reject_stroke("Cannot paint through a degenerate layer transform");
     point = *converted;
-    if (!layer_mask_selected() && !stroke_asset_region_ && !stroke_compact_ && !grow(point,
+    if (!layer_mask_selected() && !group_mask_stroke_ && !stroke_asset_region_ && !stroke_compact_ && !grow(point,
               std::ceil(chunks_.isBound() ? chunks_.brush().size / 2 : raster_.brush().size / 2) +
                   2))
         return reject_stroke(error_);
@@ -3712,6 +4633,7 @@ bool Artwork::end(DocumentPoint point, double pressure)
 bool Artwork::end_input(StrokePoint sample, StrokeInputSample* profile)
 {
     if (profile) *profile = {};
+    if (group_mask_stroke_) return end_group_mask_stroke(sample,profile);
     auto point = sample.position;
     if (!stroke_active())
         return fail("No stroke is active");
@@ -3722,7 +4644,7 @@ bool Artwork::end_input(StrokePoint sample, StrokeInputSample* profile)
         return fail("Cannot paint through a degenerate layer transform");
     }
     point = *converted;
-    if (!layer_mask_selected() && !stroke_asset_region_ && !stroke_compact_ && !grow(point,
+    if (!layer_mask_selected() && !group_mask_stroke_ && !stroke_asset_region_ && !stroke_compact_ && !grow(point,
               std::ceil(chunks_.isBound() ? chunks_.brush().size / 2 : raster_.brush().size / 2) +
                   2))
     {
@@ -3738,8 +4660,16 @@ bool Artwork::end_input(StrokePoint sample, StrokeInputSample* profile)
     if (!result)
         return reject_stroke(raster_.isBound() ? raster_.lastError() : chunks_.lastError());
     streaming_brush_.reset();
+    stroke_period_.reset();
     stroke_reference_tiles_.clear(); stroke_sample_all_layers_ = false;
     collect_stroke_damage();
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+    const auto nativeSource=std::exchange(stroke_native_source_,std::string{});
+#if defined(IISHAREDCANVAS_NATIVE_MASK_API)
+    const auto nativeMaskSource=std::exchange(stroke_native_mask_source_,std::string{});
+    const auto nativeMaskAlpha=std::exchange(stroke_native_mask_alpha_,false);
+#endif
+#endif
     if (stroke_raster_history_) {
         stroke_raster_history_ = false;
         if (selection_)
@@ -3872,9 +4802,49 @@ bool Artwork::end_input(StrokePoint sample, StrokeInputSample* profile)
             auto message=std::string(e.what()); restore_draft(); stroke_original_.reset(); stroke_original_chunks_.reset(); stroke_asset_region_.reset(); stroke_compact_ = false;  bind(); return fail(std::move(message));
         }
     }
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+    if (!nativeSource.empty()) {
+        auto* target=raster_.isBound() ? findRasterAsset(draft_,raster_.boundAssetId()) : nullptr;
+        const auto* original=file_.document() ? findRasterAsset(*file_.document(),nativeSource) : nullptr;
+        if (!target || !original || !draft_.colorEncoding)
+            return reject_stroke("The native color stroke source changed");
+        if (target->pixels.pixels==original->pixels.pixels) {
+            restore_draft();stroke_original_.reset();stroke_original_chunks_.reset();stroke_asset_region_.reset();
+            stroke_compact_=false;bind();error_.clear();return true;
+        }
+        auto prepared=prepare_native_preview_edit(*draft_.colorEncoding,*original,target->id,target->pixels,history_budget_);
+        if (!prepared) return reject_stroke(prepared.error());
+        target->pixels=std::move(prepared->pixels);
+        target->nativeColor=std::move(prepared->nativeColor);
+    }
+#if defined(IISHAREDCANVAS_NATIVE_MASK_API)
+    if (!nativeMaskSource.empty()) {
+        auto* target=raster_.isBound() ? findRasterAsset(draft_,raster_.boundAssetId()) : nullptr;
+        const auto* original=file_.document() ? findRasterAsset(*file_.document(),nativeMaskSource) : nullptr;
+        if (!target || !original || !original->nativeMask)
+            return reject_stroke("The native mask stroke source changed");
+        auto prepared=nativeMaskAlpha ? prepare_native_mask_alpha_edit(*original,target->id,target->pixels,history_budget_) :
+                                        prepare_native_mask_preview_edit(*original,target->id,target->pixels,history_budget_);
+        if (!prepared) return reject_stroke(prepared.error());
+        target->pixels=std::move(prepared->pixels);target->nativeMask=std::move(prepared->nativeMask);
+        if (nativeMaskAlpha) {
+            const auto* owner=findLayer(draft_,selected_);
+            if (!owner || !layerProperties(*owner).appearance.rasterMask)
+                return reject_stroke("The native alpha-mask owner changed");
+            auto appearance=layerProperties(*owner).appearance;
+            appearance.rasterMask->channel=MaskChannel::Alpha;
+            DocumentEditor editor(draft_);
+            if (!editor.setLayerAppearance(selected_,std::move(appearance)).ok())
+                return reject_stroke(editor.lastResult().message);
+        }
+    }
+#endif
+#endif
     stroke_original_.reset(); stroke_original_chunks_.reset(); stroke_asset_region_.reset(); stroke_compact_ = false;
     auto change = pixel_change(selected_, stroke_reference_frame_);
-    if (layer_mask_selected() && raster_.isBound()) change.asset = raster_.boundAssetId();
+    if (raster_.isBound() && (layer_mask_selected() ||
+        (layer(draft_,selected_) && std::holds_alternative<VideoLayer>(*layer(draft_,selected_)))))
+        change.asset = raster_.boundAssetId();
     return commit(std::move(stroke_selection_), std::nullopt, std::move(change));
 }
 bool Artwork::finish_masked_raster_stroke()
@@ -4196,6 +5166,13 @@ bool Artwork::commit_compact_chunk_history(std::shared_ptr<ChunkedBitmapEditor> 
 
 bool Artwork::reject_stroke(std::string reason)
 {
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+    stroke_native_source_.clear();
+#if defined(IISHAREDCANVAS_NATIVE_MASK_API)
+    stroke_native_mask_source_.clear();
+    stroke_native_mask_alpha_=false;
+#endif
+#endif
     stroke_reference_tiles_.clear(); stroke_sample_all_layers_ = false;
     stroke_dirty_pending_ = unionStrokeDamage(stroke_dirty_pending_, stroke_dirty_total_);
     stroke_tiles_.clear(); stroke_tile_columns_ = 0;
@@ -4216,9 +5193,23 @@ bool Artwork::reject_stroke(std::string reason)
 }
 void Artwork::cancel()
 {
+    stroke_period_.reset();
     stroke_reference_tiles_.clear(); stroke_sample_all_layers_ = false;
+    if (group_mask_stroke_) {
+        collect_stroke_damage();
+        stroke_dirty_pending_=unionStrokeDamage(stroke_dirty_pending_,stroke_dirty_total_);
+        raster_.cancelStroke();raster_.unbind();streaming_brush_.reset();
+        group_mask_stroke_.reset();restore_draft();bind();return;
+    }
     if (!stroke_active())
         return;
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+    stroke_native_source_.clear();
+#if defined(IISHAREDCANVAS_NATIVE_MASK_API)
+    stroke_native_mask_source_.clear();
+    stroke_native_mask_alpha_=false;
+#endif
+#endif
     const bool rasterOnly = stroke_raster_history_ && raster_.isBound();
     collect_stroke_damage();
     stroke_dirty_pending_ = unionStrokeDamage(stroke_dirty_pending_, stroke_dirty_total_);
@@ -4405,6 +5396,13 @@ bool Artwork::apply_raster_insertion(const RasterInsertion& record, bool forward
             else return editor.insertChunkedRasterAsset(pixels,record.asset_index);
         },record.pixels);
         if(!asset.ok())return fail(asset.message.empty()?"Cannot restore raster asset":asset.message);
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+        if (record.native_color) {
+            auto* inserted=findRasterAsset(draft_,record.asset_id);
+            if (!inserted) return fail("The native raster insertion is unavailable");
+            inserted->nativeColor=record.native_color;
+        }
+#endif
         LayerProperties properties{record.layer_id,record.name};
         properties.transform.translationX=record.origin.x;properties.transform.translationY=record.origin.y;
         if (record.artboard) {
@@ -4440,8 +5438,21 @@ bool Artwork::insert_raster_result(std::variant<::RasterLayer,ChunkedRasterAsset
     const auto rollback=[&](std::string reason){restore_draft();selected_=previous;bind();return fail(std::move(reason));};
     try {
         auto assetId=uuid();if(auto* chunks=std::get_if<ChunkedRasterAsset>(&pixels))chunks->id=assetId;
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+        std::shared_ptr<const NativeRasterColor> nativeColor;
+        if (draft_.colorEncoding) {
+            auto* raster=std::get_if<::RasterLayer>(&pixels);
+            if (!raster) return fail("Tiled raster insertion needs native color channel support");
+            auto prepared=prepare_native_color_source(*draft_.colorEncoding,assetId,std::move(*raster),history_budget_);
+            if (!prepared) return fail(prepared.error());
+            *raster=std::move(prepared->pixels);nativeColor=std::move(prepared->nativeColor);
+        }
+#endif
         const auto* board = layer_artboard(draft_, selected_);
-        auto record=std::make_shared<const RasterInsertion>(RasterInsertion{std::move(assetId),uuid(),std::move(name),std::move(pixels),origin,frame,blend,draft_.assets.size(),draft_.layers.size(),board ? std::optional<std::string>{board->id} : std::nullopt});
+        auto record=std::make_shared<RasterInsertion>(RasterInsertion{std::move(assetId),uuid(),std::move(name),std::move(pixels),origin,frame,blend,draft_.assets.size(),draft_.layers.size(),board ? std::optional<std::string>{board->id} : std::nullopt});
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+        record->native_color=std::move(nativeColor);
+#endif
         History pending;pending.before_selection=previous;pending.after_selection=record->layer_id;pending.raster_insertion=record;pending.change={DocumentChangeKind::structure};
         if(!apply_raster_insertion(*record,true)) {auto reason=error_;return rollback(reason);}
         selected_=record->layer_id;
@@ -5099,7 +6110,7 @@ bool Artwork::apply_history(bool forward)
     destination.push_back(entry);
     std::string error;
     const auto applied = applyIiscEdit(draft_, *bytes, {}, [&](const Document&) {
-        if (!prepare_event(update, bytes)) { error = error_; return false; }
+        if (!prepare_event(update, bytes, true)) { error = error_; return false; }
         const auto saved = file_.publishEdit(draft_, file_.revision());
         if (!saved.ok()) error = saved.message;
         return saved.ok() && saved.changed;
@@ -5256,5 +6267,118 @@ bool Artwork::receive_edit(std::string_view bytes)
     error_.clear();
     notify(change);
     return true;
+}
+
+bool Artwork::publish_script_result(Document next,std::vector<std::string> ids,std::string active,bool layer_mask,
+    std::shared_ptr<const RasterMask> dense,std::shared_ptr<const TiledMask> tiled,
+    std::uint64_t expected_revision,std::uint64_t expected_generation)
+{
+    return publish_script_result(std::move(next),std::move(ids),std::move(active),layer_mask,
+        std::move(dense),std::move(tiled),expected_revision,expected_generation,{},{});
+}
+
+bool Artwork::publish_script_result(Document next,std::vector<std::string> ids,std::string active,bool layer_mask,
+    std::shared_ptr<const RasterMask> dense,std::shared_ptr<const TiledMask> tiled,
+    std::uint64_t expected_revision,std::uint64_t expected_generation,
+    std::vector<std::string> nodes,std::string active_node)
+{
+    if (!file_.isOpen() || stroke_active() || revision()!=expected_revision || history_generation()!=expected_generation)
+        return fail("The document or selection changed while the script was running");
+    if (next.canvasMode!=CanvasMode::Finite || (dense && tiled)) return fail("Invalid script document selection");
+    try {
+        std::set<std::string> requested;
+        for (const auto& id:ids) if (id.empty() || !requested.insert(id).second || !findLayer(next,id))
+            return fail("The script returned an invalid layer selection");
+        if ((ids.empty() && !active.empty()) || (!ids.empty() && !requested.contains(active)))
+            return fail("The script returned an invalid active layer");
+        if (layer_mask) {
+            const auto* layer=findLayer(next,active);
+            const auto* mask=layer && layerProperties(*layer).appearance.rasterMask ?
+                &*layerProperties(*layer).appearance.rasterMask : nullptr;
+            if (ids.size()!=1 || !mask || !findRasterAsset(next,mask->assetId))
+                return fail("The script returned an invalid layer mask target");
+        }
+        const bool use_tiled=selection_uses_tiled_storage(next.canvasMode,next.extent);
+        if (dense && (use_tiled || dense->extent!=next.extent || next.extent.width<=0 || next.extent.height<=0 ||
+            std::uint64_t(next.extent.width)*std::uint64_t(next.extent.height)!=dense->alpha.size()))
+            return fail("The script selection no longer matches the canvas");
+        if (tiled && (!use_tiled || tiled->domain()!=canvasRegion(next)))
+            return fail("The script selection no longer matches the tiled canvas");
+        std::vector<std::string> ordered;ordered.reserve(ids.size());
+        for (const auto& layer:next.layers) if (requested.contains(layerProperties(layer).id))
+            ordered.push_back(layerProperties(layer).id);
+        std::vector<std::string> node_projection;
+        std::string node_layer_anchor;
+        if (!nodes.empty()) {
+            const auto& tree=next.relations.groups;
+            std::unordered_set<std::string_view> selectedNodes;
+            for (const auto& id:nodes)
+                if (id.empty() || !selectedNodes.insert(id).second || (!findLayer(next,id) && !tree.find(id)))
+                    return fail("The script returned invalid layer rows");
+            if (!selectedNodes.contains(active_node)) return fail("The script returned an invalid active row");
+            for (const auto& id:nodes) {
+                const auto* group=tree.find(id);
+                auto parent=group ? std::string_view(group->parentId) : tree.groupOf(id);
+                for (std::size_t depth=0;!parent.empty();++depth) {
+                    const auto* ancestor=tree.find(parent);
+                    if (!ancestor || depth>=tree.groups().size() || selectedNodes.contains(parent))
+                        return fail("The script returned overlapping or invalid layer rows");
+                    parent=ancestor->parentId;
+                }
+            }
+            for (const auto& layer:next.layers) {
+                const auto& id=layerProperties(layer).id;
+                bool included=selectedNodes.contains(id);
+                auto parent=tree.groupOf(id);
+                for (std::size_t depth=0;!included && !parent.empty();++depth) {
+                    const auto* ancestor=tree.find(parent);
+                    if (!ancestor || depth>=tree.groups().size()) return fail("The script returned an invalid group hierarchy");
+                    included=selectedNodes.contains(parent);parent=ancestor->parentId;
+                }
+                if (included) node_projection.push_back(id);
+            }
+            if (node_projection!=ordered) return fail("The script's layer rows do not match their projection");
+            std::string expectedActive;
+            if (findLayer(next,active_node)) expectedActive=active_node;
+            else for (const auto& id:node_projection)
+                if (tree.descendsFrom(tree.groupOf(id),active_node)) {expectedActive=id;break;}
+            if (expectedActive.empty() && !node_projection.empty()) expectedActive=node_projection.back();
+            if (expectedActive!=active || (layer_mask && (nodes.size()!=1 || nodes.front()!=active)))
+                return fail("The script's active row does not match its layer target");
+            node_layer_anchor=active;
+        } else if (!active_node.empty()) return fail("The script returned an active row without a selection");
+        auto anchor=active;auto mask_target=layer_mask ? active : std::string{};
+        std::shared_ptr<const SelectionValue> new_selection;
+        if (dense || tiled) new_selection=std::make_shared<SelectionValue>(SelectionValue{std::move(dense),std::move(tiled)});
+        auto delta=encodeIiscEdit(draft_,next);
+        if (!delta.ok()) return fail(delta.error.message);
+        IiscEditImpact impact;
+        if (const auto error=describeIiscEdit(delta.bytes,impact);error.code!=IiscErrorCode::None) return fail(error.message);
+        if (!impact.changed) {
+            if (!change_selection_value(new_selection)) return false;
+            const bool changed=selected_!=active || selected_layers()!=ordered || mask_edit_layer_!=mask_target ||
+                selected_layer_nodes()!=nodes || active_layer_node()!=active_node;
+            selected_.swap(active);mask_edit_layer_.swap(mask_target);
+            if (ordered.size()>1) {multi_selected_layers_.swap(ordered);multi_selection_anchor_.swap(anchor);}
+            else {multi_selected_layers_.clear();multi_selection_anchor_.clear();}
+            selected_layer_nodes_.swap(nodes);selected_node_projection_.swap(node_projection);
+            selected_node_active_.swap(active_node);selected_node_layer_anchor_.swap(node_layer_anchor);
+            (void)bind();error_.clear();if (changed) notify_selection();return true;
+        }
+        auto before=selected_;draft_=std::move(next);selected_=std::move(active);
+        if (!commit(std::move(before),SelectionTransition{selection_,std::move(new_selection)},
+                    {DocumentChangeKind::structure},true)) return false;
+        mask_edit_layer_.swap(mask_target);
+        if (ordered.size()>1) {multi_selected_layers_.swap(ordered);multi_selection_anchor_.swap(anchor);}
+        else {multi_selected_layers_.clear();multi_selection_anchor_.clear();}
+        selected_layer_nodes_.swap(nodes);selected_node_projection_.swap(node_projection);
+        selected_node_active_.swap(active_node);selected_node_layer_anchor_.swap(node_layer_anchor);
+        (void)bind();notify_selection();if (selection_ && pixel_selection_applied) pixel_selection_applied();
+        return true;
+    } catch (const std::bad_alloc&) {
+        restore_draft();bind();return fail("Insufficient memory to publish the script result");
+    } catch (const std::exception& error) {
+        restore_draft();bind();return fail(error.what());
+    }
 }
 } // namespace congregation::native

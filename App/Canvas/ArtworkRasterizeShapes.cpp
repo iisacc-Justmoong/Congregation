@@ -43,6 +43,7 @@ struct Replacement final {
 bool Artwork::rasterize_selected_shapes() {
     if (!file_.isOpen()) return fail("The working file is unavailable");
     if (stroke_active()) return fail("Finish the current stroke before rasterizing shapes");
+    if (selected_nodes_include_group()) return fail("Select individual shape layers before rasterizing");
     if (layer_mask_selected()) return fail("Select the layer content before rasterizing shapes");
     try {
         const auto layers = selected_layers();

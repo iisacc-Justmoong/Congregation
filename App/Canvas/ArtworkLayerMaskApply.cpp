@@ -1,130 +1,199 @@
 #include "Artwork.h"
-#include <iiFileProvider>
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+#include "ColorModeConversion.h"
+#endif
+#include <Shared/Data.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <new>
 #include <ranges>
 #include <string>
+#include <vector>
 
 namespace congregation::native {
 using namespace iiSharedCanvas;
 namespace {
-// Sample a borrowed raster mask in its own pixel grid. The renderer uses the
-// same luminance coefficients, alpha, inversion and density at pixel centers.
-// The caller validates dimensions, transforms and finite parameters first.
-double coverage(const RasterLayer& pixels, const LayerMask& mask, double x, double y)
-{
-    const auto& t = mask.transform;
-    const double determinant = t.m11 * t.m22 - t.m12 * t.m21;
-    const double dx = x - t.translationX, dy = y - t.translationY;
-    const double sx = (t.m22 * dx - t.m21 * dy) / determinant;
-    const double sy = (t.m11 * dy - t.m12 * dx) / determinant;
-    double value = mask.outsideCoverage;
-    if (std::isfinite(sx) && std::isfinite(sy) && sx >= 0 && sy >= 0 &&
-        sx < pixels.width && sy < pixels.height) {
-        const auto pixel = pixels.pixels[std::size_t(sy) * pixels.width + std::size_t(sx)];
-        value = double(pixel >> 24) / 255;
-        if (mask.channel == MaskChannel::Luminance)
-            value *= (0.2126 * ((pixel >> 16) & 255) + 0.7152 * ((pixel >> 8) & 255) +
-                      0.0722 * (pixel & 255)) / 255;
-    }
-    if (mask.inverted) value = 1 - value;
-    return std::clamp(1 - mask.density + mask.density * value, 0.0, 1.0);
+// All frame values are detached from the source. The owner thread publishes
+// them together, and the old mask remains valid until that publication.
+struct MaskedFrame final {
+    FrameIndex frame=0;
+    ::RasterLayer pixels;
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+    std::shared_ptr<const NativeRasterColor> color;
+#endif
+};
 }
 
-// Validate without touching a document or accessing a system resource.
-bool finite_transform(const AffineTransform& t)
-{
-    const double determinant = t.m11 * t.m22 - t.m12 * t.m21;
-    return std::isfinite(t.m11) && std::isfinite(t.m12) && std::isfinite(t.m21) &&
-           std::isfinite(t.m22) && std::isfinite(t.translationX) && std::isfinite(t.translationY) &&
-           std::isfinite(determinant) && determinant != 0;
-}
-} // namespace
-
-// Build detached replacement pixels before entering Artwork's transaction.
-// Existing shared content is copied rather than modified. The owner-thread
-// transaction removes each old asset only after its last reference disappears;
-// rollback and history are controlled by the existing Artwork commit boundary.
 bool Artwork::apply_layer_mask()
 {
     if (!file_.isOpen()) return fail("The working file is unavailable");
-    if (selected_layers().size() != 1) return fail("Select one layer before applying a mask");
+    if (selected_nodes_include_group()) return fail("Applying a group mask is not available");
+    if (selected_layers().size()!=1) return fail("Select one layer before applying a mask");
     if (stroke_active()) return fail("Finish the current stroke before applying a mask");
-    const auto* item = findLayer(draft_, selected_);
-    if (!item || !std::holds_alternative<StaticBitmapLayer>(*item))
-        return fail("Applying a mask currently requires a static bitmap layer");
-    const auto& properties = layerProperties(*item);
+    const auto* item=findLayer(draft_,selected_);
+    if (!item || (!std::holds_alternative<StaticBitmapLayer>(*item) &&
+                  !std::holds_alternative<DynamicBitmapLayer>(*item)
+#if CONGREGATION_LAYER_SLICE_API
+                  && !std::holds_alternative<VideoLayer>(*item)
+#endif
+                  ))
+        return fail("Applying a mask requires a bitmap layer");
+    const auto properties=layerProperties(*item);
     if (!properties.appearance.rasterMask) return fail("The selected layer has no raster mask");
-    const auto& mask = *properties.appearance.rasterMask;
-    const auto locks = draft_.relations.locks.effective(draft_, properties.id);
-    if (hasLayerLock(locks, LayerLock::Structure) || hasLayerLock(locks, LayerLock::Pixels) ||
-        hasLayerLock(locks, LayerLock::Transparency)) return fail("The selected layer is locked");
-    if (!mask.enabled || mask.featherRadius != 0 || properties.artboardId || !properties.motion.empty() ||
-        std::ranges::any_of(properties.appearance.filters, [](const auto& filter) { return filter.enabled; }) ||
-        std::ranges::any_of(properties.appearance.styles.effects, [](const auto& effect) { return effect.enabled; }))
-        return fail("This mask or layer requires unsupported mask application");
-    const auto* source = staticLayerSource(*item);
-    const auto* bitmap = source ? findRasterAsset(draft_, source->assetId) : nullptr;
-    const auto* mask_bitmap = findRasterAsset(draft_, mask.assetId);
-    if (!bitmap || !mask_bitmap || !finite_transform(mask.transform) ||
-        (!mask.linkedToLayer && !finite_transform(properties.transform)) ||
-        !std::isfinite(mask.outsideCoverage) || mask.outsideCoverage < 0 || mask.outsideCoverage > 1 ||
-        !std::isfinite(mask.density) || mask.density < 0 || mask.density > 1 ||
-        (mask.channel != MaskChannel::Alpha && mask.channel != MaskChannel::Luminance))
-        return fail("The layer mask data is invalid or unsupported");
-    const auto valid = [](const RasterLayer& value) {
-        return value.width > 0 && value.height > 0 &&
-            std::uint64_t(value.width) * std::uint64_t(value.height) == value.pixels.size();
-    };
-    if (!valid(bitmap->pixels) || !valid(mask_bitmap->pixels)) return fail("Invalid mask or bitmap storage");
-    const auto count = std::uint64_t(bitmap->pixels.width) * std::uint64_t(bitmap->pixels.height);
-    if (count > 64ULL * 1024 * 1024 || count > history_budget_ / 8)
-        return fail("Applying the mask exceeds the working or undo budget");
+    const auto mask=*properties.appearance.rasterMask;
+    const auto locks=draft_.relations.locks.effective(draft_,properties.id);
+    if (hasLayerLock(locks,LayerLock::Structure) || hasLayerLock(locks,LayerLock::Pixels) ||
+        hasLayerLock(locks,LayerLock::Transparency)) return fail("The selected layer is locked");
+    if (std::ranges::any_of(properties.appearance.filters,[](const auto& filter){return filter.enabled;}))
+        return fail("This layer requires filter-aware mask application");
+    if (!findRasterAsset(draft_,mask.assetId)) return fail("The layer mask is unavailable");
+#if CONGREGATION_LAYER_SLICE_API
+    const bool videoTarget=std::holds_alternative<VideoLayer>(*item);
+#endif
+
+    // A linked mask stays in the same source-pixel coordinates throughout
+    // motion. A stationary unlinked mask can also be applied once to a static
+    // source. Otherwise preserve animation by preparing each affected frame.
+    const bool single=std::holds_alternative<StaticBitmapLayer>(*item) &&
+                      (mask.linkedToLayer || properties.motion.empty() || draft_.timeline.frameCount==1);
+    const auto first=properties.frameRange ? properties.frameRange->firstFrame : FrameIndex{0};
+    const auto last=properties.frameRange ? properties.frameRange->lastFrame : FrameIndex(draft_.timeline.frameCount-1);
+    if (first>last || last>=draft_.timeline.frameCount) return fail("The layer frame range is invalid");
+    const auto maxWork=history_budget_>std::numeric_limits<std::uint64_t>::max()/16 ?
+        std::numeric_limits<std::uint64_t>::max() : std::uint64_t(history_budget_)*16;
+    std::uint64_t work=0,pixelsTotal=0;
+    std::size_t retained=0;
     try {
-        auto pixels = bitmap->pixels;
-        for (int y = 0; y < pixels.height; ++y) for (int x = 0; x < pixels.width; ++x) {
-            double mx = x + .5, my = y + .5;
-            if (!mask.linkedToLayer) {
-                const auto& t = properties.transform;
-                const double wx = t.m11 * mx + t.m21 * my + t.translationX;
-                my = t.m12 * mx + t.m22 * my + t.translationY; mx = wx;
+        std::vector<MaskedFrame> frames;
+        const auto requested=single ? std::uint64_t{1} : std::uint64_t(last)-first+1;
+        if (requested>history_budget_/sizeof(MaskedFrame)) return fail("Mask application exceeds the frame budget");
+        frames.reserve(std::size_t(requested));
+        for (FrameIndex frame=first;;++frame) {
+            const auto* asset=resolveAssetAt(draft_,*item,frame);
+#if CONGREGATION_LAYER_SLICE_API
+            const auto* video=std::get_if<VideoLayer>(item);
+            const auto* bitmap=video ? videoFrameOverrideAt(draft_,*video,frame) :
+                asset ? std::get_if<RasterAsset>(asset) : nullptr;
+            const auto* sourcePixels=video ? resolveVideoFrameAt(draft_,*video,frame) : bitmap ? &bitmap->pixels : nullptr;
+#else
+            const auto* bitmap=asset ? std::get_if<RasterAsset>(asset) : nullptr;
+            const auto* sourcePixels=bitmap ? &bitmap->pixels : nullptr;
+#endif
+            if (asset && !sourcePixels) {
+#if CONGREGATION_LAYER_SLICE_API
+                if (!video)
+#endif
+                    return fail("The mask source must be an ordinary finite raster");
             }
-            if (!std::isfinite(mx) || !std::isfinite(my))
-                return fail("The mask coordinate is outside the supported domain");
-            auto& pixel = pixels.pixels[std::size_t(y) * pixels.width + x];
-            const auto alpha = std::uint32_t(std::lround((pixel >> 24) * coverage(mask_bitmap->pixels, mask, mx, my)));
-            pixel = (pixel & 0x00ffffffU) | (alpha << 24);
-        }
-        // Each Artwork owns a separately generated recovery path. Its hash
-        // and current revision distinguish concurrent sessions and later edits
-        // without exposing the path or reading a system resource.
-        if (recovery_.empty()) return fail("The working session has no identity");
-        const auto session_identity = iiFileProvider::native::sha256(path_text(recovery_));
-        std::string replacement;
-        for (std::size_t index = 1; index <= 65536; ++index) {
-            auto candidate = std::string("mask-applied-") + session_identity + "-" +
-                             std::to_string(file_.revision()) + "-" + std::to_string(index);
-            if (!findAsset(draft_, candidate) && !findAudioAsset(draft_, candidate)) {
-                replacement = std::move(candidate); break;
+            if (bitmap && bitmap->scene3D) return fail("Rasterize the 3D layer before applying a mask");
+            if (sourcePixels) {
+                const auto& source=*sourcePixels;
+                if (source.width<=0 || source.height<=0) return fail("The mask source raster is invalid");
+                const auto count=std::uint64_t(source.width)*std::uint64_t(source.height);
+                if (count!=source.pixels.size() || count>64ULL*1024*1024-pixelsTotal || count>history_budget_/16)
+                    return fail("Applying the mask exceeds the pixel budget");
+                pixelsTotal+=count;
+                if (!maxWork || count>maxWork-work)
+                    return fail("Applying the mask exceeds the feather-work budget");
+                const auto previewBytes=std::size_t(count)*sizeof(std::uint32_t);
+                std::size_t frameBytes=previewBytes;
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+                if (bitmap && bitmap->nativeColor) {
+                    if (!draft_.colorEncoding) return fail("The native mask source has no color encoding");
+                    const auto& encoding=*draft_.colorEncoding;
+                    const auto width=encoding.depth==DocumentSampleDepth::U8 ? 1U :
+                        encoding.depth==DocumentSampleDepth::U16 ? 2U : 4U;
+                    const auto channels=documentColorChannels(encoding);
+                    const auto stride=std::size_t(channels+1)*width;
+                    if (count>std::numeric_limits<std::size_t>::max()/stride)
+                        return fail("Applying the native mask exceeds the working budget");
+                    const auto sampleBytes=std::size_t(count)*stride;
+                    if (sampleBytes>history_budget_ || frameBytes>history_budget_-sampleBytes)
+                        return fail("Applying the native mask exceeds the working budget");
+                    frameBytes+=sampleBytes;
+                    if (frameBytes>history_budget_-previewBytes) return fail("Applying the native mask exceeds the working budget");
+                    frameBytes+=previewBytes;
+                }
+#endif
+                if (retained>history_budget_ || frameBytes>history_budget_-retained)
+                    return fail("Applying the mask exceeds the retained history budget");
+                auto rendered=renderRasterMaskCoverage(draft_,selected_,frame,std::size_t(count),maxWork-work);
+                if (!rendered.ok() || rendered.coverage.size()!=count)
+                    return fail(rendered.message.empty() ? "Cannot evaluate the layer mask" : rendered.message);
+                work+=rendered.workUnits;
+                const auto coverageBytes=rendered.coverage.size()*sizeof(double);
+                if (coverageBytes>=history_budget_-retained ||
+                    frameBytes>history_budget_-retained-coverageBytes)
+                    return fail("Applying the mask exceeds the working budget");
+                MaskedFrame prepared;prepared.frame=frame;
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+                if (bitmap && bitmap->nativeColor) {
+                    auto native=prepare_native_alpha_mask(*draft_.colorEncoding,*bitmap,bitmap->id,rendered.coverage,
+                                                          history_budget_-retained-coverageBytes);
+                    if (!native) return fail(native.error());
+                    prepared.pixels=std::move(native->pixels);prepared.color=std::move(native->nativeColor);
+                } else
+#endif
+                {
+                    prepared.pixels=source;
+                    for (std::size_t i=0;i<rendered.coverage.size();++i) {
+                        auto& pixel=prepared.pixels.pixels[i];
+                        const auto alpha=std::uint32_t(std::lround((pixel>>24)*rendered.coverage[i]));
+                        pixel=(pixel&0x00ffffffU)|(alpha<<24);
+                    }
+                }
+                retained+=frameBytes;frames.push_back(std::move(prepared));
             }
+            if (single || frame==last) break;
         }
-        if (replacement.empty()) return fail("Cannot allocate a unique bitmap identity");
-        const auto key = selected_, old_content = source->assetId, old_mask = mask.assetId;
-        auto appearance = properties.appearance; appearance.rasterMask.reset();
+        if (frames.empty()) return fail("The selected layer has no bitmap frames");
+        const auto key=selected_,oldMask=mask.assetId;
+        auto appearance=properties.appearance;appearance.rasterMask.reset();
         return edit([&](DocumentEditor& editor) {
-            if (!editor.insertRasterAsset(replacement, std::move(pixels)).ok() ||
-                !editor.setStaticSource(key, replacement).ok() ||
-                !editor.setLayerAppearance(key, std::move(appearance)).ok()) return false;
-            if (findAsset(draft_, old_content) && assetReferences(draft_, old_content).empty() &&
-                !editor.removeAsset(old_content).ok()) return false;
-            return old_mask == old_content || !findAsset(draft_, old_mask) ||
-                   !assetReferences(draft_, old_mask).empty() || editor.removeAsset(old_mask).ok();
-        }, {DocumentChangeKind::properties, key});
+            if (single) {
+                const auto* current=findLayer(draft_,key);
+                const auto* source=current ? staticLayerSource(*current) : nullptr;
+                if (!source) return false;
+                const auto previous=source->assetId,replacement=uuid();
+                if (!editor.insertRasterAsset(replacement,std::move(frames.front().pixels)).ok()) return false;
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+                if (frames.front().color) {
+                    auto* inserted=findRasterAsset(draft_,replacement);
+                    if (!inserted) return false;
+                    inserted->nativeColor=std::move(frames.front().color);
+                }
+#endif
+                if (!editor.setStaticSource(key,replacement).ok()) return false;
+                if (previous!=oldMask && findAsset(draft_,previous) && assetReferences(draft_,previous).empty() &&
+                    !editor.removeAsset(previous).ok()) return false;
+            } else {
+                for (auto& prepared:frames) {
+                    std::string replacement;
+#if CONGREGATION_LAYER_SLICE_API
+                    if (videoTarget) {
+                        if (!replace_video_frame_bitmap(editor,prepared.frame,std::move(prepared.pixels),replacement
+#if defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+                                                       ,std::move(prepared.color)
+#endif
+                                                       )) return false;
+                        continue;
+                    }
+#endif
+                    if (!replace_frame_bitmap(editor,prepared.frame,std::move(prepared.pixels),replacement
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+                                              ,std::move(prepared.color)
+#endif
+                                              )) return false;
+                }
+            }
+            if (!editor.setLayerAppearance(key,std::move(appearance)).ok()) return false;
+            return !findAsset(draft_,oldMask) || !assetReferences(draft_,oldMask).empty() || editor.removeAsset(oldMask).ok();
+        },{DocumentChangeKind::properties,key});
     } catch (const std::bad_alloc&) {
-        restore_draft(); bind(); return fail("Insufficient memory to apply the layer mask");
+        restore_draft();bind();return fail("Insufficient memory to apply the layer mask");
     }
 }
 } // namespace congregation::native

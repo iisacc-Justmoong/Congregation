@@ -1,5 +1,11 @@
 #include "TimelineView.h"
 #include "LayerGroupProjection.h"
+#include "TimelineSnap.h"
+#include "DocumentFrame.h"
+#if CONGREGATION_LAYER_SLICE_API
+#include "SequenceCommands.h"
+#include "SequenceMove.h"
+#endif
 #if CONGREGATION_LAYER_NAME_FILTER
 #include "LayerNameFilter.h"
 #endif
@@ -14,6 +20,7 @@
 #include <iiFileProvider>
 #include <iiSharedCanvas>
 #include <iiSDKCore>
+#include <string_view>
 #include <tuple>
 #include <limits>
 #include <unordered_map>
@@ -117,7 +124,7 @@ ii::gui::Widget TimelineView::build(ii::gui::WidgetBuilder &raw, ii::gui::Widget
     b.icon(transport, "timeline-undo", "generalundo", [vm = vm_] { vm->undo(); });
     b.icon(transport, "timeline-redo", "generalredo", [vm = vm_] { vm->redo(); });
     b.icon(transport, "previous-frame", "previous-frame",
-           [vm = vm_] { vm->timeline->advance(-1); });
+           [vm = vm_] { if (vm->timeline->sequence.get().active) vm->timeline->playing(false);vm->timeline->advance(-1); });
     play_ = b.icon(transport, "timeline-play", "play",
                    [weak]
                    {
@@ -128,7 +135,9 @@ ii::gui::Widget TimelineView::build(ii::gui::WidgetBuilder &raw, ii::gui::Widget
                            good(s->body_.request_frames());
                        }
                    });
-    b.icon(transport, "next-frame", "next-frame", [vm = vm_] { vm->timeline->advance(1); });
+    b.icon(transport, "next-frame", "next-frame", [vm = vm_] {
+        if (vm->timeline->sequence.get().active) vm->timeline->playing(false);vm->timeline->advance(1);
+    });
     b.icon(transport, "onion-skin", "onion-skin");
     b.icon(transport, "timeline-add-keyframe", "add-keyframe");
     b.icon(transport, "timeline-remove-keyframe", "delete-keyframe");
@@ -163,7 +172,10 @@ ii::gui::Widget TimelineView::build(ii::gui::WidgetBuilder &raw, ii::gui::Widget
          .width = Metric::size160,
          .accessibility_name = "Timeline position",
          .size = lvui::SliderSize::mini},
-        [vm = vm_](double v) { vm->timeline->scrub(v * vm->timeline->state.get().duration); }));
+        [vm = vm_](double v) {
+            if (vm->timeline->sequence.get().active) vm->timeline->playing(false);
+            vm->timeline->scrub(v * vm->timeline->state.get().duration);
+        }));
     good(scale.set_flex(1));
     good(bindings_->bind(scale, vm_->timeline->state,
                          [model = vm_->timeline, scale](Widget, const TimelinePosition &state)
@@ -195,7 +207,11 @@ ii::gui::Widget TimelineView::build(ii::gui::WidgetBuilder &raw, ii::gui::Widget
     b.icon(transport, "layer-lock", "lock");
     b.icon(transport, "delete-layer", "delete", [vm = vm_] { vm->delete_timeline_target(); });
     b.icon(transport, "link-layers", "link-layers");
-    b.icon(transport, "timeline-snap", "snap");
+    auto snap_button=b.icon(transport, "timeline-snap", "snap", [vm = vm_] {
+        vm->timeline->snap_enabled.set(!vm->timeline->snap_enabled.get());
+    });
+    good(bindings_->bind(snap_button.root(),vm_->timeline->snap_enabled,
+        [snap_button](Widget,const bool& enabled) { return snap_button.set_segment_selected(enabled); }));
     b.icon(transport, "layer-stack", "panel-layers-stack",
            [weak]
            {
@@ -249,7 +265,7 @@ ii::gui::Widget TimelineView::build(ii::gui::WidgetBuilder &raw, ii::gui::Widget
                            [weak, i] {
                                if (auto s = weak.lock(); s && i < s->slot_rows_.size()) {
                                    const auto index = s->slot_rows_[i];
-                                   if (index < s->rows_.size() && s->rows_[index].has_mask)
+                                   if (index < s->rows_.size() && (s->rows_[index].has_mask || s->rows_[index].has_group_mask))
                                        s->vm_->select_layer_mask(s->rows_[index].id);
                                }
                            });
@@ -299,10 +315,24 @@ ii::gui::Widget TimelineView::build(ii::gui::WidgetBuilder &raw, ii::gui::Widget
                              if (auto s = weak.lock()) s->paint();
                              return {};
                          }));
+    good(bindings_->bind(root,vm_->timeline->sequence,
+                         [weak](Widget,const SequenceWindowState&) -> ii::core::Result<void> {
+                             if (auto view=weak.lock();view && view->sequence_mode_) view->paint();
+                             return {};
+                         }));
     good(bindings_->bind(root, vm_->selected_group,
                          [weak](Widget, const std::string&) -> ii::core::Result<void>
                          {
                              if (auto s = weak.lock()) {
+                                 if (s->vm_->isolated_layer_filter.get()) s->update_visible_rows();
+                                 else s->paint();
+                             }
+                             return {};
+                         }));
+    good(bindings_->bind(root, vm_->selected_group_ids,
+                         [weak](Widget, const std::vector<std::string>&) -> ii::core::Result<void>
+                         {
+                             if (auto s=weak.lock()) {
                                  if (s->vm_->isolated_layer_filter.get()) s->update_visible_rows();
                                  else s->paint();
                              }
@@ -355,6 +385,11 @@ ii::gui::Widget TimelineView::build(ii::gui::WidgetBuilder &raw, ii::gui::Widget
             auto s = weak.lock();
             if (!s || !s->vm_->timeline->state.get().playing)
                 return false;
+            // Keep the displayed playhead still until the explicit audio
+            // worker has opened and primed the selected output device.
+            if (s->vm_->timeline->sequence.get().active && s->vm_->timeline->sequence.get().audio_preparing) {
+                s->last_frame_=now;return true;
+            }
             const double rate = s->vm_->timeline->state.get().rate;
             if (!s->last_frame_)
                 s->last_frame_ = now;
@@ -396,6 +431,7 @@ ii::gui::Widget TimelineView::build(ii::gui::WidgetBuilder &raw, ii::gui::Widget
 }
 bool TimelineView::begin_rename()
 {
+    if (sequence_mode_) return false;
     if (selected_layers_.size() > 1) return false;
     const auto found = std::ranges::find(rows_, selected_, &Row::id);
     if (found == rows_.end() || !rename_field_)
@@ -434,7 +470,7 @@ void TimelineView::update_layer(Row &row, const iiSharedCanvas::Document &doc, c
     const auto &p = iiSharedCanvas::layerProperties(layer);
     row.id = p.id; row.name = p.name; row.opacity = p.opacity; row.visible = p.visible;
     row.has_mask = p.appearance.rasterMask.has_value();
-    row.has_group_mask = false;
+    row.has_group_mask = false;row.has_group_vector_mask = false;
     row.mode = p.blendMode == RasterBlendMode::Multiply ? "Multiply" :
                p.blendMode == RasterBlendMode::Screen ? "Screen" : "Normal";
     const auto key = layer_preview_key(doc, layer, frame);
@@ -468,6 +504,11 @@ void TimelineView::update_group(Row& row, const iiSharedCanvas::LayerGroup& grou
     row.group = true;
     row.has_mask = false;
     row.has_group_mask = group.mask.has_value();
+#if defined(IISHAREDCANVAS_GROUP_VECTOR_MASK_API)
+    row.has_group_vector_mask = group.vectorMask.has_value();
+#else
+    row.has_group_vector_mask = false;
+#endif
 }
 void TimelineView::toggle_group(std::size_t slot)
 {
@@ -478,16 +519,72 @@ void TimelineView::toggle_group(std::size_t slot)
     if (!collapsed_groups_.erase(id)) collapsed_groups_.insert(id);
     update_visible_rows();
 }
+void TimelineView::refresh_snap_targets(const iiSharedCanvas::Document& doc)
+{
+    // Reuse the SDK's explicit timeline metadata limit as this projection's
+    // memory budget; never retain stale boundaries after a failed rebuild.
+    const auto budget=static_cast<std::size_t>(iiSharedCanvas::SerializationLimits{}.maximumTotalMotionKeyframes);
+    auto targets=project_timeline_snap_targets(doc,budget);
+    if (targets) { snap_targets_=std::move(*targets); snap_error_.clear(); }
+    else { snap_targets_.clear(); snap_error_=std::string(targets.error()); }
+}
 void TimelineView::refresh_document(const iiSharedCanvas::Document &doc,
                                     const std::string &selected)
 {
     cancel_rename();
+    if (!vm_->timeline->sequence.get().active && !drag_sequence_clip_.empty()) cancel_sequence_drag();
     rows_.clear();
+    sequence_mode_=false;
+    sequence_work_area_.reset();
+#if CONGREGATION_LAYER_SLICE_API
+    const auto sequence=vm_->timeline->sequence.get();
+    if (sequence.active && doc.sequenceProject) {
+        auto projected=project_sequence({*doc.sequenceProject,sequence.sequence_id,sequence.selected_clip_ids,
+                                         sequence.show_through_edits,sequence.maximum_items});
+        if (!projected) {snap_targets_.clear();snap_error_=projected.error();vm_->status.set(projected.error());update_visible_rows();return;}
+        sequence_mode_=true;snap_targets_.clear();snap_error_.clear();
+        const auto targets=project_sequence_snap_targets({*doc.sequenceProject,sequence.sequence_id,{},std::nullopt,
+                                                          sequence.maximum_items});
+        if (targets) snap_targets_=*targets;
+        else {snap_error_=targets.error();vm_->status.set(targets.error());}
+        if (projected->work_area && projected->time_base.denominator && projected->frame_rate.denominator) {
+            const double factor=double(projected->time_base.numerator)*projected->frame_rate.numerator/
+                (double(projected->time_base.denominator)*projected->frame_rate.denominator);
+            const double first=double(projected->work_area->start-projected->start_ticks)*factor;
+            const double last=first+double(projected->work_area->duration)*factor;
+            if (std::isfinite(first) && std::isfinite(last) && first>=0 && last>first)
+                sequence_work_area_=std::pair{first,last};
+        }
+        const auto append=[&](const auto& track) {
+            if (track.kind==iiSharedCanvas::TimelineStreamKind::Subtitle &&
+                !caption_track_visible(sequence.caption_visibility,track.id==sequence.active_caption_track_id)) return;
+            auto& row=rows_.emplace_back();row.id=track.id;row.name=track.name;row.sequence=true;
+            row.audio=track.kind==iiSharedCanvas::TimelineStreamKind::Audio;
+            row.visible=track.enabled && !track.muted;
+            row.mode=track.kind==iiSharedCanvas::TimelineStreamKind::Video ? "Video" :
+                track.kind==iiSharedCanvas::TimelineStreamKind::Audio ? "Audio" :
+                track.kind==iiSharedCanvas::TimelineStreamKind::Subtitle ? "Captions" : "Data";
+            for (const auto& clip:track.clips) {
+                row.sequence_clips.push_back({clip.id,clip.display_label,clip.first_frame,clip.end_frame,
+                                              clip.enabled,clip.through_before,clip.through_after});
+            }
+            for (const auto& transition:track.transitions) {
+                row.sequence_transitions.push_back({transition.id,transition.name,transition.first_frame,
+                                                    transition.end_frame,transition.enabled,
+                                                    transition.from_clip_id,transition.to_clip_id});
+            }
+        };
+        if (sequence.first_track_is_bottom)
+            for (auto it=projected->tracks.rbegin();it!=projected->tracks.rend();++it) append(*it);
+        else for (const auto& track:projected->tracks) append(track);
+        update_visible_rows();return;
+    }
+#endif
+    refresh_snap_targets(doc);
     std::erase_if(collapsed_groups_, [&](const std::string& id) { return !doc.relations.groups.find(id); });
     selected_ = selected;
     selected_layers_ = selected.empty() ? std::vector<std::string>{} : std::vector<std::string>{selected};
-    const auto frame = static_cast<iiSharedCanvas::FrameIndex>(
-        std::clamp(vm_->timeline->frame(), 0, std::max(0, int(doc.timeline.frameCount) - 1)));
+    const auto frame = displayed_document_frame(vm_->timeline->frame(), doc.timeline.frameCount);
     for (const auto& projected : project_layer_group_rows(doc, {})) {
         auto& row = rows_.emplace_back();
         row.depth = projected.depth;
@@ -507,6 +604,14 @@ void TimelineView::refresh_document(const iiSharedCanvas::Document &doc,
 // returns to the prior unfiltered scroll position. Runs on the view thread.
 void TimelineView::update_visible_rows()
 {
+    if (sequence_mode_) {
+        visible_rows_.clear();visible_rows_.reserve(rows_.size());
+        for (std::size_t i=0;i<rows_.size();++i) visible_rows_.push_back(i);
+        auto options=ii::gui::ScrollOptions{.height=Metric::timelineBodyHeight,
+            .virtual_content_height=std::max<double>(Metric::timelineBodyHeight,double(visible_rows_.size()*row_height))};
+        owned_widgets::good(scroll_.set_scroll_options(options));
+        owned_widgets::good(scroll_.set_scroll_offset(offset_));paint();return;
+    }
     const bool isolated = vm_->isolated_layer_filter.get();
 #if CONGREGATION_LAYER_NAME_FILTER
     const bool searching = vm_->layer_name_search_active.get();
@@ -538,6 +643,10 @@ void TimelineView::update_visible_rows()
         if (isolated && !vm_->selected_group.get().empty()) {
             const auto selected = group_rows.find(vm_->selected_group.get());
             if (selected != group_rows.end()) visible_rows_.push_back(selected->second);
+        }
+        if (isolated) for (const auto& id:vm_->selected_group_ids.get()) {
+            const auto selected=group_rows.find(id);
+            if (selected!=group_rows.end()) visible_rows_.push_back(selected->second);
         }
         std::vector<bool> keep(rows_.size(), false);
         for (auto index : visible_rows_) {
@@ -581,6 +690,9 @@ void TimelineView::apply_document_change(const iiSharedCanvas::Document &doc,
                                          const std::string &selected,
                                          const DocumentChange &change)
 {
+#if CONGREGATION_LAYER_SLICE_API
+    if (sequence_mode_ || vm_->timeline->sequence.get().active) {refresh_document(doc,selected);return;}
+#endif
     if (change.kind == DocumentChangeKind::reset) {
         refresh_document(doc, selected);
         return;
@@ -589,8 +701,14 @@ void TimelineView::apply_document_change(const iiSharedCanvas::Document &doc,
         select_layer(selected);
         return;
     }
-    const auto frame = static_cast<iiSharedCanvas::FrameIndex>(
-        std::clamp(vm_->timeline->frame(), 0, std::max(0, int(doc.timeline.frameCount) - 1)));
+    // Pure raster-tile edits cannot change timing. Retain the current target
+    // projection for ordinary brush strokes; unknown or structural impacts
+    // are rebuilt conservatively so new keyframes never leave stale targets.
+    const bool pure_pixels=change.kind==DocumentChangeKind::pixels && !change.timing && change.impact &&
+        !change.impact->header && change.impact->layers.empty() && change.impact->assets.empty() &&
+        change.impact->audioTracks.empty() && !change.impact->pixels.empty();
+    if (!pure_pixels && change.kind!=DocumentChangeKind::name) refresh_snap_targets(doc);
+    const auto frame = displayed_document_frame(vm_->timeline->frame(), doc.timeline.frameCount);
     std::vector<std::size_t> dirty;
     if (selected_ != selected) cancel_rename();
     const auto old_selected = selected_;
@@ -717,8 +835,8 @@ void TimelineView::apply_document_change(const iiSharedCanvas::Document &doc,
 }
 void TimelineView::refresh_frame(const iiSharedCanvas::Document &doc, int requested)
 {
-    const auto frame = static_cast<iiSharedCanvas::FrameIndex>(
-        std::clamp(requested, 0, std::max(0, int(doc.timeline.frameCount) - 1)));
+    if (sequence_mode_) {paint();return;}
+    const auto frame = displayed_document_frame(requested, doc.timeline.frameCount);
     std::vector<std::size_t> dirty;
     if (!doc.relations.groups.groups().empty()) {
         // Group rows interrupt flat layer indexes. Match retained previews by
@@ -812,6 +930,13 @@ void TimelineView::paint(bool update_rows)
             text(header, {float(x), 0, Metric::size44, Metric::size18}, ii::core::format_decimal(seconds) + "s");
         }
     }
+    if (sequence_mode_ && sequence_work_area_) {
+        const auto first=std::clamp(sequence_work_area_->first,0.,grid.visible_frames);
+        const auto last=std::clamp(sequence_work_area_->second,0.,grid.visible_frames);
+        if (last>first)
+            line(header,{float(grid.x(first)),Metric::size44-Metric::space4,
+                         float(grid.x(last)-grid.x(first)),Metric::space4},Color::blue);
+    }
     const auto play_x = grid.x(state.frame);
     header.images.push_back(
         {{float(play_x - Metric::size22 / 2.0), Metric::size18, Metric::size22, Metric::size26},
@@ -874,7 +999,76 @@ void TimelineView::paint_row(std::size_t i)
     slot_rows_[slot] = source_index;
     ii::gui::WidgetDrawing body;
     const auto &r = rows_[source_index];
-    good(row_masks_[slot].set_visible(r.has_mask));
+    if (r.sequence) {
+        good(row_masks_[slot].set_visible(false));
+        good(row_expand_open_[slot].set_visible(false));good(row_expand_closed_[slot].set_visible(false));
+        const auto state=vm_->timeline->sequence.get();
+        const bool targeted=std::ranges::find(state.target_track_ids,r.id)!=state.target_track_ids.end();
+        if (targeted) line(body,{Metric::space24,float(y),Metric::size190,Metric::size22},Color::blueOverlay);
+        text(body,{Metric::size32,float(y+body_text_inset),Metric::size180,Metric::textBodyLineHeight},
+             r.name.empty() ? r.mode : r.name,Metric::textBody,Metric::weightMedium);
+        text(body,{Metric::size272,float(y+body_text_inset),Metric::size84,Metric::textBodyLineHeight},r.mode);
+        const auto selected_clip=[&](const std::string& id) {
+            return std::ranges::find(state.selected_clip_ids,id)!=state.selected_clip_ids.end();
+        };
+        const auto destination=[&](const std::string& source) -> std::string_view {
+            if (sequence_drag_started_ && sequence_drag_preview_)
+                for (const auto& [from,to]:sequence_drag_preview_->track_destinations)
+                    if (from==source) return to;
+            return source;
+        };
+        const auto paint_clip=[&](const auto& clip,bool selected) {
+            const auto displacement=selected && sequence_drag_started_ && sequence_drag_preview_ ?
+                sequence_drag_preview_->delta_frames : 0.;
+            const auto first=std::max(0.,clip.first_frame+displacement),last=std::min(grid.visible_frames,clip.end_frame+displacement);
+            if (!(last>first)) return;
+            const auto left=grid.x(first),right=grid.x(last);
+            line(body,{float(left),float(y),float(right-left),Metric::size20},
+                 selected ? Color::blueOverlay : Color::surfaceControl);
+            if (right-left>Metric::size30)
+                text(body,{float(left+Metric::space4),float(y+body_text_inset),float(right-left-Metric::space4),
+                           Metric::textBodyLineHeight},clip.name,Metric::textBody);
+            if (state.show_through_edits && clip.through_before)
+                line(body,{float(left),float(y),Metric::stroke1,Metric::size20},Color::blue);
+            if (state.show_through_edits && clip.through_after)
+                line(body,{float(right-Metric::stroke1),float(y),Metric::stroke1,Metric::size20},Color::blue);
+        };
+        for (const auto& clip:r.sequence_clips) {
+            const auto selected=selected_clip(clip.id);
+            if (!selected || destination(r.id)==r.id) paint_clip(clip,selected);
+        }
+        if (sequence_drag_started_ && sequence_drag_preview_)
+            for (const auto& source:rows_) if (source.sequence && source.id!=r.id && destination(source.id)==r.id)
+                for (const auto& clip:source.sequence_clips) if (selected_clip(clip.id)) paint_clip(clip,true);
+        const auto transition_selected=[&](const auto& transition) {
+            return (!transition.from_clip_id.empty() && selected_clip(transition.from_clip_id)) ||
+                   (!transition.to_clip_id.empty() && selected_clip(transition.to_clip_id));
+        };
+        const auto paint_transition=[&](const auto& transition) {
+            const bool moves=sequence_drag_started_ && sequence_drag_preview_ &&
+                transition_selected(transition);
+            const auto displacement=moves ? sequence_drag_preview_->delta_frames : 0.;
+            const auto first=std::max(0.,transition.first_frame+displacement),last=std::min(grid.visible_frames,transition.end_frame+displacement);
+            if (!(last>first)) return;
+            const auto left=grid.x(first),right=grid.x(last);
+            line(body,{float(left),float(y+Metric::size20-Metric::stroke1),float(right-left),Metric::stroke1},
+                 transition.enabled ? Color::blue : Color::surfaceControl);
+            line(body,{float(left),float(y),Metric::stroke1,Metric::size20},Color::blue);
+            line(body,{float(right-Metric::stroke1),float(y),Metric::stroke1,Metric::size20},Color::blue);
+        };
+        for (const auto& transition:r.sequence_transitions) {
+            if (!transition_selected(transition) || destination(r.id)==r.id) paint_transition(transition);
+        }
+        if (sequence_drag_started_ && sequence_drag_preview_)
+            for (const auto& source:rows_) if (source.sequence && source.id!=r.id && destination(source.id)==r.id)
+                for (const auto& transition:source.sequence_transitions)
+                    if (transition_selected(transition)) paint_transition(transition);
+        if (sequence_drag_started_ && sequence_drag_preview_ && sequence_drag_preview_->snapped_frame &&
+            *sequence_drag_preview_->snapped_frame>=0 && *sequence_drag_preview_->snapped_frame<=grid.visible_frames)
+            line(body,{float(grid.x(*sequence_drag_preview_->snapped_frame)),float(y),Metric::stroke1,Metric::size20},Color::blue);
+        good(row_slots_[slot].set_drawing(std::move(body)));return;
+    }
+    good(row_masks_[slot].set_visible(r.has_mask || r.has_group_mask));
     const auto indentation = std::min(double(r.depth) * Metric::space12, double(Metric::size100));
     const auto disclosure_x = Metric::space24 + indentation;
     const bool closed = r.group && collapsed_groups_.contains(r.id);
@@ -884,9 +1078,11 @@ void TimelineView::paint_row(std::size_t i)
     }
     good(row_expand_open_[slot].set_visible(r.group && !closed));
     good(row_expand_closed_[slot].set_visible(r.group && closed));
-    if ((r.group && vm_->selected_group.get() == r.id) ||
+    if ((r.group && (vm_->selected_group.get() == r.id ||
+                     std::ranges::find(vm_->selected_group_ids.get(),r.id)!=vm_->selected_group_ids.get().end())) ||
         std::ranges::find(selected_layers_, r.id) != selected_layers_.end() || (r.audio && r.id == selected_)) {
-        if (r.id == selected_ && vm_->layer_mask_editing.get() && r.has_mask)
+        if ((r.id == selected_ || (r.group && r.id==vm_->selected_group.get())) &&
+            vm_->layer_mask_editing.get() && (r.has_mask || r.has_group_mask))
             line(body, {Metric::size216, float(y), Metric::size22, Metric::size22}, Color::blueOverlay);
         else
             line(body, {Metric::space24, float(y), Metric::size190, Metric::size22}, Color::blueOverlay);
@@ -903,9 +1099,9 @@ void TimelineView::paint_row(std::size_t i)
         body.panels.push_back({preview_bounds, background, background});
         if (r.preview) body.images.push_back({preview_bounds, r.preview});
     }
-    if (r.has_group_mask)
-        image(body, {Metric::size216, float(y + Metric::space2), lvui::design_icon_default_extent,
-                     lvui::design_icon_default_extent}, "layer-mask");
+    if (r.has_group_vector_mask)
+        image(body, {Metric::size240, float(y + Metric::space2), lvui::design_icon_default_extent,
+                     lvui::design_icon_default_extent}, "pen");
     const auto label_x = r.group ? disclosure_x + row_height * 2 : Metric::size52 + indentation;
     text(body, {float(label_x), float(y + body_text_inset), float(std::max(0., Metric::size216 - Metric::space4 - label_x)),
                 Metric::textBodyLineHeight}, r.name, Metric::textBody, Metric::weightMedium);
@@ -953,6 +1149,16 @@ void TimelineView::paint_row(std::size_t i)
     }
     good(row_slots_[slot].set_drawing(std::move(body)));
 }
+void TimelineView::cancel_sequence_drag()
+{
+    const bool repaint=sequence_drag_started_ || sequence_drag_preview_.has_value();
+    if (sequence_drag_started_ && vm_->sequence_move_cancel) vm_->sequence_move_cancel();
+    if (!drag_sequence_clip_.empty()) (void)body_.set_escape_action({});
+    drag_sequence_track_.clear();drag_sequence_clip_.clear();sequence_drag_started_=false;
+    sequence_drag_deferred_selection_=false;sequence_drag_preview_.reset();
+    if (repaint) paint();
+}
+
 ii::core::Result<bool> TimelineView::input(const ii::gui::WidgetInput &e, bool ruler)
 {
     using namespace owned_widgets;
@@ -960,21 +1166,34 @@ ii::core::Result<bool> TimelineView::input(const ii::gui::WidgetInput &e, bool r
     auto widget = ruler ? ruler_ : body_;
     auto bounds = take(widget.snapshot()).bounds;
     const auto x = e.x - bounds.x, y = e.y - bounds.y;
-    if (e.kind == K::focus_lost)
+    if (e.kind == K::focus_lost || e.kind == K::pointer_cancel)
     {
         dragging_ = false;
         drag_layer_.clear();
+        cancel_sequence_drag();
         return false;
+    }
+    if (e.kind==K::key_down && e.key==ii::gui::WidgetKey::escape && !drag_sequence_clip_.empty()) {
+        cancel_sequence_drag();return true;
     }
     if (e.kind == K::key_down && e.key == ii::gui::WidgetKey::enter && !ruler)
     {
+        // Sequence Enter belongs to its render command, not the canvas-layer
+        // rename interaction; let the window-level shortcut router handle it.
+        if (sequence_mode_) return false;
         begin_rename();
         return true;
     }
     if (e.kind == K::key_down)
     {
+        if (e.key==ii::gui::WidgetKey::character && e.text=="s" && !e.shift && !e.control &&
+            !e.meta && !e.alt && !e.text_input_active) {
+            vm_->timeline->snap_enabled.set(!vm_->timeline->snap_enabled.get());
+            return true;
+        }
         if (e.key == ii::gui::WidgetKey::left || e.key == ii::gui::WidgetKey::right)
         {
+            if (sequence_mode_) vm_->timeline->playing(false);
             vm_->timeline->advance(e.key == ii::gui::WidgetKey::left ? -1 : 1);
             return true;
         }
@@ -987,9 +1206,51 @@ ii::core::Result<bool> TimelineView::input(const ii::gui::WidgetInput &e, bool r
     }
     if (e.kind == K::pointer_down)
     {
+        if (!drag_sequence_clip_.empty()) cancel_sequence_drag();
         good(widget.focus());
+        if (sequence_mode_ && !ruler) {
+            const auto index=std::size_t(std::max(0.,std::floor((y+offset_)/row_height)));
+            if (index>=visible_rows_.size() || visible_rows_[index]>=rows_.size()) return true;
+            const auto& row=rows_[visible_rows_[index]];
+            if (x<columns) {
+                if (vm_->sequence_track_target_requested)
+                    vm_->sequence_track_target_requested(row.id,e.shift || e.control || e.meta);
+                return true;
+            }
+            const auto ruler_bounds=take(ruler_.snapshot()).bounds;
+            const auto timing=vm_->timeline->state.get();
+            const TimelineGrid grid(timing,ruler_bounds.width,vm_->timeline->zoom.get());
+            const auto frame=grid.time_at(e.x-ruler_bounds.x)*grid.rate;
+            const auto clip=std::find_if(row.sequence_clips.rbegin(),row.sequence_clips.rend(),[&](const auto& value) {
+                return frame>=value.first_frame && frame<value.end_frame;
+            });
+            const auto clip_id=clip==row.sequence_clips.rend() ? std::string{} : clip->id;
+            const bool additive=e.shift || e.control || e.meta;
+            const auto selected=vm_->timeline->sequence.get().selected_clip_ids;
+            const bool already_selected=!clip_id.empty() && std::ranges::find(selected,clip_id)!=selected.end();
+            const bool can_drag=vm_->sequence_move_begin && vm_->sequence_move_preview &&
+                                vm_->sequence_move_commit && vm_->sequence_move_cancel;
+            // Keep an existing multi-selection during a possible drag. A
+            // click without movement still performs the ordinary selection.
+            if (vm_->sequence_clip_selection_requested && (additive || !already_selected || !can_drag))
+                vm_->sequence_clip_selection_requested(row.id,clip_id,additive);
+            if (!additive && !clip_id.empty() && can_drag) {
+                drag_sequence_track_=row.id;drag_sequence_clip_=clip_id;drag_sequence_x_=e.x;drag_sequence_y_=e.y;
+                sequence_drag_deferred_selection_=already_selected;
+                // Embedded hosts route Escape through an explicit action.
+                // Install it only while a drag is pending so ordinary Escape
+                // handling elsewhere in the window remains available.
+                const auto weak=weak_from_this();
+                good(body_.set_escape_action([weak] {if (auto view=weak.lock()) view->cancel_sequence_drag();}));
+            }
+            return true;
+        }
         if (x >= columns)
         {
+            if (sequence_mode_ && ruler && e.alt) {
+                vm_->status.set("Sequence timing is configured in Sequence Settings");return true;
+            }
+            if (sequence_mode_) vm_->timeline->playing(false);
             dragging_ = true;
             rate_drag_ = ruler && e.alt;
             down_y_ = e.y;
@@ -1007,10 +1268,18 @@ ii::core::Result<bool> TimelineView::input(const ii::gui::WidgetInput &e, bool r
                     std::min(double(row.depth) * Metric::space12, double(Metric::size100));
                 if (x < Metric::size22) {
                     if (vm_->group_visibility_requested) vm_->group_visibility_requested(row.id, !row.visible);
+                } else if (row.has_group_mask && x>=Metric::size216 && x<Metric::size240) {
+                    vm_->select_layer_mask(row.id);
                 } else if (x >= disclosure_x && x < disclosure_x + row_height) {
                     toggle_group(index % row_slots_.size());
-                } else if (x < Metric::size264 && vm_->group_selection_requested) {
-                    vm_->group_selection_requested(row.id);
+                } else if (x < Metric::size264 && (vm_->group_node_selection_requested || vm_->group_selection_requested)) {
+                    std::vector<std::string> visible;
+                    visible.reserve(visible_rows_.size());
+                    for (const auto candidate:visible_rows_)
+                        if (candidate<rows_.size() && !rows_[candidate].audio) visible.push_back(rows_[candidate].id);
+                    if (vm_->group_node_selection_requested)
+                        vm_->group_node_selection_requested(row.id,e.shift,e.control || e.meta,std::move(visible));
+                    else vm_->group_selection_requested(row.id);
                 }
                 return true;
             }
@@ -1039,13 +1308,66 @@ ii::core::Result<bool> TimelineView::input(const ii::gui::WidgetInput &e, bool r
                     std::vector<std::string> visible;
                     visible.reserve(visible_rows_.size());
                     for (const auto index : visible_rows_)
-                        if (index < rows_.size() && !rows_[index].audio && !rows_[index].group)
+                        if (index < rows_.size() && !rows_[index].audio)
                             visible.push_back(rows_[index].id);
                     vm_->layer_selection_requested(row.id, e.shift, e.control || e.meta, std::move(visible));
                 } else vm_->select_layer(row.id);
             }
             return true;
         }
+    }
+    if (!drag_sequence_clip_.empty() && !ruler && (e.kind==K::pointer_move || e.kind==K::pointer_up)) {
+        const auto index=std::size_t(std::max(0.,std::floor((y+offset_)/row_height)));
+        const bool valid_row=y>=0 && y<bounds.height && x>=columns && index<visible_rows_.size() &&
+                             visible_rows_[index]<rows_.size();
+        const auto target=valid_row ? rows_[visible_rows_[index]].id : std::string{};
+        const bool same_row=valid_row && target==drag_sequence_track_;
+        if (!sequence_drag_started_ && (std::abs(e.x-drag_sequence_x_)>=Metric::space4 ||
+                                       std::abs(e.y-drag_sequence_y_)>=Metric::space4)) {
+            const auto selected=vm_->timeline->sequence.get().selected_clip_ids;
+            if (std::ranges::find(selected,drag_sequence_clip_)==selected.end() ||
+                !vm_->sequence_move_begin || !vm_->sequence_move_begin()) {
+                cancel_sequence_drag();return true;
+            }
+            sequence_drag_started_=true;
+        }
+        if (sequence_drag_started_) {
+            const auto ruler_bounds=take(ruler_.snapshot()).bounds;
+            const TimelineGrid grid(vm_->timeline->state.get(),ruler_bounds.width,vm_->timeline->zoom.get());
+            const auto delta=(e.x-drag_sequence_x_)/grid.frame_width;
+            if (same_row && vm_->sequence_move_preview)
+                sequence_drag_preview_=vm_->sequence_move_preview(delta,grid.frame_width,Metric::space8);
+            else if (valid_row && vm_->sequence_track_move_preview && vm_->sequence_track_move_commit)
+                sequence_drag_preview_=vm_->sequence_track_move_preview(delta,grid.frame_width,Metric::space8,
+                                                                        drag_sequence_track_,target);
+            else sequence_drag_preview_.reset();
+            if (e.kind==K::pointer_up) {
+                if (!valid_row || (!same_row && (!vm_->sequence_track_move_preview || !vm_->sequence_track_move_commit))) {
+                    cancel_sequence_drag();vm_->status.set("The destination sequence track is unavailable");return true;
+                }
+                const auto source=drag_sequence_track_;
+                // Clear presentation before the owner publishes a document
+                // change, which can synchronously rebuild these retained rows.
+                drag_sequence_track_.clear();drag_sequence_clip_.clear();sequence_drag_started_=false;
+                sequence_drag_deferred_selection_=false;sequence_drag_preview_.reset();
+                (void)body_.set_escape_action({});paint();
+                if (same_row && vm_->sequence_move_commit)
+                    vm_->sequence_move_commit(delta,grid.frame_width,Metric::space8);
+                else if (vm_->sequence_track_move_commit)
+                    vm_->sequence_track_move_commit(delta,grid.frame_width,Metric::space8,source,target);
+            } else paint();
+            return true;
+        }
+        if (e.kind==K::pointer_up) {
+            const auto track=std::move(drag_sequence_track_),clip=std::move(drag_sequence_clip_);
+            drag_sequence_track_.clear();drag_sequence_clip_.clear();
+            (void)body_.set_escape_action({});
+            const auto select=sequence_drag_deferred_selection_;
+            sequence_drag_deferred_selection_=false;
+            if (select && vm_->sequence_clip_selection_requested)
+                vm_->sequence_clip_selection_requested(track,clip,false);
+        }
+        return true;
     }
     if (!drag_layer_.empty() && e.kind == K::pointer_up)
     {
@@ -1076,8 +1398,20 @@ ii::core::Result<bool> TimelineView::input(const ii::gui::WidgetInput &e, bool r
         }
         else {
             const auto ruler_bounds = ruler ? bounds : take(ruler_.snapshot()).bounds;
-            const TimelineGrid grid(vm_->timeline->state.get(), ruler_bounds.width, vm_->timeline->zoom.get());
-            vm_->timeline->scrub(grid.time_at(e.x - ruler_bounds.x));
+            const auto timing = vm_->timeline->state.get();
+            const TimelineGrid grid(timing, ruler_bounds.width, vm_->timeline->zoom.get());
+            auto seconds=grid.time_at(e.x - ruler_bounds.x);
+            if (vm_->timeline->snap_enabled.get()) {
+                if (!snap_error_.empty()) { vm_->status.set(snap_error_); return true; }
+                const auto end = std::min(double(std::numeric_limits<int>::max()),
+                                          std::round(timing.duration * timing.rate));
+                const auto targets = timeline_snap_targets_within(snap_targets_, end);
+                const auto planned=resolve_timeline_snap({true,seconds*grid.rate,grid.frame_width,
+                    Metric::space8,targets,targets.size()});
+                if (!planned) { vm_->status.set(std::string(planned.error())); return true; }
+                seconds=planned->position/grid.rate;
+            }
+            vm_->timeline->scrub(seconds);
         }
         if (e.kind == K::pointer_up)
             dragging_ = false;

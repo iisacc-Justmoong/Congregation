@@ -39,12 +39,35 @@ struct LayerGroupMenuState final {
 // read-only owner-thread query returns no references to the borrowed document.
 [[nodiscard]] inline LayerGroupMenuState layer_group_menu_state(
     const iiSharedCanvas::Document& document, std::span<const std::string> selected,
-    std::string_view selected_group, bool mask_selected)
+    std::string_view selected_group, bool mask_selected,bool can_confirm_discard=false)
 {
     if (mask_selected) return {};
-    if (!selected_group.empty()) return {false, bool(plan_layer_ungroup(document, selected_group))};
+    if (!selected_group.empty()) return {false, bool(plan_layer_ungroup(document,selected_group,false,can_confirm_discard)) ||
+        (can_confirm_discard && bool(plan_layer_ungroup(document,selected_group,true,true)))};
     if (selected.empty()) return {};
     const auto identity = next_layer_group_identity(document);
     return {bool(plan_layer_group(document, selected, identity.id, identity.name)), false};
+}
+
+// Evaluate the actual logical rows rather than expanding groups into their
+// children. A single group may be grouped again or ungrouped; a mixed sibling
+// selection is grouped as a unit. The caller owns and serializes the inputs.
+[[nodiscard]] inline LayerGroupMenuState layer_node_group_menu_state(
+    const iiSharedCanvas::Document& document,std::span<const std::string> selected,
+    std::string_view selected_group,bool mask_selected,bool can_confirm_discard=false)
+{
+    if (mask_selected || selected.empty()) return {};
+    const auto identity=next_layer_group_identity(document);
+    const bool group=bool(plan_layer_nodes_group(document,selected,identity.id,identity.name));
+    (void)selected_group;
+    bool ungroup=true;
+    for (const auto& id:selected) {
+        if (!document.relations.groups.find(id) ||
+            (!plan_layer_node_ungroup(document,id,false,true) &&
+             !(can_confirm_discard && plan_layer_node_ungroup(document,id,true,true)))) {
+            ungroup=false;break;
+        }
+    }
+    return {group,ungroup};
 }
 } // namespace congregation::native

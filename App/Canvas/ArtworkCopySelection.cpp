@@ -14,8 +14,9 @@ std::optional<SelectionClipboardPixels> Artwork::copy_selected_pixels(FrameIndex
 {
     if (!file_.isOpen()) { fail("The working file is unavailable"); return {}; }
     if (stroke_active()) { fail("Finish the current stroke before copying"); return {}; }
+    if (selected_nodes_include_group()) { fail("Select an individual layer before copying pixels");return {}; }
     if (frame >= draft_.timeline.frameCount) { fail("The current frame is outside the document timeline"); return {}; }
-    if (layer_mask_selected()) { fail("Copying selected mask pixels is not available yet"); return {}; }
+    if (layer_mask_selected()) return copy_selected_mask_pixels(frame);
     const auto selected = std::find_if(draft_.layers.begin(), draft_.layers.end(),
         [&](const auto& layer) { return layerProperties(layer).id == selected_; });
     if (selected == draft_.layers.end()) { fail("Select a layer to copy"); return {}; }

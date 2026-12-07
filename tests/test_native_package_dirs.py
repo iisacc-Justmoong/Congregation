@@ -2,7 +2,9 @@ import importlib.util
 import json
 import os
 import pathlib
+import plistlib
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -12,6 +14,65 @@ module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 
 class NativePackageDirectoryTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == 'darwin', 'Mach-O packaging requires macOS')
+    def test_shared_transitive_library_is_not_restored_after_rewriting(self):
+        """A library reached directly and through a parent retains bundle-local load names."""
+        with tempfile.TemporaryDirectory(prefix='package-shared-source-', dir=ROOT / 'resources') as source_raw, \
+             tempfile.TemporaryDirectory(prefix='package-shared-build-', dir=ROOT / 'build') as build_raw:
+            source, build = pathlib.Path(source_raw), pathlib.Path(build_raw)
+            prefix = build / 'kit'
+            libraries = prefix / 'lib'
+            libraries.mkdir(parents=True)
+            shared = source / 'shared.c'
+            parent = source / 'parent.c'
+            main = source / 'main.c'
+            shared.write_text('int shared(void) { return 1; }\n')
+            parent.write_text('extern int shared(void); int parent(void) { return shared(); }\n')
+            main.write_text('extern int shared(void), parent(void); int main(void) { return shared() + parent(); }\n')
+            common = ['xcrun', 'clang', '-mmacosx-version-min=12.0', '-Wl,-headerpad_max_install_names']
+            subprocess.run(common + ['-dynamiclib', str(shared), '-Wl,-install_name,libshared.dylib',
+                           '-o', str(libraries / 'libshared.dylib')], check=True, capture_output=True)
+            subprocess.run(common + ['-dynamiclib', str(parent), '-L' + str(libraries), '-lshared',
+                           '-Wl,-install_name,libparent.dylib', '-o', str(libraries / 'libparent.dylib')],
+                           check=True, capture_output=True)
+            bundle = build / 'Congregation.app'
+            contents = bundle / 'Contents'
+            executable = contents / 'MacOS/Congregation'
+            executable.parent.mkdir(parents=True)
+            (contents / 'Info.plist').write_bytes(plistlib.dumps({
+                'CFBundleIdentifier': 'com.iisacc.congregation.package-test',
+                'CFBundleExecutable': 'Congregation', 'CFBundlePackageType': 'APPL',
+                'CFBundleInfoDictionaryVersion': '6.0'}))
+            subprocess.run(common + [str(main), '-L' + str(libraries), '-lshared', '-lparent',
+                           '-o', str(executable)], check=True, capture_output=True)
+            packaged = subprocess.run([sys.executable, '-B', str(ROOT / 'cmake/package_native_macos.py'),
+                                       '--bundle', str(bundle), '--prefix', str(prefix)],
+                                      text=True, capture_output=True)
+            self.assertEqual(packaged.returncode, 0, packaged.stdout + packaged.stderr)
+            installed = contents / 'Frameworks/libshared.dylib'
+            self.assertIn('@rpath/libshared.dylib', module.dependencies(installed))
+            self.assertIn('@rpath/libshared.dylib', module.dependencies(contents / 'Frameworks/libparent.dylib'))
+            self.assertNotIn('libshared.dylib', module.dependencies(installed))
+            report = json.loads((build / 'native-bundle-dependencies.json').read_text())
+            shared_report = next(row for row in report['binaries'] if row['binary'].endswith('/libshared.dylib'))
+            self.assertEqual(shared_report['dependencies'], module.dependencies(installed))
+
+    def test_license_resource_hardlinks_are_preserved(self):
+        """Packaging can revisit a linked resource without overwriting its source."""
+        with tempfile.TemporaryDirectory(prefix='package-notices-', dir=ROOT / 'resources') as raw:
+            root = pathlib.Path(raw)
+            source = root / 'source'
+            source.mkdir()
+            notice = source / 'notice.txt'
+            notice.write_text('required notice', encoding='utf-8')
+            bundle = root / 'Congregation.app'
+            destination = bundle / 'Contents/Resources/licenses'
+            destination.mkdir(parents=True)
+            os.link(notice, destination / notice.name)
+            module.copy_license_notices(root / 'empty-prefix', bundle, [source])
+            self.assertTrue(os.path.samefile(notice, destination / notice.name))
+            self.assertEqual(notice.read_text(encoding='utf-8'), 'required notice')
+
     def test_repository_build_guard_allows_only_build_tree_with_build_leaf(self):
         """Reject escaped or misnamed outputs without touching the real build tree."""
         with tempfile.TemporaryDirectory(prefix='builder-root-', dir=ROOT / 'resources') as raw:

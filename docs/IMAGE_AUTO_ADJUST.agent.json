@@ -10,8 +10,8 @@
   },
   "source": {
     "path": "docs/IMAGE_AUTO_ADJUST.md",
-    "sha256": "4aebca08c5055f693e62866cb2609583dfccf40f67d993947d9d8bb856052270",
-    "bytes": 2371,
+    "sha256": "6e14623b67ad7c7abc7b76fe6a006f900fb9383f1623eaf6edce958487599340",
+    "bytes": 2406,
     "line_count": 11,
     "encoding": "utf-8",
     "language": "ko"
@@ -43,7 +43,7 @@
       "kind": "paragraph",
       "start_line": 3,
       "end_line": 3,
-      "raw": "상태: 메뉴·문서 소유자·에이전트 경로 구현 및 핵심 자동 검사 통과; 전체 회귀와 플랫폼 빌드 검증 진행 중.\n"
+      "raw": "상태: 메뉴·문서 소유자·에이전트 경로 구현 및 핵심 자동 검사 통과; 전체 회귀와 플랫폼별 빌드 결과는 네이티브 검증 기록을 따른다.\n"
     },
     {
       "id": "b000004",
@@ -101,5 +101,35 @@
       "end_line": 11,
       "raw": "메뉴와 C++ 문서 소유자 및 줄 기반 에이전트 CLI·Python·MCP는 같은 작업을 사용한다. 텍스트 편집, Quick Mask와 진행 중인 캔버스 조작 중에는 메뉴 보정을 실행하지 않는다. 헤드리스 자동 검사는 세 알고리즘, 선택과 프레임 분리, 투명도, 실패 원자성 및 Undo·Redo를 다루며 운영체제별 GUI 실행 검증과 구분한다.\n"
     }
-  ]
+  ],
+  "outline": [
+    {
+      "block_id": "b000001",
+      "parent_id": null,
+      "level": 1,
+      "title": "Image 자동 색조·대비·색상 계약",
+      "anchor": "image-자동-색조대비색상-계약",
+      "start_line": 1
+    }
+  ],
+  "indexes": {
+    "directive_candidates": [],
+    "commands": [],
+    "links": [
+      {
+        "block_id": "b000005",
+        "label": "Photoshop 자동 보정",
+        "target": "https://helpx.adobe.com/photoshop/desktop/adjust-color/color-corrections/apply-auto-tone-auto-contrast-and-auto-color.html",
+        "kind": "external",
+        "line": 5
+      }
+    ],
+    "tables": []
+  },
+  "provenance": {
+    "generator": "codex-document-projection",
+    "version": "1.0.0",
+    "profile": "lossless-blocks-v1",
+    "derived": true
+  }
 }

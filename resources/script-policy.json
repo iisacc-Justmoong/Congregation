@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "source_bytes": 1048576,
+  "heap_bytes": 67108864,
+  "stack_bytes": 524288,
+  "json_bytes": 1048576,
+  "maximum_calls": 10000,
+  "timeout_milliseconds": 300000
+}

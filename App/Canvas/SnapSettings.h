@@ -4,13 +4,16 @@
 namespace congregation::native {
 // Each command changes only the detached window preference supplied by its
 // caller. Other target types can be added once their data model exists.
-enum class SnapSettingsAction { toggle, grid, document_bounds, all, none, layers };
+enum class SnapSettingsAction { toggle, grid, document_bounds, all, none, layers, slices, guides };
 
 // Visibility is explicit because hidden grid lines are not valid targets.
 struct SnapSettingsRequest final {
     CanvasSnapSettings current;
     SnapSettingsAction action;
     bool grid_visible = false;
+    // The caller must explicitly grant access to finite-canvas slice targets.
+    bool slices_available = false;
+    bool guides_available = false;
 };
 
 // Return a detached window preference or an error without external effects.

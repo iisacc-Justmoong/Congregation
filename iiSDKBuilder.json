@@ -9,9 +9,18 @@
     ],
     "depends": [
       "iiDocumentSession",
+      "iiSharedCanvas",
       "iiPrint",
       "iiColorManager",
-      "iiPresetManager"
+      "iiPresetManager",
+      "iiTimelineRender",
+      "iiGUI",
+      "ii3DScene",
+      "ii3DRender",
+      "ii3DPrinting",
+      "iiVisualCodec",
+      "iiAudioProcessing",
+      "iiDeviceMultimedia"
     ],
     "cache": {
       "CONGREGATION_BUILD_GUI": "ON",
@@ -20,6 +29,92 @@
   },
   "sdkRoot": "../../SDK",
   "sdks": [
+    {
+      "name": "iiDeviceMultimedia",
+      "source": "../../SDK/iiDeviceMultimedia",
+      "depends": [],
+      "cache": {
+        "BUILD_SHARED_LIBS": "OFF",
+        "IIDEVICEMULTIMEDIA_BUILD_EXAMPLES": "OFF"
+      }
+    },
+    {
+      "name": "iiAudioProcessing",
+      "source": "../../SDK/iiAudioProcessing",
+      "depends": [],
+      "cache": {
+        "BUILD_SHARED_LIBS": "OFF",
+        "IIAUDIOPROCESSING_BUILD_PYTHON": "OFF"
+      }
+    },
+    {
+      "name": "iiVisualCodec",
+      "source": "../../SDK/iiVisualCodec",
+      "depends": [],
+      "cache": {
+        "BUILD_SHARED_LIBS": "OFF",
+        "IIVISUALCODEC_VIDEO": "ON",
+        "IIVISUALCODEC_NCNN": "ON",
+        "IIVISUALCODEC_3D": "ON",
+        "IIVISUALCODEC_PYTHON": "OFF",
+        "IIVISUALCODEC_USD": "OFF",
+        "IIVISUALCODEC_OPENCV": "OFF",
+        "IIVISUALCODEC_CAD": "OFF"
+      }
+    },
+    {
+      "name": "ii3DScene",
+      "source": "../../SDK/ii3DScene",
+      "depends": [],
+      "cache": {
+        "BUILD_SHARED_LIBS": "OFF",
+        "II3DSCENE_BUILD_PYTHON": "OFF"
+      }
+    },
+    {
+      "name": "ii3DRender",
+      "source": "../../SDK/ii3DRender",
+      "depends": [],
+      "cache": {
+        "BUILD_SHARED_LIBS": "OFF",
+        "II3DRENDER_BUILD_PYTHON": "OFF"
+      }
+    },
+    {
+      "name": "ii3DPrinting",
+      "source": "../../SDK/ii3DPrinting",
+      "depends": [],
+      "cache": {
+        "BUILD_SHARED_LIBS": "OFF",
+        "II3DPRINTING_BUILD_PYTHON": "OFF"
+      }
+    },
+    {
+      "name": "iiGUI",
+      "source": "../../SDK/iiGUI",
+      "depends": [],
+      "cache": {
+        "IIGUI_BUILD_PYTHON": "OFF"
+      }
+    },
+    {
+      "name": "iiTimelineRender",
+      "source": "../../SDK/iiTimelineRender",
+      "depends": [],
+      "cache": {
+        "BUILD_SHARED_LIBS": "OFF",
+        "IITIMELINERENDER_BUILD_PYTHON": "OFF"
+      }
+    },
+    {
+      "name": "iiSharedCanvas",
+      "source": "../../SDK/iiSharedCanvas",
+      "depends": [],
+      "cache": {
+        "IISHAREDCANVAS_BUILD_QT_API": "OFF",
+        "IISHAREDCANVAS_BUILD_PYTHON_API": "OFF"
+      }
+    },
     {
       "name": "iiDocumentSession",
       "source": "../../SDK/iiDocumentSession",
@@ -52,6 +147,14 @@
         "IIPRESETMANAGER_BUILD_PYTHON": "OFF"
       }
     }
+  ],
+  "kits": [
+    { "id": "windows", "platform": "windows" },
+    { "id": "macos", "platform": "macos", "cache": { "CMAKE_OSX_DEPLOYMENT_TARGET": "12.0" } },
+    { "id": "linux", "platform": "linux" },
+    { "id": "android", "platform": "android" },
+    { "id": "ios", "platform": "ios" },
+    { "id": "wasm", "platform": "wasm" }
   ],
   "buildRoot": "build/iiSDKBuilder",
   "configuration": "Release",

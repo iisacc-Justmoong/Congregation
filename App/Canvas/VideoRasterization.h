@@ -2,6 +2,7 @@
 #include <iiSharedCanvas>
 #include <cstddef>
 #include <expected>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -19,6 +20,9 @@ struct VideoRasterizationRequest final {
 struct RasterizedVideo final {
     std::string layer_id, source_asset;
     ::RasterLayer pixels;
+    // A sparse source retains sparse storage rather than allocating its full
+    // canvas. The caller assigns a fresh document-owned identity on publish.
+    std::optional<iiSharedCanvas::ChunkedRasterAsset> chunks;
 };
 // Prepare every selected frame or return an error without mutating inputs.
 [[nodiscard]] std::expected<std::vector<RasterizedVideo>, std::string>

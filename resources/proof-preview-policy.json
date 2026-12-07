@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "source_profile": "print-srgb.icc",
+  "display_profile": "print-srgb.icc",
+  "proof_profile": "proof-fogra39l.icc",
+  "proof_label": "FOGRA39L Coated",
+  "warning_argb": 4286611584,
+  "warning_opacity": 1.0,
+  "maximum_tile_pixels": 262144,
+  "maximum_profile_bytes": 4194304,
+  "display_intent": "relative_colorimetric",
+  "proof_intent": "relative_colorimetric",
+  "black_point_compensation": true,
+  "protanopia_matrix": [0.152286, 1.052583, -0.204868, 0.114503, 0.786281, 0.099216, -0.003882, -0.048116, 1.051998],
+  "deuteranopia_matrix": [0.367322, 0.860646, -0.227968, 0.280085, 0.672501, 0.047413, -0.011820, 0.042940, 0.968881]
+}

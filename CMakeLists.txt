@@ -130,6 +130,12 @@ iisociety_add_mobile_storage()
 find_package(iiFileProviderNative 0.9 CONFIG REQUIRED)
 find_package(iiFileProviderCoreIO CONFIG REQUIRED)
 find_package(iiFileProviderCompatibility 0.9 CONFIG REQUIRED)
+# Older installed component exports do not publish the capability definitions
+# consumed by the extensionless iiFileProvider entry header. Preserve the
+# declared component dependencies when combining them with a newer Native
+# package; current exports already provide the same definitions.
+target_compile_definitions(iiFileProvider::CoreIO INTERFACE IISDK_IMPORT_IIFILEPROVIDER_COREIO=1)
+target_compile_definitions(iiFileProvider::Compatibility INTERFACE IISDK_IMPORT_IIFILEPROVIDER_COMPATIBILITY=1)
 find_package(iiNetwork 0.5 CONFIG REQUIRED)
 find_package(iiAccountManagerNative CONFIG REQUIRED)
 if(NOT iiAccountManagerNative_HAS_SOCIETY_SESSION)
@@ -141,10 +147,10 @@ get_filename_component(_congregation_account_include "${iiAccountManagerNative_D
 # Selection refinement requires the bounded neighborhood operations introduced in 0.5.6.
 find_package(iiPaintEngine 0.5.6 CONFIG REQUIRED)
 find_package(iiBrushTools 0.1.2 CONFIG REQUIRED)
-# Desktop conflict recovery requires the retained last-acknowledged document.
+# Desktop slice relations and source-video edits require the versioned history contract.
 # Mobile kits keep their existing 0.35 contract until those kits are upgraded.
 if(CMAKE_SYSTEM_NAME MATCHES "^(Darwin|Windows|Linux)$")
-    find_package(iiSharedCanvasNative 0.40.2 CONFIG REQUIRED)
+    find_package(iiSharedCanvasNative 0.50.0 CONFIG REQUIRED)
 else()
     find_package(iiSharedCanvasNative 0.35.43 CONFIG REQUIRED)
 endif()
@@ -153,7 +159,11 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     congregation_require_static_ios_sdk(iiSharedCanvas::Native)
     congregation_require_static_ios_sdk(iiCommandRegistry::iiCommandRegistry)
 endif()
-find_package(iiGraphicAdjust 0.6.2 CONFIG REQUIRED)
+if(CMAKE_SYSTEM_NAME MATCHES "^(Darwin|Windows|Linux)$" AND NOT ANDROID)
+    find_package(iiGraphicAdjust 0.6.3 CONFIG REQUIRED)
+else()
+    find_package(iiGraphicAdjust 0.6.2 CONFIG REQUIRED)
+endif()
 get_filename_component(_congregation_graphic_notices "${iiGraphicAdjust_DIR}/../../../share/licenses" ABSOLUTE)
 foreach(_notice IN ITEMS iiGraphicAdjust/LICENSE iiGraphicAdjust/photocraft/LICENSE-MIT iiGraphicAdjust/lightcraft/LICENSE-MIT)
     if(NOT EXISTS "${_congregation_graphic_notices}/${_notice}")
@@ -169,12 +179,60 @@ endif()
 option(CONGREGATION_VIDEO_IMPORT "Enable importing external video files as canvas layers" ${_congregation_video_default})
 set(_congregation_visual_components Image)
 if(CMAKE_SYSTEM_NAME MATCHES "^(Darwin|Windows|Linux)$" AND NOT ANDROID)
-    list(APPEND _congregation_visual_components NeuralSegmentation)
+    list(APPEND _congregation_visual_components NeuralSegmentation Asset3D)
 endif()
 if(CONGREGATION_VIDEO_IMPORT)
     list(APPEND _congregation_visual_components Video)
 endif()
-find_package(iiVisualCodec 0.4.4 CONFIG REQUIRED COMPONENTS ${_congregation_visual_components})
+if(CMAKE_SYSTEM_NAME MATCHES "^(Darwin|Windows|Linux)$" AND NOT ANDROID)
+    find_package(iiVisualCodec 0.5.0 CONFIG REQUIRED COMPONENTS ${_congregation_visual_components})
+else()
+    find_package(iiVisualCodec 0.4.4 CONFIG REQUIRED COMPONENTS ${_congregation_visual_components})
+endif()
+if(CMAKE_SYSTEM_NAME MATCHES "^(Darwin|Windows|Linux)$" AND NOT ANDROID)
+    # The script VM is a statically linked, permissively licensed dependency;
+    # it has no host filesystem or process bindings. Source stays in the
+    # repository so desktop builds do not depend on a runtime installation.
+    find_package(Threads REQUIRED)
+    add_library(CongregationQuickJS STATIC
+        third_party/quickjs/quickjs.c third_party/quickjs/dtoa.c
+        third_party/quickjs/libregexp.c third_party/quickjs/libunicode.c)
+    target_include_directories(CongregationQuickJS PUBLIC "${CMAKE_SOURCE_DIR}/third_party/quickjs")
+    target_compile_features(CongregationQuickJS PRIVATE c_std_11)
+    target_compile_definitions(CongregationQuickJS PRIVATE QUICKJS_NG_BUILD _GNU_SOURCE)
+    target_link_libraries(CongregationQuickJS PUBLIC Threads::Threads ${CMAKE_DL_LIBS})
+    if(WIN32)
+        target_compile_definitions(CongregationQuickJS PRIVATE WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0601)
+        if(MSVC)
+            target_compile_options(CongregationQuickJS PRIVATE /experimental:c11atomics)
+        endif()
+    else()
+        target_link_libraries(CongregationQuickJS PUBLIC m)
+    endif()
+    add_library(CongregationScript STATIC App/Agent/ScriptRunner.cpp App/Agent/ScriptRunner.h)
+    target_include_directories(CongregationScript PUBLIC App)
+    target_compile_features(CongregationScript PUBLIC cxx_std_23)
+    target_link_libraries(CongregationScript PUBLIC iiJson::iiJson PRIVATE CongregationQuickJS)
+    find_package(ii3DScene 0.3 CONFIG REQUIRED)
+    find_package(ii3DRender 0.4 CONFIG REQUIRED)
+    find_package(ii3DPrinting 0.1 CONFIG REQUIRED)
+    add_library(CongregationScene3D STATIC
+        App/Scene/Scene3DBridge.cpp App/Scene/Scene3DBridge.h
+        App/Scene/Scene3DPrintability.cpp App/Scene/Scene3DPrintability.h
+        App/Scene/Scene3DArchive.cpp App/Scene/Scene3DArchive.h
+        App/Scene/Scene3DArchiveState.cpp App/Scene/Scene3DArchiveState.h
+        App/Scene/Scene3DMeshPresets.cpp App/Scene/Scene3DMeshPresets.h
+        App/Scene/Scene3DExtrusionInput.cpp App/Scene/Scene3DExtrusionInput.h
+        App/Scene/Scene3DLayerCapture.cpp App/Scene/Scene3DLayerCapture.h
+        App/Scene/Scene3DPolicy.cpp App/Scene/Scene3DPolicy.h
+        App/Scene/Scene3DMergePlan.cpp App/Scene/Scene3DMergePlan.h
+        App/Scene/Scene3DJob.cpp App/Scene/Scene3DJob.h
+        App/Scene/Scene3DPaintable.cpp App/Scene/Scene3DPaintable.h)
+    target_compile_features(CongregationScene3D PUBLIC cxx_std_23)
+    target_include_directories(CongregationScene3D PUBLIC App)
+    target_link_libraries(CongregationScene3D PUBLIC ii3DScene::ii3DScene ii3DRender::ii3DRender
+        iiVisualCodec::Asset3D iiSharedCanvas::Native iiPaintEngine::iiPaintEngine PRIVATE iiJson::iiJson iiGraphicAdjust::iiGraphicAdjust ii3DPrinting::ii3DPrinting)
+endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     congregation_require_static_ios_sdk(iiVisualCodec::Image)
 endif()
@@ -182,7 +240,7 @@ find_package(LibXml2 REQUIRED)
 add_subdirectory(App AppDomain)
 # Desktop Revert uses F12; mobile retains its independently staged baseline.
 if(CMAKE_SYSTEM_NAME MATCHES "^(Darwin|Windows|Linux)$")
-    find_package(iiGUI 0.6.1 CONFIG REQUIRED)
+    find_package(iiGUI 0.6.3 CONFIG REQUIRED)
 else()
     find_package(iiGUI 0.5.0 CONFIG REQUIRED)
 endif()
@@ -301,10 +359,27 @@ add_custom_target(CongregationStyleHeader DEPENDS "${_style_header}")
 add_library(CongregationStyle INTERFACE)
 add_dependencies(CongregationStyle CongregationStyleHeader)
 target_include_directories(CongregationStyle INTERFACE "${CMAKE_CURRENT_BINARY_DIR}")
+# Desktop windows and agents share the detached query. Older mobile SDK kits
+# retain their existing API requirement and do not compile this newer planner.
+if(CMAKE_SYSTEM_NAME MATCHES "^(Darwin|Windows|Linux)$" AND NOT ANDROID)
+    add_library(CongregationTimelineGap STATIC App/Timeline/TimelineGap.cpp App/Timeline/TimelineGap.h)
+    target_compile_features(CongregationTimelineGap PUBLIC cxx_std_23)
+    target_include_directories(CongregationTimelineGap PUBLIC App)
+    target_link_libraries(CongregationTimelineGap PUBLIC iiSharedCanvas::Native)
+endif()
+# Timeline views and independent agents both consume this detached planner;
+# neither needs to acquire a dependency on the other's document owner.
+add_library(CongregationTimelineSnap STATIC App/Timeline/TimelineSnap.cpp App/Timeline/TimelineSnap.h)
+target_compile_features(CongregationTimelineSnap PUBLIC cxx_std_23)
+target_include_directories(CongregationTimelineSnap PUBLIC App)
+target_link_libraries(CongregationTimelineSnap PUBLIC iiSharedCanvas::Native)
 add_library(CongregationArtwork STATIC App/Document/SelectedContent.cpp App/Canvas/QuickMask.cpp App/Canvas/Artwork.cpp App/Canvas/ArtworkPattern.cpp App/Canvas/PatternTiling.cpp App/Canvas/PatternTiling.h App/Canvas/ArtworkPerspective.cpp App/Canvas/ArtworkSelectionPixels.cpp App/Canvas/ArtworkAutoAdjust.cpp App/Canvas/SelectionColorExpansion.cpp App/Canvas/SelectionColorExpansion.h App/Canvas/SelectionCropBounds.cpp App/Canvas/SelectionCropBounds.h App/Canvas/SelectionAffineTransform.cpp App/Canvas/SelectionAffineTransform.h App/Canvas/LayerCssExport.cpp App/Canvas/LayerCssExport.h App/Canvas/LayerSvgExport.cpp App/Canvas/LayerSvgExport.h App/Canvas/Artwork.h App/Storage/SocietyFiles.cpp App/Canvas/Shapes.cpp App/Document/LegacyCanvas.cpp)
+target_sources(CongregationArtwork PRIVATE App/Canvas/ProofPreview.cpp App/Canvas/ProofPreview.h)
 target_sources(CongregationArtwork PRIVATE App/Canvas/VideoCachePolicy.cpp App/Canvas/VideoCachePolicy.h
     App/Canvas/VideoRasterization.cpp App/Canvas/VideoRasterization.h App/Canvas/ArtworkRasterizeVideo.cpp
-    App/Canvas/VectorMaskRasterization.cpp App/Canvas/VectorMaskRasterization.h App/Canvas/ArtworkRasterizeVectorMask.cpp)
+    App/Canvas/VectorMaskRasterization.cpp App/Canvas/VectorMaskRasterization.h
+    App/Canvas/GroupVectorMaskRasterization.cpp App/Canvas/GroupVectorMaskRasterization.h
+    App/Canvas/ArtworkRasterizeVectorMask.cpp)
 target_sources(CongregationArtwork PRIVATE
     App/Canvas/CustomShapeCapture.cpp App/Canvas/CustomShapeCapture.h App/Canvas/ArtworkCustomShape.cpp
     App/Canvas/ShapeRasterization.cpp App/Canvas/ShapeRasterization.h App/Canvas/ArtworkRasterizeShapes.cpp
@@ -316,12 +391,34 @@ target_sources(CongregationArtwork PRIVATE
     App/Canvas/ArtworkRevealAll.cpp App/Canvas/ArtworkVectorMask.cpp App/Canvas/ArtworkLayerMaskApply.cpp App/Canvas/ArtworkMaskFromTransparency.cpp App/Canvas/ArtworkPixelAspect.cpp
     App/Canvas/LayerContentGeometry.cpp App/Canvas/LayerAlignment.cpp App/Canvas/ArtworkLayerAlignment.cpp
     App/Canvas/LayerGrouping.cpp App/Canvas/ArtworkLayerGrouping.cpp
-    App/Canvas/LayerFixedTransform.cpp App/Canvas/ArtworkFixedTransform.cpp App/Canvas/ArtworkLinkedLayers.cpp
+    App/Canvas/LayerFixedTransform.cpp App/Canvas/ArtworkFixedTransform.cpp App/Canvas/ArtworkSelectedTransform.cpp App/Canvas/ArtworkLinkedLayers.cpp
     App/Canvas/ArtworkSaveCopy.cpp App/Canvas/ArtworkSelectionFeather.cpp App/Canvas/ArtworkSelectionResize.cpp
-    App/Canvas/ArtworkSelectionRefinement.cpp App/Canvas/ArtworkImmediateFilters.cpp App/Canvas/ArtworkPasteSpecial.cpp App/Canvas/ArtworkCopySelection.cpp App/Canvas/ArtworkLayerStyle.cpp App/Canvas/ArtworkCombineShapes.cpp App/Canvas/ArtworkVideoFrames.cpp
+    App/Canvas/ArtworkSelectionRefinement.cpp App/Canvas/ArtworkImmediateFilters.cpp App/Canvas/ArtworkPasteSpecial.cpp App/Canvas/ArtworkCopySelection.cpp App/Canvas/ArtworkLayerStyle.cpp App/Canvas/LayerStyleCodec.cpp App/Canvas/LayerStyleCodec.h App/Canvas/ArtworkCombineShapes.cpp App/Canvas/ArtworkVideoFrames.cpp
     App/Canvas/LayerQuickExport.cpp App/Canvas/LayerQuickExport.h
     App/Canvas/LayerQuickExportFiles.cpp App/Canvas/LayerQuickExportFiles.h)
 target_compile_definitions(CongregationArtwork PRIVATE CONGREGATION_VIDEO_IMPORT=$<BOOL:${CONGREGATION_VIDEO_IMPORT}>)
+if(CMAKE_SYSTEM_NAME MATCHES "^(Darwin|Windows|Linux)$" AND NOT ANDROID)
+    # Consumers compiling the shared menu projection need the same SDK gate.
+    target_compile_definitions(CongregationArtwork PUBLIC CONGREGATION_VIDEO_SOURCE_FRAME_API=1)
+    target_compile_definitions(CongregationArtwork PUBLIC CONGREGATION_LAYER_SLICE_API=1)
+    target_sources(CongregationArtwork PRIVATE App/Canvas/LayerSlicePlan.cpp App/Canvas/LayerSlicePlan.h
+        App/Canvas/ColorModeConversion.cpp App/Canvas/ColorModeConversion.h App/Canvas/ArtworkColorMode.cpp
+        App/Canvas/MultichannelConversion.cpp App/Canvas/NativeLayerMerge.cpp
+        App/Canvas/ShapeMergePolicy.cpp App/Canvas/ShapeMergePolicy.h
+        App/Canvas/LayerSliceBudget.h App/Canvas/LayerSliceOverlay.cpp App/Canvas/LayerSliceOverlay.h
+        App/Canvas/SnapSliceTargets.cpp App/Canvas/SnapSliceTargets.h App/Canvas/ArtworkLayerSlices.cpp
+        App/Canvas/ScannedPhotoPlan.cpp App/Canvas/ScannedPhotoPlan.h
+        App/Canvas/VideoReplacement.cpp App/Canvas/VideoReplacement.h
+        App/Canvas/ArtworkScene3D.cpp App/Canvas/Scene3DStroke.cpp App/Canvas/Scene3DStroke.h App/Canvas/ArtworkScripts.cpp App/Scene/Scene3DWorkPath.cpp App/Scene/Scene3DWorkPath.h
+        App/Canvas/WorkPathOverlay.cpp App/Canvas/WorkPathOverlay.h
+        App/Canvas/GuidePlan.cpp App/Canvas/GuidePlan.h App/Canvas/ArtworkGuides.cpp
+        App/Canvas/ArtworkSequence.cpp App/Timeline/SequenceCommands.cpp App/Timeline/SequenceCommands.h
+        App/Timeline/SequenceMove.cpp App/Timeline/SequenceMove.h
+        App/Timeline/SequenceFramePlan.cpp App/Timeline/SequenceFramePlan.h
+        App/Timeline/SequenceFrameCaptions.cpp App/Timeline/SequenceFrameCaptions.h
+        App/Timeline/SequenceFrameDecode.cpp App/Timeline/SequenceFrameDecode.h
+        App/Timeline/SequenceFrameComposite.cpp App/Timeline/SequenceFrameComposite.h)
+endif()
 if(CONGREGATION_VIDEO_IMPORT)
     target_sources(CongregationArtwork PRIVATE App/Canvas/VideoDecoder.cpp App/Canvas/VideoDecoder.h)
     target_link_libraries(CongregationArtwork PRIVATE iiVisualCodec::Video)
@@ -330,12 +427,56 @@ target_compile_features(CongregationArtwork PUBLIC cxx_std_23)
 target_include_directories(CongregationArtwork PUBLIC App)
 target_compile_definitions(CongregationArtwork PUBLIC CONGREGATION_NATIVE_WIDGET_ABI="${iiGUI_NATIVE_ABI_ID}")
 # Load the selected paint engine before packages that also reference its install name.
-target_link_libraries(CongregationArtwork PUBLIC iiPaintEngine::iiPaintEngine Congregation::Engine
+target_link_libraries(CongregationArtwork PUBLIC iiPaintEngine::iiPaintEngine Congregation::Engine CongregationTimelineSnap iiColorManager::iiColorManager
     iiSharedCanvas::Native iiSocietyContainer::MobileStorage CongregationLayerNameSearch
-    PRIVATE iiGUI::iiGUI iiBrushTools::iiBrushTools iiGraphicAdjust::iiGraphicAdjust)
+    PRIVATE iiGUI::iiGUI iiBrushTools::iiBrushTools iiGraphicAdjust::iiGraphicAdjust iiVisualCodec::Image)
+if(CMAKE_SYSTEM_NAME MATCHES "^(Darwin|Windows|Linux)$" AND NOT ANDROID)
+    target_link_libraries(CongregationArtwork PRIVATE iiJson::iiJson)
+endif()
+if(TARGET CongregationTimelineGap)
+    target_link_libraries(CongregationArtwork PUBLIC CongregationTimelineGap)
+endif()
+if(TARGET CongregationScene3D)
+    target_link_libraries(CongregationArtwork PUBLIC CongregationScene3D)
+endif()
 if(TARGET CongregationObjectMask)
     target_sources(CongregationArtwork PRIVATE App/Canvas/ArtworkObjectMasks.cpp)
     target_link_libraries(CongregationArtwork PRIVATE CongregationObjectMask)
+endif()
+if(CMAKE_SYSTEM_NAME MATCHES "^(Darwin|Windows|Linux)$" AND NOT ANDROID)
+    # Resource resolution is shared by window and independent agent owners;
+    # the returned profile bytes never carry file handles or system authority.
+    add_library(CongregationProofResources STATIC
+        App/Application/ProofPreviewPolicy.cpp App/Application/ProofPreviewPolicy.h
+        App/Application/ProofPreviewResources.cpp App/Application/ProofPreviewResources.h
+        App/Application/ColorModeResources.cpp App/Application/ColorModeResources.h)
+    target_compile_features(CongregationProofResources PUBLIC cxx_std_23)
+    target_include_directories(CongregationProofResources PUBLIC App)
+    target_link_libraries(CongregationProofResources PUBLIC CongregationArtwork
+        PRIVATE CongregationPrint iiJson::iiJson iiFileProvider::Native)
+    find_package(iiTimelineRender 0.1 CONFIG REQUIRED HINTS "$ENV{HOME}/.local/SDK/iiTimelineRender")
+    find_package(iiAudioProcessing 0.1 CONFIG REQUIRED)
+    find_package(iiDeviceMultimedia 0.2 CONFIG REQUIRED)
+    add_library(CongregationSequenceRender STATIC
+        App/Application/SequenceRenderPolicy.cpp App/Application/SequenceRenderPolicy.h
+        App/Application/SequenceCaptionPolicy.cpp App/Application/SequenceCaptionPolicy.h
+        App/Application/SequenceCaptionRaster.cpp App/Application/SequenceCaptionRaster.h
+        App/Application/SequenceRenderJob.cpp App/Application/SequenceRenderJob.h
+        App/Application/SequenceRenderCache.cpp App/Application/SequenceRenderCache.h
+        App/Application/SequenceAudioRender.cpp App/Application/SequenceAudioRender.h
+        App/Application/SequenceAudioPlayback.cpp App/Application/SequenceAudioPlayback.h)
+    target_compile_features(CongregationSequenceRender PUBLIC cxx_std_23)
+    target_include_directories(CongregationSequenceRender PUBLIC App)
+    target_link_libraries(CongregationSequenceRender PUBLIC CongregationArtwork iiTimelineRender::iiTimelineRender
+        PRIVATE iiJson::iiJson iiFileProvider::Native iiGUI::iiGUI iiAudioProcessing::iiAudioProcessing
+                iiDeviceMultimedia::iiDeviceMultimedia)
+    if(WIN32)
+        target_link_libraries(CongregationSequenceRender PRIVATE ole32)
+    endif()
+    target_compile_definitions(CongregationSequenceRender PRIVATE CONGREGATION_VIDEO_IMPORT=$<BOOL:${CONGREGATION_VIDEO_IMPORT}>)
+    if(CONGREGATION_VIDEO_IMPORT)
+        target_link_libraries(CongregationSequenceRender PRIVATE iiVisualCodec::Video)
+    endif()
 endif()
 file(READ "${CMAKE_SOURCE_DIR}/resources/canvas-presets.json" _canvas_catalogue)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "resources/canvas-presets.json")
@@ -347,7 +488,7 @@ target_link_libraries(CongregationCanvasSetup PUBLIC iiSDKCore::Runtime iiJson::
 add_library(CongregationToolSettings STATIC App/Tools/ToolSettings.cpp App/Tools/ToolSettingsBrush.cpp App/Tools/GradientSettings.cpp App/Timeline/TimelineModel.cpp App/Tools/ToolPanelCatalog.cpp)
 target_compile_features(CongregationToolSettings PUBLIC cxx_std_23)
 target_include_directories(CongregationToolSettings PUBLIC App)
-target_link_libraries(CongregationToolSettings PUBLIC Congregation::Engine iiSharedCanvas::Native iiBrushTools::iiBrushTools)
+target_link_libraries(CongregationToolSettings PUBLIC Congregation::Engine CongregationTimelineSnap iiSharedCanvas::Native iiBrushTools::iiBrushTools)
 add_library(CongregationLayerPreview STATIC App/Timeline/LayerPreview.cpp App/Timeline/LayerPreview.h
     App/Timeline/LayerGroupProjection.cpp App/Timeline/LayerGroupProjection.h)
 target_compile_features(CongregationLayerPreview PUBLIC cxx_std_23)
@@ -387,13 +528,20 @@ if(CMAKE_SYSTEM_NAME MATCHES "^(Darwin|Windows|Linux)$" AND NOT ANDROID)
     target_link_libraries(CongregationCustomShapePresets PUBLIC iiSharedCanvas::Native
         PRIVATE CongregationArtwork iiPresetManager::iiPresetManager iiFileProvider::Native
                 iiFileProvider::CoreIO iiFileProvider::Compatibility iiJson::iiJson)
+    # Migration orchestrates the existing independent, checked catalog stores.
+    add_library(CongregationPresetMigration STATIC App/Application/PresetMigration.cpp App/Application/PresetMigration.h)
+    target_include_directories(CongregationPresetMigration PUBLIC App)
+    target_compile_features(CongregationPresetMigration PUBLIC cxx_std_23)
+    target_link_libraries(CongregationPresetMigration PUBLIC CongregationBrushPresets CongregationPatternPresets
+        CongregationCustomShapePresets PRIVATE iiFileProvider::Native iiFileProvider::CoreIO iiFileProvider::Compatibility)
     add_library(CongregationPixelRatio STATIC App/Application/PixelRatioCatalog.cpp App/Application/PixelRatioCatalog.h
         App/Application/PixelRatioBuiltins.h App/Application/PixelRatioStore.cpp App/Application/PixelRatioStore.h
-        App/Application/PixelRatioSession.cpp App/Application/PixelRatioSession.h)
+        App/Application/PixelRatioSession.cpp App/Application/PixelRatioSession.h
+        App/Application/MeasurementScaleCatalog.cpp App/Application/MeasurementScaleCatalog.h)
     target_include_directories(CongregationPixelRatio PUBLIC App)
     target_compile_features(CongregationPixelRatio PUBLIC cxx_std_23)
     target_link_libraries(CongregationPixelRatio PUBLIC iiFileProvider::Native iiFileProvider::CoreIO
-        iiFileProvider::Compatibility iiJson::iiJson)
+        iiFileProvider::Compatibility iiJson::iiJson iiSharedCanvas::Native)
 endif()
 lvui_generate(NAME ToolPanelView SOURCE App/Tools/ToolPanel.lvui OUTPUT_VARIABLE _tool_panel_view STYLE_FILE "${_style_profile}" INCLUDES Tools/ToolPanelBackend.h)
 lvui_generate(NAME InspectorPanelView SOURCE App/Workspace/InspectorPanel.lvui OUTPUT_VARIABLE _inspector_panel_view STYLE_FILE "${_style_profile}" INCLUDES Workspace/InspectorPanelBackend.h)
@@ -431,6 +579,15 @@ if(CONGREGATION_BUILD_GUI)
             "${CMAKE_SOURCE_DIR}/resources/licenses/ICU-Unicode-3.0.txt"
             "${CMAKE_SOURCE_DIR}/resources/licenses/iiDocumentSession-Apache-2.0.txt"
             "${CMAKE_SOURCE_DIR}/resources/licenses/iiPrint-Apache-2.0.txt"
+            "${CMAKE_SOURCE_DIR}/resources/licenses/iiTimelineRender-Apache-2.0.txt"
+            "${CMAKE_SOURCE_DIR}/resources/licenses/ii3DScene-Apache-2.0.txt"
+            "${CMAKE_SOURCE_DIR}/resources/licenses/ii3DRender-Apache-2.0.txt"
+            "${CMAKE_SOURCE_DIR}/resources/licenses/ii3DPrinting-Apache-2.0.txt"
+            "${CMAKE_SOURCE_DIR}/resources/licenses/Manifold-Apache-2.0.txt"
+            "${CMAKE_SOURCE_DIR}/resources/licenses/Manifold-AUTHORS.txt"
+            "${CMAKE_SOURCE_DIR}/resources/licenses/Assimp-BSD-3-Clause.txt"
+            "${CMAKE_SOURCE_DIR}/resources/licenses/Clipper2-Boost-1.0.txt"
+            "${CMAKE_SOURCE_DIR}/resources/licenses/QuickJS-NG-MIT.txt"
             "${CMAKE_SOURCE_DIR}/resources/licenses/LittleCMS2-MIT.txt")
         foreach(_notice IN LISTS _congregation_text_licenses)
             if(NOT EXISTS "${_notice}")
@@ -464,14 +621,15 @@ if(CONGREGATION_BUILD_GUI)
         find_package(iiDocumentSession 0.1.1 CONFIG REQUIRED)
         target_sources(Congregation PRIVATE
             App/Application/DocumentWorkspace.cpp App/Application/DocumentWorkspace.h App/Application/DuplicateRenderBudget.h
+            App/Application/ScannedPhotoPolicy.cpp App/Application/ScannedPhotoPolicy.h
             App/Application/DocumentWindow.cpp App/Application/DocumentWindow.h
             App/Application/DocumentMenu.cpp App/Application/DocumentMenu.h
             App/Application/RecentDocumentStore.cpp App/Application/RecentDocumentStore.h
             App/Application/PixelRatioMenu.cpp App/Application/PixelRatioMenu.h
             App/Application/WorkspaceHistoryPurge.cpp App/Application/WorkspaceHistoryPurge.h
             App/Application/PurgeAll.cpp App/Application/PurgeAll.h)
-        target_link_libraries(Congregation PRIVATE iiDocumentSession::iiDocumentSession CongregationPixelRatio CongregationBrushPresets CongregationPatternPresets CongregationPrint CongregationSemanticSelection)
-        target_compile_definitions(Congregation PRIVATE CONGREGATION_DESKTOP_DOCUMENTS=1 CONGREGATION_DESKTOP_PRINT=1 CONGREGATION_DESKTOP_SEMANTIC=1)
+        target_link_libraries(Congregation PRIVATE iiDocumentSession::iiDocumentSession CongregationPixelRatio CongregationBrushPresets CongregationPatternPresets CongregationPrint CongregationSemanticSelection CongregationProofResources CongregationSequenceRender CongregationScript)
+        target_compile_definitions(Congregation PRIVATE CONGREGATION_DESKTOP_DOCUMENTS=1 CONGREGATION_DESKTOP_PRINT=1 CONGREGATION_DESKTOP_SEMANTIC=1 CONGREGATION_SCRIPT_ENGINE=1)
         # Keep development resources in resources/ and link them into the
         # native app's resource directory before bundle signing.
         if(APPLE)
@@ -480,9 +638,51 @@ if(CONGREGATION_BUILD_GUI)
             set(_congregation_print_resource_dir "$<TARGET_FILE_DIR:Congregation>/resources")
         endif()
         set(_print_defaults "${CMAKE_SOURCE_DIR}/resources/print-one-copy.json")
+        set(_scanned_photo_policy "${CMAKE_SOURCE_DIR}/resources/scanned-photo-policy.json")
+        set(_proof_policy "${CMAKE_SOURCE_DIR}/resources/proof-preview-policy.json")
+        set(_color_mode_policy "${CMAKE_SOURCE_DIR}/resources/color-mode-policy.json")
+        set(_proof_profile "${CMAKE_SOURCE_DIR}/resources/color/proof-fogra39l.icc")
+        set(_proof_license "${CMAKE_SOURCE_DIR}/resources/licenses/FOGRA39L-CTAN-README.txt")
+        set(_sequence_render_policy "${CMAKE_SOURCE_DIR}/resources/sequence-render-policy.json")
+        set(_sequence_caption_policy "${CMAKE_SOURCE_DIR}/resources/sequence-caption-policy.json")
+        set(_scene_3d_policy "${CMAKE_SOURCE_DIR}/resources/scene-3d-policy.json")
+        set(_scene_3d_mesh_presets "${CMAKE_SOURCE_DIR}/resources/scene-3d-mesh-presets.json")
+        set(_shape_merge_policy "${CMAKE_SOURCE_DIR}/resources/shape-merge-policy.json")
+        set(_script_policy "${CMAKE_SOURCE_DIR}/resources/script-policy.json")
         set(_print_profile "${CMAKE_SOURCE_DIR}/resources/color/print-srgb.icc")
         set_property(TARGET Congregation APPEND PROPERTY LINK_DEPENDS "${_print_defaults}" "${_print_profile}")
+        set_property(TARGET Congregation APPEND PROPERTY LINK_DEPENDS "${_scanned_photo_policy}")
+        set_property(TARGET Congregation APPEND PROPERTY LINK_DEPENDS "${_proof_policy}" "${_proof_profile}" "${_proof_license}")
+        set_property(TARGET Congregation APPEND PROPERTY LINK_DEPENDS "${_color_mode_policy}")
+        set_property(TARGET Congregation APPEND PROPERTY LINK_DEPENDS "${_sequence_render_policy}")
+        set_property(TARGET Congregation APPEND PROPERTY LINK_DEPENDS "${_sequence_caption_policy}")
+        set_property(TARGET Congregation APPEND PROPERTY LINK_DEPENDS "${_scene_3d_policy}")
+        set_property(TARGET Congregation APPEND PROPERTY LINK_DEPENDS "${_scene_3d_mesh_presets}")
+        set_property(TARGET Congregation APPEND PROPERTY LINK_DEPENDS "${_shape_merge_policy}")
+        set_property(TARGET Congregation APPEND PROPERTY LINK_DEPENDS "${_script_policy}")
         add_custom_command(TARGET Congregation POST_BUILD
+            COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/cmake/link_runtime_resource.py"
+                --hardlink "${_scanned_photo_policy}" "${_congregation_print_resource_dir}/scanned-photo-policy.json"
+            COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/cmake/link_runtime_resource.py"
+                --hardlink "${_proof_policy}" "${_congregation_print_resource_dir}/proof-preview-policy.json"
+            COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/cmake/link_runtime_resource.py"
+                --hardlink "${_color_mode_policy}" "${_congregation_print_resource_dir}/color-mode-policy.json"
+            COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/cmake/link_runtime_resource.py"
+                --hardlink "${_sequence_render_policy}" "${_congregation_print_resource_dir}/sequence-render-policy.json"
+            COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/cmake/link_runtime_resource.py"
+                --hardlink "${_sequence_caption_policy}" "${_congregation_print_resource_dir}/sequence-caption-policy.json"
+            COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/cmake/link_runtime_resource.py"
+                --hardlink "${_scene_3d_policy}" "${_congregation_print_resource_dir}/scene-3d-policy.json"
+            COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/cmake/link_runtime_resource.py"
+                --hardlink "${_scene_3d_mesh_presets}" "${_congregation_print_resource_dir}/scene-3d-mesh-presets.json"
+            COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/cmake/link_runtime_resource.py"
+                --hardlink "${_shape_merge_policy}" "${_congregation_print_resource_dir}/shape-merge-policy.json"
+            COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/cmake/link_runtime_resource.py"
+                --hardlink "${_script_policy}" "${_congregation_print_resource_dir}/script-policy.json"
+            COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/cmake/link_runtime_resource.py"
+                --hardlink "${_proof_profile}" "${_congregation_print_resource_dir}/color/proof-fogra39l.icc"
+            COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/cmake/link_runtime_resource.py"
+                --hardlink "${_proof_license}" "${_congregation_print_resource_dir}/licenses/FOGRA39L-CTAN-README.txt"
             COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/cmake/link_runtime_resource.py"
                 --hardlink "${_print_defaults}" "${_congregation_print_resource_dir}/print-one-copy.json"
             COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/cmake/link_runtime_resource.py"
@@ -543,6 +743,9 @@ if(CONGREGATION_BUILD_GUI)
         congregation_configure_ipados(Congregation)
     elseif(APPLE)
         include(cmake/NativeBundleSDK.cmake)
+        # iiSDKBuilder stages SDKs independently, so the GUI library must be
+        # admitted explicitly alongside the other selected module locations.
+        congregation_bundle_sdk_arguments(_congregation_gui_bundle_args iiGUI::iiGUI)
         congregation_bundle_sdk_arguments(_congregation_canvas_bundle_args iiSharedCanvas::Native)
         congregation_bundle_sdk_arguments(_congregation_lvui_bundle_args LVUI::Native)
         congregation_bundle_sdk_arguments(_congregation_account_bundle_args iiAccountManager::Native)
@@ -555,6 +758,22 @@ if(CONGREGATION_BUILD_GUI)
         congregation_bundle_sdk_arguments(_congregation_graphic_bundle_args iiGraphicAdjust::iiGraphicAdjust)
         congregation_bundle_sdk_arguments(_congregation_text_bundle_args iiTextServices::iiTextServices)
         congregation_bundle_sdk_arguments(_congregation_document_bundle_args iiDocumentSession::iiDocumentSession)
+        set(_congregation_assimp_bundle_args)
+        if(TARGET assimp::assimp)
+            congregation_bundle_sdk_arguments(_congregation_assimp_bundle_args assimp::assimp)
+        endif()
+        # Little CMS is a private dependency of the color SDK; the imported
+        # target may be static or shared and is represented as UNKNOWN by its
+        # finder. Only an explicitly selected dylib needs a bundle candidate.
+        set(_congregation_lcms_bundle_args)
+        if(TARGET LittleCMS2::LittleCMS2)
+            get_target_property(_congregation_lcms LittleCMS2::LittleCMS2 IMPORTED_LOCATION)
+            if(_congregation_lcms MATCHES "\\.dylib$")
+                get_filename_component(_congregation_lcms_dir "${_congregation_lcms}" DIRECTORY)
+                list(APPEND _congregation_lcms_bundle_args --library "${_congregation_lcms}"
+                    --library-dir "${_congregation_lcms_dir}")
+            endif()
+        endif()
         set(_congregation_icu_bundle_args)
         foreach(_component IN ITEMS ICU::uc ICU::i18n)
             get_target_property(_icu_location ${_component} IMPORTED_LOCATION_RELEASE)
@@ -606,11 +825,12 @@ if(CONGREGATION_BUILD_GUI)
             --library-dir "$<TARGET_FILE_DIR:iiColorManager::iiColorManager>"
             --library-dir "$<TARGET_FILE_DIR:iiFileProvider::Native>"
             --library-dir "$<TARGET_FILE_DIR:iiPaintEngine::iiPaintEngine>"
-            ${_congregation_canvas_bundle_args} ${_congregation_lvui_bundle_args}
+            ${_congregation_gui_bundle_args} ${_congregation_canvas_bundle_args} ${_congregation_lvui_bundle_args}
             ${_congregation_account_bundle_args} ${_congregation_update_bundle_args} ${_congregation_registry_bundle_args}
             ${_congregation_graphic_bundle_args} ${_congregation_json_bundle_args} ${_congregation_network_bundle_args}
             ${_congregation_vulkan_bundle_args} ${_congregation_video_bundle_args}
-            ${_congregation_text_bundle_args} ${_congregation_document_bundle_args} ${_congregation_icu_bundle_args} VERBATIM)
+            ${_congregation_text_bundle_args} ${_congregation_document_bundle_args} ${_congregation_icu_bundle_args}
+            ${_congregation_lcms_bundle_args} ${_congregation_assimp_bundle_args} VERBATIM)
         add_custom_target(CongregationInstaller
             COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/packaging/macos/create_installer.py" --xcode
             DEPENDS Congregation WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" USES_TERMINAL
@@ -788,6 +1008,12 @@ if(BUILD_TESTING)
     target_compile_features(tests_canvas_snap_layer_targets PRIVATE cxx_std_23)
     target_link_libraries(tests_canvas_snap_layer_targets PRIVATE iiSharedCanvas::Native iiPaintEngine::iiPaintEngine)
     add_test(NAME Congregation.canvas_snap_layer_targets COMMAND tests_canvas_snap_layer_targets)
+    add_executable(tests_canvas_snap_animated_targets tests/CanvasSnapAnimatedTargets.cpp
+        App/Canvas/SnapLayerTargets.cpp App/Canvas/LayerContentGeometry.cpp)
+    target_include_directories(tests_canvas_snap_animated_targets PRIVATE App)
+    target_compile_features(tests_canvas_snap_animated_targets PRIVATE cxx_std_23)
+    target_link_libraries(tests_canvas_snap_animated_targets PRIVATE iiSharedCanvas::Native iiPaintEngine::iiPaintEngine)
+    add_test(NAME Congregation.canvas_snap_animated_targets COMMAND tests_canvas_snap_animated_targets)
     add_executable(tests_canvas_snap_solver tests/CanvasSnapSolver.cpp App/Canvas/SnapSolver.cpp)
     target_include_directories(tests_canvas_snap_solver PRIVATE App)
     target_compile_features(tests_canvas_snap_solver PRIVATE cxx_std_23)
@@ -803,7 +1029,43 @@ if(BUILD_TESTING)
     add_test(NAME Congregation.global_application_menu COMMAND tests_global_application_menu)
     add_executable(tests_layer_preview tests/LayerPreviewTest.cpp)
     target_link_libraries(tests_layer_preview PRIVATE CongregationLayerPreview)
+    if(CMAKE_SYSTEM_NAME MATCHES "^(Darwin|Windows|Linux)$" AND NOT ANDROID)
+        target_compile_definitions(tests_layer_preview PRIVATE CONGREGATION_VIDEO_SOURCE_FRAME_API=1)
+    endif()
     add_test(NAME Congregation.layer_preview COMMAND tests_layer_preview)
+    if(TARGET CongregationTimelineGap)
+        add_executable(tests_timeline_gap tests/TimelineGap.cpp)
+        target_compile_features(tests_timeline_gap PRIVATE cxx_std_23)
+        target_include_directories(tests_timeline_gap PRIVATE App)
+        target_link_libraries(tests_timeline_gap PRIVATE CongregationTimelineGap)
+        add_test(NAME Congregation.timeline_gap COMMAND tests_timeline_gap)
+        add_executable(tests_timeline_gap_seek tests/TimelineGapSeek.cpp)
+        target_compile_features(tests_timeline_gap_seek PRIVATE cxx_std_23)
+        target_include_directories(tests_timeline_gap_seek PRIVATE App)
+        target_link_libraries(tests_timeline_gap_seek PRIVATE CongregationTimelineGap CongregationToolSettings)
+        add_test(NAME Congregation.timeline_gap_seek COMMAND tests_timeline_gap_seek)
+    endif()
+    add_executable(tests_timeline_gap_menu tests/TimelineGapMenu.cpp)
+    target_link_libraries(tests_timeline_gap_menu PRIVATE CongregationCommandRoutes CongregationToolSettings iiGUI::iiGUI LVUI::Native)
+    add_test(NAME Congregation.timeline_gap_menu COMMAND tests_timeline_gap_menu)
+    add_executable(tests_timeline_snap tests/TimelineSnap.cpp)
+    target_include_directories(tests_timeline_snap PRIVATE App)
+    target_compile_features(tests_timeline_snap PRIVATE cxx_std_23)
+    target_link_libraries(tests_timeline_snap PRIVATE CongregationTimelineSnap)
+    add_test(NAME Congregation.timeline_snap COMMAND tests_timeline_snap)
+    add_executable(tests_timeline_snap_range tests/TimelineSnapRange.cpp)
+    target_compile_features(tests_timeline_snap_range PRIVATE cxx_std_23)
+    target_include_directories(tests_timeline_snap_range PRIVATE App)
+    target_link_libraries(tests_timeline_snap_range PRIVATE CongregationTimelineSnap)
+    add_test(NAME Congregation.timeline_snap_range COMMAND tests_timeline_snap_range)
+    add_executable(tests_timeline_extended tests/TimelineExtendedRange.cpp)
+    target_compile_features(tests_timeline_extended PRIVATE cxx_std_23)
+    target_include_directories(tests_timeline_extended PRIVATE App)
+    target_link_libraries(tests_timeline_extended PRIVATE CongregationToolSettings)
+    add_test(NAME Congregation.timeline_extended_range COMMAND tests_timeline_extended)
+    add_executable(tests_timeline_snap_menu tests/TimelineSnapMenu.cpp)
+    target_link_libraries(tests_timeline_snap_menu PRIVATE CongregationCommandRoutes CongregationToolSettings iiGUI::iiGUI LVUI::Native)
+    add_test(NAME Congregation.timeline_snap_menu COMMAND tests_timeline_snap_menu)
     add_executable(tests_tool_panel_catalog tests/ToolPanelCatalog.cpp)
     target_link_libraries(tests_tool_panel_catalog PRIVATE CongregationToolSettings)
     add_test(NAME Congregation.tool_panel_catalog COMMAND tests_tool_panel_catalog)
@@ -872,6 +1134,15 @@ if(BUILD_TESTING)
         target_link_libraries(tests_canvas_extras PRIVATE CongregationArtwork CongregationStyle iiGUI::iiGUI)
         add_test(NAME Congregation.canvas_extras COMMAND tests_canvas_extras)
         set_tests_properties(Congregation.canvas_extras PROPERTIES TIMEOUT 600)
+        if(TARGET CongregationTimelineGap)
+            add_executable(tests_canvas_slice_overlay tests/CanvasSliceOverlayIntegration.cpp
+                App/Canvas/CanvasView.cpp App/Canvas/CanvasMirror.cpp App/Shared/EditorLayout.cpp)
+            target_include_directories(tests_canvas_slice_overlay PRIVATE App "${CONGREGATION_INDEPENDENT_TEST_HEADERS}")
+            target_compile_features(tests_canvas_slice_overlay PRIVATE cxx_std_23)
+            target_link_libraries(tests_canvas_slice_overlay PRIVATE CongregationArtwork CongregationStyle iiGUI::iiGUI)
+            add_test(NAME Congregation.canvas_slice_overlay COMMAND tests_canvas_slice_overlay)
+            set_tests_properties(Congregation.canvas_slice_overlay PROPERTIES TIMEOUT 600)
+        endif()
         add_executable(tests_video_cache_integration tests/VideoCacheIntegration.cpp
             App/Canvas/CanvasView.cpp App/Canvas/CanvasMirror.cpp App/Shared/EditorLayout.cpp)
         target_include_directories(tests_video_cache_integration PRIVATE App "${CONGREGATION_INDEPENDENT_TEST_HEADERS}")
@@ -907,6 +1178,17 @@ if(BUILD_TESTING)
         target_link_libraries(tests_independent_workspace PRIVATE CongregationToolSettings CongregationPresentation
             CongregationEditorColor CongregationStyle CongregationLayerPreview LVUI::Native iiGUI::iiGUI iiFileProvider::Native)
         add_test(NAME Congregation.independent_workspace COMMAND tests_independent_workspace "${CMAKE_SOURCE_DIR}/resources/figma")
+        if(CMAKE_SYSTEM_NAME MATCHES "^(Darwin|Windows|Linux)$" AND NOT ANDROID)
+            add_executable(tests_sequence_move_view tests/SequenceMoveView.cpp App/Timeline/TimelineView.cpp
+                App/Workspace/EditorBackend.cpp App/Shared/OwnedWidgetStyle.cpp App/Shared/EditorLayout.cpp App/Shared/EditorPalette.cpp)
+            target_include_directories(tests_sequence_move_view PRIVATE App "${CMAKE_CURRENT_BINARY_DIR}"
+                "${CONGREGATION_INDEPENDENT_TEST_HEADERS}")
+            target_compile_features(tests_sequence_move_view PRIVATE cxx_std_23)
+            target_link_libraries(tests_sequence_move_view PRIVATE CongregationArtwork CongregationToolSettings
+                CongregationPresentation CongregationEditorColor CongregationStyle CongregationLayerPreview
+                LVUI::Native iiGUI::iiGUI iiFileProvider::Native)
+            add_test(NAME Congregation.sequence_move_view COMMAND tests_sequence_move_view "${CMAKE_SOURCE_DIR}/resources/figma")
+        endif()
         if(CONGREGATION_BUILD_GUI)
             add_executable(tests_independent_main_window tests/IndependentMainWindow.cpp
                 App/Application/MainWindow.cpp App/Workspace/WorkspaceView.cpp App/Timeline/TimelineView.cpp
@@ -993,6 +1275,8 @@ if(BUILD_TESTING)
         "${CMAKE_SOURCE_DIR}/tests/test_ipados_builder.py")
     add_test(NAME Congregation.native_package_directories COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_SOURCE_DIR}/tests/test_native_package_dirs.py")
+    add_test(NAME Congregation.standard_canvas_builder_manifest COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_SOURCE_DIR}/tests/SharedCanvasBuilderManifest.py" "${CMAKE_SOURCE_DIR}/iiSDKBuilder.json")
     # Keep test data in the canonical resources tree, even when the build has a link.
     file(REAL_PATH "${CMAKE_SOURCE_DIR}/resources" _congregation_resource_root)
     string(SHA256 _congregation_build_id "${CMAKE_BINARY_DIR}")
@@ -1008,6 +1292,15 @@ if(BUILD_TESTING)
     target_compile_features(tests_canvas_snap_integration PRIVATE cxx_std_23)
     target_link_libraries(tests_canvas_snap_integration PRIVATE CongregationArtwork CongregationStyle iiGUI::iiGUI)
     add_test(NAME Congregation.canvas_snap_integration COMMAND tests_canvas_snap_integration "${_congregation_test_path}")
+    if(TARGET CongregationTimelineGap)
+        add_executable(tests_canvas_slice_snap tests/CanvasSliceSnapIntegration.cpp
+            App/Canvas/CanvasView.cpp App/Canvas/CanvasMirror.cpp App/Shared/EditorLayout.cpp)
+        target_include_directories(tests_canvas_slice_snap PRIVATE App)
+        target_compile_features(tests_canvas_slice_snap PRIVATE cxx_std_23)
+        target_link_libraries(tests_canvas_slice_snap PRIVATE CongregationArtwork CongregationStyle iiGUI::iiGUI)
+        add_test(NAME Congregation.canvas_slice_snap COMMAND tests_canvas_slice_snap "${_congregation_test_path}")
+        set_tests_properties(Congregation.canvas_slice_snap PROPERTIES TIMEOUT 600)
+    endif()
     add_executable(tests_video_rasterization_artwork tests/VideoRasterizationArtwork.cpp)
     target_link_libraries(tests_video_rasterization_artwork PRIVATE CongregationArtwork)
     add_test(NAME Congregation.video_rasterization_artwork COMMAND tests_video_rasterization_artwork "${_congregation_test_path}")
@@ -1185,11 +1478,15 @@ if(BUILD_TESTING)
         find_package(iiDocumentSession 0.1.1 CONFIG REQUIRED)
         target_sources(tests_mask_agent PRIVATE App/Application/DocumentWorkspace.cpp App/Application/WorkspaceHistoryPurge.cpp)
         target_link_libraries(tests_mask_agent PRIVATE iiDocumentSession::iiDocumentSession CongregationPixelRatio CongregationBrushPresets CongregationPatternPresets)
-        target_link_libraries(tests_mask_agent PRIVATE CongregationSemanticSelection)
+        target_link_libraries(tests_mask_agent PRIVATE CongregationSemanticSelection CongregationProofResources CongregationSequenceRender)
         target_compile_definitions(tests_mask_agent PRIVATE CONGREGATION_DESKTOP_DOCUMENTS=1 CONGREGATION_DESKTOP_SEMANTIC=1)
         add_test(NAME Congregation.mask_agent_document_python COMMAND "${Python3_EXECUTABLE}" -B
             "${CMAKE_SOURCE_DIR}/tests/MaskAgentDocumentPythonTest.py" "$<TARGET_FILE:tests_mask_agent>"
             "${_congregation_test_path}" "${CMAKE_SOURCE_DIR}/App/Agent/congregation_mask.py")
+        add_test(NAME Congregation.mask_agent_scanned_photos_python COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_SOURCE_DIR}/tests/MaskAgentScannedPhotosPython.py" "$<TARGET_FILE:tests_mask_agent>"
+            "${_congregation_test_path}" "${CMAKE_SOURCE_DIR}/App/Agent/congregation_mask.py")
+        set_tests_properties(Congregation.mask_agent_scanned_photos_python PROPERTIES TIMEOUT 600)
         add_test(NAME Congregation.mask_agent_semantic_python COMMAND "${Python3_EXECUTABLE}" -B
             "${CMAKE_SOURCE_DIR}/tests/MaskAgentSemanticPython.py" "$<TARGET_FILE:tests_mask_agent>"
             "${_congregation_test_path}" "${CMAKE_SOURCE_DIR}/App/Agent/congregation_mask.py"
@@ -1203,6 +1500,19 @@ if(BUILD_TESTING)
     add_test(NAME Congregation.mask_agent_snap_python COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_SOURCE_DIR}/tests/MaskAgentSnapPython.py" "$<TARGET_FILE:tests_mask_agent>"
         "${_congregation_test_path}" "${CMAKE_SOURCE_DIR}/App/Agent/congregation_mask.py")
+    add_test(NAME Congregation.mask_agent_snap_animated_python COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_SOURCE_DIR}/tests/MaskAgentSnapAnimatedPython.py" "$<TARGET_FILE:tests_mask_agent>"
+        "${_congregation_test_path}" "${CMAKE_SOURCE_DIR}/App/Agent/congregation_mask.py")
+    if(TARGET CongregationTimelineGap)
+        add_test(NAME Congregation.mask_agent_layer_slices_python COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_SOURCE_DIR}/tests/MaskAgentLayerSlicesPython.py" "$<TARGET_FILE:tests_mask_agent>"
+            "${_congregation_test_path}" "${CMAKE_SOURCE_DIR}/App/Agent/congregation_mask.py")
+        set_tests_properties(Congregation.mask_agent_layer_slices_python PROPERTIES TIMEOUT 600)
+    endif()
+    add_test(NAME Congregation.timeline_snap_agent_python COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_SOURCE_DIR}/tests/TimelineSnapAgentPython.py" "$<TARGET_FILE:tests_mask_agent>"
+        "${_congregation_test_path}" "${CMAKE_SOURCE_DIR}/App/Agent/congregation_mask.py")
+    set_tests_properties(Congregation.timeline_snap_agent_python PROPERTIES TIMEOUT 600)
     add_test(NAME Congregation.mask_agent_snap_all_python COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_SOURCE_DIR}/tests/MaskAgentSnapAllPython.py" "$<TARGET_FILE:tests_mask_agent>"
         "${_congregation_test_path}" "${CMAKE_SOURCE_DIR}/App/Agent/congregation_mask.py")
@@ -1271,6 +1581,7 @@ if(BUILD_TESTING)
     target_compile_features(tests_stroke_profile PRIVATE cxx_std_23)
     add_test(NAME Congregation.stroke_profile COMMAND tests_stroke_profile)
     add_executable(tests_streaming_brush_buffer tests/StreamingBrushBufferTest.cpp)
+    target_include_directories(tests_streaming_brush_buffer PRIVATE App)
     target_compile_features(tests_streaming_brush_buffer PRIVATE cxx_std_23)
     target_link_libraries(tests_streaming_brush_buffer PRIVATE iiPaintEngine::iiPaintEngine)
     add_test(NAME Congregation.streaming_brush_buffer COMMAND tests_streaming_brush_buffer)
@@ -1449,6 +1760,21 @@ if(BUILD_TESTING)
     target_link_libraries(tests_video_rasterization_menu PRIVATE CongregationCommandRoutes CongregationToolSettings iiGUI::iiGUI LVUI::Native)
     add_test(NAME Congregation.video_rasterization_menu COMMAND tests_video_rasterization_menu)
     add_executable(tests_vector_mask_rasterization tests/VectorMaskRasterization.cpp)
+    if(CMAKE_SYSTEM_NAME MATCHES "^(Darwin|Windows|Linux)$" AND NOT ANDROID)
+        add_executable(tests_group_vector_mask_rasterization tests/GroupVectorMaskRasterization.cpp)
+        target_include_directories(tests_group_vector_mask_rasterization PRIVATE App)
+        target_compile_features(tests_group_vector_mask_rasterization PRIVATE cxx_std_23)
+        if(WIN32)
+            target_compile_definitions(tests_group_vector_mask_rasterization PRIVATE NOGDI)
+        endif()
+        target_link_libraries(tests_group_vector_mask_rasterization PRIVATE CongregationArtwork)
+        add_test(NAME Congregation.group_vector_mask_rasterization COMMAND tests_group_vector_mask_rasterization "${_congregation_test_path}")
+        add_test(NAME Congregation.group_vector_mask_rasterization_agent_python COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_SOURCE_DIR}/tests/GroupVectorMaskRasterizationAgent.py" "$<TARGET_FILE:tests_mask_agent>"
+            "$<TARGET_FILE:tests_group_vector_mask_rasterization>" "${_congregation_test_path}"
+            "${CMAKE_SOURCE_DIR}/App/Agent/congregation_mask.py")
+        set_tests_properties(Congregation.group_vector_mask_rasterization_agent_python PROPERTIES TIMEOUT 600)
+    endif()
     target_link_libraries(tests_vector_mask_rasterization PRIVATE CongregationArtwork)
     add_test(NAME Congregation.vector_mask_rasterization COMMAND tests_vector_mask_rasterization)
     add_executable(tests_vector_mask_rasterization_menu tests/VectorMaskRasterizationMenu.cpp)
@@ -1493,6 +1819,18 @@ if(BUILD_TESTING)
     add_executable(tests_canvas_snap_all_menu tests/CanvasSnapAllMenu.cpp App/Canvas/SnapSettings.cpp)
     target_link_libraries(tests_canvas_snap_all_menu PRIVATE CongregationCommandRoutes CongregationToolSettings iiGUI::iiGUI LVUI::Native)
     add_test(NAME Congregation.canvas_snap_all_menu COMMAND tests_canvas_snap_all_menu)
+    if(TARGET CongregationTimelineGap)
+        add_executable(tests_layer_slice_menu tests/LayerSliceMenu.cpp App/Canvas/SnapSettings.cpp)
+        target_link_libraries(tests_layer_slice_menu PRIVATE CongregationCommandRoutes CongregationToolSettings iiGUI::iiGUI LVUI::Native)
+        add_test(NAME Congregation.layer_slice_menu COMMAND tests_layer_slice_menu)
+        add_executable(tests_scanned_photo_menu tests/ScannedPhotoMenu.cpp)
+        target_link_libraries(tests_scanned_photo_menu PRIVATE CongregationCommandRoutes CongregationToolSettings iiGUI::iiGUI LVUI::Native)
+        add_test(NAME Congregation.scanned_photo_menu COMMAND tests_scanned_photo_menu)
+        add_executable(tests_scanned_photo_policy tests/ScannedPhotoPolicy.cpp App/Application/ScannedPhotoPolicy.cpp)
+        target_include_directories(tests_scanned_photo_policy PRIVATE App)
+        target_link_libraries(tests_scanned_photo_policy PRIVATE CongregationArtwork iiJson::iiJson)
+        add_test(NAME Congregation.scanned_photo_policy COMMAND tests_scanned_photo_policy "${CMAKE_CURRENT_SOURCE_DIR}/resources/scanned-photo-policy.json")
+    endif()
     add_executable(tests_brush_preset_menu tests/BrushPresetMenu.cpp)
     target_link_libraries(tests_brush_preset_menu PRIVATE CongregationCommandRoutes CongregationToolSettings iiGUI::iiGUI LVUI::Native)
     add_test(NAME Congregation.brush_preset_menu COMMAND tests_brush_preset_menu)
@@ -1660,11 +1998,122 @@ if(BUILD_TESTING)
     target_compile_features(tests_layer_flatten_integration PRIVATE cxx_std_23)
     target_link_libraries(tests_layer_flatten_integration PRIVATE CongregationArtwork)
     add_test(NAME Congregation.layer_flatten_integration COMMAND tests_layer_flatten_integration)
+    if(CMAKE_SYSTEM_NAME MATCHES "^(Darwin|Windows|Linux)$" AND NOT ANDROID)
+        add_executable(tests_scene_3d_jobs tests/Scene3DJobs.cpp)
+        target_include_directories(tests_scene_3d_jobs PRIVATE App)
+        target_compile_features(tests_scene_3d_jobs PRIVATE cxx_std_23)
+        target_link_libraries(tests_scene_3d_jobs PRIVATE CongregationScene3D)
+        add_test(NAME Congregation.scene_3d_jobs COMMAND tests_scene_3d_jobs
+            "${CMAKE_SOURCE_DIR}/resources/scene-3d-policy.json")
+        add_executable(tests_sequence_composite tests/SequenceComposite.cpp)
+        target_include_directories(tests_sequence_composite PRIVATE App)
+        target_compile_features(tests_sequence_composite PRIVATE cxx_std_23)
+        target_link_libraries(tests_sequence_composite PRIVATE CongregationArtwork)
+        add_test(NAME Congregation.sequence_composite COMMAND tests_sequence_composite)
+        add_executable(tests_sequence_effects_render tests/SequenceEffectsRender.cpp)
+        target_include_directories(tests_sequence_effects_render PRIVATE App)
+        target_compile_features(tests_sequence_effects_render PRIVATE cxx_std_23)
+        if(WIN32)
+            target_compile_definitions(tests_sequence_effects_render PRIVATE NOGDI)
+        endif()
+        target_link_libraries(tests_sequence_effects_render PRIVATE CongregationSequenceRender iiFileProvider::Native)
+        add_test(NAME Congregation.sequence_effects_render COMMAND tests_sequence_effects_render
+            "${_congregation_test_path}" "${CMAKE_SOURCE_DIR}/resources/sequence-render-policy.json")
+        add_test(NAME Congregation.sequence_effects_render_agent_python COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_SOURCE_DIR}/tests/SequenceEffectsRenderAgent.py" "$<TARGET_FILE:tests_mask_agent>"
+            "$<TARGET_FILE:tests_sequence_effects_render>" "${_congregation_test_path}"
+            "${CMAKE_SOURCE_DIR}/App/Agent/congregation_mask.py" "${CMAKE_SOURCE_DIR}/resources")
+        set_tests_properties(Congregation.sequence_effects_render_agent_python PROPERTIES TIMEOUT 600)
+        if(CONGREGATION_VIDEO_IMPORT)
+            add_executable(tests_sequence_nested_audio tests/SequenceNestedAudio.cpp)
+            target_include_directories(tests_sequence_nested_audio PRIVATE App)
+            target_compile_features(tests_sequence_nested_audio PRIVATE cxx_std_23)
+            if(WIN32)
+                target_compile_definitions(tests_sequence_nested_audio PRIVATE NOGDI)
+            endif()
+            target_link_libraries(tests_sequence_nested_audio PRIVATE CongregationSequenceRender iiFileProvider::Native)
+            add_test(NAME Congregation.sequence_nested_audio COMMAND tests_sequence_nested_audio
+                "${CMAKE_SOURCE_DIR}/resources/sequence-render-policy.json")
+            add_test(NAME Congregation.sequence_nested_audio_agent_python COMMAND "${Python3_EXECUTABLE}" -B
+                "${CMAKE_SOURCE_DIR}/tests/SequenceNestedAudioAgent.py" "$<TARGET_FILE:tests_mask_agent>"
+                "$<TARGET_FILE:tests_sequence_nested_audio>" "${_congregation_test_path}"
+                "${CMAKE_SOURCE_DIR}/App/Agent/congregation_mask.py" "${CMAKE_SOURCE_DIR}/resources")
+            set_tests_properties(Congregation.sequence_nested_audio Congregation.sequence_nested_audio_agent_python PROPERTIES TIMEOUT 600)
+        endif()
+        add_executable(tests_sequence_move_navigation tests/SequenceMoveNavigation.cpp)
+        target_include_directories(tests_sequence_move_navigation PRIVATE App)
+        target_compile_features(tests_sequence_move_navigation PRIVATE cxx_std_23)
+        target_link_libraries(tests_sequence_move_navigation PRIVATE CongregationArtwork)
+        add_test(NAME Congregation.sequence_move_navigation COMMAND tests_sequence_move_navigation "${_congregation_test_path}")
+        add_test(NAME Congregation.sequence_move_navigation_agent_python COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_SOURCE_DIR}/tests/SequenceMoveNavigationAgentPython.py" "$<TARGET_FILE:tests_mask_agent>"
+            "$<TARGET_FILE:tests_sequence_move_navigation>" "${_congregation_test_path}"
+            "${CMAKE_SOURCE_DIR}/App/Agent/congregation_mask.py")
+        set_tests_properties(Congregation.sequence_move_navigation Congregation.sequence_move_navigation_agent_python PROPERTIES TIMEOUT 600)
+        add_executable(tests_sequence_captions tests/SequenceCaptions.cpp App/Application/SequenceCaptionPolicy.cpp)
+        target_include_directories(tests_sequence_captions PRIVATE App)
+        target_compile_features(tests_sequence_captions PRIVATE cxx_std_23)
+        target_link_libraries(tests_sequence_captions PRIVATE CongregationArtwork CongregationCommandRoutes
+            CongregationToolSettings iiGUI::iiGUI LVUI::Native iiJson::iiJson)
+        add_test(NAME Congregation.sequence_captions COMMAND tests_sequence_captions "${_congregation_test_path}"
+            "${CMAKE_SOURCE_DIR}/resources/sequence-caption-policy.json")
+        add_executable(tests_sequence_caption_render tests/SequenceCaptionRender.cpp)
+        target_compile_features(tests_sequence_caption_render PRIVATE cxx_std_23)
+        target_include_directories(tests_sequence_caption_render PRIVATE App)
+        target_link_libraries(tests_sequence_caption_render PRIVATE CongregationSequenceRender iiGUI::iiGUI)
+        add_test(NAME Congregation.sequence_caption_render COMMAND tests_sequence_caption_render)
+        add_test(NAME Congregation.mask_agent_sequence_caption_render_python COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_SOURCE_DIR}/tests/SequenceCaptionRenderAgentPython.py" "$<TARGET_FILE:tests_mask_agent>"
+            "$<TARGET_FILE:tests_sequence_captions>" "${_congregation_test_path}"
+            "${CMAKE_SOURCE_DIR}/App/Agent/congregation_mask.py")
+        set_tests_properties(Congregation.sequence_caption_render Congregation.mask_agent_sequence_caption_render_python PROPERTIES TIMEOUT 600)
+        add_executable(tests_sequence_multiple_caption_render tests/SequenceMultipleCaptionRender.cpp)
+        target_compile_features(tests_sequence_multiple_caption_render PRIVATE cxx_std_23)
+        target_include_directories(tests_sequence_multiple_caption_render PRIVATE App)
+        target_link_libraries(tests_sequence_multiple_caption_render PRIVATE CongregationSequenceRender iiGUI::iiGUI)
+        add_test(NAME Congregation.sequence_multiple_caption_render COMMAND tests_sequence_multiple_caption_render)
+        add_test(NAME Congregation.mask_agent_sequence_multiple_caption_python COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_SOURCE_DIR}/tests/SequenceMultipleCaptionAgentPython.py" "$<TARGET_FILE:tests_mask_agent>"
+            "$<TARGET_FILE:tests_sequence_multiple_caption_render>" "${_congregation_test_path}"
+            "${CMAKE_SOURCE_DIR}/App/Agent/congregation_mask.py" "${CMAKE_SOURCE_DIR}/resources")
+        set_tests_properties(Congregation.sequence_multiple_caption_render Congregation.mask_agent_sequence_multiple_caption_python PROPERTIES TIMEOUT 600)
+        add_test(NAME Congregation.mask_agent_sequence_captions_python COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_SOURCE_DIR}/tests/SequenceCaptionsAgentPython.py" "$<TARGET_FILE:tests_mask_agent>"
+            "$<TARGET_FILE:tests_sequence_captions>" "${_congregation_test_path}"
+            "${CMAKE_SOURCE_DIR}/App/Agent/congregation_mask.py")
+        set_tests_properties(Congregation.sequence_captions Congregation.mask_agent_sequence_captions_python PROPERTIES TIMEOUT 600)
+        add_executable(tests_preset_migration tests/PresetMigration.cpp)
+        target_include_directories(tests_preset_migration PRIVATE App)
+        target_compile_features(tests_preset_migration PRIVATE cxx_std_23)
+        target_link_libraries(tests_preset_migration PRIVATE CongregationPresetMigration CongregationArtwork
+            CongregationCommandRoutes CongregationToolSettings iiGUI::iiGUI LVUI::Native)
+        add_test(NAME Congregation.preset_migration COMMAND tests_preset_migration "${_congregation_test_path}")
+        add_test(NAME Congregation.mask_agent_preset_migration_python COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_SOURCE_DIR}/tests/PresetMigrationAgentPython.py" "$<TARGET_FILE:tests_mask_agent>"
+            "${_congregation_test_path}" "${CMAKE_SOURCE_DIR}/App/Agent/congregation_mask.py")
+        set_tests_properties(Congregation.preset_migration Congregation.mask_agent_preset_migration_python PROPERTIES TIMEOUT 600)
+        add_executable(tests_measurement_menu_capacity tests/MeasurementMenuCapacity.cpp)
+        target_include_directories(tests_measurement_menu_capacity PRIVATE App)
+        target_compile_features(tests_measurement_menu_capacity PRIVATE cxx_std_23)
+        target_link_libraries(tests_measurement_menu_capacity PRIVATE iiGUI::iiGUI iiSharedCanvas::Native)
+        add_test(NAME Congregation.measurement_menu_capacity COMMAND tests_measurement_menu_capacity)
+        add_executable(tests_native_color_merge tests/NativeColorMergeIntegration.cpp)
+        target_include_directories(tests_native_color_merge PRIVATE App)
+        target_compile_features(tests_native_color_merge PRIVATE cxx_std_23)
+        target_link_libraries(tests_native_color_merge PRIVATE CongregationArtwork iiColorManager::iiColorManager)
+        add_test(NAME Congregation.native_color_merge COMMAND tests_native_color_merge "${_congregation_test_path}")
+        set_tests_properties(Congregation.native_color_merge PROPERTIES TIMEOUT 600)
+    endif()
     add_executable(tests_fixed_layer_transform tests/FixedLayerTransformIntegration.cpp)
     target_include_directories(tests_fixed_layer_transform PRIVATE App)
     target_compile_features(tests_fixed_layer_transform PRIVATE cxx_std_23)
     target_link_libraries(tests_fixed_layer_transform PRIVATE CongregationArtwork)
     add_test(NAME Congregation.fixed_layer_transform COMMAND tests_fixed_layer_transform "${_congregation_test_path}")
+    add_executable(tests_fixed_mask_transform tests/FixedMaskTransform.cpp)
+    target_include_directories(tests_fixed_mask_transform PRIVATE App)
+    target_compile_features(tests_fixed_mask_transform PRIVATE cxx_std_23)
+    target_link_libraries(tests_fixed_mask_transform PRIVATE CongregationArtwork)
+    add_test(NAME Congregation.fixed_mask_transform COMMAND tests_fixed_mask_transform "${_congregation_test_path}")
     add_executable(tests_linked_layers tests/LinkedLayersIntegration.cpp)
     target_include_directories(tests_linked_layers PRIVATE App)
     target_compile_features(tests_linked_layers PRIVATE cxx_std_23)
@@ -1700,6 +2149,54 @@ if(BUILD_TESTING)
     target_link_libraries(tests_layer_grouping_integration PRIVATE CongregationArtwork)
     add_test(NAME Congregation.layer_grouping_integration COMMAND tests_layer_grouping_integration "${_congregation_test_path}")
     set_tests_properties(Congregation.layer_grouping_integration PROPERTIES TIMEOUT 600)
+    add_executable(tests_layer_group_mask_integration tests/LayerGroupMaskIntegration.cpp)
+    target_include_directories(tests_layer_group_mask_integration PRIVATE App)
+    target_compile_features(tests_layer_group_mask_integration PRIVATE cxx_std_23)
+    target_link_libraries(tests_layer_group_mask_integration PRIVATE CongregationArtwork)
+    add_test(NAME Congregation.layer_group_mask_integration COMMAND tests_layer_group_mask_integration "${_congregation_test_path}")
+    set_tests_properties(Congregation.layer_group_mask_integration PROPERTIES TIMEOUT 600)
+    add_executable(tests_group_mask_operations tests/GroupMaskOperations.cpp)
+    target_include_directories(tests_group_mask_operations PRIVATE App)
+    target_compile_features(tests_group_mask_operations PRIVATE cxx_std_23)
+    target_link_libraries(tests_group_mask_operations PRIVATE CongregationArtwork)
+    add_test(NAME Congregation.group_mask_operations COMMAND tests_group_mask_operations "${_congregation_test_path}")
+    set_tests_properties(Congregation.group_mask_operations PROPERTIES TIMEOUT 600)
+    add_test(NAME Congregation.group_mask_operations_agent_python COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_SOURCE_DIR}/tests/GroupMaskOperationsAgentPython.py" "$<TARGET_FILE:tests_mask_agent>"
+        "${_congregation_test_path}" "${CMAKE_SOURCE_DIR}/App/Agent/congregation_mask.py")
+    set_tests_properties(Congregation.group_mask_operations_agent_python PROPERTIES TIMEOUT 600)
+    add_executable(tests_group_mask_filters tests/GroupMaskFilters.cpp)
+    target_include_directories(tests_group_mask_filters PRIVATE App)
+    target_compile_features(tests_group_mask_filters PRIVATE cxx_std_23)
+    target_link_libraries(tests_group_mask_filters PRIVATE CongregationArtwork)
+    add_test(NAME Congregation.group_mask_filters COMMAND tests_group_mask_filters "${_congregation_test_path}")
+    set_tests_properties(Congregation.group_mask_filters PROPERTIES TIMEOUT 600)
+    add_test(NAME Congregation.group_mask_filters_agent_python COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_SOURCE_DIR}/tests/GroupMaskFiltersAgentPython.py" "$<TARGET_FILE:tests_mask_agent>"
+        "${_congregation_test_path}" "${CMAKE_SOURCE_DIR}/App/Agent/congregation_mask.py")
+    set_tests_properties(Congregation.group_mask_filters_agent_python PROPERTIES TIMEOUT 600)
+    add_test(NAME Congregation.layer_group_mask_agent_python COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_SOURCE_DIR}/tests/LayerGroupMaskAgentPython.py" "$<TARGET_FILE:tests_mask_agent>"
+        "${_congregation_test_path}" "${CMAKE_SOURCE_DIR}/App/Agent/congregation_mask.py")
+    set_tests_properties(Congregation.layer_group_mask_agent_python PROPERTIES TIMEOUT 600)
+    if(TARGET CongregationTimelineGap)
+        add_executable(tests_layer_slice_integration tests/LayerSliceIntegration.cpp)
+        target_link_libraries(tests_layer_slice_integration PRIVATE CongregationArtwork)
+        add_test(NAME Congregation.layer_slice_integration COMMAND tests_layer_slice_integration "${_congregation_test_path}")
+        set_tests_properties(Congregation.layer_slice_integration PROPERTIES TIMEOUT 600)
+        add_executable(tests_layer_slice_plan tests/LayerSlicePlan.cpp
+            App/Canvas/LayerSlicePlan.cpp App/Canvas/LayerContentGeometry.cpp)
+        target_include_directories(tests_layer_slice_plan PRIVATE App)
+        target_compile_features(tests_layer_slice_plan PRIVATE cxx_std_23)
+        target_link_libraries(tests_layer_slice_plan PRIVATE iiSharedCanvas::Native iiPaintEngine::iiPaintEngine)
+        add_test(NAME Congregation.layer_slice_plan COMMAND tests_layer_slice_plan)
+        foreach(_slice_test IN ITEMS LayerSliceOverlay CanvasSnapSliceTargets LayerSliceCommands LayerSliceGroupMask)
+            string(TOLOWER "${_slice_test}" _slice_test_suffix)
+            add_executable(tests_${_slice_test_suffix} "tests/${_slice_test}.cpp")
+            target_link_libraries(tests_${_slice_test_suffix} PRIVATE CongregationArtwork)
+            add_test(NAME Congregation.${_slice_test_suffix} COMMAND tests_${_slice_test_suffix})
+        endforeach()
+    endif()
     add_executable(tests_layer_grouping_plan tests/LayerGroupingPlanTest.cpp App/Canvas/LayerGrouping.cpp)
     target_include_directories(tests_layer_grouping_plan PRIVATE App)
     target_compile_features(tests_layer_grouping_plan PRIVATE cxx_std_23)
@@ -1719,6 +2216,11 @@ if(BUILD_TESTING)
         add_executable(tests_object_mask_artwork tests/ObjectMaskArtwork.cpp)
         target_link_libraries(tests_object_mask_artwork PRIVATE CongregationArtwork CongregationObjectMask)
         add_test(NAME Congregation.object_mask_artwork COMMAND tests_object_mask_artwork "${_congregation_test_path}")
+        if(TARGET CongregationTimelineGap)
+            add_executable(tests_object_mask_slice_isolation tests/ObjectMaskSliceIsolation.cpp)
+            target_link_libraries(tests_object_mask_slice_isolation PRIVATE CongregationArtwork CongregationObjectMask)
+            add_test(NAME Congregation.object_mask_slice_isolation COMMAND tests_object_mask_slice_isolation "${_congregation_test_path}")
+        endif()
         add_executable(tests_object_mask_ticket tests/ObjectMaskTicket.cpp)
         target_include_directories(tests_object_mask_ticket PRIVATE App)
         target_link_libraries(tests_object_mask_ticket PRIVATE iiSharedCanvas::Native)
@@ -1814,6 +2316,11 @@ if(BUILD_TESTING)
     target_compile_features(tests_layer_merge_visible_integration PRIVATE cxx_std_23)
     target_link_libraries(tests_layer_merge_visible_integration PRIVATE CongregationArtwork)
     add_test(NAME Congregation.layer_merge_visible_integration COMMAND tests_layer_merge_visible_integration)
+    add_executable(tests_layer_merge_visible_order tests/LayerMergeVisibleOrder.cpp)
+    target_include_directories(tests_layer_merge_visible_order PRIVATE App)
+    target_compile_features(tests_layer_merge_visible_order PRIVATE cxx_std_23)
+    target_link_libraries(tests_layer_merge_visible_order PRIVATE CongregationArtwork)
+    add_test(NAME Congregation.layer_merge_visible_order COMMAND tests_layer_merge_visible_order "${_congregation_test_path}")
     add_executable(tests_image_auto_adjust_integration tests/ImageAutoAdjustIntegration.cpp)
     target_include_directories(tests_image_auto_adjust_integration PRIVATE App)
     target_compile_features(tests_image_auto_adjust_integration PRIVATE cxx_std_23)
@@ -1856,6 +2363,14 @@ if(BUILD_TESTING)
     target_compile_features(tests_shape_rasterization_artwork PRIVATE cxx_std_23)
     target_link_libraries(tests_shape_rasterization_artwork PRIVATE CongregationArtwork iiFileProvider::Native)
     add_test(NAME Congregation.shape_rasterization_artwork COMMAND tests_shape_rasterization_artwork "${_congregation_test_path}")
+    add_executable(tests_shape_rasterization_styles tests/ShapeRasterizationStyles.cpp)
+    target_include_directories(tests_shape_rasterization_styles PRIVATE App)
+    target_compile_features(tests_shape_rasterization_styles PRIVATE cxx_std_23)
+    if(WIN32)
+        target_compile_definitions(tests_shape_rasterization_styles PRIVATE NOGDI)
+    endif()
+    target_link_libraries(tests_shape_rasterization_styles PRIVATE CongregationArtwork iiFileProvider::Native)
+    add_test(NAME Congregation.shape_rasterization_styles COMMAND tests_shape_rasterization_styles "${_congregation_test_path}")
     add_executable(tests_vector_mask_rasterization_artwork tests/VectorMaskRasterizationArtwork.cpp)
     target_include_directories(tests_vector_mask_rasterization_artwork PRIVATE App)
     target_compile_features(tests_vector_mask_rasterization_artwork PRIVATE cxx_std_23)
@@ -1978,6 +2493,23 @@ if(BUILD_TESTING)
         "$<TARGET_FILE:tests_video_chunk_frames_artwork>" "${_congregation_test_path}"
         "${CMAKE_SOURCE_DIR}/App/Agent/congregation_mask.py")
     set_tests_properties(Congregation.video_chunk_frames_agent_python PROPERTIES TIMEOUT 600)
+    if(CMAKE_SYSTEM_NAME MATCHES "^(Darwin|Windows|Linux)$" AND NOT ANDROID)
+        add_executable(tests_original_video_frames_artwork tests/OriginalVideoFramesArtwork.cpp)
+        target_include_directories(tests_original_video_frames_artwork PRIVATE App)
+        target_compile_features(tests_original_video_frames_artwork PRIVATE cxx_std_23)
+        target_link_libraries(tests_original_video_frames_artwork PRIVATE CongregationArtwork)
+        add_test(NAME Congregation.original_video_frames_artwork COMMAND tests_original_video_frames_artwork "${_congregation_test_path}")
+        add_test(NAME Congregation.original_video_frames_agent_python COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_SOURCE_DIR}/tests/OriginalVideoFramesAgentPython.py" "$<TARGET_FILE:tests_mask_agent>"
+            "$<TARGET_FILE:tests_original_video_frames_artwork>" "${_congregation_test_path}"
+            "${CMAKE_SOURCE_DIR}/App/Agent/congregation_mask.py")
+        set_tests_properties(Congregation.original_video_frames_agent_python PROPERTIES TIMEOUT 600)
+        add_test(NAME Congregation.timeline_gap_agent_python COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_SOURCE_DIR}/tests/TimelineGapAgentPython.py" "$<TARGET_FILE:tests_mask_agent>"
+            "$<TARGET_FILE:tests_original_video_frames_artwork>" "${_congregation_test_path}"
+            "${CMAKE_SOURCE_DIR}/App/Agent/congregation_mask.py")
+        set_tests_properties(Congregation.timeline_gap_agent_python PROPERTIES TIMEOUT 600)
+    endif()
     add_executable(tests_blank_video_artwork tests/BlankVideoArtwork.cpp)
     target_include_directories(tests_blank_video_artwork PRIVATE App)
     target_compile_features(tests_blank_video_artwork PRIVATE cxx_std_23)
@@ -2003,6 +2535,19 @@ if(BUILD_TESTING)
     endif()
     target_link_libraries(tests_combine_shapes_artwork PRIVATE CongregationArtwork)
     add_test(NAME Congregation.combine_shapes_artwork COMMAND tests_combine_shapes_artwork "${_congregation_test_path}")
+    add_executable(tests_combine_shapes_scope tests/CombineShapesScope.cpp)
+    target_include_directories(tests_combine_shapes_scope PRIVATE App)
+    target_compile_features(tests_combine_shapes_scope PRIVATE cxx_std_23)
+    if(WIN32)
+        target_compile_definitions(tests_combine_shapes_scope PRIVATE NOGDI)
+    endif()
+    target_link_libraries(tests_combine_shapes_scope PRIVATE CongregationArtwork)
+    add_test(NAME Congregation.combine_shapes_scope COMMAND tests_combine_shapes_scope "${_congregation_test_path}")
+    add_test(NAME Congregation.combine_shapes_scope_agent_python COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_SOURCE_DIR}/tests/CombineShapesScopeAgent.py" "$<TARGET_FILE:tests_mask_agent>"
+        "$<TARGET_FILE:tests_combine_shapes_scope>" "${_congregation_test_path}"
+        "${CMAKE_SOURCE_DIR}/App/Agent/congregation_mask.py")
+    set_tests_properties(Congregation.combine_shapes_scope_agent_python PROPERTIES TIMEOUT 600)
     add_executable(tests_combine_shapes_menu tests/CombineShapesMenu.cpp)
     target_link_libraries(tests_combine_shapes_menu PRIVATE CongregationCommandRoutes CongregationToolSettings iiGUI::iiGUI LVUI::Native)
     add_test(NAME Congregation.combine_shapes_menu COMMAND tests_combine_shapes_menu)
@@ -2207,6 +2752,11 @@ if(BUILD_TESTING)
         target_compile_features(tests_workspace_duplicate PRIVATE cxx_std_23)
         target_link_libraries(tests_workspace_duplicate PRIVATE CongregationArtwork iiDocumentSession::iiDocumentSession)
         add_test(NAME Congregation.workspace_duplicate COMMAND tests_workspace_duplicate "${_congregation_test_path}")
+        add_executable(tests_workspace_scanned_photos tests/WorkspaceScannedPhotos.cpp App/Application/DocumentWorkspace.cpp)
+        target_include_directories(tests_workspace_scanned_photos PRIVATE App)
+        target_compile_features(tests_workspace_scanned_photos PRIVATE cxx_std_23)
+        target_link_libraries(tests_workspace_scanned_photos PRIVATE CongregationArtwork iiDocumentSession::iiDocumentSession)
+        add_test(NAME Congregation.workspace_scanned_photos COMMAND tests_workspace_scanned_photos "${_congregation_test_path}")
         add_executable(tests_workspace_history_purge tests/WorkspaceHistoryPurge.cpp
             App/Application/WorkspaceHistoryPurge.cpp App/Application/DocumentWorkspace.cpp)
         target_include_directories(tests_workspace_history_purge PRIVATE App)
@@ -2384,6 +2934,11 @@ if(BUILD_TESTING)
             "$<TARGET_FILE:tests_mask_agent_custom_shape>" "${_congregation_test_path}"
             "${CMAKE_SOURCE_DIR}/App/Agent/congregation_mask.py")
         set_tests_properties(Congregation.mask_agent_rasterize_shape_python PROPERTIES TIMEOUT 600)
+        add_test(NAME Congregation.shape_rasterization_styles_agent_python COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_SOURCE_DIR}/tests/ShapeRasterizationStylesAgent.py" "$<TARGET_FILE:tests_mask_agent>"
+            "$<TARGET_FILE:tests_shape_rasterization_styles>" "${_congregation_test_path}"
+            "${CMAKE_SOURCE_DIR}/App/Agent/congregation_mask.py")
+        set_tests_properties(Congregation.shape_rasterization_styles_agent_python PROPERTIES TIMEOUT 600)
         add_test(NAME Congregation.mask_agent_pattern_python COMMAND "${Python3_EXECUTABLE}" -B
             "${CMAKE_SOURCE_DIR}/tests/MaskAgentPatternPython.py" "$<TARGET_FILE:tests_mask_agent>"
             "${_congregation_test_path}" "${CMAKE_SOURCE_DIR}/App/Agent/congregation_mask.py")
@@ -2397,6 +2952,14 @@ if(BUILD_TESTING)
         target_link_libraries(tests_mask_agent_snap PRIVATE CongregationArtwork iiJson::iiJson
             iiDocumentSession::iiDocumentSession CongregationPixelRatio CongregationBrushPresets CongregationPatternPresets)
         add_test(NAME Congregation.mask_agent_snap COMMAND tests_mask_agent_snap "${_congregation_test_path}")
+        # Every desktop MaskAgent.cpp compilation exposes proof_preview, so
+        # each independent harness needs the same explicitly linked loader.
+        foreach(_mask_agent_target IN ITEMS tests_mask_agent_documents tests_mask_agent_print
+                tests_mask_agent_pixel_ratio tests_mask_agent_brush_preset tests_mask_agent_pattern
+                tests_mask_agent_custom_shape tests_mask_agent_rasterize_video
+                tests_mask_agent_rasterize_vector_mask tests_mask_agent_remove_matte tests_mask_agent_snap)
+            target_link_libraries(${_mask_agent_target} PRIVATE CongregationProofResources CongregationSequenceRender)
+        endforeach()
     endif()
     add_executable(tests_magnetic_lasso_integration tests/MagneticLassoIntegration.cpp App/Canvas/CanvasView.cpp App/Canvas/CanvasMirror.cpp App/Shared/EditorLayout.cpp)
     target_include_directories(tests_magnetic_lasso_integration PRIVATE App)
@@ -2454,7 +3017,7 @@ if(BUILD_TESTING)
         if(CMAKE_SYSTEM_NAME MATCHES "^(Darwin|Windows|Linux)$" AND NOT ANDROID)
             target_compile_definitions(tests_application_source PRIVATE CONGREGATION_DESKTOP_DOCUMENTS=1 CONGREGATION_DESKTOP_PRINT=1 CONGREGATION_DESKTOP_SEMANTIC=1)
             target_link_libraries(tests_application_source PRIVATE iiDocumentSession::iiDocumentSession
-                CongregationPixelRatio CongregationBrushPresets CongregationPatternPresets CongregationPrint CongregationSemanticSelection)
+                CongregationPixelRatio CongregationBrushPresets CongregationPatternPresets CongregationPrint CongregationSemanticSelection CongregationProofResources CongregationSequenceRender)
         endif()
         add_executable(tests_nativewindow tests/tst_nativewindow.cpp ${_workspace_sources} App/Workspace/EditorBackend.cpp App/Shared/EditorLayout.cpp)
         add_executable(tests_canvaswindow tests/tst_canvaswindow.cpp App/Canvas/CanvasSetupWindow.cpp App/Shared/EditorLayout.cpp App/Shared/EditorPalette.cpp App/Shared/OwnedWidgetStyle.cpp)
@@ -2497,6 +3060,39 @@ if(BUILD_TESTING)
     get_property(_tests DIRECTORY PROPERTY TESTS)
     set_tests_properties(${_tests} PROPERTIES ENVIRONMENT "TMPDIR=${_congregation_test_path};TMP=${_congregation_test_path};TEMP=${_congregation_test_path}")
     set_tests_properties(${_tests} PROPERTIES ENVIRONMENT_MODIFICATION "DYLD_LIBRARY_PATH=unset:;DYLD_FALLBACK_LIBRARY_PATH=unset:;DYLD_FRAMEWORK_PATH=unset:;DYLD_FALLBACK_FRAMEWORK_PATH=unset:;DYLD_INSERT_LIBRARIES=unset:;LD_LIBRARY_PATH=unset:")
+    if(APPLE AND TARGET ICU::uc)
+        # Some explicitly staged ICU builds publish a bare install name. Keep
+        # inherited loader paths cleared and grant only the selected ICU dir to
+        # headless tests that load the text or agent implementation. The app
+        # bundle relocates its own copies and needs no inherited loader path.
+        get_target_property(_test_icu ICU::uc IMPORTED_LOCATION_RELEASE)
+        if(NOT _test_icu)
+            get_target_property(_test_icu ICU::uc IMPORTED_LOCATION)
+        endif()
+        if(_test_icu AND _test_icu MATCHES "\\.dylib$")
+            get_filename_component(_test_icu_dir "${_test_icu}" DIRECTORY)
+            foreach(_test IN LISTS _tests)
+                if(_test STREQUAL "Congregation.layer_name_filter" OR
+                   _test MATCHES "^Congregation\\.(mask_agent(_.*)?|.*_agent_python|sequence_move_view)$")
+                    set_property(TEST "${_test}" APPEND PROPERTY ENVIRONMENT_MODIFICATION
+                        "DYLD_LIBRARY_PATH=path_list_prepend:${_test_icu_dir}")
+                endif()
+            endforeach()
+        endif()
+    endif()
+    if(APPLE AND TEST Congregation.sequence_move_view AND TARGET iiGUI::iiGUI)
+        # The headless consumer needs the explicitly selected test-enabled
+        # iiGUI before any production copy in its transitive rpaths.
+        get_target_property(_sequence_test_gui iiGUI::iiGUI IMPORTED_LOCATION_RELEASE)
+        if(NOT _sequence_test_gui)
+            get_target_property(_sequence_test_gui iiGUI::iiGUI IMPORTED_LOCATION)
+        endif()
+        if(_sequence_test_gui AND _sequence_test_gui MATCHES "\\.dylib$")
+            get_filename_component(_sequence_test_gui_dir "${_sequence_test_gui}" DIRECTORY)
+            set_property(TEST Congregation.sequence_move_view APPEND PROPERTY ENVIRONMENT_MODIFICATION
+                "DYLD_LIBRARY_PATH=path_list_prepend:${_sequence_test_gui_dir}")
+        endif()
+    endif()
 endif()
 
 # Each desktop agent host owns its shape catalog independently. Keep this
@@ -2507,7 +3103,7 @@ if(TARGET CongregationCustomShapePresets)
             tests_mask_agent_pattern tests_mask_agent_snap tests_mask_agent_custom_shape tests_mask_agent_rasterize_video
             tests_mask_agent_rasterize_vector_mask tests_mask_agent_remove_matte)
         if(TARGET ${_shape_agent_target})
-            target_link_libraries(${_shape_agent_target} PRIVATE CongregationCustomShapePresets)
+            target_link_libraries(${_shape_agent_target} PRIVATE CongregationCustomShapePresets CongregationPresetMigration)
         endif()
     endforeach()
 endif()

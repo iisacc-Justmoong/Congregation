@@ -2,6 +2,7 @@
 #include "Tools/GradientSettings.h"
 #include "Color/EditorColor.h"
 #include "Canvas/SnapSolver.h"
+#include "Canvas/ProofMode.h"
 #include "Shared/PresentationList.h"
 #include <LVUI>
 #include <iiGUI>
@@ -91,6 +92,8 @@ enum class Action
     select_all_layers,
     group_layers,
     ungroup_layers,
+    confirm_ungroup_discard,
+    cancel_ungroup_discard,
     link_layers,
     select_linked_layers,
     grow_selection,
@@ -112,6 +115,7 @@ enum class Action
     confirm_image_duplicate,
     cancel_image_duplicate,
     view_flip_horizontal,
+    toggle_pattern_preview,
     toggle_pixel_aspect_correction,
     pixel_aspect_custom,
     pixel_aspect_delete,
@@ -224,6 +228,8 @@ enum class Action
     zoom_out,
     zoom_100,
     zoom_200,
+    view_print_size,
+    view_actual_size,
     timeline_zoom_in,
     timeline_zoom_out,
     fit,
@@ -324,7 +330,122 @@ enum class Action
     duplicate_video_frame,
     delete_video_frame,
     // Append the native file chooser action without renumbering existing IDs.
-    new_video_layer_from_file
+    new_video_layer_from_file,
+    // Window-local timeline magnet; appending preserves existing command IDs.
+    toggle_timeline_snap,
+    // Navigation identities are appended so existing native actions remain stable.
+    timeline_gap_next_sequence,
+    timeline_gap_previous_sequence,
+    timeline_gap_next_track,
+    timeline_gap_previous_track,
+    // Slice commands append identities without changing existing native IDs.
+    new_layer_based_slice,
+    clear_slices,
+    toggle_slices,
+    snap_to_slices,
+    // Append without renumbering earlier native actions.
+    crop_and_straighten_photos,
+    // Window-local proof commands retain earlier native command identities.
+    proof_working_cmyk,
+    toggle_proof_colors,
+    toggle_gamut_warning,
+    // Sequence identities are appended to preserve all existing menu IDs.
+    toggle_sequence_timeline,
+    sequence_linked_selection,
+    sequence_selection_follows,
+    sequence_show_through,
+    sequence_add_edit,
+    sequence_add_edit_all,
+    sequence_extend_edit,
+    sequence_close_gap,
+    sequence_lift,
+    sequence_extract,
+    sequence_make_subsequence,
+    sequence_set_work_start,
+    sequence_set_work_end,
+    sequence_render_effects,
+    sequence_render_work_area,
+    sequence_render_selection,
+    sequence_delete_render_files,
+    sequence_delete_work_area_render_files,
+    sequence_cancel_render,
+    proof_protanopia,
+    proof_deuteranopia,
+    // Desktop 3D actions append stable identities without renumbering earlier commands.
+    scene_3d_import,
+    scene_3d_merge,
+    scene_3d_group_all,
+    scene_3d_group,
+    scene_3d_ground,
+    scene_3d_pack,
+    scene_3d_render,
+    scene_3d_rasterize,
+    // Default transitions are independently undoable sequence operations.
+    sequence_video_transition,
+    sequence_audio_transition,
+    sequence_default_transitions,
+    sequence_render_audio,
+    toggle_guides,
+    toggle_guide_lock,
+    clear_guides,
+    clear_selected_guides,
+    clear_artboard_guides,
+    clear_canvas_guides,
+    new_guides_from_shape,
+    snap_to_guides,
+    toggle_slice_lock,
+    scene_3d_postcard,
+    // Append to preserve existing native command identities.
+    combine_shapes_merge_components,
+    restore_video_frame,
+    restore_all_video_frames,
+    replace_video_footage,
+    // Appended menu actions preserve all previously exposed numeric values.
+    measurement_scale_default,
+    measurement_scale_catalog_apply,
+    vector_mask_current_path,
+    scene_3d_make_work_path,
+    toggle_target_path,
+    script_delete_empty_layers,
+    script_flatten_layer_effects,
+    script_flatten_masks,
+    scene_3d_select_paintable,
+    toggle_layer_edges,
+    toggle_pixel_grid,
+    toggle_canvas_guides,
+    toggle_artboard_guides,
+    show_all_extras,
+    show_no_extras,
+    scene_3d_split_extrusion,
+    script_browse,
+    scene_3d_unify,
+    scene_3d_extrude_layer,
+    scene_3d_extrude_path,
+    scene_3d_extrude_selection,
+    scene_3d_tiled_painting,
+    image_mode_grayscale,
+    image_mode_rgb,
+    image_mode_cmyk,
+    image_mode_lab,
+    image_mode_multichannel,
+    image_depth_8,
+    image_depth_16,
+    image_depth_32,
+    confirm_color_mode,
+    cancel_color_mode,
+    // New caption commands append stable native action identities.
+    sequence_add_caption_track,
+    sequence_next_caption,
+    sequence_previous_caption,
+    sequence_show_caption_tracks,
+    sequence_hide_caption_tracks,
+    sequence_show_targeted_caption_tracks,
+    sequence_merge_captions,
+    // A preset migration uses an explicitly selected previous data directory.
+    migrate_presets,
+    // A generated caption is inserted at the current sequence playhead.
+    sequence_add_caption,
+    sequence_split_caption
 };
 class EditorBackend
 {
@@ -365,6 +486,19 @@ class EditorBackend
     ii::core::Observable<std::string> replace_document_message{std::string{}};
     void confirm_document_replace() { send(Action::confirm_document_replacement); }
     void cancel_document_replace() { send(Action::cancel_document_replacement); }
+    // The owner retains and revalidates the group and history ticket; this
+    // view model carries only the explicit decision about group properties.
+    ii::core::Observable<bool> ungroup_discard_confirmation{false};
+    void confirm_ungroup_discard() { send(Action::confirm_ungroup_discard); }
+    void cancel_ungroup_discard() { send(Action::cancel_ungroup_discard); }
+    // This view only presents the destructive conversion decision. The
+    // window owns and revalidates the captured document and history ticket.
+    ii::core::Observable<bool> color_mode_confirmation{false};
+    ii::core::Observable<std::string> color_mode_confirmation_title{std::string("Convert to Grayscale?")};
+    ii::core::Observable<std::string> color_mode_confirmation_message{
+        std::string("Converting discards color information. You can undo this change.")};
+    void confirm_color_mode() { send(Action::confirm_color_mode); }
+    void cancel_color_mode() { send(Action::cancel_color_mode); }
     // The view only presents a decision. The application owns and validates
     // the detached document ticket before either choice can mutate pixels.
     ii::core::Observable<bool> equalize_selection_open{false};
@@ -468,10 +602,26 @@ class EditorBackend
     ii::core::Observable<bool> extras_visible{true};
     // The selection owner controls the masks; this is a view-only preference.
     ii::core::Observable<bool> selection_edges_visible{true};
+    // These window-owned overlay choices do not alter layer pixels or history.
+    ii::core::Observable<bool> layer_edges_visible{false}, pixel_grid_visible{false};
+    // Target path visibility is view-only and remains subordinate to Extras.
+    ii::core::Observable<bool> target_path_visible{true};
+    // Slice overlay visibility belongs to this window, not the document.
+    ii::core::Observable<bool> slices_visible{true};
+    // Visibility and interaction locks belong to this window; coordinates
+    // remain authored by the document and survive opening another view.
+    ii::core::Observable<bool> guides_visible{true}, guides_locked{false}, slices_locked{false};
+    // Scoped guide choices remain independent when the guide master is hidden.
+    ii::core::Observable<bool> canvas_guides_visible{true}, artboard_guides_visible{true};
     // Window-local presentation state; it never changes the saved document.
     ii::core::Observable<bool> view_flipped{false};
+    // A detached window preference; the document's pixels are not duplicated.
+    ii::core::Observable<bool> pattern_preview{false};
     // Independent presentation preference: document pixel metadata is unchanged.
     ii::core::Observable<bool> pixel_aspect_correction{true};
+    // Screen-proof switches belong to this window, never to the document.
+    ii::core::Observable<bool> proof_colors{false}, gamut_warning{false};
+    ii::core::Observable<native::ProofMode> proof_mode{native::ProofMode::working_cmyk};
     std::function<void(std::string)> tool_selected;
     std::function<void(native::NewLayerType)> new_layer_requested;
     std::function<void(std::filesystem::path)> asset_inserted;
@@ -596,11 +746,32 @@ class EditorBackend
     // The timeline supplies its currently visible visual IDs and modifier
     // state; the application owns selection, anchor, and document lifetime.
     std::function<void(std::string, bool, bool, std::vector<std::string>)> layer_selection_requested;
+    // A sequence view reports identities and selection intent; only its
+    // window owner resolves linked clips and publishes the resulting state.
+    std::function<void(std::string,std::string,bool)> sequence_clip_selection_requested;
+    std::function<void(std::string,bool)> sequence_track_target_requested;
+    // A drag captures an owner-managed document revision before any preview.
+    // The view supplies geometry only; the owner validates and publishes.
+    std::function<bool()> sequence_move_begin;
+    std::function<std::optional<congregation::native::SequenceMovePreview>(double,double,double)> sequence_move_preview;
+    std::function<void(double,double,double)> sequence_move_commit;
+    // Optional track-aware path: old hosts can continue accepting only
+    // same-track drags. Both identities are supplied by the view and must be
+    // resolved and validated by the document owner before publication.
+    std::function<std::optional<congregation::native::SequenceMovePreview>(double,double,double,std::string,std::string)> sequence_track_move_preview;
+    std::function<void(double,double,double,std::string,std::string)> sequence_track_move_commit;
+    std::function<void()> sequence_move_cancel;
     // Group identity is separate from its selected descendants. Callbacks
     // express owner-thread intent without granting the view document access.
     std::function<void(std::string)> group_selection_requested;
+    // Extended row selection supplies modifiers and the visible row order;
+    // the legacy single-group callback remains valid for existing hosts.
+    std::function<void(std::string, bool, bool, std::vector<std::string>)> group_node_selection_requested;
     std::function<void(std::string, bool)> group_visibility_requested;
     ii::core::Observable<std::string> selected_group{std::string{}};
+    // Logical group rows selected by this window, independent of the expanded
+    // visual-layer projection used by the canvas. No document data is owned.
+    ii::core::Observable<std::vector<std::string>> selected_group_ids{std::vector<std::string>{}};
     // Request selection of a specific layer's mask through the product model.
     std::function<void(std::string)> mask_selected;
     std::function<void(std::string, std::string)> renamed;

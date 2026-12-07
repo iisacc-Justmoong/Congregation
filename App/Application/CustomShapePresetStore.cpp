@@ -187,6 +187,12 @@ decode_shape(std::span<const std::uint8_t> bytes) {
 }
 } // namespace
 
+std::expected<std::string, std::string>
+encode_custom_shape_preset_catalog(const std::vector<StoredCustomShapePreset>& entries) {
+    try { return encode(entries); }
+    catch (const std::exception& error) { return std::unexpected(error.what()); }
+}
+
 std::expected<CustomShapePresetStoreSnapshot, std::string>
 execute_custom_shape_preset_store(const CustomShapePresetStoreRequest& request) {
     try {

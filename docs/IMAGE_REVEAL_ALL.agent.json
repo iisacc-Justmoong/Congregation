@@ -10,8 +10,8 @@
   },
   "source": {
     "path": "docs/IMAGE_REVEAL_ALL.md",
-    "sha256": "66da9b5ed6242e7cc33fc533964f6706af0b665dab80f0ac266c50c867c3e6ba",
-    "bytes": 2711,
+    "sha256": "112c242d6a23495be714b6a6a01570ef61ff6e29f0a8fbb1b508cf60c8ee8b2c",
+    "bytes": 2746,
     "line_count": 13,
     "encoding": "utf-8",
     "language": "ko"
@@ -43,7 +43,7 @@
       "kind": "paragraph",
       "start_line": 3,
       "end_line": 3,
-      "raw": "상태: 메뉴·문서 소유자·에이전트 경로 구현 및 핵심 자동 검사 통과; 전체 회귀와 플랫폼 빌드 검증 진행 중.\n"
+      "raw": "상태: 메뉴·문서 소유자·에이전트 경로 구현 및 핵심 자동 검사 통과; 전체 회귀와 플랫폼별 빌드 결과는 네이티브 검증 기록을 따른다.\n"
     },
     {
       "id": "b000004",
@@ -115,5 +115,35 @@
       "end_line": 13,
       "raw": "메뉴, 문서 소유자 C++ API, 줄 기반 에이전트 CLI, Python 및 MCP는 동일한 계약을 사용한다. 텍스트 편집, Quick Mask 및 진행 중인 캔버스 조작 중에는 메뉴 명령을 실행하지 않는다. 자동 검증은 프레임·숨김 레이어·변환·선택·실행 취소 및 실패 원자성을 다룬다. 운영체제별 그래픽 환경에서의 수동 실행 검증과는 구분한다.\n"
     }
-  ]
+  ],
+  "outline": [
+    {
+      "block_id": "b000001",
+      "parent_id": null,
+      "level": 1,
+      "title": "Image Reveal All 계약",
+      "anchor": "image-reveal-all-계약",
+      "start_line": 1
+    }
+  ],
+  "indexes": {
+    "directive_candidates": [],
+    "commands": [],
+    "links": [
+      {
+        "block_id": "b000005",
+        "label": "Adobe 사용자 커뮤니티의 설명",
+        "target": "https://community.adobe.com/questions-712/canvas-problem-1619576",
+        "kind": "external",
+        "line": 5
+      }
+    ],
+    "tables": []
+  },
+  "provenance": {
+    "generator": "codex-document-projection",
+    "version": "1.0.0",
+    "profile": "lossless-blocks-v1",
+    "derived": true
+  }
 }

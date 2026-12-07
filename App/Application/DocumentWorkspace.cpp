@@ -7,6 +7,7 @@
 #include <ranges>
 #include <set>
 #include <system_error>
+#include <type_traits>
 
 namespace congregation::native {
 namespace {
@@ -185,6 +186,86 @@ WorkspaceResult execute_document_workspace(DocumentWorkspaceState& state, const 
             }
             apply_result(state, result, closed);
             return {std::move(result), {}, std::move(closed)};
+        }
+
+        if (request.operation == WorkspaceOperation::split_scanned_photos) {
+            if (snapshot.effect.kind != EffectKind::none) return fail(state, "Complete the current document decision first");
+            const bool invalid_name=request.display_name.empty() || request.display_name.size()>1000 ||
+                std::ranges::all_of(request.display_name,[](char value) { return value==' '; }) ||
+                std::ranges::any_of(request.display_name,[](unsigned char value) { return value<32 || value==127; });
+            if (request.id.empty() || request.id.size()>1000 || request.source_id.empty() || invalid_name)
+                return fail(state,"A scan source, result identity and name are required");
+            const auto source=std::ranges::find(state.documents,request.source_id,&WorkspaceDocument::id);
+            const auto metadata=std::ranges::find(snapshot.documents,request.source_id,&Document::id);
+            if (source==state.documents.end() || metadata==snapshot.documents.end() || !source->artwork)
+                return fail(state,"The scan source is not open");
+            if (metadata->revision!=request.expected_revision) {
+                snapshot.status=Status::changed;
+                return {std::move(snapshot),{},std::move(closed)};
+            }
+            const auto& document=source->artwork->document();
+            const auto width=document.extent.width,height=document.extent.height;
+            if (width<=0 || height<=0 || !request.scanned_photo_limits.maximum_pixels ||
+                std::uint64_t(width)*std::uint64_t(height)>request.scanned_photo_limits.maximum_pixels)
+                return fail(state,"The scan exceeds the source pixel budget");
+            std::optional<iiSharedCanvas::CanvasRegion> selection;
+            if (source->artwork->has_selection()) {
+                // The SDK receives a rectangle, not an arbitrary mask. Only an
+                // entirely selected rectangle has identical semantics; do not
+                // silently expand ellipses, feathered masks or tiled masks.
+                const auto* mask=source->artwork->selection_mask();
+                selection=source->artwork->selected_pixel_bounds();
+                if (!mask || !selection || mask->extent!=document.extent ||
+                    mask->alpha.size()!=std::uint64_t(width)*std::uint64_t(height))
+                    return fail(state,"A scan selection must be a dense rectangle");
+                const auto origin=iiSharedCanvas::canvasOrigin(document);
+                const auto x0=std::int64_t(selection->origin.x)-origin.x,y0=std::int64_t(selection->origin.y)-origin.y;
+                if (x0<0 || y0<0 || selection->extent.width<=0 || selection->extent.height<=0 ||
+                    x0>width-selection->extent.width || y0>height-selection->extent.height)
+                    return fail(state,"The scan selection is outside the source canvas");
+                for (std::int64_t y=y0;y<y0+selection->extent.height;++y)
+                    for (std::int64_t x=x0;x<x0+selection->extent.width;++x)
+                        if (mask->alpha[std::size_t(y)*std::size_t(width)+std::size_t(x)]!=255)
+                            return fail(state,"The scan selection must be fully rectangular and unfeathered");
+            }
+            auto prepared=plan_scanned_photos(document,request.frame,selection,request.scanned_photo_limits);
+            if (!prepared) return fail(state,prepared.error());
+
+            // Build all metadata in a detached session first. A conflicting ID
+            // or allocation failure cannot expose half of a batch to callers.
+            auto next_session=state.session;
+            Result next;
+            std::vector<std::string> ids;ids.reserve(prepared->size());
+            for (std::size_t i=0;i<prepared->size();++i) {
+                ids.push_back(request.id+"-"+std::to_string(i+1));
+                Request open;open.operation=Operation::open;open.document={ids.back(),{},true,0};
+                next=next_session.execute(open);
+                if (next.status!=Status::ok) return fail(state,"A generated photograph identity is already in use");
+            }
+            state.documents.reserve(state.documents.size()+prepared->size());
+            // The workspace explicitly owns this private recovery directory.
+            // It is discarded on any preparation failure and transferred only
+            // once all detached owners and session metadata are ready.
+            iiFileProvider::native::TemporaryDirectory staging(state.recovery_directory);
+            if (!staging.isValid()) return fail(state,"Cannot prepare photograph recovery storage");
+            std::vector<WorkspaceDocument> owners;owners.reserve(prepared->size());
+            for (std::size_t i=0;i<prepared->size();++i) {
+                auto artwork=std::make_unique<Artwork>(staging.path());
+                if (!artwork->replace(std::move((*prepared)[i]))) return fail(state,artwork->error());
+                WorkspaceDocument owner{ids[i],{},std::move(artwork),{},0};
+                owner.observed_revision=owner.artwork->revision();
+                owner.display_name=request.display_name+" "+std::to_string(i+1);
+                owners.push_back(std::move(owner));
+            }
+            // Reserve and prepare every potentially throwing operation above;
+            // these moves make the metadata and owners visible as one commit.
+            static_assert(std::is_nothrow_move_assignable_v<ii::document::Session>);
+            static_assert(std::is_nothrow_move_constructible_v<WorkspaceDocument>);
+            state.session=std::move(next_session);
+            for (auto& owner:owners) state.documents.push_back(std::move(owner));
+            apply_result(state,next,closed);
+            staging.release();
+            return {std::move(next),{},std::move(closed)};
         }
 
         if (request.operation == WorkspaceOperation::duplicate) {
@@ -496,6 +577,7 @@ WorkspaceResult execute_document_workspace(DocumentWorkspaceState& state, const 
         case WorkspaceOperation::open_as:
         case WorkspaceOperation::create:
         case WorkspaceOperation::duplicate:
+        case WorkspaceOperation::split_scanned_photos:
         case WorkspaceOperation::adopt:
         case WorkspaceOperation::restore_recent:
         case WorkspaceOperation::save:

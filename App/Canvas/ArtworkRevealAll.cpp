@@ -1,4 +1,5 @@
 #include "Artwork.h"
+#include "LayerContentGeometry.h"
 
 #include <algorithm>
 #include <array>
@@ -24,16 +25,43 @@ struct LocalBounds final {
 // without treating it as visible content. The explicit work counter bounds
 // CPU and allocation pressure across all source assets in the transaction.
 bool scan_pixels(const ::RasterLayer& raster, std::int64_t x, std::int64_t y,
-                 std::uint64_t& work, LocalBounds& result)
+                 std::uint64_t& work, LocalBounds& result
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+                 ,const NativeRasterColor* native=nullptr,const DocumentColorEncoding* encoding=nullptr
+#endif
+                 )
 {
     constexpr std::uint64_t limit = 64ULL * 1024 * 1024;
     if (raster.width <= 0 || raster.height <= 0) return false;
     const auto count = std::uint64_t(raster.width) * std::uint64_t(raster.height);
     if (count > limit || work > limit - count || raster.pixels.size() != count) return false;
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+    unsigned bytes=0,channels=0;std::size_t stride=0;
+    if (native) {
+        if (!encoding) return false;
+        bytes=encoding->depth==DocumentSampleDepth::U8 ? 1U : encoding->depth==DocumentSampleDepth::U16 ? 2U :
+              encoding->depth==DocumentSampleDepth::F32 ? 4U : 0U;
+        channels=documentColorChannels(*encoding);
+        stride=std::size_t(channels+unsigned(native->alpha))*bytes;
+        if (!stride || count>std::numeric_limits<std::size_t>::max()/stride || native->samples.size()!=count*stride) return false;
+    }
+#endif
     work += count;
     for (int row = 0; row < raster.height; ++row) {
         for (int column = 0; column < raster.width; ++column) {
-            if ((raster.pixels[std::size_t(row) * raster.width + column] >> 24) == 0) continue;
+            const auto index=std::size_t(row)*raster.width+column;
+            bool occupied=(raster.pixels[index]>>24)!=0;
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+            if (native) {
+                if (!native->alpha) occupied=true;
+                else {
+                    const auto* sample=native->samples.data()+index*stride+std::size_t(channels)*bytes;
+                    std::uint32_t bits=0;for (unsigned byte=0;byte<bytes;++byte) bits|=std::uint32_t(sample[byte])<<(byte*8);
+                    occupied=bytes==4 ? (bits&0x7fffffffU)!=0 : bits!=0;
+                }
+            }
+#endif
+            if (!occupied) continue;
             const auto px = x + column, py = y + row;
             if (!result.any) result = {true, px, py, px + 1, py + 1};
             else {
@@ -47,12 +75,16 @@ bool scan_pixels(const ::RasterLayer& raster, std::int64_t x, std::int64_t y,
 
 // Read dense or tiled bitmap content without retaining pointers after the
 // caller returns. Unsupported representations fail instead of clipping data.
-std::expected<LocalBounds, std::string> asset_bounds(const Asset& asset, int chunk_size,
+std::expected<LocalBounds, std::string> asset_bounds(const Asset& asset,const Document& document,int chunk_size,
                                                       std::uint64_t& work)
 {
     LocalBounds result;
     if (const auto* bitmap = std::get_if<RasterAsset>(&asset)) {
-        if (!scan_pixels(bitmap->pixels, 0, 0, work, result))
+        if (!scan_pixels(bitmap->pixels, 0, 0, work, result
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+                         ,bitmap->nativeColor.get(),document.colorEncoding ? &*document.colorEncoding : nullptr
+#endif
+                         ))
             return std::unexpected("Reveal All exceeds the pixel-scan budget");
     } else if (const auto* chunks = std::get_if<ChunkedRasterAsset>(&asset)) {
         if (chunk_size <= 0 || chunk_size > 4096 || chunks->chunks.size() > 65536)
@@ -63,33 +95,35 @@ std::expected<LocalBounds, std::string> asset_bounds(const Asset& asset, int chu
                              std::int64_t(chunk.row) * chunk_size, work, result))
                 return std::unexpected("Reveal All exceeds the raster-tile scan budget");
         }
-    } else return std::unexpected("Reveal All requires bitmap layers or a simple canvas background");
+    } else if (const auto* fill=std::get_if<FillLayerContent>(&asset)) {
+        if (fill->extent.width<=0 || fill->extent.height<=0) return std::unexpected("Invalid fill extent");
+        result={true,0,0,fill->extent.width,fill->extent.height};
+    } else if (const auto* adjustment=std::get_if<AdjustmentLayerContent>(&asset)) {
+        if (adjustment->extent.width<=0 || adjustment->extent.height<=0) return std::unexpected("Invalid adjustment extent");
+        result={true,0,0,adjustment->extent.width,adjustment->extent.height};
+    } else if (const auto* video=std::get_if<VideoAsset>(&asset)) {
+        for (const auto& frame:video->frames)
+            if (!scan_pixels(frame,0,0,work,result)) return std::unexpected("Reveal All exceeds the video scan budget");
+    } else return std::unexpected("Reveal All cannot determine this asset's bounds");
     return result;
 }
 
-// A filled viewport-sized rectangle, including the stock canvas background,
-// has a provable local extent even after an earlier canvas expansion. Empty or
-// transparent rectangles contribute nothing. Other vectors fail closed until
-// their full transformed and stroked extents can be proven.
-std::expected<LocalBounds, std::string> vector_bounds(const VectorAsset& asset)
+// The local vector hull includes Bezier controls, stroke radius and symbolic
+// shape transforms. Its conservative rounding never clips editable paths.
+std::expected<LocalBounds, std::string> vector_bounds(const VectorAsset& asset,std::uint64_t& work)
 {
-    if (asset.paths.empty() && !asset.shape) return LocalBounds{};
-    if (asset.shape || asset.paths.size() != 1 || asset.viewport.width <= 0 || asset.viewport.height <= 0)
-        return std::unexpected("Reveal All cannot yet determine vector bounds");
-    const auto& path = asset.paths.front();
-    if (!path.fill || path.stroke || path.commands.size() != 5)
-        return std::unexpected("Reveal All cannot yet determine vector bounds");
-    const auto* first = std::get_if<MoveTo>(&path.commands[0]);
-    const auto* second = std::get_if<LineTo>(&path.commands[1]);
-    const auto* third = std::get_if<LineTo>(&path.commands[2]);
-    const auto* fourth = std::get_if<LineTo>(&path.commands[3]);
-    if (!first || !second || !third || !fourth || !std::holds_alternative<ClosePath>(path.commands[4]) ||
-        first->point != Point{0, 0} || second->point != Point{double(asset.viewport.width), 0} ||
-        third->point != Point{double(asset.viewport.width), double(asset.viewport.height)} ||
-        fourth->point != Point{0, double(asset.viewport.height)})
-        return std::unexpected("Reveal All cannot yet determine vector bounds");
-    if ((path.fill->argb >> 24) == 0) return LocalBounds{};
-    return LocalBounds{true, 0, 0, asset.viewport.width, asset.viewport.height};
+    constexpr std::uint64_t limit=64ULL*1024*1024;
+    if (work>limit) return std::unexpected("Reveal All exceeds the vector work budget");
+    auto remaining=limit-work;
+    const auto bounds=vector_content_bounds(asset,remaining);work=limit-remaining;
+    if (!bounds) return std::unexpected(bounds.error());
+    if (!bounds->any) return LocalBounds{};
+    constexpr auto low=double(std::numeric_limits<std::int32_t>::min());
+    constexpr auto high=double(std::numeric_limits<std::int32_t>::max());
+    if (bounds->left<low || bounds->top<low || bounds->right>high || bounds->bottom>high)
+        return std::unexpected("Reveal All vector bounds exceed the coordinate range");
+    return LocalBounds{true,std::int64_t(std::floor(bounds->left)),std::int64_t(std::floor(bounds->top)),
+        std::int64_t(std::ceil(bounds->right)),std::int64_t(std::ceil(bounds->bottom))};
 }
 
 // Expand a document-space rectangle with a sampled asset-local rectangle. All
@@ -140,23 +174,45 @@ bool Artwork::reveal_all()
             if (layerRole(layer) != LayerRole::Artwork) continue;
             const auto& properties = layerProperties(layer);
             if (properties.artboardId) return fail("Reveal All cannot resolve artboard-clipped content");
-            const auto& appearance = properties.appearance;
-            if (std::ranges::any_of(appearance.filters, [](const auto& filter) { return filter.enabled; }) ||
-                std::ranges::any_of(appearance.styles.effects, [](const auto& effect) { return effect.enabled; }))
-                return fail("Reveal All cannot yet determine layer-effect bounds");
+            double haloX=0,haloY=0;
+            for (const auto& effect:properties.appearance.styles.effects) if (effect.enabled) {
+                haloX=std::max(haloX,3*effect.radius+std::abs(effect.offsetX)+2);
+                haloY=std::max(haloY,3*effect.radius+std::abs(effect.offsetY)+2);
+            }
+            auto group=draft_.relations.groups.groupOf(properties.id);std::size_t depth=0;
+            while (!group.empty()) {
+                if (++depth>draft_.relations.groups.groups().size()) return fail("Invalid layer group");
+                const auto* parent=draft_.relations.groups.find(group);
+                if (!parent) return fail("The layer group is unavailable");
+                double x=0,y=0;
+                for (const auto& effect:parent->appearance.styles.effects) if (effect.enabled) {
+                    x=std::max(x,3*effect.radius+std::abs(effect.offsetX)+2);
+                    y=std::max(y,3*effect.radius+std::abs(effect.offsetY)+2);
+                }
+                haloX+=x;haloY+=y;group=parent->parentId;
+            }
+            if (!std::isfinite(haloX) || !std::isfinite(haloY) || haloX>pixel_limit || haloY>pixel_limit)
+                return fail("Reveal All style bounds exceed the work budget");
             for (FrameIndex frame = 0; frame < draft_.timeline.frameCount; ++frame) {
                 const auto* asset = resolveAssetAt(draft_, layer, frame);
+                if (const auto* video=std::get_if<VideoLayer>(&layer))
+                    if (const auto* edited=videoFrameOverrideAt(draft_,*video,frame)) asset=findAsset(draft_,edited->id);
                 if (!asset) continue;
                 auto found = cached.find(asset);
                 if (found == cached.end()) {
                     const auto* vector = std::get_if<VectorAsset>(asset);
-                    auto bounds = vector ? vector_bounds(*vector) : asset_bounds(*asset, draft_.infiniteCanvas.chunkSize, work);
+                    auto bounds = vector ? vector_bounds(*vector,work) : asset_bounds(*asset,draft_,draft_.infiniteCanvas.chunkSize,work);
                     if (!bounds) return fail(bounds.error());
                     found = cached.emplace(asset, *bounds).first;
                 }
-                if (!include_transformed(found->second, sampleLayerAt(draft_, layer, frame).transform,
-                                         left, top, right, bottom))
+                if (!found->second.any) continue;
+                auto x0=std::numeric_limits<std::int64_t>::max(),y0=x0;
+                auto x1=std::numeric_limits<std::int64_t>::min(),y1=x1;
+                if (!include_transformed(found->second, sampleLayerAt(draft_, layer, frame).transform,x0,y0,x1,y1))
                     return fail("Reveal All content bounds are invalid or out of range");
+                const auto hx=std::int64_t(std::ceil(haloX)),hy=std::int64_t(std::ceil(haloY));
+                left=std::min(left,x0-hx);top=std::min(top,y0-hy);
+                right=std::max(right,x1+hx);bottom=std::max(bottom,y1+hy);
             }
         }
         const auto width = right - left, height = bottom - top;

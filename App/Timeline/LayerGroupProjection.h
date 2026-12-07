@@ -19,9 +19,9 @@ struct LayerGroupRow final {
 // Project a validated document into top-to-bottom panel order. A group's row
 // precedes its descendants; a caller-owned set of collapsed IDs suppresses the
 // descendant rows without changing the document. As the document has no stack
-// position for empty groups, an optional same-parent layer anchor places them
-// immediately above that layer; otherwise they follow nonempty siblings in
-// definition order. A group's real descendants always define its stack rank.
+// position for empty groups, an optional same-parent row anchor places them
+// immediately above that layer or group. A group's real descendants always
+// define its stack rank.
 // All returned data is owned; this function retains no document references and
 // has no effects. The caller serializes concurrent access to its input values.
 [[nodiscard]] std::vector<LayerGroupRow> project_layer_group_rows(

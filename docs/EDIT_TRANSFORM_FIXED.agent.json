@@ -10,8 +10,8 @@
   },
   "source": {
     "path": "docs/EDIT_TRANSFORM_FIXED.md",
-    "sha256": "eb75fcbcf0bc22a68e5c412734cbd0798bc92b0755a27f8ad70f455bf88a66c7",
-    "bytes": 3368,
+    "sha256": "f6471dec38ce3ca90324b9834246ce76feb43c18cfb402a89b63cca6aaad9ae1",
+    "bytes": 3268,
     "line_count": 15,
     "encoding": "utf-8",
     "language": "ko"
@@ -43,7 +43,7 @@
       "kind": "paragraph",
       "start_line": 3,
       "end_line": 3,
-      "raw": "상태: 지원되는 레이어 대상 고정 회전·반전 구현. macOS arm64 앱 빌드와 관련 헤드리스 검사 8/8 통과. 픽셀 선택·마스크 및 아래 특수 내용은 미완료다.\n"
+      "raw": "상태: 고정 회전·반전을 전체 레이어, 선택 픽셀 및 활성 래스터 마스크의 지원되는 경로에 연결했다. 자세한 대상과 제한은 아래를 따른다.\n"
     },
     {
       "id": "b000004",
@@ -85,7 +85,7 @@
       "kind": "paragraph",
       "start_line": 9,
       "end_line": 9,
-      "raw": "픽셀 선택이 있으면 선택된 픽셀과 선택 범위를 함께 변환해야 한다. 활성 레이어 마스크를 편집 중이면 그 마스크를 대상으로 해야 하며, 이를 레이어 전체의 변환으로 대체하지 않는다. 두 대상은 아직 구현하지 않았으므로 현재 오류를 반환하고 상태를 보존한다. 애니메이션 키프레임, 아트보드, 특수 레이어, 필터·효과 및 복잡한 벡터는 해당 좌표와 내용 보존을 증명할 수 있을 때만 지원한다. 아직 지원하지 않는 입력은 오류를 반환하고 문서·선택·이력·원본을 보존한다.\n"
+      "raw": "픽셀 선택이 있으면 선택된 픽셀과 선택 범위를 함께 변환한다. 활성 레이어 마스크를 편집 중이면 그 마스크 또는 선택된 마스크 픽셀을 대상으로 한다. 기존 전체 레이어 전용 API는 픽셀 선택과 마스크 대상을 거부한다. 애니메이션 키프레임, 아트보드, 특수 레이어, 필터·효과 및 복잡한 벡터는 해당 좌표와 내용 보존을 보장할 수 있는 범위에서만 지원한다. 지원하지 않는 입력은 오류를 반환하고 문서·선택·이력·원본을 보존한다.\n"
     },
     {
       "id": "b000010",
@@ -113,7 +113,7 @@
       "kind": "paragraph",
       "start_line": 13,
       "end_line": 13,
-      "raw": "구현은 현재 프레임의 정적 비트맵과 단순 단색 사각 배경에 대해 정확한 알파 경계를 찾고 선택된 레이어를 하나의 Undo 단계로 바꾼다. 빈 대상만 선택하거나 작업 예산을 넘은 경우, 아트보드·애니메이션·효과·복잡한 벡터·특수 레이어는 실패한다. 작업 환경은 대상 OS에서 직접 실행하지 않았으며 플랫폼 빌드 결과는 별도로 기록한다.\n"
+      "raw": "현재 프레임의 비트맵·지원 벡터·동적 내용은 명시적인 경계와 작업 예산으로 계산한다. 여러 독립 벡터 경로처럼 정확한 변형 중심을 보장할 수 없는 조합은 부분 적용하지 않는다. 픽셀·마스크 경로의 고정밀 보존과 실패 조건은 해당 편집 경계와 자동 검사를 따른다. 대상 OS 실행은 플랫폼 빌드 결과와 별도이다.\n"
     },
     {
       "id": "b000014",
@@ -129,5 +129,42 @@
       "end_line": 15,
       "raw": "2026-12-04 동일한 고정 변형 소스의 Windows x64와 Linux x86_64 Wayland·X11 전체 앱은 iiSDKBuilder 교차 빌드를 통과했다. 대상 OS 실행 및 독립 배포 패키지 검증은 포함되지 않는다.\n"
     }
-  ]
+  ],
+  "outline": [
+    {
+      "block_id": "b000001",
+      "parent_id": null,
+      "level": 1,
+      "title": "Edit > Transform 고정 회전·반전 계약",
+      "anchor": "edit->-transform-고정-회전·반전-계약",
+      "start_line": 1
+    }
+  ],
+  "indexes": {
+    "directive_candidates": [],
+    "commands": [],
+    "links": [
+      {
+        "block_id": "b000005",
+        "label": "Photoshop의 Transform 옵션",
+        "target": "https://helpx.adobe.com/photoshop/desktop/crop-resize-transform/transform-manipulate-reshape/transformation-options-in-adobe-photoshop.html",
+        "kind": "external",
+        "line": 5
+      },
+      {
+        "block_id": "b000005",
+        "label": "회전·반전 절차",
+        "target": "https://helpx.adobe.com/photoshop/desktop/crop-resize-transform/transform-manipulate-reshape/rotate-or-flip-images.html",
+        "kind": "external",
+        "line": 5
+      }
+    ],
+    "tables": []
+  },
+  "provenance": {
+    "generator": "codex-document-projection",
+    "version": "1.0.0",
+    "profile": "lossless-blocks-v1",
+    "derived": true
+  }
 }

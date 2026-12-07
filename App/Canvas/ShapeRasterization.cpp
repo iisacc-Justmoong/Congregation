@@ -159,10 +159,13 @@ prepare_shape_rasterization(const ShapeRasterizationRequest& request) {
             const auto& properties = vector_layer->properties;
             if (properties.artboardId && !findArtboard(request.document, *properties.artboardId))
                 return std::unexpected("The shape's artboard is unavailable");
+            // Styles operate in document coordinates after the content is
+            // sampled and remain editable on the replacement layer. Filters
+            // operate at asset resolution, so resampling their input could
+            // change their appearance and remains unsupported here.
             if (!properties.motion.empty() ||
-                std::ranges::any_of(properties.appearance.filters, [](const auto& filter) { return filter.enabled; }) ||
-                std::ranges::any_of(properties.appearance.styles.effects, [](const auto& effect) { return effect.enabled; }))
-                return std::unexpected("Animated shapes and enabled layer effects are not yet supported");
+                std::ranges::any_of(properties.appearance.filters, [](const auto& filter) { return filter.enabled; }))
+                return std::unexpected("Animated shapes and enabled asset-resolution filters are not yet supported");
             const auto* asset = findVectorAsset(request.document, vector_layer->content.assetId);
             if (!asset || asset->viewport.width <= 0 || asset->viewport.height <= 0)
                 return std::unexpected("The vector content or its viewport is unavailable");

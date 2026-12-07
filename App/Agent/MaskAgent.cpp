@@ -1,9 +1,24 @@
 #include "MaskAgent.h"
+#if CONGREGATION_SCRIPT_ENGINE
+#include "ScriptRunner.h"
+#include <chrono>
+#endif
 #include "LayerAlignmentAgent.h"
 #include "Canvas/Artwork.h"
+#include "Canvas/PhysicalZoom.h"
+#include "Canvas/PeriodicCanvas.h"
 #include "Canvas/SnapLayerTargets.h"
 #include "Canvas/SnapSolver.h"
 #include "Canvas/SnapSettings.h"
+#if CONGREGATION_LAYER_SLICE_API
+#include "Canvas/LayerSlicePlan.h"
+#include "Canvas/LayerSliceBudget.h"
+#include "Canvas/SnapSliceTargets.h"
+#include "Canvas/GuidePlan.h"
+#include "Canvas/EmptyLayerCleanupPolicy.h"
+#include "Canvas/AppearanceBakePolicy.h"
+#include "Canvas/Scene3DStroke.h"
+#endif
 #include "Tools/BrushLimits.h"
 #include "Canvas/LayerCssExport.h"
 #include "Canvas/LayerSvgExport.h"
@@ -24,27 +39,56 @@
 #endif
 #if CONGREGATION_DESKTOP_DOCUMENTS
 #include "Application/DocumentWorkspace.h"
+#include "Application/ProofPreviewResources.h"
+#include "Application/ColorModeResources.h"
+#include "Application/SequenceRenderCache.h"
+#include "Scene/Scene3DJob.h"
+#include "Scene/Scene3DMergePlan.h"
+#include "Scene/Scene3DWorkPath.h"
+#include "Scene/Scene3DPaintable.h"
+#include "Scene/Scene3DExtrusionInput.h"
+#include "Scene/Scene3DLayerCapture.h"
+#include <Document/AlphaPathTrace.h>
+#include "Timeline/SequenceCommands.h"
+#include "Timeline/SequenceMove.h"
+#include "Timeline/TimelineModel.h"
+#include "Timeline/SequenceFramePlan.h"
+#include "Timeline/SequenceFrameComposite.h"
 #include "Application/PixelRatioSession.h"
+#include "Application/MeasurementScaleCatalog.h"
 #include "Application/BrushPresetSession.h"
 #include "Application/BrushPresetRuntime.h"
 #include "Application/PatternPresetSession.h"
 #include "Application/CustomShapePresetSession.h"
+#include "Application/PresetMigration.h"
 #include "Canvas/SampledBrush.h"
+#include "Canvas/VideoReplacement.h"
 #include "Canvas/PatternCapture.h"
 #include "Application/WorkspaceHistoryPurge.h"
 #endif
 #include "Timeline/LayerIsolationFilter.h"
+#if CONGREGATION_DESKTOP_DOCUMENTS
+#include "Timeline/TimelineGap.h"
+#endif
+#include "Timeline/TimelineSnap.h"
 #if CONGREGATION_LAYER_NAME_FILTER
 #include "Timeline/LayerNameFilter.h"
 #endif
 #include <Document/LayerLayout.h>
+#include <Stroke/StrokePoint.h>
+#include <Shared/Data.h>
 #include <iiFileProvider>
 #include <algorithm>
+#include <unordered_set>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <istream>
 #include <limits>
+#include <map>
+#include <tuple>
 #include <ostream>
+#include <set>
 #include <stdexcept>
 #include <type_traits>
 #include <utility>
@@ -102,6 +146,21 @@ std::vector<std::string> layer_ids(const Value& value, std::string_view key) {
     for (const auto& item : items->get()) {
         const auto id = item.get<std::string>();
         if (!id || id->get().empty()) throw std::invalid_argument("Invalid layer identity");
+        result.push_back(id->get());
+    }
+    return result;
+}
+
+// Decode an optional empty identity set for detached sequence selections.
+// The selection planner checks membership and uniqueness against its project.
+std::vector<std::string> sequence_ids(const Value& value,std::string_view key) {
+    const auto* entry=member(value,key);
+    const auto items=entry ? entry->get<Value::Array>() : std::unexpected(ii::json::ValueError{});
+    if (!items || items->get().size()>10000) throw std::invalid_argument("Invalid "+std::string(key));
+    std::vector<std::string> result;result.reserve(items->get().size());
+    for (const auto& item:items->get()) {
+        const auto id=item.get<std::string>();
+        if (!id || id->get().empty()) throw std::invalid_argument("Invalid sequence identity");
         result.push_back(id->get());
     }
     return result;
@@ -171,6 +230,114 @@ std::uint64_t unsigned_integer(const Value& value, std::string_view key) {
         return static_cast<std::uint64_t>(number->get());
     throw std::invalid_argument("Invalid " + std::string(key));
 }
+
+// Sequence tick origins may be negative. Preserve the exact signed integer
+// supplied by the caller and reject JSON reals or overflowing unsigned input.
+std::int64_t signed_integer(const Value& value,std::string_view key) {
+    const auto* entry=member(value,key);
+    if (!entry) throw std::invalid_argument("Missing "+std::string(key));
+    if (auto number=entry->get<std::int64_t>()) return number->get();
+    if (auto number=entry->get<std::uint64_t>();number && number->get()<=std::uint64_t(std::numeric_limits<std::int64_t>::max()))
+        return std::int64_t(number->get());
+    throw std::invalid_argument("Invalid "+std::string(key));
+}
+
+#if CONGREGATION_DESKTOP_DOCUMENTS
+// Parse caller-owned caption rasters without consulting a GUI font environment.
+// The JSON request owns its bytes only until this synchronous conversion ends;
+// each result owns a detached immutable image. Bounds and aggregate pixels are
+// checked before allocation, and duplicate identities never alias a cue.
+std::vector<SequenceCaptionBitmap> caption_bitmaps_from_request(const Value& params,
+    std::size_t maximum_items,std::size_t maximum_pixels,bool allow_legacy) {
+    constexpr std::array legacy_fields{"caption_track_id","caption_clip_id","caption_x","caption_y",
+        "caption_width","caption_height","caption_pixels_argb"};
+    const auto legacy=std::ranges::count_if(legacy_fields,[&](const auto* key){return member(params,key)!=nullptr;});
+    const auto* list=member(params,"caption_bitmaps");
+    if ((legacy && (!allow_legacy || std::size_t(legacy)!=legacy_fields.size())) || (legacy && list))
+        throw std::invalid_argument("Supply one complete caption bitmap format");
+    const auto array=list ? list->get<Value::Array>() : std::unexpected(ii::json::ValueError{});
+    if (list && (!array || array->get().size()>maximum_items))
+        throw std::invalid_argument("Invalid caption bitmap list or item budget");
+    std::vector<SequenceCaptionBitmap> result;
+    std::set<std::pair<std::string,std::string>> identities;
+    auto append=[&](const Value& value,bool old_format) {
+        const auto key=[&](std::string_view suffix) {return old_format ? "caption_"+std::string(suffix) : std::string(suffix);};
+        if (!old_format) {
+            const auto object=value.get<Value::Object>();
+            if (!object || object->get().size()!=7) throw std::invalid_argument("Invalid caption bitmap object");
+        }
+        const auto x=unsigned_integer(value,key("x")),y=unsigned_integer(value,key("y")),
+            width=unsigned_integer(value,key("width")),height=unsigned_integer(value,key("height"));
+        const auto* entry=member(value,key("pixels_argb"));
+        const auto values=entry ? entry->get<Value::Array>() : std::unexpected(ii::json::ValueError{});
+        if (!width || !height || width>8192 || height>8192 || x>std::uint64_t(std::numeric_limits<std::int32_t>::max()) ||
+            y>std::uint64_t(std::numeric_limits<std::int32_t>::max()) || width*height>maximum_pixels ||
+            !values || values->get().size()!=width*height)
+            throw std::invalid_argument("Invalid caption bitmap dimensions or pixel budget");
+        auto track=text(value,key("track_id")),clip=text(value,key("clip_id"));
+        if (track.find('\0')!=std::string::npos || clip.find('\0')!=std::string::npos ||
+            !identities.emplace(track,clip).second)
+            throw std::invalid_argument("Invalid or duplicate caption bitmap identity");
+        RasterLayer image{std::int32_t(width),std::int32_t(height),{}};
+        image.pixels.reserve(std::size_t(width*height));
+        for (const auto& item:values->get()) {
+            std::uint64_t pixel=0;
+            if (auto n=item.get<std::uint64_t>()) pixel=n->get();
+            else if (auto n=item.get<std::int64_t>();n && n->get()>=0) pixel=std::uint64_t(n->get());
+            else throw std::invalid_argument("Caption pixels must be unsigned ARGB integers");
+            if (pixel>std::numeric_limits<std::uint32_t>::max()) throw std::invalid_argument("Caption ARGB pixel is out of range");
+            image.pixels.push_back(std::uint32_t(pixel));
+        }
+        maximum_pixels-=std::size_t(width*height);
+        result.push_back({std::move(track),std::move(clip),std::int32_t(x),std::int32_t(y),
+                          std::make_shared<const RasterLayer>(std::move(image))});
+    };
+    if (legacy) append(params,true);
+    else if (list) for (const auto& value:array->get()) append(value,false);
+    return result;
+}
+
+// Include the complete caller-supplied image contents and placement in a
+// deterministic digest. It prevents cache reuse when text raster input has
+// changed without a document revision. Identical sets have identical digests
+// regardless of the JSON list order. Only detached values are read.
+std::string caption_bitmap_digest(std::span<const SequenceCaptionBitmap> values) {
+    std::vector<const SequenceCaptionBitmap*> ordered;ordered.reserve(values.size());
+    for (const auto& value:values) ordered.push_back(&value);
+    std::ranges::sort(ordered,[](const auto* a,const auto* b) {
+        return std::tie(a->track_id,a->clip_id)<std::tie(b->track_id,b->clip_id);
+    });
+    std::string bytes;
+    const auto integer=[&](std::uint64_t value) {for (unsigned n=0;n<8;++n) bytes.push_back(char((value>>(n*8))&255));};
+    const auto field=[&](std::string_view value) {integer(value.size());bytes.append(value);};
+    integer(ordered.size());
+    for (const auto* value:ordered) {
+        field(value->track_id);field(value->clip_id);integer(std::uint64_t(value->x));integer(std::uint64_t(value->y));
+        integer(std::uint64_t(value->pixels->width));integer(std::uint64_t(value->pixels->height));
+        for (auto pixel:value->pixels->pixels) integer(pixel);
+    }
+    return iiFileProvider::native::sha256(bytes);
+}
+#endif
+
+#if CONGREGATION_LAYER_SLICE_API
+// Decode caller-granted work limits without narrowing or coercion. The
+// detached plan borrows neither this JSON request nor the session afterward.
+LayerSliceBudgets slice_budgets(const Value& value) {
+    const auto frames=unsigned_integer(value,"maximum_frames"), pixels=unsigned_integer(value,"maximum_pixels");
+    const auto slices=unsigned_integer(value,"maximum_slices"), work=unsigned_integer(value,"maximum_layout_work");
+    if (slices>std::numeric_limits<std::size_t>::max() || work>std::numeric_limits<std::size_t>::max())
+        throw std::invalid_argument("Slice work allowance exceeds the platform range");
+    return {frames,pixels,static_cast<std::size_t>(slices),static_cast<std::size_t>(work)};
+}
+
+// JSON owns each returned integer and retains no canvas or geometry storage.
+Value slice_region(const iiSharedCanvas::CanvasRegion& region) {
+    return Value(Object{{"x",Value(std::int64_t(region.origin.x))},{"y",Value(std::int64_t(region.origin.y))},
+                        {"width",Value(std::int64_t(region.extent.width))},
+                        {"height",Value(std::int64_t(region.extent.height))}});
+}
+#endif
 
 #if CONGREGATION_DESKTOP_DOCUMENTS
 std::string_view document_status(ii::document::Status status) {
@@ -264,6 +431,42 @@ Value pixel_ratio_value(const PixelRatioSessionState& state) {
             {"denominator",Value(std::uint64_t(entry.denominator))},{"builtin",Value(entry.builtin)}});
     return Value(Object{{"entries",Value(std::move(entries))},{"generation",Value(state.generation)}});
 }
+Value measurement_scale_catalog_value(const MeasurementScaleSession& state) {
+    Value::Array entries;entries.reserve(state.entries.size());
+    for (const auto& entry:state.entries)
+        entries.emplace_back(Object{{"id",Value(entry.id)},{"name",Value(entry.name)},
+            {"pixel_length",Value(entry.scale.pixelLength)},{"logical_length",Value(entry.scale.logicalLength)},
+            {"logical_unit",Value(entry.scale.logicalUnit)}});
+    return Value(Object{{"entries",Value(std::move(entries))},{"generation",Value(state.generation)}});
+}
+#endif
+#if CONGREGATION_LAYER_SLICE_API
+Value measurement_scale_value(const std::optional<iiSharedCanvas::DocumentMeasurementScale>& authored) {
+    const auto scale=authored.value_or(iiSharedCanvas::DocumentMeasurementScale{});
+    return Value(Object{{"custom",Value(authored.has_value())},{"pixel_length",Value(scale.pixelLength)},
+        {"logical_length",Value(scale.logicalLength)},{"logical_unit",Value(scale.logicalUnit)}});
+}
+Value color_mode_value(const iiSharedCanvas::Document& document) {
+    using namespace iiSharedCanvas;
+    const auto* encoding=document.colorEncoding ? &*document.colorEncoding : nullptr;
+    const auto model=encoding ? encoding->model : DocumentColorModel::Rgb;
+    const char* label=model==DocumentColorModel::Gray ? "grayscale" : model==DocumentColorModel::Cmyk ? "cmyk" :
+        model==DocumentColorModel::Lab ? "lab" : model==DocumentColorModel::Multichannel ? "multichannel" : "rgb";
+    Value::Array channels;
+    if (encoding) for (const auto& channel:encoding->channels) {
+        Value::Array curve;
+        for (const auto& point:channel.curve)
+            curve.emplace_back(Value::Array{Value(point.input),Value(point.output)});
+        channels.emplace_back(Object{{"kind",Value(channel.kind==DocumentChannelKind::Spot ? "spot" : "alpha")},
+            {"name",Value(channel.name)},
+            {"lab",Value(Value::Array{Value(channel.lab[0]),Value(channel.lab[1]),Value(channel.lab[2])})},
+            {"curve",Value(std::move(curve))}});
+    }
+    return Value(Object{{"mode",Value(label)},
+        {"depth",Value(std::uint64_t(encoding ? static_cast<unsigned>(encoding->depth) : 8U))},
+        {"working_profile",Value(encoding ? encoding->working.id : "sRGB")},
+        {"channels",Value(std::move(channels))}});
+}
 #endif
 } // namespace
 
@@ -274,6 +477,7 @@ struct MaskAgentSession::Impl final {
 #if CONGREGATION_DESKTOP_DOCUMENTS
         , workspace(temporary.path()), fallback(std::make_unique<Artwork>(temporary.path())), artwork(fallback.get()),
           pixel_ratios{temporary.path() / "pixel-ratios.json", default_pixel_ratio_catalog()},
+          measurement_scales{temporary.path() / "measurement-scales.json"},
           brush_presets{temporary.path() / "brush-presets.json"},
           pattern_presets{temporary.path() / "pattern-presets.json"},
           shape_presets{temporary.path() / "shape-presets.json"}
@@ -282,6 +486,8 @@ struct MaskAgentSession::Impl final {
         if (!temporary.isValid()) throw std::runtime_error("Cannot create an isolated agent workspace");
 #if CONGREGATION_DESKTOP_DOCUMENTS
         if (auto loaded = execute_pixel_ratio_session(pixel_ratios, {}); !loaded)
+            throw std::runtime_error(loaded.error());
+        if (auto loaded = execute_measurement_scale(measurement_scales, {}); !loaded)
             throw std::runtime_error(loaded.error());
         if (auto loaded = execute_brush_preset_session(brush_presets, {}); !loaded)
             throw std::runtime_error(loaded.error());
@@ -304,6 +510,7 @@ struct MaskAgentSession::Impl final {
         auto* next=selected ? selected : fallback.get();
         if(artwork==next) return;
         artwork=next;
+        pattern_preview=false;
         auto* current=artwork;
         artwork->pixel_selection_applied=[this,current] { if(artwork==current) selection_edges_visible=true; };
         layer_isolation=false;
@@ -323,9 +530,10 @@ struct MaskAgentSession::Impl final {
         ordered_rows.reserve(document_layers.size());
         for (auto item = document_layers.rbegin(); item != document_layers.rend(); ++item)
             ordered_rows.push_back({iiSharedCanvas::layerProperties(*item).id, false});
-        Value::Array visible_layers, selected_layer_ids;
+        Value::Array visible_layers, selected_layer_ids, selected_layer_node_ids;
         const auto selected = artwork->selected_layers();
         for (const auto& id : selected) selected_layer_ids.emplace_back(id);
+        for (const auto& id : artwork->selected_layer_nodes()) selected_layer_node_ids.emplace_back(id);
         auto indexes = visible_layer_rows(ordered_rows, layer_isolation, std::span<const std::string>(selected));
 #if CONGREGATION_LAYER_NAME_FILTER
         if (layer_name_query) {
@@ -348,9 +556,19 @@ struct MaskAgentSession::Impl final {
                 {"parent_id", Value(group.parentId)}, {"visible", Value(group.visible)},
                 {"has_mask", Value(group.mask.has_value())},
                 {"mask_enabled", Value(group.mask && group.mask->enabled)},
+#if defined(IISHAREDCANVAS_GROUP_VECTOR_MASK_API)
+                {"has_vector_mask", Value(group.vectorMask.has_value())},
+                {"vector_mask_enabled", Value(group.vectorMask && group.vectorMask->enabled)},
+#endif
                 {"empty_above_layer", Value(group.emptyAboveLayerId)},
+                {"empty_above_node", Value(group.emptyAboveLayerId)},
                 {"mode", Value(group.mode == iiSharedCanvas::LayerGroupMode::PassThrough ? "pass_through" : "isolated")}});
         }
+#if CONGREGATION_LAYER_SLICE_API
+        Value::Array slices;
+        for (const auto& slice:artwork->document().relations.slices)
+            slices.emplace_back(Object{{"id",Value(slice.id)},{"layer_id",Value(slice.layerId)}});
+#endif
         layers.reserve(artwork->document().layers.size());
         for (const auto& item : artwork->document().layers) {
             const auto& properties = iiSharedCanvas::layerProperties(item);
@@ -365,25 +583,56 @@ struct MaskAgentSession::Impl final {
         return Value(Object{{"document_open", Value(!artwork->recovery().empty())},
                             {"layer_id", Value(artwork->selected())},
                             {"selected_layer_ids", Value(std::move(selected_layer_ids))},
+                            {"selected_layer_node_ids", Value(std::move(selected_layer_node_ids))},
+                            {"active_layer_node", Value(artwork->active_layer_node())},
                             {"layers", Value(std::move(layers))},
                             {"groups", Value(std::move(groups))},
+#if CONGREGATION_LAYER_SLICE_API
+                            {"slices", Value(std::move(slices))},
+#endif
                             {"layer_isolation", Value(layer_isolation)},
                             {"has_copied_layer_style", Value(copied_layer_style.has_value())},
                             {"selection_edges_visible", Value(selection_edges_visible)},
+                            {"target_path_visible", Value(target_path_visible)},
+                            {"extras_visible", Value(extras_visible)},
+                            {"layer_edges_visible", Value(layer_edges_visible)},
+                            {"grid_visible", Value(grid_visible)},
+                            {"pixel_grid_visible", Value(pixel_grid_visible)},
+                            {"guides_visible", Value(guides_visible)},
+                            {"canvas_guides_visible", Value(canvas_guides_visible)},
+                            {"artboard_guides_visible", Value(artboard_guides_visible)},
+                            {"slices_visible", Value(slices_visible)},
                             {"view_flipped", Value(view_flipped)},
+                            {"pattern_preview", Value(pattern_preview)},
                             {"pixel_aspect_correction", Value(pixel_aspect_correction)},
                             {"snap_enabled", Value(snap_settings.enabled)},
                             {"snap_grid", Value(snap_settings.grid)},
                             {"snap_document_bounds", Value(snap_settings.document_bounds)},
                             {"snap_layers", Value(snap_settings.layers)},
+                            {"snap_slices", Value(snap_settings.slices)},
+                            {"snap_guides", Value(snap_settings.guides)},
+                            {"slices_locked", Value(slices_locked)},
+                            {"timeline_snap_enabled", Value(timeline_snap_enabled)},
                             {"pixel_aspect_numerator", Value(std::uint64_t(artwork->document().pixelAspectRatio.numerator))},
                             {"pixel_aspect_denominator", Value(std::uint64_t(artwork->document().pixelAspectRatio.denominator))},
+#if CONGREGATION_LAYER_SLICE_API
+                            {"measurement_scale",measurement_scale_value(artwork->document().measurementScale)},
+                            {"color_mode",color_mode_value(artwork->document())},
+                            {"work_path_asset_id",artwork->document().workPathAssetId ?
+                                Value(*artwork->document().workPathAssetId) : Value(nullptr)},
+                            {"work_path_origin",Value(Value::Array{Value(std::int64_t(artwork->document().workPathOrigin.x)),
+                                Value(std::int64_t(artwork->document().workPathOrigin.y))})},
+                            {"work_path_transform",Value(Value::Array{Value(artwork->document().workPathTransform.m11),
+                                Value(artwork->document().workPathTransform.m12),Value(artwork->document().workPathTransform.m21),
+                                Value(artwork->document().workPathTransform.m22),Value(artwork->document().workPathTransform.translationX),
+                                Value(artwork->document().workPathTransform.translationY)})},
+#endif
 #if CONGREGATION_LAYER_NAME_FILTER
                             {"layer_name_search_active", Value(layer_name_query.has_value())},
                             {"layer_name_search_query", Value(layer_name_query.value_or(std::string{}))},
 #endif
                             {"visible_layers", Value(std::move(visible_layers))},
-                            {"mask_selected", Value(artwork->layer_mask_selected())},
+                            {"mask_selected", Value(artwork->layer_mask_selected() || artwork->group_mask_selected())},
                             {"has_selection", Value(artwork->has_selection())},
                             {"canvas_width", Value(std::uint64_t(artwork->document().extent.width))},
                             {"canvas_height", Value(std::uint64_t(artwork->document().extent.height))},
@@ -403,9 +652,24 @@ struct MaskAgentSession::Impl final {
     std::unique_ptr<Artwork> fallback;
     Artwork* artwork = nullptr;
     std::uint64_t next_document_id = 0;
+    // The headless session owns an independent cache under its temporary
+    // workspace; it cannot inspect or delete a live window's render files.
+    SequenceRenderCache sequence_cache;
+    // Keyed by document identity, revision and sequence. Rendered artifacts
+    // may be reused only with the exact same externally supplied captions.
+    std::map<std::tuple<std::string,std::string,std::string>,std::string> sequence_caption_digests;
+    std::filesystem::path sequence_cache_directory;
+    std::uint64_t sequence_cache_generation=0;
+    // A headless session owns this timeline-row preference. It is tied to its
+    // document and sequence and cannot affect an application's open window.
+    CaptionTrackVisibility caption_visibility=CaptionTrackVisibility::all;
+    std::string caption_visibility_sequence;
+    std::filesystem::path caption_visibility_document;
+    std::vector<std::string> caption_visibility_targets;
     // This catalog belongs to the agent's temporary workspace. It never
     // reads or changes settings owned by an already open application window.
     PixelRatioSessionState pixel_ratios;
+    MeasurementScaleSession measurement_scales;
     BrushPresetSessionState brush_presets;
     PatternPresetSessionState pattern_presets;
     CustomShapePresetSessionState shape_presets;
@@ -424,13 +688,23 @@ struct MaskAgentSession::Impl final {
     // This preference belongs only to the independent agent session; the
     // session has no authority over any open native window or its renderer.
     bool selection_edges_visible = true;
+    bool target_path_visible = true;
+    // Detached presentation preferences are owned by this session. They do
+    // not grant access to, or change, a native window's overlay settings.
+    bool extras_visible=true, layer_edges_visible=false, grid_visible=false, pixel_grid_visible=false;
+    bool guides_visible=true, canvas_guides_visible=true, artboard_guides_visible=true, slices_visible=true;
+    bool slices_locked = false;
     // The agent session stores its own view setting; it does not control a GUI.
     bool view_flipped = false;
+    bool pattern_preview = false;
     // The independent session has no authority over a native window.
     bool pixel_aspect_correction = true;
     // This detached view preference is owned by the independent agent and
     // never grants access to an application's open windows.
     CanvasSnapSettings snap_settings;
+    // This independent session owns its magnet preference; it cannot alter
+    // any application's window or document by changing the setting.
+    bool timeline_snap_enabled = false;
 #if CONGREGATION_LAYER_NAME_FILTER
     std::optional<std::string> layer_name_query;
 #endif
@@ -441,6 +715,55 @@ MaskAgentSession::MaskAgentSession(const std::filesystem::path& temporary_root)
     : impl_(std::make_unique<Impl>(temporary_root)) {}
 MaskAgentSession::~MaskAgentSession() = default;
 
+std::expected<void,std::string> MaskAgentSession::begin_script(
+    std::string_view snapshot,const AgentScriptSelection& selection) {
+    try {
+        if (snapshot.empty() || (selection.dense && selection.tiled))
+            return std::unexpected("Invalid script document or selection");
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        if (!impl_->workspace.documents.empty()) return std::unexpected("The script session already owns a document");
+        const auto path=impl_->temporary.path()/"script-input.iisc";
+        iiFileProvider::native::File::create(path,snapshot);
+        WorkspaceRequest request;request.operation=WorkspaceOperation::open;request.id="script-document";request.path=path;
+        const auto opened=execute_document_workspace(impl_->workspace,request);
+        impl_->bind_active();
+        if (!opened.error.empty() || !successful_document_status(opened.session.status))
+            return std::unexpected(opened.error.empty() ? "Cannot open the script document" : opened.error);
+#else
+        if (!impl_->artwork->receive(snapshot)) return std::unexpected(impl_->artwork->error());
+#endif
+        auto& art=*impl_->artwork;
+        if (!selection.nodes.empty()) {
+            if (!art.select_layer_nodes(selection.nodes,selection.active_node) ||
+                art.selected_layers()!=selection.layers || art.selected()!=selection.active)
+                return std::unexpected("The script's logical layer selection does not match its projection");
+        } else if (!art.select_layers(selection.layers,selection.active)) return std::unexpected(art.error());
+        if (selection.layer_mask && !art.select_layer_mask(selection.active)) return std::unexpected(art.error());
+        if (selection.dense && !art.apply_selection_mask(*selection.dense)) return std::unexpected(art.error());
+        if (selection.tiled && !art.apply_tiled_selection_mask(*selection.tiled)) return std::unexpected(art.error());
+        return {};
+    } catch (const std::bad_alloc&) {return std::unexpected("Insufficient memory to initialize the script");}
+      catch (const std::exception& error) {return std::unexpected(error.what());}
+}
+
+std::expected<AgentScriptResult,std::string> MaskAgentSession::finish_script(std::size_t maximum_bytes) const {
+    try {
+        const auto& art=*impl_->artwork;
+        if (art.recovery().empty() || art.stroke_active()) return std::unexpected("The script document is unavailable or busy");
+        if (!maximum_bytes) return std::unexpected("The script result budget is unavailable");
+        iiSharedCanvas::SerializationLimits limits;
+        limits.maximumContainerBytes=maximum_bytes;
+        limits.maximumTotalRasterPixels=std::min<std::uint64_t>(limits.maximumTotalRasterPixels,maximum_bytes/4);
+        const auto checked=iiSharedCanvas::encodeIisc(art.document(),limits);
+        if (!checked.ok()) return std::unexpected("The script result exceeds the document budget: "+checked.error.message);
+        AgentScriptSelection selection{art.selected_layers(),art.selected(),art.layer_mask_selected(),
+                                       art.selection_mask_handle(),art.tiled_selection_handle(),
+                                       art.selected_layer_nodes(),art.active_layer_node()};
+        return AgentScriptResult{art.document(),std::move(selection)};
+    } catch (const std::bad_alloc&) {return std::unexpected("Insufficient memory to collect the script result");}
+      catch (const std::exception& error) {return std::unexpected(error.what());}
+}
+
 // Validate a requested operation, apply it through Artwork, and return its state.
 Value MaskAgentSession::invoke(const Value& request) {
     try {
@@ -449,6 +772,15 @@ Value MaskAgentSession::invoke(const Value& request) {
         const auto* supplied = member(request, "params");
         const auto& params = supplied ? *supplied : empty;
         if (!params.get<Object>()) throw std::invalid_argument("params must be an object");
+        if (method=="physical_zoom") {
+            // The independent session has no authority over a window or
+            // display. Every measurement is supplied by the caller.
+            const auto scale=physical_zoom({number(params,"document_pixels_per_inch"),
+                number(params,"display_pixel_height"),number(params,"display_height_mm"),
+                number(params,"backing_scale")});
+            if (!scale) return failure(scale.error());
+            return Value(Object{{"ok",Value(true)},{"result",Value(Object{{"scale",Value(*scale)}})}});
+        }
         if (method == "purge_clipboard") {
             // An independent headless session owns no GUI image cache and
             // has no authority over an application's or system clipboard.
@@ -462,6 +794,1050 @@ Value MaskAgentSession::invoke(const Value& request) {
             // preview tiles. No running application's cache is accessible.
             return Value(Object{{"ok", Value(true)}, {"result", Value(Object{{"removed_tiles", Value(std::uint64_t{0})}})}});
         }
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        if (method=="scene_3d") {
+            if (impl_->workspace.active_index>=impl_->workspace.documents.size() || !impl_->artwork ||
+                impl_->artwork->recovery().empty()) return failure("Open a document before editing its 3D scene");
+            auto& art=*impl_->artwork;
+            if (art.stroke_active() || art.layer_mask_selected()) return failure("Finish the current interaction first");
+            if (member(params,"expected_revision") && unsigned_integer(params,"expected_revision")!=art.revision())
+                return failure("The document revision changed");
+            const auto operation=text(params,"operation");
+            if (operation=="rasterize") {
+                if (!art.rasterize_selected_scene_3d()) return failure(art.error());
+                return Value(Object{{"ok",Value(true)},{"result",impl_->state()}});
+            }
+            const auto root=native_path(text(params,"resource_directory"));
+            if (!root.is_absolute()) return failure("The resource directory must be absolute");
+            const auto policy_bytes=iiFileProvider::native::File::read(root/"scene-3d-policy.json",64U*1024U);
+            auto policy=parse_scene_3d_policy(policy_bytes);
+            if (!policy) return failure(std::string(policy.error()));
+            if (operation=="list_mesh_presets") {
+                const auto bytes=iiFileProvider::native::File::read(root/"scene-3d-mesh-presets.json",64U*1024U);
+                const auto presets=parse_scene_3d_mesh_presets(bytes);if (!presets) return failure(presets.error());
+                Value::Array values;values.reserve(presets->size());
+                for (const auto& preset:*presets)
+                    values.emplace_back(Object{{"id",Value(preset.id)},{"title",Value(preset.title)},
+                        {"category",Value(preset.kind==Scene3DMeshKind::depth ? "depth" : "preset")}});
+                return Value(Object{{"ok",Value(true)},{"result",Value(Object{{"presets",Value(std::move(values))}})}});
+            }
+            if (operation=="import") {
+                const auto path=native_path(text(params,"path"));
+                if (!path.is_absolute()) return failure("The 3D source path must be absolute");
+                const auto bytes=iiFileProvider::native::File::read(path,policy->limits.geometry.input_bytes);
+                auto extension=path_text(path.extension());
+                std::transform(extension.begin(),extension.end(),extension.begin(),[](unsigned char c){return char(std::tolower(c));});
+                const auto region=art.active_canvas_region();
+                if (region.extent.width<=0 || region.extent.height<=0) return failure("The destination canvas is unavailable");
+                const auto input=std::span<const std::uint8_t>(reinterpret_cast<const std::uint8_t*>(bytes.data()),bytes.size());
+                auto prepared=prepare_scene_3d_import(input,extension,std::uint32_t(region.extent.width),std::uint32_t(region.extent.height),*policy);
+                if (!prepared) return failure(prepared.error());
+                auto name=path_text(path.stem());if (name.empty()) name="3D Layer";
+                if (!art.insert_scene_3d(std::move(prepared->preview),std::move(prepared->archive),std::move(name),region,art.revision()))
+                    return failure(art.error());
+                return Value(Object{{"ok",Value(true)},{"result",impl_->state()}});
+            }
+            if (operation=="merge") {
+                const auto layers=art.selected_layers();const auto revision=art.revision();
+                auto plan=plan_scene_3d_merge(art.document(),layers,art.selected(),policy->limits.maximum_nodes);
+                if (!plan) return failure(plan.error());
+                auto prepared=prepare_scene_3d_merge(plan->archives,plan->active_index,plan->width,plan->height,*policy);
+                if (!prepared) return failure(prepared.error());
+                if (!art.merge_scene_3d(std::move(prepared->preview),std::move(prepared->archive),layers,
+                                        policy->limits.maximum_nodes,revision)) return failure(art.error());
+                return Value(Object{{"ok",Value(true)},{"result",impl_->state()}});
+            }
+            if(operation=="extrude_layer" || operation=="extrude_selection" || operation=="extrude_path") {
+                const auto frame=member(params,"frame") ? unsigned_integer(params,"frame") : 0;
+                const auto color=operation=="extrude_layer" && !member(params,"argb") ? std::uint64_t{0} : unsigned_integer(params,"argb");
+                if(frame>std::numeric_limits<iiSharedCanvas::FrameIndex>::max() || color>std::numeric_limits<std::uint32_t>::max() ||
+                   !policy->maximum_extrusion_work)return failure("Invalid extrusion source or policy");
+                const auto selected=art.selected();const auto revision=art.revision();const auto region=art.active_canvas_region();
+                const auto dense=art.selection_mask_handle();const auto tiled=art.tiled_selection_handle();
+                const auto maximum=std::min(policy->limits.maximum_texture_pixels,art.history_budget()/8);
+                std::expected<Scene3DExtrusionInput,std::string> input=std::unexpected(std::string("The extrusion source is unavailable"));
+                std::string asset;
+                std::optional<Scene3DLayerCapturePlan> layer_plan;
+                if(operation=="extrude_layer") {
+                    const auto layers=art.selected_layers();
+                    if(layers.size()!=1)return failure("Select one compatible layer");
+                    const auto* layer=iiSharedCanvas::findLayer(art.document(),selected);
+                    const auto* source=layer ? iiSharedCanvas::staticLayerSource(*layer) : nullptr;
+                    const auto* raster=source ? iiSharedCanvas::findRasterAsset(art.document(),source->assetId) : nullptr;
+                    const auto* properties=layer ? &iiSharedCanvas::layerProperties(*layer) : nullptr;
+                    const bool direct=layer && std::holds_alternative<iiSharedCanvas::StaticBitmapLayer>(*layer) && raster &&
+                        !raster->scene3D && properties->appearance==iiSharedCanvas::LayerAppearance{} && properties->opacity==1 &&
+                        properties->blendMode==RasterBlendMode::SourceOver;
+                    if (direct) {
+                        asset=source->assetId;
+                        input=capture_scene_3d_extrusion_layer(art.document(),selected,static_cast<iiSharedCanvas::FrameIndex>(frame),
+                            dense.get(),tiled.get(),maximum);
+                    } else {
+                        auto plan=plan_scene_3d_layer_capture(art.document(),layers,selected,region,
+                            policy->limits.maximum_nodes,maximum,policy->maximum_render_work);
+                        if (!plan) return failure(plan.error());
+                        input=capture_scene_3d_extrusion_composite(art.document(),static_cast<iiSharedCanvas::FrameIndex>(frame),
+                            *plan,dense.get(),tiled.get(),maximum);
+                        layer_plan=std::move(*plan);
+                    }
+                } else if(operation=="extrude_selection")
+                    input=capture_scene_3d_extrusion_selection(art.document(),region,dense.get(),tiled.get(),std::uint32_t(color),maximum);
+                else input=capture_scene_3d_extrusion_path(art.document(),region,std::uint32_t(color),maximum,policy->maximum_extrusion_work);
+                if(!input)return failure(input.error());
+                auto prepared=prepare_scene_3d_extrusion(input->pixels,input->silhouette,"3D Extrusion",*policy);
+                if(!prepared)return failure(prepared.error());
+                const bool applied=operation=="extrude_layer" && layer_plan ?
+                    art.insert_scene_3d_over_layers(std::move(prepared->preview),std::move(prepared->archive),layer_plan->layers,
+                        layer_plan->region,policy->limits.maximum_nodes,policy->limits.maximum_texture_pixels,
+                        policy->maximum_render_work,revision,"3D Extrusion") : operation=="extrude_layer" ?
+                    art.convert_raster_to_scene_3d(std::move(prepared->preview),std::move(prepared->archive),selected,asset,revision) :
+                    art.insert_scene_3d(std::move(prepared->preview),std::move(prepared->archive),"3D Extrusion",region,revision);
+                if(!applied)return failure(art.error());
+                return Value(Object{{"ok",Value(true)},{"result",impl_->state()}});
+            }
+            if (operation=="tiled_painting") {
+                const auto layers=art.selected_layers();
+                const auto* item=iiSharedCanvas::findLayer(art.document(),art.selected());
+                const auto* source=item ? iiSharedCanvas::staticLayerSource(*item) : nullptr;
+                const auto* raster=source ? iiSharedCanvas::findRasterAsset(art.document(),source->assetId) : nullptr;
+                const bool simple=layers.size()==1 && item && std::holds_alternative<iiSharedCanvas::StaticBitmapLayer>(*item) &&
+                    raster && !raster->scene3D;
+                if (!simple) {
+                    const auto requested=member(params,"frame") ? unsigned_integer(params,"frame") : 0;
+                    if (requested>std::numeric_limits<iiSharedCanvas::FrameIndex>::max()) return failure("Invalid document frame");
+                    const auto region=art.active_canvas_region();const auto revision=art.revision();
+                    auto plan=plan_scene_3d_layer_capture(art.document(),layers,art.selected(),region,
+                        policy->limits.maximum_nodes,policy->limits.maximum_texture_pixels,policy->maximum_render_work);
+                    if (!plan) return failure(plan.error());
+                    auto pixels=capture_scene_3d_layer_composite(art.document(),static_cast<iiSharedCanvas::FrameIndex>(requested),*plan);
+                    if (!pixels) return failure(pixels.error());
+                    auto prepared=prepare_scene_3d_tiled_painting(*pixels,"Tiled painting",*policy);
+                    if (!prepared) return failure(prepared.error());
+                    if (!art.insert_scene_3d_over_layers(std::move(prepared->preview),std::move(prepared->archive),layers,region,
+                        policy->limits.maximum_nodes,policy->limits.maximum_texture_pixels,policy->maximum_render_work,revision))
+                        return failure(art.error());
+                    return Value(Object{{"ok",Value(true)},{"result",impl_->state()}});
+                }
+            }
+            if (operation=="postcard" || operation=="tiled_painting" || operation=="mesh_preset") {
+                if (art.selected_layers().size()!=1) return failure("Select one static raster layer");
+                const auto* layer=iiSharedCanvas::findLayer(art.document(),art.selected());
+                const auto* source=layer ? iiSharedCanvas::staticLayerSource(*layer) : nullptr;
+                const auto* raster=source ? iiSharedCanvas::findRasterAsset(art.document(),source->assetId) : nullptr;
+                if (!layer || !std::holds_alternative<iiSharedCanvas::StaticBitmapLayer>(*layer) || !raster || raster->scene3D)
+                    return failure("Select one ordinary static raster layer");
+                const auto selected=art.selected(),asset=source->assetId;const auto revision=art.revision();
+                std::expected<Scene3DPrepared,std::string> prepared=std::unexpected(std::string("Mesh preset unavailable"));
+                if (operation=="postcard") prepared=prepare_scene_3d_postcard(raster->pixels,"Postcard",*policy);
+                else if (operation=="tiled_painting") prepared=prepare_scene_3d_tiled_painting(raster->pixels,"Tiled painting",*policy);
+                else {
+                    const auto bytes=iiFileProvider::native::File::read(root/"scene-3d-mesh-presets.json",64U*1024U);
+                    const auto presets=parse_scene_3d_mesh_presets(bytes);if (!presets) return failure(presets.error());
+                    const auto id=text(params,"preset_id");
+                    const auto preset=std::ranges::find(*presets,id,&Scene3DMeshPreset::id);
+                    if (preset==presets->end()) return failure("Unknown 3D mesh preset");
+                    prepared=prepare_scene_3d_preset(raster->pixels,*preset,*policy);
+                }
+                if (!prepared) return failure(prepared.error());
+                if (!art.convert_raster_to_scene_3d(std::move(prepared->preview),std::move(prepared->archive),
+                                                    selected,asset,revision)) return failure(art.error());
+                return Value(Object{{"ok",Value(true)},{"result",impl_->state()}});
+            }
+            if (art.selected_layers().size()!=1) return failure("Select one 3D layer");
+            const auto* layer=iiSharedCanvas::findLayer(art.document(),art.selected());
+            const auto* source=layer ? iiSharedCanvas::staticLayerSource(*layer) : nullptr;
+            const auto* raster=source ? iiSharedCanvas::findRasterAsset(art.document(),source->assetId) : nullptr;
+            if (!layer || !std::holds_alternative<iiSharedCanvas::StaticBitmapLayer>(*layer) || !raster || !raster->scene3D)
+                return failure("Select one 3D layer");
+            const auto asset=source->assetId,selected=art.selected();const auto revision=art.revision();
+#if CONGREGATION_LAYER_SLICE_API
+            if(operation=="paint") {
+                const auto frame=member(params,"frame") ? unsigned_integer(params,"frame") : 0;
+                const auto color=unsigned_integer(params,"argb");const auto size=number(params,"size");
+                const auto opacity=member(params,"opacity") ? number(params,"opacity") : 1.;
+                const bool erase=member(params,"erase") ? boolean(params,"erase") : false;
+                if(frame>std::numeric_limits<iiSharedCanvas::FrameIndex>::max() ||
+                   color>std::numeric_limits<std::uint32_t>::max() || !std::isfinite(size) || size<=0 ||
+                   !std::isfinite(opacity) || opacity<0 || opacity>1 || !policy->maximum_paint_bytes)
+                    return failure("Invalid 3D brush parameters or resource policy");
+                const auto name=member(params,"texture_channel") ? text(params,"texture_channel") : std::string("diffuse");
+                constexpr std::array channels{
+                    std::pair{"diffuse",Scene3DTextureChannel::diffuse},std::pair{"bump",Scene3DTextureChannel::bump},
+                    std::pair{"specular_color",Scene3DTextureChannel::specular_color},std::pair{"opacity",Scene3DTextureChannel::opacity},
+                    std::pair{"shininess",Scene3DTextureChannel::shininess},std::pair{"self_illumination",Scene3DTextureChannel::self_illumination},
+                    std::pair{"reflectivity",Scene3DTextureChannel::reflectivity},std::pair{"roughness",Scene3DTextureChannel::roughness},
+                    std::pair{"depth",Scene3DTextureChannel::depth}};
+                const auto choice=std::ranges::find_if(channels,[&](const auto& entry){return name==entry.first;});
+                if(choice==channels.end())return failure("Unknown 3D paint texture channel");
+                StrokePoint first;first.position={number(params,"x1"),number(params,"y1")};first.pressure=1;first.time=0;
+                StrokePoint last=first;last.position={number(params,"x2"),number(params,"y2")};last.time=1./120;
+                iiSharedCanvas::BitmapBrush brush;brush.argb=std::uint32_t(color);brush.size=size;brush.opacity=opacity;brush.eraser=erase;
+                const auto maximum=policy->maximum_paint_bytes/(8*(sizeof(ii::render3d::Color)+1));
+                auto stroke=begin_scene_3d_stroke(art.document(),selected,static_cast<iiSharedCanvas::FrameIndex>(frame),
+                    art.selection_mask_handle(),art.tiled_selection_handle(),first,brush,maximum);
+                if(!stroke)return failure(stroke.error());
+                auto finished=advance_scene_3d_stroke(**stroke,last,true);if(!finished)return failure(finished.error());
+                auto pixels=finish_scene_3d_stroke(**stroke);if(!pixels)return failure(pixels.error());
+                std::vector<ii::scene3d::Id> objects;
+                if(const auto* field=member(params,"object_ids")) {
+                    const auto values=field->get<Value::Array>();
+                    if(!values || values->get().empty() || values->get().size()>policy->limits.maximum_nodes)
+                        return failure("Invalid 3D paint object selection");
+                    for(const auto& value:values->get()) {
+                        std::uint64_t id=0;
+                        if(const auto p=value.get<std::uint64_t>())id=p->get();
+                        else if(const auto p=value.get<std::int64_t>();p && p->get()>0)id=std::uint64_t(p->get());
+                        if(!id)return failure("Invalid 3D paint object identity");objects.push_back(id);
+                    }
+                }
+                auto painted=prepare_scene_3d_paint(*raster->scene3D,*pixels,choice->second,erase,*policy,objects);
+                if(!painted)return failure(painted.error());
+                if(*painted && !art.update_scene_3d(std::move((**painted).preview),std::move((**painted).archive),selected,asset,revision))
+                    return failure(art.error());
+                return Value(Object{{"ok",Value(true)},{"changed",Value(bool(*painted))},{"result",impl_->state()}});
+            }
+#endif
+            if (operation=="select_paintable") {
+                const auto frame=member(params,"frame") ? unsigned_integer(params,"frame") : 0;
+                if (frame>std::numeric_limits<iiSharedCanvas::FrameIndex>::max()) return failure("Invalid 3D selection frame");
+                const auto budget=art.history_budget();
+                const auto pixels=std::min(policy->maximum_path_pixels,budget/16);
+                auto snapshot=snapshot_scene_3d_paintable(art.document(),selected,
+                    static_cast<iiSharedCanvas::FrameIndex>(frame),pixels,budget/2);
+                if (!snapshot) return failure(snapshot.error());
+                iiSharedCanvas::TiledMaskLimits tileLimits;
+                tileLimits.maximumDenseBytes=std::min(tileLimits.maximumDenseBytes,budget/4);
+                tileLimits.maximumTiles=std::min(tileLimits.maximumTiles,budget/4096);
+                auto selection=prepare_scene_3d_paintable(std::move(*snapshot),*policy,tileLimits,pixels);
+                if (!selection) return failure(selection.error());
+                const bool applied=selection->dense ? art.apply_selection_mask(std::move(*selection->dense)) :
+                    selection->tiled ? art.apply_tiled_selection_mask(std::move(*selection->tiled)) : false;
+                if (!applied) return failure(art.error().empty() ? "Cannot apply the 3D selection" : art.error());
+                return Value(Object{{"ok",Value(true)},{"result",impl_->state()}});
+            }
+            if (operation=="work_path") {
+                const auto frame=member(params,"frame") ? unsigned_integer(params,"frame") : 0;
+                if (frame>std::numeric_limits<iiSharedCanvas::FrameIndex>::max()) return failure("Invalid work path frame");
+                const auto region=art.active_canvas_region();const auto generation=art.history_generation();
+                const auto allowance=art.history_budget()/4;
+                iiSharedCanvas::AlphaPathTraceLimits limits{policy->path_minimum_alpha,
+                    std::min(policy->maximum_path_pixels,allowance/sizeof(std::uint32_t)),
+                    std::min(policy->maximum_path_edges,allowance/128),
+                    std::min(policy->maximum_path_commands,allowance/sizeof(iiSharedCanvas::PathCommand))};
+                auto pixels=capture_scene_3d_path_alpha(art.document(),selected,
+                    static_cast<iiSharedCanvas::FrameIndex>(frame),region,limits.maximumPixels);
+                if (!pixels) return failure(pixels.error());
+                auto path=iiSharedCanvas::AlphaPathTrace{}.execute({*pixels,text(params,"asset_id"),limits});
+                if (!path.ok()) return failure(path.error);
+                if (!art.publish_3d_work_path(std::move(*path.asset),region.origin,selected,asset,revision,generation))
+                    return failure(art.error());
+                return Value(Object{{"ok",Value(true)},{"result",impl_->state()}});
+            }
+            const auto archive=raster->scene3D;const auto width=std::uint32_t(raster->pixels.width),height=std::uint32_t(raster->pixels.height);
+            auto scene=decode_scene_archive(*archive,policy->limits,policy->maximum_archive_bytes,policy->maximum_lights);
+            if (!scene) return failure(scene.error());
+            if (operation=="inspect") {
+                Value::Array objects;objects.reserve(scene->state.graph.objects.size());
+                for (const auto& item:scene->state.graph.objects) {
+                    const auto label=scene->state.labels.find(item.id);Value::Array matrix;
+                    for (double value:item.local.matrix) matrix.emplace_back(value);
+                    objects.emplace_back(Object{{"id",Value(std::uint64_t(item.id))},{"parent",Value(std::uint64_t(item.parent))},
+                        {"kind",Value(item.kind==ii::scene3d::Kind::group ? "group" : "object")},
+                        {"label",Value(label==scene->state.labels.end() ? std::string{} : label->second)},
+                        {"geometry",Value(item.geometry)},{"transform",Value(std::move(matrix))}});
+                }
+                return Value(Object{{"ok",Value(true)},{"result",Value(Object{{"revision",Value(revision)},
+                    {"layer_id",Value(selected)},{"asset_id",Value(asset)},{"objects",Value(std::move(objects))}})}});
+            }
+            std::expected<Scene3DPrepared,std::string> prepared=std::unexpected(std::string("Unknown 3D operation"));
+            if (operation=="group_all") prepared=prepare_group_all_scene_3d(*archive,"3D Group",width,height,*policy);
+            else if (operation=="unify") prepared=prepare_unify_scene_3d(*archive,width,height,*policy);
+            else if (operation=="render") prepared=prepare_scene_3d_edit(*archive,{},"",width,height,*policy);
+            else if (operation=="group" || operation=="ground" || operation=="pack" || operation=="split") {
+                const auto* field=member(params,"object_ids");
+                const auto values=field ? field->get<Value::Array>() : std::unexpected(ii::json::ValueError{});
+                if (!values || values->get().empty() || values->get().size()>policy->limits.maximum_nodes)
+                    return failure("Select at least one 3D object");
+                std::vector<ii::scene3d::Id> ids;
+                for (const auto& value:values->get()) {
+                    std::uint64_t id=0;
+                    if (const auto p=value.get<std::uint64_t>()) id=p->get();
+                    else if (const auto p=value.get<std::int64_t>();p && p->get()>0) id=std::uint64_t(p->get());
+                    if (!id) return failure("Invalid 3D object identity");
+                    ids.push_back(id);
+                }
+                const auto mode=operation=="group" ? Scene3DSelectionEdit::group :
+                    operation=="ground" ? Scene3DSelectionEdit::ground :
+                    operation=="split" ? Scene3DSelectionEdit::split : Scene3DSelectionEdit::pack;
+                prepared=prepare_scene_3d_selection_edit(*archive,mode,ids,"3D Group",width,height,*policy);
+            }
+            if (!prepared) return failure(prepared.error());
+            if (!art.update_scene_3d(std::move(prepared->preview),std::move(prepared->archive),selected,asset,revision))
+                return failure(art.error());
+            return Value(Object{{"ok",Value(true)},{"result",impl_->state()}});
+        }
+        if (method=="sequence_cache") {
+            if (impl_->workspace.active_index>=impl_->workspace.documents.size() || !impl_->artwork ||
+                !impl_->artwork->document().sequenceProject) return failure("Open a sequence document first");
+            auto& artwork=*impl_->artwork;
+            if (artwork.stroke_active()) return failure("Finish the current stroke first");
+            if (member(params,"expected_revision") && unsigned_integer(params,"expected_revision")!=artwork.revision())
+                return failure("The document revision changed");
+            const auto& project=*artwork.document().sequenceProject;
+            const auto sequence=member(params,"sequence_id") ? text(params,"sequence_id") : project.activeSequenceId;
+            if (!iiSharedCanvas::findTimelineSequence(project,sequence)) return failure("The sequence is unavailable");
+            const auto document_id=impl_->workspace.documents[impl_->workspace.active_index].id;
+            const auto operation=text(params,"operation");
+            if (operation!="render" && operation!="render_effects" && member(params,"caption_bitmaps"))
+                return failure("Caption bitmaps are accepted only for frame-cache rendering");
+            if (operation=="render_audio") {
+                const auto root=native_path(text(params,"resource_directory"));
+                if (!root.is_absolute()) return failure("The resource directory must be absolute");
+                const auto bytes=iiFileProvider::native::File::read(root/"sequence-render-policy.json",64U*1024U);
+                const auto policy=parse_sequence_render_policy(bytes);
+                if (!policy) return failure(std::string(policy.error()));
+                const auto* source=findTimelineSequence(project,sequence);
+                if (!source || !source->workArea || source->workArea->duration<=0)
+                    return failure("Set a sequence work area first");
+                const auto projection=project_sequence({project,sequence,{},false,policy->maximum_items});
+                if (!projection) return failure(projection.error());
+                auto range=sequence_render_frame_range(*projection,*source->workArea,policy->maximum_render_batch_frames);
+                if (!range) return failure(range.error());
+                if (impl_->sequence_cache_generation==std::numeric_limits<std::uint64_t>::max() ||
+                    impl_->sequence_cache.stored_bytes>policy->maximum_cached_bytes)
+                    return failure("The sequence render cache allowance is exhausted");
+                if (impl_->sequence_cache_directory.empty()) {
+                    impl_->sequence_cache_directory=std::filesystem::absolute(impl_->temporary.path()/"sequence-render-cache");
+                    iiFileProvider::native::File::createDirectories(impl_->sequence_cache_directory);
+                }
+                const auto generation=++impl_->sequence_cache_generation;
+                auto rendered=render_sequence_audio_batch({artwork.document(),document_id,std::to_string(artwork.revision()),sequence,
+                    "agent-audio-"+std::to_string(generation),*source->workArea,*range,*policy,impl_->sequence_cache_directory,
+                    policy->maximum_cached_bytes-impl_->sequence_cache.stored_bytes,{}});
+                if (!rendered) return failure(rendered.error());
+                auto adopted=adopt_sequence_audio(impl_->sequence_cache,*rendered,policy->maximum_cached_bytes);
+                if (!adopted) {discard_sequence_audio(impl_->sequence_cache_directory,*rendered);return failure(adopted.error());}
+            } else if (operation=="render" || operation=="render_effects") {
+                const auto root=native_path(text(params,"resource_directory"));
+                if (!root.is_absolute()) return failure("The resource directory must be absolute");
+                const auto bytes=iiFileProvider::native::File::read(root/"sequence-render-policy.json",64U*1024U);
+                auto policy=parse_sequence_render_policy(bytes);
+                if (!policy) return failure(std::string(policy.error()));
+                const auto first=unsigned_integer(params,"start_frame"),last=unsigned_integer(params,"end_frame");
+                if (first>=last || last>std::uint64_t(std::numeric_limits<int>::max()) ||
+                    last-first>policy->maximum_render_batch_frames ||
+                    impl_->sequence_cache_generation==std::numeric_limits<std::uint64_t>::max())
+                    return failure("Invalid sequence render range or frame budget");
+                auto checked=project_sequence({project,sequence,{},false,policy->maximum_items});
+                if (!checked || !sequence_frame_to_ticks(*checked,first) || !sequence_frame_to_ticks(*checked,last-1))
+                    return failure(checked ? "The render range lies outside the sequence" : checked.error());
+                if (impl_->sequence_cache.stored_bytes>policy->maximum_cached_bytes)
+                    return failure("The sequence render cache exceeds its byte budget");
+                const auto bitmaps=caption_bitmaps_from_request(params,policy->maximum_items,
+                    std::min<std::size_t>(policy->maximum_total_pixels,ii::json::Limits{}.items),false);
+                const auto cache_key=std::tuple{document_id,std::to_string(artwork.revision()),sequence};
+                const auto bitmap_digest=iiFileProvider::native::sha256(bytes+caption_bitmap_digest(bitmaps));
+                const auto previous=impl_->sequence_caption_digests.find(cache_key);
+                if (previous!=impl_->sequence_caption_digests.end() && previous->second!=bitmap_digest)
+                    return failure("Clear the sequence render cache before changing caption bitmaps or render policy");
+                auto next_digests=impl_->sequence_caption_digests;
+                next_digests.insert_or_assign(cache_key,bitmap_digest);
+                if (impl_->sequence_cache_directory.empty()) {
+                    impl_->sequence_cache_directory=std::filesystem::absolute(impl_->temporary.path()/"sequence-render-cache");
+                    iiFileProvider::native::File::createDirectories(impl_->sequence_cache_directory);
+                }
+                const auto generation=++impl_->sequence_cache_generation;
+                const auto plan=iiTimelineRender::plan(impl_->sequence_cache.index,
+                    {"agent-batch-"+std::to_string(generation),document_id,std::to_string(artwork.revision()),
+                     sequence,{std::int64_t(first),std::int64_t(last)},std::nullopt,std::nullopt});
+                auto rendered=render_sequence_batch_group({artwork.document(),plan,impl_->sequence_cache.artifacts,sequence,
+                    "agent-batch-"+std::to_string(generation),*policy,impl_->sequence_cache_directory,
+                    policy->maximum_cached_bytes-impl_->sequence_cache.stored_bytes,policy->maximum_render_batch_frames,{},bitmaps},
+                    impl_->sequence_cache.index,operation=="render_effects",software_sequence_frame_requires_preview);
+                if (!rendered) return failure(rendered.error());
+                auto adopted=adopt_sequence_batch_group(impl_->sequence_cache,*rendered,policy->maximum_cached_bytes);
+                if (!adopted) {discard_sequence_batch_group(impl_->sequence_cache_directory,*rendered);return failure(adopted.error());}
+                if (!rendered->batches.empty()) impl_->sequence_caption_digests.swap(next_digests);
+            } else if (operation=="clear") {
+                const bool has_start=bool(member(params,"start_frame")),has_end=bool(member(params,"end_frame"));
+                if (has_start!=has_end) return failure("Both frame range bounds are required");
+                std::optional<iiTimelineRender::FrameRange> range;
+                if (has_start) {
+                    const auto first=unsigned_integer(params,"start_frame"),last=unsigned_integer(params,"end_frame");
+                    if (first>=last || last>std::uint64_t(std::numeric_limits<int>::max())) return failure("Invalid frame range");
+                    range=iiTimelineRender::FrameRange{std::int64_t(first),std::int64_t(last)};
+                }
+                std::optional<std::string> clear_error;
+                if (!impl_->sequence_cache_directory.empty()) {
+                    const auto removed=invalidate_sequence_cache(impl_->sequence_cache,impl_->sequence_cache_directory,
+                        {document_id,std::nullopt,sequence,range});
+                    if (!removed) clear_error=removed.error();
+                }
+                for (auto it=impl_->sequence_caption_digests.begin();it!=impl_->sequence_caption_digests.end();) {
+                    const auto& [cached_document,cached_revision,cached_sequence]=it->first;
+                    const bool alive=std::ranges::any_of(impl_->sequence_cache.index.entries,[&](const auto& entry) {
+                        return entry.document==cached_document && entry.revision==cached_revision && entry.profile==cached_sequence;
+                    });
+                    if (!alive) it=impl_->sequence_caption_digests.erase(it);else ++it;
+                }
+                if (clear_error) return failure(*clear_error);
+            } else if (operation=="audio") {
+                const auto maximum=unsigned_integer(params,"maximum_samples");
+                const auto limit=ii::json::Limits{}.items;
+                if (!maximum || limit<=32 || maximum>limit-32 || maximum>std::numeric_limits<std::size_t>::max())
+                    return failure("Invalid audio response budget");
+                const auto& previews=impl_->sequence_cache.audio_artifacts;
+                const auto found=std::find_if(previews.rbegin(),previews.rend(),[&](const auto& item) {
+                    return item.document==document_id && item.sequence==sequence && item.revision==std::to_string(artwork.revision());
+                });
+                if (found==previews.rend()) return failure("No audio preview exists at this document revision");
+                const auto audio=read_sequence_audio_artifact(impl_->sequence_cache_directory,*found,std::size_t(maximum));
+                if (!audio) return failure(audio.error());
+                if (audio->samples.size()>maximum) return failure("The audio preview exceeds the response budget");
+                Value::Array samples;samples.reserve(audio->samples.size());
+                for (const auto value:audio->samples) samples.emplace_back(double(value));
+                return Value(Object{{"ok",Value(true)},{"result",Value(Object{{"sequence_id",Value(sequence)},
+                    {"start_ticks",Value(audio->range.start)},{"duration_ticks",Value(audio->range.duration)},
+                    {"sample_rate",Value(std::uint64_t(audio->sample_rate))},{"channels",Value(std::uint64_t(audio->channels))},
+                    {"samples",Value(std::move(samples))},{"revision",Value(artwork.revision())}})}});
+            } else if (operation=="frame") {
+                const auto frame=unsigned_integer(params,"frame"),maximum=unsigned_integer(params,"maximum_pixels");
+                const auto limit=ii::json::Limits{}.items;
+                if (frame>std::uint64_t(std::numeric_limits<int>::max()) || !maximum || limit<=32 || maximum>limit-32 ||
+                    maximum>std::numeric_limits<std::size_t>::max()) return failure("Invalid cache frame or response budget");
+                const auto found=std::ranges::find_if(impl_->sequence_cache.index.entries,[&](const auto& entry) {
+                    return entry.document==document_id && entry.profile==sequence && entry.frame==std::int64_t(frame) &&
+                           entry.revision==std::to_string(artwork.revision());
+                });
+                if (found==impl_->sequence_cache.index.entries.end()) return failure("The frame has not been rendered at this revision");
+                const auto artifact=impl_->sequence_cache.artifacts.find(found->artifact);
+                if (artifact==impl_->sequence_cache.artifacts.end()) return failure("The sequence render artifact is unavailable");
+                const auto pixels=read_sequence_artifact(impl_->sequence_cache_directory,artifact->second,std::size_t(maximum));
+                if (!pixels) return failure(pixels.error());
+                Value::Array output;output.reserve(pixels->pixels.size());
+                for (const auto pixel:pixels->pixels) output.emplace_back(std::uint64_t(pixel));
+                return Value(Object{{"ok",Value(true)},{"result",Value(Object{{"sequence_id",Value(sequence)},
+                    {"frame",Value(frame)},{"width",Value(std::uint64_t(pixels->width))},
+                    {"height",Value(std::uint64_t(pixels->height))},{"pixels_argb",Value(std::move(output))},
+                    {"revision",Value(artwork.revision())}})}});
+            } else if (operation!="state") return failure("Unknown sequence cache operation");
+            const auto count=std::ranges::count_if(impl_->sequence_cache.index.entries,[&](const auto& entry) {
+                return entry.document==document_id && entry.profile==sequence;
+            });
+            const auto audio_count=std::ranges::count_if(impl_->sequence_cache.audio_artifacts,[&](const auto& entry) {
+                return entry.document==document_id && entry.sequence==sequence;
+            });
+            return Value(Object{{"ok",Value(true)},{"result",Value(Object{{"sequence_id",Value(sequence)},
+                {"cached_frames",Value(std::uint64_t(count))},{"cached_audio_previews",Value(std::uint64_t(audio_count))},
+                {"stored_bytes",Value(impl_->sequence_cache.stored_bytes)},
+                {"revision",Value(artwork.revision())}})}});
+        }
+        if (method=="sequence_render_frame") {
+            if (impl_->workspace.active_index>=impl_->workspace.documents.size() || !impl_->artwork ||
+                !impl_->artwork->document().sequenceProject) return failure("Open a sequence document first");
+            const auto& artwork=*impl_->artwork;
+            if (artwork.stroke_active()) return failure("Finish the current stroke before rendering the sequence");
+            if (member(params,"expected_revision") && unsigned_integer(params,"expected_revision")!=artwork.revision())
+                return failure("The document revision changed");
+            const auto& project=*artwork.document().sequenceProject;
+            const auto sequence=member(params,"sequence_id") ? text(params,"sequence_id") : project.activeSequenceId;
+            const auto frame=unsigned_integer(params,"frame"),items=unsigned_integer(params,"maximum_items"),
+                matches=unsigned_integer(params,"maximum_matches"),media=unsigned_integer(params,"maximum_media_bytes"),
+                input=unsigned_integer(params,"maximum_input_bytes"),frame_pixels=unsigned_integer(params,"maximum_frame_pixels"),
+                total_pixels=unsigned_integer(params,"maximum_total_pixels"),output_pixels=unsigned_integer(params,"maximum_output_pixels"),
+                video_frames=unsigned_integer(params,"maximum_video_frames"),video_bytes=unsigned_integer(params,"maximum_video_decoded_bytes"),
+                video_packets=unsigned_integer(params,"maximum_video_packets");
+            const auto limits=iiSharedCanvas::SerializationLimits{};
+            const auto size_limit=std::numeric_limits<std::size_t>::max();
+            const auto response_items=ii::json::Limits{}.items;
+            if (!items || items>limits.maximumTotalMotionKeyframes || !matches || matches>items ||
+                !media || media>limits.maximumTimelineMediaBytes || !input || input>media ||
+                !frame_pixels || frame_pixels>CanvasMaximumPixels || !total_pixels || total_pixels>CanvasMaximumPixels ||
+                !output_pixels || response_items<=32 || output_pixels>response_items-32 ||
+                video_frames>limits.maximumTotalVideoFrames || video_bytes>limits.maximumTimelineMediaBytes ||
+                video_packets>limits.maximumTotalMotionKeyframes ||
+                items>size_limit || matches>size_limit || input>size_limit || frame_pixels>size_limit ||
+                total_pixels>size_limit || output_pixels>size_limit || video_frames>size_limit ||
+                video_bytes>size_limit || video_packets>size_limit)
+                return failure("Invalid sequence rendering or agent response budget");
+            auto plan=plan_sequence_frame({artwork.document(),sequence,frame,std::size_t(items),std::size_t(matches),media});
+            if (!plan) return failure(plan.error());
+            const auto caption_bitmaps=caption_bitmaps_from_request(params,std::size_t(items),
+                std::min<std::size_t>(std::size_t(total_pixels),ii::json::Limits{}.items),true);
+            for (const auto& bitmap:caption_bitmaps) {
+                const auto match=std::ranges::find_if(plan->captions,[&](const auto& caption) {
+                    return caption.track_id==bitmap.track_id && caption.clip.properties.id==bitmap.clip_id;
+                });
+                if (match==plan->captions.end()) return failure("The supplied caption bitmap does not match an active caption");
+            }
+            auto decoded=decode_sequence_frames({*plan,std::size_t(input),std::size_t(frame_pixels),std::size_t(total_pixels),
+                                                 std::size_t(video_frames),std::size_t(video_bytes),std::size_t(video_packets)});
+            if (!decoded) return failure(decoded.error());
+            const auto track_order=text(params,"track_order");
+            if (track_order!="first_is_bottom" && track_order!="first_is_top") return failure("Invalid sequence track order");
+            const auto crop_units=text(params,"crop_units");
+            if (crop_units!="pixels" && crop_units!="percent") return failure("Invalid sequence crop units");
+            const auto skew_units=text(params,"skew_units");
+            if (skew_units!="factor" && skew_units!="degrees") return failure("Invalid sequence skew units");
+            auto pixels=composite_sequence_frame({*plan,*decoded,track_order=="first_is_bottom" ?
+                SequenceTrackOrder::first_is_bottom : SequenceTrackOrder::first_is_top,
+                crop_units=="pixels" ? SequenceCropUnits::pixels : SequenceCropUnits::percent,
+                skew_units=="factor" ? SequenceSkewUnits::factor : SequenceSkewUnits::degrees,std::size_t(output_pixels),
+                std::size_t(total_pixels),std::size_t(items),{},caption_bitmaps});
+            if (!pixels) return failure(pixels.error());
+            Value::Array output;output.reserve(pixels->pixels.size());
+            for (const auto pixel:pixels->pixels) output.emplace_back(std::uint64_t(pixel));
+            return Value(Object{{"ok",Value(true)},{"result",Value(Object{
+                {"sequence_id",Value(sequence)},{"frame",Value(frame)},
+                {"width",Value(std::uint64_t(pixels->width))},{"height",Value(std::uint64_t(pixels->height))},
+                {"pixels_argb",Value(std::move(output))},{"revision",Value(artwork.revision())}})}});
+        }
+        if (method=="sequence_reverse_match") {
+            if (impl_->workspace.active_index>=impl_->workspace.documents.size() || !impl_->artwork ||
+                !impl_->artwork->document().sequenceProject) return failure("Open a sequence document first");
+            const auto& artwork=*impl_->artwork;
+            if (member(params,"expected_revision") && unsigned_integer(params,"expected_revision")!=artwork.revision())
+                return failure("The document revision changed");
+            const auto& project=*artwork.document().sequenceProject;
+            const auto sequence=member(params,"sequence_id") ? text(params,"sequence_id") : project.activeSequenceId;
+            const auto frames=unsigned_integer(params,"maximum_frames"),matches=unsigned_integer(params,"maximum_matches"),
+                items=unsigned_integer(params,"maximum_items");
+            if (!frames || frames>iiSharedCanvas::SerializationLimits{}.maximumTotalVideoFrames || !matches ||
+                matches>iiSharedCanvas::SerializationLimits{}.maximumTotalMotionKeyframes ||
+                !items || items>iiSharedCanvas::SerializationLimits{}.maximumTotalMotionKeyframes ||
+                matches>std::numeric_limits<std::size_t>::max() || items>std::numeric_limits<std::size_t>::max())
+                return failure("Invalid reverse-match work budget");
+            const auto snapshot=project_sequence({project,sequence,{},false,std::size_t(items)});
+            if (!snapshot) return failure(snapshot.error());
+            const auto result=iiSharedCanvas::ReverseFrameMatcher{}(project,sequence,text(params,"media_source_id"),
+                text(params,"stream_id"),unsigned_integer(params,"source_frame"),frames,std::size_t(matches));
+            if (!result.ok()) return failure(result.error);
+            Value::Array occurrences;occurrences.reserve(result.occurrences.size());
+            for (const auto& occurrence:result.occurrences) {
+                Value::Array path;for (const auto& id:occurrence.source.clipPath) path.emplace_back(id);
+                occurrences.emplace_back(Object{{"sequence_frame",Value(occurrence.sequenceFrameIndex)},
+                    {"representation_id",Value(occurrence.source.representationId)},
+                    {"clip_path",Value(std::move(path))}});
+            }
+            return Value(Object{{"ok",Value(true)},{"result",Value(Object{
+                {"sequence_id",Value(sequence)},{"occurrences",Value(std::move(occurrences))},
+                {"revision",Value(artwork.revision())}})}});
+        }
+        if (method=="sequence_frame_sources") {
+            if (impl_->workspace.active_index>=impl_->workspace.documents.size() || !impl_->artwork ||
+                !impl_->artwork->document().sequenceProject) return failure("Open a sequence document first");
+            const auto& artwork=*impl_->artwork;
+            if (member(params,"expected_revision") && unsigned_integer(params,"expected_revision")!=artwork.revision())
+                return failure("The document revision changed");
+            const auto& project=*artwork.document().sequenceProject;
+            const auto sequence=member(params,"sequence_id") ? text(params,"sequence_id") : project.activeSequenceId;
+            const auto maximum=unsigned_integer(params,"maximum_items"),matches=unsigned_integer(params,"maximum_matches"),
+                bytes=unsigned_integer(params,"maximum_media_bytes"),frame=unsigned_integer(params,"frame");
+            if (!maximum || maximum>iiSharedCanvas::SerializationLimits{}.maximumTotalMotionKeyframes ||
+                maximum>std::numeric_limits<std::size_t>::max() || matches>std::numeric_limits<std::size_t>::max() ||
+                bytes>iiSharedCanvas::SerializationLimits{}.maximumTimelineMediaBytes)
+                return failure("Invalid sequence frame work budget");
+            auto plan=plan_sequence_frame({artwork.document(),sequence,frame,std::size_t(maximum),std::size_t(matches),bytes});
+            if (!plan) return failure(plan.error());
+            const auto exact=[](const iiSharedCanvas::TimelineExactRational& value) {
+                return Value(Object{{"numerator",Value(value.numerator)},{"denominator",Value(value.denominator)}});
+            };
+            const auto curve=[&](const iiSharedCanvas::TimelineBezierSourcePosition& value) {
+                Value::Array time,values;
+                for (const auto& item:value.timeControl) time.push_back(exact(item));
+                for (const auto& item:value.valueControl) values.push_back(exact(item));
+                return Value(Object{{"time_control",Value(std::move(time))},{"value_control",Value(std::move(values))},
+                                    {"target",exact(value.target)}});
+            };
+            Value::Array sources;sources.reserve(plan->sources.size());
+            for (const auto& source:plan->sources) {
+                const auto& match=source.match;
+                Value::Array path,interpolations;
+                for (const auto& id:match.clipPath) path.emplace_back(id);
+                for (const auto& value:match.interpolationPath) {
+                    const auto mode=value.mode==iiSharedCanvas::TimelineVideoSampling::Blend ? "blend" : "optical_flow";
+                    Object item{{"clip_id",Value(value.clipId)},{"mode",Value(mode)},
+                        {"lower_frame",Value(value.lowerFrameIndex)},{"upper_frame",Value(value.upperFrameIndex)},
+                        {"lower_time",exact(value.lowerSampleTime)},{"upper_time",exact(value.upperSampleTime)},
+                        {"position_numerator",Value(value.sourcePosition.numerator)},
+                        {"position_denominator",Value(value.sourcePosition.denominator)},{"upper",Value(value.upper)}};
+                    if (value.sourcePositionBezier) item.emplace("position_bezier",curve(*value.sourcePositionBezier));
+                    interpolations.emplace_back(std::move(item));
+                }
+                Object item{{"media_source_id",Value(match.mediaSourceId)},{"representation_id",Value(match.representationId)},
+                    {"stream_id",Value(match.streamId)},{"source_frame",Value(match.sourceFrameIndex)},
+                    {"position_numerator",Value(match.sourcePosition.numerator)},
+                    {"position_denominator",Value(match.sourcePosition.denominator)},
+                    {"clip_path",Value(std::move(path))},{"interpolations",Value(std::move(interpolations))},
+                    {"owned_media_id",Value(source.owned_media_id)},{"media_type",Value(source.media_type)}};
+                if (match.sourcePositionBezier) item.emplace("position_bezier",curve(*match.sourcePositionBezier));
+                sources.emplace_back(std::move(item));
+            }
+            Value::Array captions;
+            for (const auto& caption:plan->captions) {
+                const auto& style=caption.clip.style;
+                captions.emplace_back(Object{{"track_id",Value(caption.track_id)},{"clip_id",Value(caption.clip.properties.id)},
+                    {"text",Value(caption.clip.text)},{"track_opacity",Value(caption.track_opacity)},
+                    {"font_family",Value(style.fontFamily)},{"font_size",Value(style.fontSize)},
+                    {"fill",Value(Value::Array{Value(style.fill.red),Value(style.fill.green),Value(style.fill.blue),Value(style.fill.alpha)})},
+                    {"bold",Value(style.bold)},{"italic",Value(style.italic)},{"underline",Value(style.underline)},
+                    {"horizontal_alignment",Value(style.horizontalAlignment)},{"vertical_alignment",Value(style.verticalAlignment)},
+                    {"writing_direction",Value(style.writingDirection)}});
+            }
+            return Value(Object{{"ok",Value(true)},{"result",Value(Object{
+                {"sequence_id",Value(plan->sequence_id)},{"frame",Value(plan->frame)},
+                {"width",Value(std::uint64_t(plan->extent.width))},{"height",Value(std::uint64_t(plan->extent.height))},
+                {"sources",Value(std::move(sources))},{"captions",Value(std::move(captions))},
+                {"revision",Value(artwork.revision())}})}});
+        }
+        if (method=="sequence_gap_neighbor" || method=="sequence_snap_position" || method=="sequence_move_clips") {
+            if (impl_->workspace.active_index>=impl_->workspace.documents.size() || !impl_->artwork ||
+                !impl_->artwork->document().sequenceProject) return failure("Open a sequence document first");
+            auto& artwork=*impl_->artwork;
+            const auto revision=artwork.revision();
+            if (member(params,"expected_revision") && unsigned_integer(params,"expected_revision")!=revision)
+                return failure("The document revision changed");
+            const auto& project=*artwork.document().sequenceProject;
+            const auto sequence=member(params,"sequence_id") ? text(params,"sequence_id") : project.activeSequenceId;
+            const auto maximum=unsigned_integer(params,"maximum_items");
+            if (!maximum || maximum>iiSharedCanvas::SerializationLimits{}.maximumTotalMotionKeyframes ||
+                maximum>std::numeric_limits<std::size_t>::max()) return failure("Invalid sequence work budget");
+            if (method=="sequence_gap_neighbor") {
+                const auto scope=text(params,"scope"),direction=text(params,"direction");
+                if ((scope!="sequence" && scope!="tracks") || (direction!="next" && direction!="previous"))
+                    return failure("Unknown sequence gap scope or direction");
+                const auto tracks=member(params,"track_ids") ? sequence_ids(params,"track_ids") : std::vector<std::string>{};
+                if ((scope=="sequence" && !tracks.empty()) || (scope=="tracks" && tracks.empty()))
+                    return failure("Sequence scope has no target tracks; track scope requires targets");
+                const auto found=navigate_sequence_gap({project,sequence,tracks,unsigned_integer(params,"frame"),
+                    scope=="sequence",direction=="previous",std::size_t(maximum)});
+                if (!found) return failure(found.error());
+                return Value(Object{{"ok",Value(true)},{"result",Value(Object{
+                    {"frame",*found ? Value(std::int64_t(**found)) : Value(nullptr)},
+                    {"sequence_id",Value(sequence)},{"revision",Value(revision)}})}});
+            }
+            if (method=="sequence_snap_position") {
+                const auto targets=project_sequence_snap_targets({project,sequence,{},std::nullopt,std::size_t(maximum)});
+                if (!targets) return failure(targets.error());
+                const auto snapped=resolve_timeline_snap({impl_->timeline_snap_enabled,number(params,"position"),
+                    number(params,"pixels_per_frame"),number(params,"tolerance"),*targets,targets->size()});
+                if (!snapped) return failure(std::string(snapped.error()));
+                return Value(Object{{"ok",Value(true)},{"result",Value(Object{
+                    {"position",Value(snapped->position)},{"matched",Value(snapped->matched)},
+                    {"sequence_id",Value(sequence)},{"revision",Value(revision)}})}});
+            }
+            if (artwork.stroke_active() || artwork.recovery().empty())
+                return failure("Finish the current stroke before editing the sequence");
+            const auto requested=sequence_ids(params,"clip_ids");
+            if (requested.empty()) return failure("Select at least one sequence clip");
+            const auto selected=SequenceSelectionPlanner{}.execute({project,sequence,{},requested,false,
+                member(params,"linked") && boolean(params,"linked"),std::size_t(maximum)});
+            if (!selected) return failure(selected.error());
+            if (bool(member(params,"source_track_id"))!=bool(member(params,"destination_track_id")))
+                return failure("A sequence track move requires both source and destination tracks");
+            const auto source=member(params,"source_track_id") ? text(params,"source_track_id") : std::string{};
+            const auto destination=member(params,"destination_track_id") ? text(params,"destination_track_id") : std::string{};
+            const SequenceClipMoveRequest move{project,sequence,*selected,number(params,"delta_frames"),
+                number(params,"pixels_per_frame"),number(params,"tolerance"),unsigned_integer(params,"playhead_frame"),
+                impl_->timeline_snap_enabled,std::size_t(maximum),source,destination,
+                member(params,"overwrite") && boolean(params,"overwrite")};
+            auto candidate=move_sequence_clips(move);
+            if (!candidate) return failure(candidate.error());
+            const auto plan=candidate->plan;
+            if ((plan.delta_ticks || !plan.track_destinations.empty()) &&
+                !artwork.publish_sequence_project(std::move(candidate->project),revision))
+                return failure(artwork.error());
+            Value::Array tracks;
+            for (const auto& [from,to]:plan.track_destinations)
+                tracks.emplace_back(Object{{"source_track_id",Value(from)},{"destination_track_id",Value(to)}});
+            return Value(Object{{"ok",Value(true)},{"result",Value(Object{
+                {"sequence_id",Value(sequence)},{"delta_ticks",Value(plan.delta_ticks)},
+                {"delta_frames",Value(plan.delta_frames)},
+                {"snapped_frame",plan.snapped_frame ? Value(*plan.snapped_frame) : Value(nullptr)},
+                {"track_destinations",Value(std::move(tracks))},
+                {"revision",Value(artwork.revision())}})}});
+        }
+        if (method=="sequence_caption_neighbor" || method=="sequence_add_caption" ||
+            method=="sequence_split_caption" ||
+            method=="sequence_caption_visibility" || method=="sequence_merge_captions") {
+            if (impl_->workspace.active_index>=impl_->workspace.documents.size() || !impl_->artwork ||
+                !impl_->artwork->document().sequenceProject) return failure("Open a sequence document first");
+            auto& artwork=*impl_->artwork;
+            const auto revision=artwork.revision();
+            if (member(params,"expected_revision") && unsigned_integer(params,"expected_revision")!=revision)
+                return failure("The document revision changed");
+            const auto& project=*artwork.document().sequenceProject;
+            const auto sequence=member(params,"sequence_id") ? text(params,"sequence_id") : project.activeSequenceId;
+            const auto maximum=unsigned_integer(params,"maximum_items");
+            if (!maximum || maximum>iiSharedCanvas::SerializationLimits{}.maximumTotalMotionKeyframes ||
+                maximum>std::numeric_limits<std::size_t>::max()) return failure("Invalid sequence work budget");
+            if (method=="sequence_caption_visibility") {
+                const auto name=text(params,"mode");
+                const auto mode=name=="all" ? std::optional{CaptionTrackVisibility::all} :
+                    name=="hidden" ? std::optional{CaptionTrackVisibility::hidden} :
+                    name=="targeted" ? std::optional{CaptionTrackVisibility::targeted} : std::nullopt;
+                if (!mode) return failure("Unknown caption track visibility");
+                auto targets=member(params,"track_ids") ? sequence_ids(params,"track_ids") : std::vector<std::string>{};
+                if ((*mode==CaptionTrackVisibility::targeted && targets.size()!=1) ||
+                    (*mode!=CaptionTrackVisibility::targeted && !targets.empty()))
+                    return failure("Targeted visibility requires one active caption track");
+                const auto projected=project_sequence({project,sequence,{},false,std::size_t(maximum)});
+                if (!projected) return failure(projected.error());
+                std::unordered_set<std::string> unique;
+                for (const auto& id:targets) {
+                    const auto track=std::ranges::find(projected->tracks,id,&SequenceTrackProjection::id);
+                    if (!unique.insert(id).second || track==projected->tracks.end() ||
+                        track->kind!=iiSharedCanvas::TimelineStreamKind::Subtitle)
+                        return failure("A caption track target is unknown or duplicated");
+                }
+                Value::Array visible;
+                for (const auto& track:projected->tracks) {
+                    if (track.kind==iiSharedCanvas::TimelineStreamKind::Subtitle &&
+                        caption_track_visible(*mode,!targets.empty() && targets.front()==track.id)) visible.emplace_back(track.id);
+                }
+                auto output=Value(Object{{"ok",Value(true)},{"result",Value(Object{
+                    {"mode",Value(name)},{"visible_track_ids",Value(std::move(visible))},
+                    {"sequence_id",Value(sequence)},{"revision",Value(revision)}})}});
+                auto bound_sequence=sequence;auto bound_document=artwork.recovery();
+                impl_->caption_visibility_targets.swap(targets);
+                impl_->caption_visibility_sequence.swap(bound_sequence);
+                impl_->caption_visibility_document.swap(bound_document);
+                impl_->caption_visibility=*mode;
+                return output;
+            }
+            if (method=="sequence_caption_neighbor") {
+                const auto direction=text(params,"direction");
+                if (direction!="next" && direction!="previous") return failure("Unknown caption navigation direction");
+                const auto found=navigate_sequence_caption({project,sequence,unsigned_integer(params,"frame"),
+                    direction=="previous",std::size_t(maximum)});
+                if (!found) return failure(found.error());
+                return Value(Object{{"ok",Value(true)},{"result",Value(Object{
+                    {"frame",*found ? Value(std::int64_t(**found)) : Value(nullptr)},
+                    {"sequence_id",Value(sequence)},{"revision",Value(revision)}})}});
+            }
+            if (artwork.stroke_active() || artwork.recovery().empty())
+                return failure("Finish the current stroke before editing the sequence");
+            if (method=="sequence_split_caption") {
+                const auto projection=project_sequence({project,sequence,{},false,std::size_t(maximum)});
+                if (!projection) return failure(projection.error());
+                const auto tick=sequence_frame_to_ticks(*projection,unsigned_integer(params,"frame"));
+                if (!tick) return failure(std::string(tick.error()));
+                auto candidate=plan_sequence_caption_split({project,sequence,text(params,"track_id"),text(params,"id_prefix"),
+                                                             *tick,std::size_t(maximum)});
+                if (!candidate) return failure(candidate.error());
+                const auto left=candidate->left_clip_id,right=candidate->right_clip_id;
+                if (!artwork.publish_sequence_project(std::move(candidate->project),revision)) return failure(artwork.error());
+                return Value(Object{{"ok",Value(true)},{"result",Value(Object{
+                    {"left_clip_id",Value(left)},{"right_clip_id",Value(right)},{"sequence_id",Value(sequence)},
+                    {"cut_ticks",Value(*tick)},{"revision",Value(artwork.revision())}})}});
+            }
+            if (method=="sequence_add_caption") {
+                const auto duration=unsigned_integer(params,"duration_milliseconds");
+                if (!duration || duration>std::numeric_limits<std::uint32_t>::max())
+                    return failure("Invalid caption duration");
+                const auto projection=project_sequence({project,sequence,{},false,std::size_t(maximum)});
+                if (!projection) return failure(projection.error());
+                const auto tick=sequence_frame_to_ticks(*projection,unsigned_integer(params,"frame"));
+                if (!tick) return failure(std::string(tick.error()));
+                auto candidate=plan_sequence_caption_insert({project,sequence,text(params,"track_id"),text(params,"clip_id"),
+                    text(params,"text"),*tick,std::uint32_t(duration),std::size_t(maximum)});
+                if (!candidate) return failure(candidate.error());
+                const auto clip_id=candidate->clip_id;
+                const auto start=candidate->start_ticks, length=candidate->duration_ticks;
+                if (!artwork.publish_sequence_project(std::move(candidate->project),revision)) return failure(artwork.error());
+                return Value(Object{{"ok",Value(true)},{"result",Value(Object{
+                    {"clip_id",Value(clip_id)},{"sequence_id",Value(sequence)},{"start_ticks",Value(start)},
+                    {"duration_ticks",Value(length)},{"revision",Value(artwork.revision())}})}});
+            }
+            if (method=="sequence_merge_captions") {
+                const auto ids=sequence_ids(params,"clip_ids");
+                const auto bytes=unsigned_integer(params,"maximum_text_bytes");
+                if (!bytes || bytes>artwork.history_budget() || bytes>std::numeric_limits<std::size_t>::max())
+                    return failure("Invalid caption text budget");
+                auto candidate=plan_sequence_caption_merge({project,sequence,ids,std::size_t(maximum),std::size_t(bytes)});
+                if (!candidate) return failure(candidate.error());
+                auto merged_id=std::move(candidate->clip_id);
+                if (!artwork.publish_sequence_project(std::move(candidate->project),revision)) return failure(artwork.error());
+                return Value(Object{{"ok",Value(true)},{"result",Value(Object{
+                    {"clip_id",Value(std::move(merged_id))},{"sequence_id",Value(sequence)},
+                    {"revision",Value(artwork.revision())}})}});
+            }
+        }
+        if (method=="sequence_state") {
+            if (impl_->workspace.active_index>=impl_->workspace.documents.size() || !impl_->artwork ||
+                !impl_->artwork->document().sequenceProject) return failure("Open a sequence document first");
+            const auto& artwork=*impl_->artwork;
+            if (member(params,"expected_revision") && unsigned_integer(params,"expected_revision")!=artwork.revision())
+                return failure("The document revision changed");
+            const auto& project=*artwork.document().sequenceProject;
+            const auto sequence=member(params,"sequence_id") ? text(params,"sequence_id") : project.activeSequenceId;
+            const auto maximum=unsigned_integer(params,"maximum_items");
+            if (!maximum || maximum>iiSharedCanvas::SerializationLimits{}.maximumTotalMotionKeyframes ||
+                maximum>std::numeric_limits<std::size_t>::max()) return failure("Invalid sequence work budget");
+            const auto selected=member(params,"selected_clip_ids") ? sequence_ids(params,"selected_clip_ids") : std::vector<std::string>{};
+            auto projection=project_sequence({project,sequence,selected,boolean(params,"show_through_edits"),std::size_t(maximum)});
+            if (!projection) return failure(projection.error());
+            const bool same_view=impl_->caption_visibility_sequence==sequence &&
+                impl_->caption_visibility_document==artwork.recovery();
+            const auto caption_mode=same_view ? impl_->caption_visibility : CaptionTrackVisibility::all;
+            Value::Array tracks;tracks.reserve(projection->tracks.size());
+            for (const auto& track:projection->tracks) {
+                Value::Array clips;clips.reserve(track.clips.size());
+                for (const auto& clip:track.clips) clips.emplace_back(Object{
+                    {"id",Value(clip.id)},{"name",Value(clip.name)},{"display_label",Value(clip.display_label)},
+                    {"link_group_id",Value(clip.link_group_id)},
+                    {"start_ticks",Value(clip.start_ticks)},{"duration_ticks",Value(clip.duration_ticks)},
+                    {"first_frame",Value(clip.first_frame)},{"end_frame",Value(clip.end_frame)},
+                    {"enabled",Value(clip.enabled)},{"selected",Value(clip.selected)},
+                    {"through_before",Value(clip.through_before)},{"through_after",Value(clip.through_after)}});
+                Value::Array transitions;transitions.reserve(track.transitions.size());
+                for (const auto& transition:track.transitions) transitions.emplace_back(Object{
+                    {"id",Value(transition.id)},{"name",Value(transition.name)},{"type_id",Value(transition.type_id)},
+                    {"from_clip_id",Value(transition.from_clip_id)},{"to_clip_id",Value(transition.to_clip_id)},
+                    {"start_ticks",Value(transition.start_ticks)},{"duration_ticks",Value(transition.duration_ticks)},
+                    {"first_frame",Value(transition.first_frame)},{"end_frame",Value(transition.end_frame)},
+                    {"enabled",Value(transition.enabled)}});
+                const auto kind=track.kind==iiSharedCanvas::TimelineStreamKind::Video ? "video" :
+                    track.kind==iiSharedCanvas::TimelineStreamKind::Audio ? "audio" :
+                    track.kind==iiSharedCanvas::TimelineStreamKind::Subtitle ? "subtitle" : "data";
+                tracks.emplace_back(Object{{"id",Value(track.id)},{"name",Value(track.name)},{"kind",Value(kind)},
+                    {"enabled",Value(track.enabled)},{"locked",Value(track.locked)},{"muted",Value(track.muted)},
+                    {"timeline_visible",Value(track.kind!=iiSharedCanvas::TimelineStreamKind::Subtitle ||
+                        caption_track_visible(caption_mode,same_view && !impl_->caption_visibility_targets.empty() &&
+                            impl_->caption_visibility_targets.front()==track.id))},
+                    {"clips",Value(std::move(clips))},{"transitions",Value(std::move(transitions))}});
+            }
+            Object result{{"id",Value(projection->id)},{"name",Value(projection->name)},
+                {"start_ticks",Value(projection->start_ticks)},{"duration_ticks",Value(projection->duration_ticks)},
+                {"time_base_numerator",Value(std::uint64_t(projection->time_base.numerator))},
+                {"time_base_denominator",Value(std::uint64_t(projection->time_base.denominator))},
+                {"frame_rate_numerator",Value(std::uint64_t(projection->frame_rate.numerator))},
+                {"frame_rate_denominator",Value(std::uint64_t(projection->frame_rate.denominator))},
+                {"tracks",Value(std::move(tracks))},{"revision",Value(artwork.revision())}};
+            if (projection->work_area) result.emplace("work_area",Value(Object{
+                {"start",Value(projection->work_area->start)},{"duration",Value(projection->work_area->duration)}}));
+            return Value(Object{{"ok",Value(true)},{"result",Value(std::move(result))}});
+        }
+        if (method=="sequence_selection") {
+            if (impl_->workspace.active_index>=impl_->workspace.documents.size() || !impl_->artwork ||
+                !impl_->artwork->document().sequenceProject) return failure("Open a sequence document first");
+            const auto& artwork=*impl_->artwork;
+            if (member(params,"expected_revision") && unsigned_integer(params,"expected_revision")!=artwork.revision())
+                return failure("The document revision changed");
+            const auto& project=*artwork.document().sequenceProject;
+            const auto sequence=member(params,"sequence_id") ? text(params,"sequence_id") : project.activeSequenceId;
+            const auto maximum=unsigned_integer(params,"maximum_items");
+            if (!maximum || maximum>iiSharedCanvas::SerializationLimits{}.maximumTotalMotionKeyframes ||
+                maximum>std::numeric_limits<std::size_t>::max()) return failure("Invalid sequence work budget");
+            const auto current=member(params,"current") ? sequence_ids(params,"current") : std::vector<std::string>{};
+            const auto requested=sequence_ids(params,"requested");
+            auto selected=SequenceSelectionPlanner{}.execute({project,sequence,current,requested,
+                boolean(params,"additive"),boolean(params,"linked"),std::size_t(maximum)});
+            if (!selected) return failure(selected.error());
+            Value::Array ids;ids.reserve(selected->size());
+            for (const auto& id:*selected) ids.emplace_back(id);
+            return Value(Object{{"ok",Value(true)},{"result",Value(Object{
+                {"sequence_id",Value(sequence)},{"clip_ids",Value(std::move(ids))},{"revision",Value(artwork.revision())}})}});
+        }
+        if (method=="sequence_default_transitions") {
+            if (impl_->workspace.active_index>=impl_->workspace.documents.size() || !impl_->artwork ||
+                impl_->artwork->recovery().empty()) return failure("Open a sequence document before editing");
+            auto& artwork=*impl_->artwork;
+            if (artwork.stroke_active()) return failure("Finish the current stroke before editing the sequence");
+            const auto revision=artwork.revision();
+            if (member(params,"expected_revision") && unsigned_integer(params,"expected_revision")!=revision)
+                return failure("The document revision changed");
+            const auto& document=artwork.document();
+            if (!document.sequenceProject) return failure("The document has no editable sequence");
+            const auto maximum=unsigned_integer(params,"maximum_items"),frames=unsigned_integer(params,"video_frames"),
+                       milliseconds=unsigned_integer(params,"audio_milliseconds");
+            if (!maximum || maximum>iiSharedCanvas::SerializationLimits{}.maximumTotalMotionKeyframes ||
+                maximum>std::numeric_limits<std::size_t>::max() || !frames || !milliseconds ||
+                frames>std::numeric_limits<std::uint32_t>::max() || milliseconds>std::numeric_limits<std::uint32_t>::max())
+                return failure("Invalid transition policy or work budget");
+            const auto name=text(params,"scope");
+            const auto scope=name=="video" ? std::optional{SequenceDefaultTransitionScope::video} :
+                name=="audio" ? std::optional{SequenceDefaultTransitionScope::audio} :
+                name=="selection" ? std::optional{SequenceDefaultTransitionScope::selection} : std::nullopt;
+            if (!scope) return failure("Unknown transition scope");
+            const auto sequence=member(params,"sequence_id") ? text(params,"sequence_id") : document.sequenceProject->activeSequenceId;
+            const auto clips=member(params,"clip_ids") ? sequence_ids(params,"clip_ids") : std::vector<std::string>{};
+            const auto tracks=member(params,"track_ids") ? sequence_ids(params,"track_ids") : std::vector<std::string>{};
+            auto candidate=plan_default_sequence_transitions({*document.sequenceProject,sequence,text(params,"id_prefix"),
+                clips,tracks,signed_integer(params,"playhead_ticks"),*scope,std::uint32_t(frames),
+                std::uint32_t(milliseconds),std::size_t(maximum)});
+            if (!candidate) return failure(candidate.error());
+            if (!artwork.publish_sequence_project(std::move(*candidate),revision)) return failure(artwork.error());
+            return Value(Object{{"ok",Value(true)},{"result",impl_->state()}});
+        }
+        if (method=="sequence_edit") {
+            if (impl_->workspace.active_index>=impl_->workspace.documents.size() || !impl_->artwork ||
+                impl_->artwork->recovery().empty()) return failure("Open a sequence document before editing");
+            auto& artwork=*impl_->artwork;
+            if (artwork.stroke_active()) return failure("Finish the current stroke before editing the sequence");
+            const auto revision=artwork.revision();
+            if (member(params,"expected_revision") && unsigned_integer(params,"expected_revision")!=revision)
+                return failure("The document revision changed");
+            const auto& document=artwork.document();
+            if (!document.sequenceProject) return failure("The document has no editable sequence");
+            const auto maximum=unsigned_integer(params,"maximum_items");
+            if (!maximum || maximum>iiSharedCanvas::SerializationLimits{}.maximumTotalMotionKeyframes ||
+                maximum>std::numeric_limits<std::size_t>::max()) return failure("Invalid sequence work budget");
+            const auto operation=text(params,"operation");
+            const auto command=operation=="split" ? std::optional{SequenceCommand::split} :
+                operation=="extend_start" ? std::optional{SequenceCommand::extend_start} :
+                operation=="extend_end" ? std::optional{SequenceCommand::extend_end} :
+                operation=="close_gap" ? std::optional{SequenceCommand::close_gap} :
+                operation=="lift" ? std::optional{SequenceCommand::lift} :
+                operation=="extract" ? std::optional{SequenceCommand::extract} :
+                operation=="make_subsequence" ? std::optional{SequenceCommand::make_subsequence} : std::nullopt;
+            if (!command) return failure("Unknown sequence operation");
+            SequenceCommandRequest plan{*document.sequenceProject,
+                member(params,"sequence_id") ? text(params,"sequence_id") : document.sequenceProject->activeSequenceId,
+                *command};
+            plan.maximum_items=std::size_t(maximum);
+            if (member(params,"clip_ids")) plan.clip_ids=layer_ids(params,"clip_ids");
+            if (member(params,"track_ids")) plan.track_ids=layer_ids(params,"track_ids");
+            if (member(params,"playhead_ticks")) plan.playhead_ticks=signed_integer(params,"playhead_ticks");
+            if (member(params,"range_start")) plan.range.start=signed_integer(params,"range_start");
+            if (member(params,"range_duration")) plan.range.duration=signed_integer(params,"range_duration");
+            if (member(params,"id_prefix")) plan.id_prefix=text(params,"id_prefix");
+            if (member(params,"new_sequence_id")) plan.new_sequence_id=text(params,"new_sequence_id");
+            if (*command==SequenceCommand::split) {
+                if (!member(params,"playhead_ticks")) return failure("A split playhead is required");
+                auto ids=prepare_sequence_split({plan.project,plan.sequence_id,plan.id_prefix,
+                                                 plan.clip_ids,plan.playhead_ticks,plan.maximum_items});
+                if (!ids) return failure(ids.error());
+                plan.split_targets=std::move(ids->clips);plan.split_links=std::move(ids->links);
+            }
+            if ((*command==SequenceCommand::extend_start || *command==SequenceCommand::extend_end) &&
+                !member(params,"playhead_ticks")) return failure("An extension playhead is required");
+            if ((*command==SequenceCommand::close_gap || *command==SequenceCommand::lift ||
+                 *command==SequenceCommand::extract || *command==SequenceCommand::make_subsequence) &&
+                (!member(params,"range_start") || !member(params,"range_duration")))
+                return failure("A sequence range is required");
+            auto candidate=plan_sequence_command(plan);
+            if (!candidate) return failure(candidate.error());
+            if (!artwork.publish_sequence_project(std::move(*candidate),revision)) return failure(artwork.error());
+            return Value(Object{{"ok",Value(true)},{"result",impl_->state()}});
+        }
+        if (method=="convert_color_mode") {
+            if (impl_->workspace.active_index>=impl_->workspace.documents.size() || !impl_->artwork ||
+                impl_->artwork->recovery().empty()) return failure("Open a document before converting its color mode");
+            auto& artwork=*impl_->artwork;
+            if (artwork.stroke_active()) return failure("Finish the current stroke before converting color");
+            if (member(params,"expected_revision") && unsigned_integer(params,"expected_revision")!=artwork.revision())
+                return failure("The document revision changed");
+            using M=iiSharedCanvas::DocumentColorModel;using D=iiSharedCanvas::DocumentSampleDepth;
+            const auto requested=text(params,"mode");
+            const auto mode=requested=="rgb" ? std::optional{M::Rgb} : requested=="grayscale" ? std::optional{M::Gray} :
+                requested=="cmyk" ? std::optional{M::Cmyk} : requested=="lab" ? std::optional{M::Lab} :
+                requested=="multichannel" ? std::optional{M::Multichannel} : std::nullopt;
+            const auto bits=unsigned_integer(params,"depth");
+            const auto depth=bits==8 ? std::optional{D::U8} : bits==16 ? std::optional{D::U16} :
+                bits==32 ? std::optional{D::F32} : std::nullopt;
+            if (!mode || !depth) return failure("Unsupported color mode or depth");
+            const auto& document=artwork.document();
+            const auto prior=document.colorEncoding ? document.colorEncoding->model : M::Rgb;
+            const auto priorDepth=document.colorEncoding ? document.colorEncoding->depth : D::U8;
+            if (prior==*mode && priorDepth==*depth)
+                return Value(Object{{"ok",Value(true)},{"result",impl_->state()}});
+            if (*mode==M::Gray && prior!=M::Gray && (!member(params,"allow_color_loss") || !boolean(params,"allow_color_loss")))
+                return failure("Grayscale conversion requires allow_color_loss=true");
+            if (*mode==M::Multichannel && prior!=M::Multichannel &&
+                (!member(params,"allow_color_loss") || !boolean(params,"allow_color_loss")))
+                return failure("Flattening for multichannel requires allow_color_loss=true");
+            if (prior==M::Multichannel && *mode!=M::Multichannel &&
+                (!member(params,"allow_color_loss") || !boolean(params,"allow_color_loss")))
+                return failure("Combining multichannel data requires allow_color_loss=true");
+            const auto directory=native_path(text(params,"resource_directory"));
+            auto proof=load_proof_preview_resources(directory);
+            if (!proof) return failure(proof.error());
+            const auto bytes=iiFileProvider::native::File::read(directory/"color-mode-policy.json",64U*1024U);
+            auto resources=make_color_mode_resources(bytes,*proof);
+            if (!resources) return failure(resources.error());
+            auto limits=resources->limits;const auto budget=artwork.history_budget();
+            const auto work=budget>std::numeric_limits<std::size_t>::max()/4 ? std::numeric_limits<std::size_t>::max() : budget*4;
+            limits.maximumBytes=std::min(limits.maximumBytes,work);
+            iiSharedCanvas::DocumentColorProfile legacySrgb{resources->rgb.id,resources->rgb.bytes};
+            std::expected<ColorModeConversionPlan,std::string> plan=std::unexpected(std::string("Unsupported color conversion"));
+            if (prior==M::Multichannel) {
+                std::optional<iiSharedCanvas::DocumentColorEncoding> encoding;
+                if (*mode==M::Multichannel) {encoding=*document.colorEncoding;encoding->depth=*depth;}
+                else {
+                    auto resolved=color_mode_encoding(document,*mode,*depth,*resources);
+                    if (!resolved) return failure(resolved.error());
+                    encoding=std::move(*resolved);
+                }
+                iiSharedCanvas::DocumentColorProfile gray{resources->gray.id,resources->gray.bytes};
+                plan=prepare_multichannel_reencoding(document,std::move(*encoding),gray,legacySrgb,limits);
+            } else if (*mode==M::Multichannel) {
+                if (*depth!=priorDepth) return failure("Convert bit depth separately before multichannel");
+                iiSharedCanvas::DocumentColorProfile lab{resources->lab.id,resources->lab.bytes};
+                plan=prepare_multichannel_conversion(document,legacySrgb,lab,limits,congregation::uuid(),congregation::uuid());
+            } else {
+                auto encoding=color_mode_encoding(document,*mode,*depth,*resources);
+                if (!encoding) return failure(encoding.error());
+                plan=prepare_color_mode_conversion(document,std::move(*encoding),limits,legacySrgb);
+            }
+            if (!plan) return failure(plan.error());
+            if (!artwork.apply_color_mode_plan(std::move(*plan))) return failure(artwork.error());
+            return Value(Object{{"ok",Value(true)},{"result",impl_->state()}});
+        }
+        if (method=="proof_preview") {
+            // This independent session reads only the caller-named resources
+            // and returns detached display pixels; it does not own a GUI view
+            // or modify the document, its selection, file, or undo history.
+            if (impl_->workspace.active_index>=impl_->workspace.documents.size() || !impl_->artwork ||
+                impl_->artwork->recovery().empty()) return failure("Open a document before previewing its proof");
+            auto& artwork=*impl_->artwork;
+            if (artwork.stroke_active()) return failure("Finish the current stroke before previewing its proof");
+            if (member(params,"expected_revision") && unsigned_integer(params,"expected_revision")!=artwork.revision())
+                return failure("The document revision changed");
+            const auto frame=unsigned_integer(params,"frame"),maximum=unsigned_integer(params,"maximum_pixels");
+            const auto& document=artwork.document();
+            if (frame>std::numeric_limits<iiSharedCanvas::FrameIndex>::max() || frame>=document.timeline.frameCount ||
+                !maximum || document.canvasMode!=iiSharedCanvas::CanvasMode::Finite ||
+                document.extent.width<=0 || document.extent.height<=0 ||
+                std::uint64_t(document.extent.width)*std::uint64_t(document.extent.height)>maximum)
+                return failure("The proof frame or caller pixel budget is invalid");
+            const auto directory=native_path(text(params,"resource_directory"));
+            auto resources=load_proof_preview_resources(directory);
+            if (!resources) return failure(resources.error());
+            auto& settings=resources->settings;
+            const auto count=std::uint64_t(document.extent.width)*std::uint64_t(document.extent.height);
+            const auto response_items=ii::json::Limits{}.items;
+            if (count>settings.maximum_pixels || response_items<=32 || count>response_items-32)
+                return failure("The proof frame exceeds the resource or agent response budget");
+            settings.proof_colors=boolean(params,"proof_colors");
+            settings.gamut_warning=boolean(params,"gamut_warning");
+            const auto proof_type=member(params,"proof_type") ? text(params,"proof_type") : "working_cmyk";
+            if (proof_type=="protanopia") {
+                settings.mode=ProofMode::protanopia;settings.vision_matrix=resources->policy.protanopia_matrix;
+            } else if (proof_type=="deuteranopia") {
+                settings.mode=ProofMode::deuteranopia;settings.vision_matrix=resources->policy.deuteranopia_matrix;
+            } else if (proof_type!="working_cmyk") return failure("Unsupported proof type");
+            auto rendered=iiSharedCanvas::renderFrame(document,static_cast<iiSharedCanvas::FrameIndex>(frame));
+            if (!rendered.ok() || rendered.origin!=iiSharedCanvas::canvasOrigin(document) ||
+                rendered.pixels.width!=document.extent.width || rendered.pixels.height!=document.extent.height ||
+                rendered.pixels.pixels.size()!=count)
+                return failure(rendered.message.empty() ? "Cannot render the proof frame" : rendered.message);
+            auto preview=ProofPreview{}.execute({std::uint32_t(rendered.pixels.width),std::uint32_t(rendered.pixels.height),
+                rendered.pixels.pixels,settings.source_profile,settings.display_profile,settings.proof_profile,
+                settings.proof_colors,settings.gamut_warning,settings.warning_argb,settings.warning_opacity,
+                settings.maximum_pixels,settings.maximum_profile_bytes,settings.display_intent,settings.proof_intent,
+                settings.black_point_compensation,settings.mode,settings.vision_matrix});
+            if (!preview) return failure(preview.error());
+            Value::Array pixels;pixels.reserve(preview->size());
+            for (const auto pixel:*preview) pixels.emplace_back(std::uint64_t(pixel));
+            return Value(Object{{"ok",Value(true)},{"result",Value(Object{
+                {"width",Value(std::uint64_t(document.extent.width))},
+                {"height",Value(std::uint64_t(document.extent.height))},
+                {"pixels_argb",Value(std::move(pixels))},{"proof_type",Value(proof_type)},
+                {"proof_profile",Value(proof_type=="working_cmyk" ? resources->policy.proof_label : proof_type)},
+                {"revision",Value(artwork.revision())}})}});
+        }
+#endif
 #if CONGREGATION_DESKTOP_PRINT && CONGREGATION_DESKTOP_DOCUMENTS
         if (method == "print_one_copy") {
             // This independent session never grants access to an open GUI
@@ -523,6 +1899,45 @@ Value MaskAgentSession::invoke(const Value& request) {
             return Value(Object{{"ok", Value(true)}, {"result", pattern_preset_value(impl_->pattern_presets)}});
         if (method == "shape_preset_catalog")
             return Value(Object{{"ok", Value(true)}, {"result", shape_preset_value(impl_->shape_presets)}});
+        if (method == "migrate_presets") {
+            if ((member(params, "expected_brush_generation") &&
+                 unsigned_integer(params, "expected_brush_generation") != impl_->brush_presets.generation) ||
+                (member(params, "expected_pattern_generation") &&
+                 unsigned_integer(params, "expected_pattern_generation") != impl_->pattern_presets.generation) ||
+                (member(params, "expected_shape_generation") &&
+                 unsigned_integer(params, "expected_shape_generation") != impl_->shape_presets.generation))
+                return failure("A preset catalog generation changed");
+            auto migrated = execute_preset_migration({native_path(text(params, "source_directory")), impl_->temporary.path()});
+            if (!migrated) return failure(migrated.error());
+            bool changed = false;
+            Value::Array catalogs;
+            for (const auto& catalog : migrated->catalogs) {
+                changed = changed || catalog.written;
+                catalogs.emplace_back(Object{{"kind",Value(catalog.kind)},
+                    {"source_entries",Value(std::uint64_t(catalog.source_entries))},
+                    {"imported_entries",Value(std::uint64_t(catalog.imported_entries))},
+                    {"skipped_entries",Value(std::uint64_t(catalog.skipped_entries))},
+                    {"written",Value(catalog.written)}});
+            }
+            std::string refresh_error;
+            if (changed) {
+                impl_->brush_presets.loaded = impl_->pattern_presets.loaded = impl_->shape_presets.loaded = false;
+                auto brushes = execute_brush_preset_session(impl_->brush_presets, {});
+                auto patterns = execute_pattern_preset_session(impl_->pattern_presets, {});
+                auto shapes = execute_custom_shape_preset_session(impl_->shape_presets, {});
+                if (!brushes) refresh_error += "Brush catalog: " + brushes.error() + "; ";
+                if (!patterns) refresh_error += "Pattern catalog: " + patterns.error() + "; ";
+                if (!shapes) refresh_error += "Shape catalog: " + shapes.error() + "; ";
+            }
+            return Value(Object{{"ok",Value(true)},{"result",Value(Object{
+                {"catalogs",Value(std::move(catalogs))},
+                {"complete",Value(migrated->publication_error.empty() && refresh_error.empty())},
+                {"publication_error",Value(migrated->publication_error)},
+                {"refresh_error",Value(refresh_error)},
+                {"brush_generation",Value(impl_->brush_presets.generation)},
+                {"pattern_generation",Value(impl_->pattern_presets.generation)},
+                {"shape_generation",Value(impl_->shape_presets.generation)}})}});
+        }
         if (method == "select_brush_preset") {
             if (member(params, "expected_generation") &&
                 unsigned_integer(params, "expected_generation") != impl_->brush_presets.generation)
@@ -559,6 +1974,36 @@ Value MaskAgentSession::invoke(const Value& request) {
             }
             return Value(Object{{"ok",Value(true)},{"result",pixel_ratio_value(impl_->pixel_ratios)}});
         }
+        if (method=="measurement_scale_catalog" || method=="define_measurement_scale" ||
+            method=="delete_measurement_scale") {
+            if (method!="measurement_scale_catalog") {
+                MeasurementScaleRequest operation;
+                operation.expected_generation=member(params,"expected_generation") ?
+                    unsigned_integer(params,"expected_generation") : impl_->measurement_scales.generation;
+                operation.preset.id=text(params,"id");
+                if (method=="define_measurement_scale") {
+                    operation.operation=MeasurementScaleOperation::define;
+                    operation.preset.name=text(params,"name");
+                    operation.preset.scale={number(params,"pixel_length"),number(params,"logical_length"),text(params,"logical_unit")};
+                } else operation.operation=MeasurementScaleOperation::erase;
+                if (const auto updated=execute_measurement_scale(impl_->measurement_scales,operation);!updated)
+                    return failure(updated.error());
+            }
+            return Value(Object{{"ok",Value(true)},{"result",measurement_scale_catalog_value(impl_->measurement_scales)}});
+        }
+        if (method=="apply_measurement_scale") {
+            if (!impl_->artwork || impl_->artwork->recovery().empty()) return failure("Open a document before editing");
+            if (member(params,"expected_generation") &&
+                unsigned_integer(params,"expected_generation")!=impl_->measurement_scales.generation)
+                return failure("The measurement scale list changed; request the operation again");
+            if (member(params,"expected_revision") && unsigned_integer(params,"expected_revision")!=impl_->artwork->revision())
+                return failure("The document revision is stale");
+            const auto id=text(params,"id");
+            const auto preset=std::ranges::find(impl_->measurement_scales.entries,id,&MeasurementScalePreset::id);
+            if (preset==impl_->measurement_scales.entries.end()) return failure("The measurement scale preset does not exist");
+            if (!impl_->artwork->set_measurement_scale(preset->scale)) return failure(impl_->artwork->error());
+            return Value(Object{{"ok",Value(true)},{"result",impl_->state()}});
+        }
         if (method == "apply_pixel_ratio") {
             if (!impl_->artwork || impl_->artwork->recovery().empty())
                 return failure("Open a document before editing");
@@ -572,12 +2017,12 @@ Value MaskAgentSession::invoke(const Value& request) {
                 return failure(impl_->artwork->error());
             return Value(Object{{"ok",Value(true)},{"result",impl_->state()}});
         }
-        if (method=="open" || method=="open_as" || method=="create_document" || method=="duplicate_document" || method=="document_state" ||
+        if (method=="open" || method=="open_as" || method=="create_document" || method=="duplicate_document" || method=="split_scanned_photos" || method=="document_state" ||
             method=="activate_document" || method=="close_document" || method=="close_all_documents" ||
             method=="close_other_documents" || method=="decide_document_close" ||
             method=="restore_recent_documents" || method=="save") {
             WorkspaceRequest operation;
-            if(method=="open" || method=="open_as" || method=="create_document" || method=="duplicate_document") {
+            if(method=="open" || method=="open_as" || method=="create_document" || method=="duplicate_document" || method=="split_scanned_photos") {
                 if(impl_->next_document_id==std::numeric_limits<std::uint64_t>::max())
                     return failure("Document identity space is exhausted");
                 operation.id="document-"+std::to_string(++impl_->next_document_id);
@@ -585,6 +2030,28 @@ Value MaskAgentSession::invoke(const Value& request) {
                     operation.operation=method=="open_as" ? WorkspaceOperation::open_as : WorkspaceOperation::open;
                     operation.path=std::filesystem::absolute(native_path(text(params,"path")));
                     if(method=="open_as") operation.format=text(params,"format");
+                } else if(method=="split_scanned_photos") {
+                    WorkspaceRequest sync;sync.operation=WorkspaceOperation::synchronize;
+                    auto current=execute_document_workspace(impl_->workspace,sync);
+                    if(!current.error.empty()) return failure(current.error);
+                    operation.operation=WorkspaceOperation::split_scanned_photos;
+                    operation.source_id=member(params,"document_id") ? text(params,"document_id") : current.session.active;
+                    const auto source=std::ranges::find(current.session.documents,operation.source_id,&ii::document::Document::id);
+                    if(source==current.session.documents.end()) return failure("The scan source is not open");
+                    operation.display_name=text(params,"name");
+                    operation.expected_revision=member(params,"expected_revision") ? unsigned_integer(params,"expected_revision") : source->revision;
+                    const auto frame=unsigned_integer(params,"frame");
+                    if(frame>std::numeric_limits<iiSharedCanvas::FrameIndex>::max()) return failure("Invalid scan frame");
+                    operation.frame=static_cast<iiSharedCanvas::FrameIndex>(frame);
+                    const auto size=[&](std::string_view key) {
+                        const auto value=unsigned_integer(params,key);
+                        if(value>std::numeric_limits<std::size_t>::max()) throw std::invalid_argument("Scan work limit exceeds the platform range");
+                        return static_cast<std::size_t>(value);
+                    };
+                    operation.scanned_photo_limits={number(params,"background_tolerance"),number(params,"minimum_rectangularity"),
+                        size("minimum_component_pixels"),size("maximum_pixels"),size("maximum_photos"),
+                        size("maximum_boundary_points"),size("maximum_geometry_comparisons"),size("maximum_output_pixels"),
+                        unsigned_integer(params,"maximum_render_bytes")};
                 } else if(method=="duplicate_document") {
                     WorkspaceRequest sync;sync.operation=WorkspaceOperation::synchronize;
                     auto current=execute_document_workspace(impl_->workspace,sync);
@@ -657,6 +2124,110 @@ Value MaskAgentSession::invoke(const Value& request) {
         const PixelSelectionIdentity selection_before{art.selection_mask_handle(), art.tiled_selection_handle()};
         if (method != "open" && method != "state" && art.recovery().empty())
             return failure("Open a document before editing");
+        // Operations below which consume the flattened layer selection must
+        // not silently reinterpret a mixed logical group/layer selection.
+        // Explicit-ID, document-wide, view, selection and link methods remain
+        // callable while that selection exists.
+        constexpr std::string_view individualMethods[]={
+            "combine_shapes","merge_down","merge_layers","auto_adjust","sharpen",
+            "render_clouds","defringe_layer","adjust_image","raster_filter","layer_css","layer_svg",
+            "create_layer_mask","set_layer_mask_enabled","remove_layer_mask","apply_layer_mask",
+            "create_mask_from_transparency","create_vector_mask","create_vector_mask_from_work_path",
+            "set_vector_mask_enabled","remove_vector_mask","copy_layer_style","paste_layer_style",
+            "clear_layer_style","set_clipping_mask","clear_pixels","cut_pixels","paint_layer_mask",
+            "rasterize_vector_mask","rasterize_video","rasterize_shape","new_layer_based_slice",
+            "replace_video_footage","edit_video_frame"};
+        if (std::ranges::find(individualMethods,method)!=std::end(individualMethods)) {
+            const auto nodes=art.selected_layer_nodes();
+            if (nodes.size()>1 && std::ranges::any_of(nodes,[&](const auto& id) {
+                    return art.document().relations.groups.find(id)!=nullptr;
+                })) return failure("Select individual layers or a single group for this command");
+        }
+#if CONGREGATION_SCRIPT_ENGINE
+        if (method=="run_script") {
+            if (art.group_mask_selected()) return failure("Select group content before running a script");
+            const auto revision=art.revision(),generation=art.history_generation();
+            if ((member(params,"expected_revision") && unsigned_integer(params,"expected_revision")!=revision) ||
+                (member(params,"expected_generation") && unsigned_integer(params,"expected_generation")!=generation))
+                return failure("The script document or selection is stale");
+            const auto root=native_path(text(params,"resource_directory"));
+            if (!root.is_absolute()) return failure("The script resource directory must be absolute");
+            const auto policy_bytes=iiFileProvider::native::File::read(root/"script-policy.json",64U*1024U);
+            const auto policy=parse_script_limits(policy_bytes);if (!policy) return failure(policy.error());
+            const auto source=text(params,"source");
+            const auto snapshot=art.snapshot();
+            if (snapshot.empty() || snapshot.size()>art.history_budget()) return failure("The document exceeds the script snapshot budget");
+            AgentScriptSelection selection{art.selected_layers(),art.selected(),art.layer_mask_selected(),
+                                             art.selection_mask_handle(),art.tiled_selection_handle(),
+                                             art.selected_layer_nodes(),art.active_layer_node()};
+            MaskAgentSession isolated(impl_->temporary.path());
+            const auto initialized=isolated.begin_script(snapshot,selection);if (!initialized) return failure(initialized.error());
+            const auto deadline=std::chrono::steady_clock::now()+std::chrono::milliseconds(policy->timeout_milliseconds);
+            const auto executed=run_document_script({source,"agent-script.js",*policy,
+                [&](const Value& command){return isolated.invoke(command);},
+                [deadline]{return std::chrono::steady_clock::now()>=deadline;}});
+            if (!executed) return failure(executed.error());
+            auto output=isolated.finish_script(art.history_budget());if (!output) return failure(output.error());
+            if (!art.publish_script_result(std::move(output->document),std::move(output->selection.layers),
+                std::move(output->selection.active),output->selection.layer_mask,std::move(output->selection.dense),
+                std::move(output->selection.tiled),revision,generation,std::move(output->selection.nodes),
+                std::move(output->selection.active_node))) return failure(art.error());
+            return Value(Object{{"ok",Value(true)},{"result",impl_->state()}});
+        }
+#endif
+#if CONGREGATION_LAYER_SLICE_API
+        if (method=="delete_empty_layers") {
+            if (member(params,"expected_revision") && unsigned_integer(params,"expected_revision")!=art.revision())
+                return failure("The document revision is stale");
+            if (!art.delete_empty_layers(empty_layer_cleanup_limits(art.history_budget()))) return failure(art.error());
+            return Value(Object{{"ok",Value(true)},{"result",impl_->state()}});
+        }
+        if (method=="flatten_layer_appearance") {
+            if (member(params,"expected_revision") && unsigned_integer(params,"expected_revision")!=art.revision())
+                return failure("The document revision is stale");
+            const auto mode=text(params,"kind");
+            if (mode!="masks" && mode!="effects") return failure("Appearance kind must be masks or effects");
+            const auto kind=mode=="masks" ? iiSharedCanvas::AppearanceBakeKind::Masks : iiSharedCanvas::AppearanceBakeKind::Effects;
+            const auto skipped=art.flatten_layer_appearance(kind,appearance_bake_limits(art.history_budget()));
+            if (!skipped) return failure(art.error());
+            return Value(Object{{"ok",Value(true)},{"result",Value(Object{
+                {"skipped_locked",Value(std::uint64_t(*skipped))},{"state",impl_->state()}})}});
+        }
+        if (method=="dynamic_video_footage") {
+            const auto* layer=iiSharedCanvas::findDynamicBitmapLayer(art.document(),text(params,"layer_id"));
+            if (!layer) return failure("Dynamic video layer not found");
+            if (!layer->sourceFootage) return Value(Object{{"ok",Value(true)},{"result",Value(nullptr)}});
+            Value::Array frames;frames.reserve(layer->sourceFootage->frames.size());
+            for (const auto& id:layer->sourceFootage->frames) frames.emplace_back(id);
+            return Value(Object{{"ok",Value(true)},{"result",Value(Object{
+                {"frame_rate",Value(Value::Array{Value(std::uint64_t(layer->sourceFootage->frameRate.numerator)),
+                    Value(std::uint64_t(layer->sourceFootage->frameRate.denominator))})},
+                {"frames",Value(std::move(frames))}})}});
+        }
+        if (method=="measurement_scale")
+            return Value(Object{{"ok",Value(true)},{"result",measurement_scale_value(art.document().measurementScale)}});
+        if (method=="measure_pixels") {
+            const auto area=member(params,"area") ? boolean(params,"area") : false;
+            const auto measured=iiSharedCanvas::calibratedMeasurement(art.document().measurementScale,number(params,"pixels"),area);
+            if (!measured) return failure("The measurement cannot be represented");
+            const auto unit=art.document().measurementScale ? art.document().measurementScale->logicalUnit : "pixel";
+            return Value(Object{{"ok",Value(true)},{"result",Value(Object{{"value",Value(*measured)},
+                {"unit",Value(std::string(unit))},{"area",Value(area)}})}});
+        }
+        if (method=="set_measurement_scale") {
+            if (member(params,"expected_revision") && unsigned_integer(params,"expected_revision")!=art.revision())
+                return failure("The document revision is stale");
+            const auto defaults=member(params,"default") ? boolean(params,"default") : false;
+            std::optional<iiSharedCanvas::DocumentMeasurementScale> scale;
+            if (defaults) {
+                if (member(params,"pixel_length") || member(params,"logical_length") || member(params,"logical_unit"))
+                    return failure("Default calibration does not accept custom values");
+            } else scale=iiSharedCanvas::DocumentMeasurementScale{
+                number(params,"pixel_length"),number(params,"logical_length"),text(params,"logical_unit")};
+            if (!art.set_measurement_scale(std::move(scale))) return failure(art.error());
+            return Value(Object{{"ok",Value(true)},{"result",impl_->state()}});
+        }
+#endif
         if (method == "rasterize_vector_mask") {
             if (member(params, "expected_revision") && unsigned_integer(params, "expected_revision") != art.revision())
                 return failure("The document revision is stale");
@@ -796,6 +2367,7 @@ Value MaskAgentSession::invoke(const Value& request) {
             auto* owner = impl_.get();
             impl_->artwork->pixel_selection_applied = [owner] { owner->selection_edges_visible = true; };
             impl_->layer_isolation = false;
+            impl_->pattern_preview = false;
 #if CONGREGATION_LAYER_NAME_FILTER
             impl_->layer_name_query.reset();
 #endif
@@ -807,19 +2379,125 @@ Value MaskAgentSession::invoke(const Value& request) {
             success = art.revert_to_saved();
         } else if (method == "set_view_flipped") {
             impl_->view_flipped = boolean(params, "flipped");
+        } else if (method == "set_pattern_preview") {
+            const bool enabled=boolean(params,"enabled");
+            const auto& document=art.document();
+            if (enabled && (art.recovery().empty() || document.canvasMode!=iiSharedCanvas::CanvasMode::Finite ||
+                !document.artboards.empty() || document.extent.width<=0 || document.extent.height<=0))
+                return failure("Pattern Preview requires an open finite canvas without artboards");
+            if (art.stroke_active()) return failure("Finish the current stroke first");
+            impl_->pattern_preview=enabled;
+        } else if (method == "render_pattern_preview") {
+            if (!impl_->pattern_preview || art.stroke_active()) return failure("Enable Pattern Preview on an idle document first");
+            const auto& document=art.document();
+            if (document.canvasMode!=iiSharedCanvas::CanvasMode::Finite || !document.artboards.empty() ||
+                document.extent.width<=0 || document.extent.height<=0) return failure("The pattern canvas is unavailable");
+            if (member(params,"expected_revision") && unsigned_integer(params,"expected_revision")!=art.revision())
+                return failure("The document revision changed");
+            const auto width=unsigned_integer(params,"width"),height=unsigned_integer(params,"height");
+            const auto frame=unsigned_integer(params,"frame"),maximum=unsigned_integer(params,"maximum_source_pixels");
+            const auto ox=number(params,"origin_x"),oy=number(params,"origin_y");
+            const auto sx=number(params,"scale_x"),sy=number(params,"scale_y");
+            if (!width || !height || width>99968 || height>99968/width || !maximum || maximum>16777216 ||
+                frame>=document.timeline.frameCount || sx<=0 || sy<=0 ||
+                std::uint64_t(document.extent.width)*document.extent.height>maximum)
+                return failure("Pattern preview dimensions, frame or work budget are invalid");
+            const auto rendered=iiSharedCanvas::renderFrame(document,static_cast<iiSharedCanvas::FrameIndex>(frame));
+            if (!rendered.ok() || rendered.pixels.width!=document.extent.width || rendered.pixels.height!=document.extent.height ||
+                rendered.pixels.pixels.size()!=std::uint64_t(document.extent.width)*document.extent.height)
+                return failure(rendered.message.empty() ? "Cannot render the pattern source" : rendered.message);
+            Value::Array pixels;pixels.reserve(std::size_t(width*height));
+            for (std::uint64_t y=0;y<height;++y) for (std::uint64_t x=0;x<width;++x) {
+                const auto px=periodic_coordinate(ox+(double(x)+.5)/sx,document.extent.width);
+                const auto py=periodic_coordinate(oy+(double(y)+.5)/sy,document.extent.height);
+                if (!px || !py) return failure("Pattern preview coordinates exceed the numeric range");
+                const auto index=std::size_t(*py)*std::size_t(document.extent.width)+std::size_t(*px);
+                pixels.emplace_back(std::uint64_t(rendered.pixels.pixels[index]));
+            }
+            return Value(Object{{"ok",Value(true)},{"result",Value(Object{{"width",Value(width)},{"height",Value(height)},
+                {"revision",Value(art.revision())},{"pixels_argb",Value(std::move(pixels))}})}});
+        } else if (method == "paint_pattern_stroke") {
+            if (!impl_->pattern_preview || art.stroke_active() || art.layer_mask_selected())
+                return failure("Enable Pattern Preview and select an idle raster layer first");
+            if (member(params,"expected_revision") && unsigned_integer(params,"expected_revision")!=art.revision())
+                return failure("The document revision changed");
+            const auto& document=art.document();
+            const auto x1=number(params,"x1"),y1=number(params,"y1"),x2=number(params,"x2"),y2=number(params,"y2");
+            const auto size=number(params,"size");const auto color=unsigned_integer(params,"argb");
+            const auto frame=unsigned_integer(params,"frame");
+            const auto x=periodic_coordinate(x1,document.extent.width),y=periodic_coordinate(y1,document.extent.height);
+            if (!x || !y || size<=0 || color>std::numeric_limits<std::uint32_t>::max() || frame>=document.timeline.frameCount ||
+                !std::isfinite(*x+x2-x1) || !std::isfinite(*y+y2-y1)) return failure("Invalid periodic stroke");
+            iiSharedCanvas::BitmapBrush brush;brush.size=size;brush.argb=std::uint32_t(color);
+            StrokePoint first;first.position={*x,*y};first.pressure=1;first.time=0;
+            StrokePoint last=first;last.position={*x+x2-x1,*y+y2-y1};last.time=1./120;
+            success=art.begin_input(first,brush,static_cast<iiSharedCanvas::FrameIndex>(frame),{},nullptr,false,true) &&
+                art.end_input(last);
+            if (!success) art.cancel();
         } else if (method == "set_pixel_aspect_correction") {
             impl_->pixel_aspect_correction = boolean(params, "enabled");
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        } else if (method == "find_timeline_gap") {
+            // The isolated session supplies all query data explicitly; only
+            // the returned frame leaves this call and no document is changed.
+            const auto position = unsigned_integer(params, "position");
+            if (position > std::numeric_limits<iiSharedCanvas::FrameIndex>::max())
+                return failure("The timeline position is invalid");
+            const auto scope = text(params, "scope");
+            const auto direction = text(params, "direction");
+            if ((scope != "sequence" && scope != "tracks") || (direction != "next" && direction != "previous"))
+                return failure("The timeline gap scope or direction is invalid");
+            const auto tracks = scope == "tracks" ? layer_ids(params, "track_ids") : std::vector<std::string>{};
+            const auto found = find_timeline_gap({art.document(), tracks, static_cast<iiSharedCanvas::FrameIndex>(position),
+                scope == "tracks" ? TimelineGapScope::tracks : TimelineGapScope::sequence,
+                direction == "next" ? TimelineGapDirection::next : TimelineGapDirection::previous,
+                art.history_budget() / sizeof(iiSharedCanvas::TimelineVideoClip)});
+            if (!found) return failure(found.error());
+            const auto frame = *found ? Value(static_cast<std::uint64_t>(**found)) : Value(nullptr);
+            return Value(Object{{"ok", Value(true)}, {"result", Value(Object{{"frame", frame}})}});
+#endif
+        } else if (method == "set_timeline_snap") {
+            impl_->timeline_snap_enabled = boolean(params,"enabled");
+        } else if (method == "snap_timeline_position") {
+            const auto position=number(params,"position"), scale=number(params,"pixels_per_frame");
+            const auto tolerance=number(params,"tolerance");
+            const auto maximum=std::min<std::size_t>(art.history_budget()/sizeof(double),
+                static_cast<std::size_t>(iiSharedCanvas::SerializationLimits{}.maximumTotalMotionKeyframes));
+            const auto targets=project_timeline_snap_targets(art.document(),maximum);
+            if (!targets) return failure(std::string(targets.error()));
+            const auto snapped=resolve_timeline_snap({impl_->timeline_snap_enabled,position,scale,
+                                                      tolerance,*targets,targets->size()});
+            if (!snapped) return failure(std::string(snapped.error()));
+            return Value(Object{{"ok",Value(true)},{"result",Value(Object{
+                {"position",Value(snapped->position)},{"matched",Value(snapped->matched)}})}});
         } else if (method == "set_snap_settings") {
             // Validate every field before publishing any preference.
+            const bool slices=member(params,"slices") ? boolean(params,"slices") : false;
+            const bool guides=member(params,"guides") ? boolean(params,"guides") : false;
+#if CONGREGATION_LAYER_SLICE_API
+            if (slices && (art.recovery().empty() || art.document().canvasMode!=iiSharedCanvas::CanvasMode::Finite))
+                return failure("Slice targets require an open finite canvas");
+            if (guides && art.recovery().empty()) return failure("Guide targets require an open document");
+#else
+            if (slices) return failure("Slice targets are unavailable");
+            if (guides) return failure("Guide targets are unavailable");
+#endif
             const CanvasSnapSettings settings{boolean(params, "enabled"), boolean(params, "grid"),
                                                boolean(params, "document_bounds"),
-                                               member(params, "layers") ? boolean(params, "layers") : false};
+                                               member(params, "layers") ? boolean(params, "layers") : false,slices,guides};
             impl_->snap_settings = settings;
         } else if (method == "snap_to_all") {
             // Grid visibility belongs to this caller; the resulting window
             // preference and all selected targets remain session-local.
             const auto next = update_snap_settings({impl_->snap_settings, SnapSettingsAction::all,
-                                                     boolean(params, "grid_visible")});
+                boolean(params, "grid_visible"),
+#if CONGREGATION_LAYER_SLICE_API
+                !art.recovery().empty() && art.document().canvasMode==iiSharedCanvas::CanvasMode::Finite,
+                !art.recovery().empty()
+#else
+                false, false
+#endif
+                });
             if (!next) return failure(std::string(next.error()));
             impl_->snap_settings = *next;
         } else if (method == "snap_position") {
@@ -834,10 +2512,8 @@ Value MaskAgentSession::invoke(const Value& request) {
                 target_x = {double(region.origin.x), double(region.origin.x) + region.extent.width};
                 target_y = {double(region.origin.y), double(region.origin.y) + region.extent.height};
             }
-            if (impl_->snap_settings.enabled && impl_->snap_settings.layers) {
-                const auto frame = unsigned_integer(params, "frame");
-                if (frame > std::numeric_limits<iiSharedCanvas::FrameIndex>::max()) return failure("Invalid snap frame");
-                std::vector<std::string> excluded;
+            std::vector<std::string> excluded;
+            if (impl_->snap_settings.enabled && (impl_->snap_settings.layers || impl_->snap_settings.slices)) {
                 if (const auto* entry = member(params, "excluded_layer_ids")) {
                     const auto items = entry->get<Value::Array>();
                     if (!items || items->get().size() > 4096) return failure("Invalid excluded layer identities");
@@ -852,12 +2528,32 @@ Value MaskAgentSession::invoke(const Value& request) {
                     if (std::adjacent_find(ordered.begin(), ordered.end()) != ordered.end())
                         return failure("Duplicate excluded layer identities");
                 }
+            }
+            if (impl_->snap_settings.enabled && impl_->snap_settings.layers) {
+                const auto frame = unsigned_integer(params, "frame");
+                if (frame > std::numeric_limits<iiSharedCanvas::FrameIndex>::max()) return failure("Invalid snap frame");
                 auto targets = collect_snap_layer_targets({art.document(), static_cast<iiSharedCanvas::FrameIndex>(frame),
                                                            excluded, 64ULL * 1024 * 1024, 4096});
                 if (!targets) return failure(targets.error());
                 target_x.insert(target_x.end(), targets->x.begin(), targets->x.end());
                 target_y.insert(target_y.end(), targets->y.begin(), targets->y.end());
             }
+#if CONGREGATION_LAYER_SLICE_API
+            if (impl_->snap_settings.enabled && impl_->snap_settings.slices) {
+                auto targets=collect_snap_slice_targets({art.document(),excluded,layer_slice_work_budget(art.history_budget())});
+                if (!targets) return failure(targets.error());
+                target_x.insert(target_x.end(),targets->x.begin(),targets->x.end());
+                target_y.insert(target_y.end(),targets->y.begin(),targets->y.end());
+            }
+            if (impl_->snap_settings.enabled && impl_->snap_settings.guides) {
+                const auto* layer=iiSharedCanvas::findLayer(art.document(),art.selected());
+                const auto board=layer ? iiSharedCanvas::layerProperties(*layer).artboardId.value_or(std::string{}) : std::string{};
+                auto targets=guide_snap_targets(art.document(),board,iiSharedCanvas::SerializationLimits{}.maximumGuides);
+                if (!targets) return failure(targets.error());
+                target_x.insert(target_x.end(),targets->x.begin(),targets->x.end());
+                target_y.insert(target_y.end(),targets->y.begin(),targets->y.end());
+            }
+#endif
             std::optional<SnapGrid> grid_x, grid_y;
             if (impl_->snap_settings.enabled && impl_->snap_settings.grid && grid_visible) {
                 grid_x = SnapGrid{0, number(params, "grid_interval_x")};
@@ -881,6 +2577,33 @@ Value MaskAgentSession::invoke(const Value& request) {
             success = art.set_pixel_aspect_ratio({numerator, denominator});
         } else if (method == "set_selection_edges_visible") {
             impl_->selection_edges_visible = boolean(params, "visible");
+            if (impl_->selection_edges_visible) impl_->extras_visible=true;
+        } else if (method == "set_target_path_visible") {
+            impl_->target_path_visible = boolean(params, "visible");
+            if (impl_->target_path_visible) impl_->extras_visible=true;
+        } else if (method == "set_extra_visibility") {
+            const auto name=text(params,"name");
+            const bool visible=boolean(params,"visible");
+            auto* preference=name=="extras" ? &impl_->extras_visible :
+                name=="layer_edges" ? &impl_->layer_edges_visible :
+                name=="selection_edges" ? &impl_->selection_edges_visible :
+                name=="target_path" ? &impl_->target_path_visible :
+                name=="grid" ? &impl_->grid_visible : name=="pixel_grid" ? &impl_->pixel_grid_visible :
+                name=="guides" ? &impl_->guides_visible : name=="canvas_guides" ? &impl_->canvas_guides_visible :
+                name=="artboard_guides" ? &impl_->artboard_guides_visible :
+                name=="slices" ? &impl_->slices_visible : nullptr;
+            if (!preference) return failure("Unknown extra visibility preference");
+            *preference=visible;
+            if (visible && name!="extras") impl_->extras_visible=true;
+            if (visible && (name=="canvas_guides" || name=="artboard_guides")) impl_->guides_visible=true;
+            if (visible && name=="guides" && !impl_->canvas_guides_visible && !impl_->artboard_guides_visible)
+                impl_->canvas_guides_visible=impl_->artboard_guides_visible=true;
+        } else if (method == "set_all_extras") {
+            const bool visible=boolean(params,"visible");
+            impl_->extras_visible=impl_->layer_edges_visible=impl_->selection_edges_visible=
+                impl_->target_path_visible=impl_->grid_visible=impl_->pixel_grid_visible=
+                impl_->guides_visible=impl_->canvas_guides_visible=impl_->artboard_guides_visible=
+                impl_->slices_visible=visible;
         } else if (method == "set_layer_isolation") {
             const bool enabled = boolean(params, "enabled");
             if (enabled && !iiSharedCanvas::findLayer(art.document(), art.selected()))
@@ -892,6 +2615,9 @@ Value MaskAgentSession::invoke(const Value& request) {
         } else if (method == "select_layers") {
             auto ids = layer_ids(params, "layer_ids");
             success = art.select_layers(std::move(ids), text(params, "active"));
+        } else if (method == "select_layer_nodes") {
+            auto ids = layer_ids(params, "node_ids");
+            success = art.select_layer_nodes(std::move(ids), text(params, "active"));
         } else if (method == "import_video") {
             if ((member(params,"expected_revision") && unsigned_integer(params,"expected_revision")!=art.revision()) ||
                 (member(params,"expected_generation") && unsigned_integer(params,"expected_generation")!=art.history_generation()))
@@ -952,12 +2678,172 @@ Value MaskAgentSession::invoke(const Value& request) {
                 name=="xor" ? std::optional{iiSharedCanvas::ShapeBooleanOperation::ExclusiveOr} : std::nullopt;
             if (!operation) return failure("Unknown Boolean shape operation");
             success=art.combine_selected_shapes(*operation);
-        } else if (method == "group_layers") {
+        }
+#if CONGREGATION_LAYER_SLICE_API
+        else if (method=="replace_video_footage") {
+            const auto revision=art.revision(),generation=art.history_generation();
+            if ((member(params,"expected_revision") && unsigned_integer(params,"expected_revision")!=revision) ||
+                (member(params,"expected_generation") && unsigned_integer(params,"expected_generation")!=generation))
+                return failure("The document or history changed; request video replacement again");
+            const auto layer=art.selected();
+            const auto* video=iiSharedCanvas::findVideoLayer(art.document(),layer);
+            const auto* dynamic=iiSharedCanvas::findDynamicBitmapLayer(art.document(),layer);
+            if ((!video && (!dynamic || dynamic->originalFrames.empty())) || art.selected_layers().size()!=1 || art.layer_mask_selected() || art.stroke_active() ||
+                art.document().relations.locks.effective(art.document(),layer)!=iiSharedCanvas::LayerLock::None)
+                return failure("Select one unlocked source video layer");
+            const auto* item=member(params,"paths");
+            const auto values=item ? item->get<Value::Array>() : std::unexpected(ii::json::ValueError{});
+            if (!values || values->get().empty() || values->get().size()>256)
+                return failure("Choose between one and 256 source paths");
+            VideoReplacementRequest request;request.image_frame_rate=art.document().timeline.frameRate;
+            request.paths.reserve(values->get().size());
+            for (const auto& value:values->get()) {
+                const auto path=value.get<std::string>();
+                if (!path || path->get().empty()) return failure("Source paths must be nonempty text");
+                request.paths.push_back(native_path(path->get()));
+            }
+            const auto allowance=art.history_budget()/2;
+            request.video.limits.maxDecodedBytes=std::min<std::uint64_t>(request.video.limits.maxDecodedBytes,allowance);
+            request.images.limits.maxDecodedBytes=std::min<std::uint64_t>(request.images.limits.maxDecodedBytes,allowance);
+            auto prepared=prepare_video_replacement(std::move(request));
+            if (!prepared) return failure(prepared.error());
+            for (const auto& warning:prepared->warnings) {
+                if (!video_import_warning.empty()) video_import_warning+="; ";
+                video_import_warning+=warning;
+            }
+            success=art.publish_video_replacement(std::move(prepared->asset),layer,revision,generation);
+        }
+        else if (method=="paint_video_frame") {
+            const auto revision=art.revision();
+            if ((member(params,"expected_revision") && unsigned_integer(params,"expected_revision")!=revision) ||
+                (member(params,"expected_generation") && unsigned_integer(params,"expected_generation")!=art.history_generation()))
+                return failure("The document or history changed; request the video stroke again");
+            const auto* dynamic=iiSharedCanvas::findDynamicBitmapLayer(art.document(),art.selected());
+            if ((!iiSharedCanvas::findVideoLayer(art.document(),art.selected()) &&
+                 (!dynamic || dynamic->originalFrames.empty())) || art.selected_layers().size()!=1)
+                return failure("Select one video layer with preserved originals");
+            const auto frame=unsigned_integer(params,"frame"),color=unsigned_integer(params,"argb");
+            const auto size=number(params,"size");
+            if (frame>std::numeric_limits<iiSharedCanvas::FrameIndex>::max() ||
+                color>std::numeric_limits<std::uint32_t>::max() || size<=0)
+                return failure("Invalid video frame brush parameters");
+            StrokePoint first;first.position={number(params,"x1"),number(params,"y1")};first.pressure=1;first.time=0;
+            StrokePoint last=first;last.position={number(params,"x2"),number(params,"y2")};last.time=1./120;
+            iiSharedCanvas::BitmapBrush brush;brush.size=size;brush.argb=static_cast<std::uint32_t>(color);
+            success=art.begin_input(first,brush,static_cast<iiSharedCanvas::FrameIndex>(frame)) && art.end_input(last);
+            if (!success) art.cancel();
+        }
+        else if (method=="restore_video_frames") {
+            const auto revision=art.revision();
+            if ((member(params,"expected_revision") && unsigned_integer(params,"expected_revision")!=revision) ||
+                (member(params,"expected_generation") && unsigned_integer(params,"expected_generation")!=art.history_generation()))
+                return failure("The document or history changed; request the restore again");
+            const bool all=boolean(params,"all");
+            std::optional<iiSharedCanvas::FrameIndex> frame;
+            if (!all) {
+                const auto value=unsigned_integer(params,"frame");
+                if (value>std::numeric_limits<iiSharedCanvas::FrameIndex>::max()) return failure("Invalid video frame");
+                frame=static_cast<iiSharedCanvas::FrameIndex>(value);
+            }
+            success=art.restore_video_frames(frame,revision);
+        }
+        else if (method=="merge_shape_components") {
+            const auto revision=art.revision();
+            if ((member(params,"expected_revision") && unsigned_integer(params,"expected_revision")!=revision) ||
+                (member(params,"expected_generation") && unsigned_integer(params,"expected_generation")!=art.history_generation()))
+                return failure("The document or history changed; request the shape merge again");
+            const auto segments=unsigned_integer(params,"maximum_segments"),nodes=unsigned_integer(params,"maximum_nodes"),
+                       work=unsigned_integer(params,"maximum_overlay_work"),depth=unsigned_integer(params,"maximum_subdivision_depth");
+            const auto tolerance=number(params,"curve_tolerance");
+            if (!segments || segments>std::numeric_limits<std::size_t>::max() || !nodes || nodes>4096 ||
+                !work || !depth || depth>32 || tolerance<=0 || tolerance>1)
+                return failure("Invalid shape merge precision or work limits");
+            success=art.merge_shape_components({tolerance,std::size_t(segments),std::size_t(nodes),work,std::uint32_t(depth)},revision);
+        }
+        else if (method=="set_slices_locked") {
+            impl_->slices_locked=boolean(params,"locked");
+        }
+        else if (method=="guides") {
+            using namespace iiSharedCanvas;
+            const auto operation=text(params,"operation");
+            const auto maximum=unsigned_integer(params,"maximum_guides");
+            if (!maximum || maximum>SerializationLimits{}.maximumGuides)
+                return failure("Invalid guide work budget");
+            if (member(params,"expected_revision") && unsigned_integer(params,"expected_revision")!=art.revision())
+                return failure("The document changed; request the guide operation again");
+            if (operation=="inspect") {
+                const auto& values=art.document().relations.guides;
+                if (values.size()>maximum || values.size()>(ii::json::Limits{}.items-32)/8)
+                    return failure("Guides exceed the response budget");
+                Value::Array output;output.reserve(values.size());
+                for (const auto& guide:values) output.emplace_back(Object{{"id",Value(guide.id)},
+                    {"orientation",Value(guide.orientation==GuideOrientation::Vertical ? "vertical" : "horizontal")},
+                    {"position",Value(guide.position)},{"artboard_id",Value(guide.artboardId)}});
+                return Value(Object{{"ok",Value(true)},{"result",Value(Object{
+                    {"guides",Value(std::move(output))},{"revision",Value(art.revision())}})}});
+            }
+            if (operation=="from_shape") {
+                const auto frame=unsigned_integer(params,"frame"),pixels=unsigned_integer(params,"maximum_pixels");
+                if (frame>std::numeric_limits<FrameIndex>::max() || !pixels || pixels>64ULL*1024*1024)
+                    return failure("Invalid guide shape frame or pixel budget");
+                success=art.new_guides_from_selected_layer(static_cast<FrameIndex>(frame),text(params,"id_prefix"),pixels,maximum);
+            } else {
+                GuideRequest request;request.maximum_guides=maximum;
+                std::vector<DocumentGuide> additions;std::vector<GuideMove> moves;std::vector<std::string> ids;
+                if (operation=="add") {
+                    const auto orientation=text(params,"orientation");
+                    if (orientation!="vertical" && orientation!="horizontal") return failure("Invalid guide orientation");
+                    const auto board=member(params,"artboard_id") ? text(params,"artboard_id") : std::string{};
+                    additions.push_back({text(params,"id"),orientation=="vertical" ? GuideOrientation::Vertical : GuideOrientation::Horizontal,
+                                         number(params,"position"),board});
+                    request.operation=GuideOperation::add;request.additions=additions;
+                } else if (operation=="move") {
+                    moves.push_back({text(params,"id"),number(params,"position")});
+                    request.operation=GuideOperation::move;request.moves=moves;
+                } else if (operation=="remove") {
+                    ids.push_back(text(params,"id"));request.operation=GuideOperation::remove;request.ids=ids;
+                } else if (operation=="clear_all") request.operation=GuideOperation::clear_all;
+                else if (operation=="clear_canvas") request.operation=GuideOperation::clear_canvas;
+                else if (operation=="clear_artboard") {
+                    request.operation=GuideOperation::clear_artboard;request.artboard=text(params,"artboard_id");
+                } else return failure("Unknown guide operation");
+                const auto revision=art.revision();
+                auto plan=plan_guide_edit(art.document(),request);
+                if (!plan) return failure(plan.error());
+                success=art.set_document_guides(std::move(plan->guides),revision,maximum);
+            }
+        }
+        else if (method == "new_layer_based_slice") {
+            if (impl_->slices_locked) return failure("Unlock slices before editing them");
+            success=art.new_layer_based_slice(text(params,"slice_id"),slice_budgets(params));
+        } else if (method == "clear_layer_slices") {
+            if (impl_->slices_locked) return failure("Unlock slices before editing them");
+            success=art.clear_layer_slices();
+        } else if (method == "layer_slice_layout") {
+            const auto layout=derive_layer_slices(art.document(),slice_budgets(params));
+            if (!layout) return failure(layout.error());
+            Value::Array layers,automatic;
+            for (const auto& slice:layout->layers)
+                layers.emplace_back(Object{{"id",Value(slice.id)},{"layer_id",Value(slice.layer_id)},
+                                           {"bounds",slice_region(slice.bounds)}});
+            for (const auto& region:layout->automatic) automatic.push_back(slice_region(region));
+            return Value(Object{{"ok",Value(true)},{"result",Value(Object{
+                {"layers",Value(std::move(layers))},{"automatic",Value(std::move(automatic))}})}});
+        }
+#endif
+        else if (method == "group_layers") {
             success = art.group_selected_layers(text(params, "group_id"), text(params, "name"));
         } else if (method == "ungroup_layers") {
-            success = art.ungroup_layer(text(params, "group_id"));
+            success = art.ungroup_layer(text(params, "group_id"),
+                member(params,"discard_group_properties") && boolean(params,"discard_group_properties"),true);
+        } else if (method == "ungroup_selected_groups") {
+            const auto groups=art.selected_layer_nodes();
+            success = art.ungroup_layers(groups,
+                member(params,"discard_group_properties") && boolean(params,"discard_group_properties"),true);
         } else if (method == "set_group_visible") {
             success = art.set_group_visible(text(params, "group_id"), boolean(params, "visible"));
+        } else if (method == "set_layer_nodes_visible") {
+            success = art.set_selected_layer_nodes_visible(boolean(params, "visible"));
         } else if (method == "link_layers") {
             success = art.set_selected_layers_linked(boolean(params, "linked"));
         } else if (method == "select_linked_layers") {
@@ -994,7 +2880,9 @@ Value MaskAgentSession::invoke(const Value& request) {
             const auto frame = member(params, "frame") ? number(params, "frame") : 0.;
             if (frame < 0 || frame > std::numeric_limits<iiSharedCanvas::FrameIndex>::max() || std::floor(frame) != frame)
                 throw std::invalid_argument("Invalid frame");
-            success = art.layout_selected_layers(*operation, static_cast<iiSharedCanvas::FrameIndex>(frame));
+            const auto group = member(params, "group_id") ? text(params, "group_id") : std::string{};
+            if (member(params, "group_id") && group.empty()) return failure("Invalid group ID");
+            success = art.layout_selected_layers(*operation, static_cast<iiSharedCanvas::FrameIndex>(frame), group);
         } else if (method == "transform_layers") {
             const auto name = text(params, "operation");
             const auto frame = member(params, "frame") ? number(params, "frame") : 0.;
@@ -1007,7 +2895,14 @@ Value MaskAgentSession::invoke(const Value& request) {
             else if (name == "flip_horizontal") operation = FixedLayerTransform::flip_horizontal;
             else if (name == "flip_vertical") operation = FixedLayerTransform::flip_vertical;
             else return failure("Unknown layer transform");
-            success = art.transform_fixed_layers(operation, static_cast<iiSharedCanvas::FrameIndex>(frame));
+            std::optional<std::uint32_t> background;
+            if (member(params,"mask_background_argb")) {
+                const auto value=number(params,"mask_background_argb");
+                if (!std::isfinite(value) || value<0 || value>std::numeric_limits<std::uint32_t>::max() || std::floor(value)!=value)
+                    throw std::invalid_argument("Invalid mask background color");
+                background=static_cast<std::uint32_t>(value);
+            }
+            success = art.transform_fixed_active_target(operation, static_cast<iiSharedCanvas::FrameIndex>(frame),background);
         } else if (method == "deselect_layers") {
             success = art.deselect_layers();
         } else if (method == "rename_layer") {
@@ -1197,11 +3092,10 @@ Value MaskAgentSession::invoke(const Value& request) {
             else return failure("Unknown layer arrangement direction");
             if (art.stroke_active()) return failure("Finish the current stroke before arranging layers");
             const auto revision = art.revision();
-            const auto selected = art.selected();
-            const auto plan = iiSharedCanvas::LayerArrangementPlanner{}(
-                art.document(), art.selected_layers(), action);
+            const auto selected = art.selected_layer_nodes();
+            auto plan = iiSharedCanvas::LayerArrangementPlanner{}(art.document(),selected,action);
             if (!plan.ok()) return failure(plan.error);
-            success = art.apply_layer_order(plan.order, revision, selected);
+            success = art.apply_layer_arrangement(std::move(plan),revision,selected);
         } else if (method == "reveal_all") {
             success = art.reveal_all();
         } else if (method == "crop_to_selection") {
@@ -1253,12 +3147,18 @@ Value MaskAgentSession::invoke(const Value& request) {
             success = art.create_vector_mask(mode == "reveal_all" ? VectorMaskInitialization::reveal_all
                                                                   : VectorMaskInitialization::hide_all,
                                              text(params, "asset_id"));
+#if CONGREGATION_LAYER_SLICE_API
+        } else if (method == "create_vector_mask_from_work_path") {
+            if (member(params,"expected_revision") && unsigned_integer(params,"expected_revision")!=art.revision())
+                return failure("The document revision is stale");
+            success=art.create_vector_mask_from_work_path(text(params,"asset_id"));
+#endif
         } else if (method == "set_vector_mask_enabled") {
             success = art.set_vector_mask_enabled(boolean(params, "enabled"));
         } else if (method == "remove_vector_mask") {
             success = art.remove_vector_mask();
         } else if (method == "copy_layer_style") {
-            auto value = art.copy_layer_style();
+            auto value = art.copy_layer_style(member(params,"group_id") ? text(params,"group_id") : std::string{});
             if (!value) return failure(value.error());
             impl_->copied_layer_style = std::move(*value);
         } else if (method == "paste_layer_style" || method == "clear_layer_style") {
@@ -1267,8 +3167,9 @@ Value MaskAgentSession::invoke(const Value& request) {
                 return failure("The document or history changed; request the style operation again");
             if (method == "paste_layer_style") {
                 if (!impl_->copied_layer_style) return failure("Copy a layer style first");
-                success = art.paste_layer_style(*impl_->copied_layer_style);
-            } else success = art.clear_layer_style();
+                success = art.paste_layer_style(*impl_->copied_layer_style,
+                    member(params,"group_id") ? text(params,"group_id") : std::string{});
+            } else success = art.clear_layer_style(member(params,"group_id") ? text(params,"group_id") : std::string{});
         } else if (method == "set_clipping_mask") {
             success = art.set_clipping_mask(boolean(params, "enabled"));
         }
@@ -1374,7 +3275,14 @@ Value MaskAgentSession::invoke(const Value& request) {
             const auto frame = member(params, "frame") ? number(params, "frame") : 0.;
             if (frame < 0 || frame > std::numeric_limits<iiSharedCanvas::FrameIndex>::max() || std::floor(frame) != frame)
                 throw std::invalid_argument("Invalid frame");
-            auto prepared = art.prepare_selected_pixels(static_cast<iiSharedCanvas::FrameIndex>(frame), method == "cut_pixels");
+            std::optional<std::uint32_t> background;
+            if (member(params,"mask_background_argb")) {
+                const auto value=number(params,"mask_background_argb");
+                if (!std::isfinite(value) || value<0 || value>std::numeric_limits<std::uint32_t>::max() || std::floor(value)!=value)
+                    throw std::invalid_argument("Invalid mask background color");
+                background=static_cast<std::uint32_t>(value);
+            }
+            auto prepared = art.prepare_selected_pixels(static_cast<iiSharedCanvas::FrameIndex>(frame), method == "cut_pixels",background);
             if (!prepared) return failure(art.error());
             if (method == "clear_pixels") {
                 success = art.commit_selected_pixels(std::move(*prepared));
@@ -1396,7 +3304,7 @@ Value MaskAgentSession::invoke(const Value& request) {
                     {"origin_x", Value(std::int64_t(origin.x))}, {"origin_y", Value(std::int64_t(origin.y))}})}});
             }
         } else if (method == "paint_layer_mask") {
-            if (!art.layer_mask_selected()) return failure("Select a layer mask before painting");
+            if (!art.layer_mask_selected() && !art.group_mask_selected()) return failure("Select a layer or group mask before painting");
             const auto x1 = number(params, "x1"), y1 = number(params, "y1");
             const auto x2 = number(params, "x2"), y2 = number(params, "y2");
             const auto size = number(params, "size"), color = number(params, "argb");
@@ -1474,7 +3382,7 @@ Value MaskAgentSession::invoke(const Value& request) {
             result.insert_or_assign("warnings",Value(std::move(output)));
             state=Value(std::move(result));
         }
-        if (method=="import_video" || method=="import_image_sequence") {
+        if (method=="import_video" || method=="import_image_sequence" || method=="replace_video_footage") {
             const auto object=state.get<Object>();
             if (!object) return failure("Cannot encode the video import result");
             auto result=object->get();Value::Array warnings;
@@ -1496,8 +3404,13 @@ bool serve_mask_agent(std::istream& input, std::ostream& output, const std::file
         while (std::getline(input, line)) {
             const auto parsed = ii::json::parse(line, {.input_bytes = 1024 * 1024});
             const auto response = parsed ? session.invoke(*parsed) : failure("Invalid JSON request");
-            const auto encoded = ii::json::stringify(response);
-            if (!encoded) return false;
+            auto encoded = ii::json::stringify(response);
+            if (!encoded) {
+                // A bounded oversized response must not close the agent
+                // session or leak a partial JSON record to the caller.
+                encoded=ii::json::stringify(failure("The response exceeds the agent serialization budget"));
+                if (!encoded) return false;
+            }
             output << *encoded << '\n' << std::flush;
             if (!output) return false;
         }

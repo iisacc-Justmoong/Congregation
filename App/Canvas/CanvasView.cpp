@@ -1,9 +1,20 @@
 #include "CanvasView.h"
+#if CONGREGATION_LAYER_SLICE_API
+#include "GuidePlan.h"
+#endif
 #include "Timeline/DocumentFrame.h"
 #include "VideoCachePolicy.h"
 #include "RulerGeometry.h"
 #include "CanvasPointerDrawing.h"
 #include "LayerContentGeometry.h"
+#include "LayerContentBounds.h"
+#include "PeriodicCanvas.h"
+#if CONGREGATION_LAYER_SLICE_API
+#include "LayerSliceBudget.h"
+#include "LayerSliceOverlay.h"
+#include "WorkPathOverlay.h"
+#include "SnapSliceTargets.h"
+#endif
 #include "Shared/Style.h"
 #include "Shared/EditorLayout.h"
 #include "Tools/ToolSettings.h"
@@ -115,6 +126,42 @@ std::shared_ptr<const ii::gui::RasterImage> image(const RasterLayer& pixels)
     }
     return take(ii::gui::rgba_image(pixels.width, pixels.height, std::move(rgba)));
 }
+#if CONGREGATION_LAYER_SLICE_API
+// Process a detached sequence image in bounded tiles so a proof policy's
+// per-tile limit is honored even when the complete sequence frame is larger.
+std::expected<std::shared_ptr<const ii::gui::RasterImage>,std::string>
+sequence_display_image(const RasterLayer& source,const std::optional<ProofPreviewSettings>& settings)
+{
+    try {
+        if (!settings || (!settings->proof_colors && !settings->gamut_warning)) return image(source);
+        if (!settings->maximum_pixels) return std::unexpected("Invalid proof tile budget");
+        auto pixels=source;
+        const auto tile_width=std::max<std::size_t>(1,std::min<std::size_t>(std::size_t(pixels.width),
+            std::size_t(std::sqrt(double(settings->maximum_pixels)))));
+        const auto tile_height=std::max<std::size_t>(1,settings->maximum_pixels/tile_width);
+        std::vector<std::uint32_t> tile;
+        for (std::size_t y=0;y<std::size_t(pixels.height);y+=tile_height)
+            for (std::size_t x=0;x<std::size_t(pixels.width);x+=tile_width) {
+                const auto width=std::min(tile_width,std::size_t(pixels.width)-x),
+                    height=std::min(tile_height,std::size_t(pixels.height)-y);
+                tile.resize(width*height);
+                for (std::size_t row=0;row<height;++row)
+                    std::copy_n(source.pixels.begin()+(y+row)*std::size_t(source.width)+x,width,tile.begin()+row*width);
+                auto converted=ProofPreview{}.execute({std::uint32_t(width),std::uint32_t(height),tile,
+                    settings->source_profile,settings->display_profile,settings->proof_profile,settings->proof_colors,
+                    settings->gamut_warning,settings->warning_argb,settings->warning_opacity,settings->maximum_pixels,
+                    settings->maximum_profile_bytes,settings->display_intent,settings->proof_intent,settings->black_point_compensation,
+                    settings->mode,settings->vision_matrix});
+                if (!converted) return std::unexpected(converted.error());
+                for (std::size_t row=0;row<height;++row)
+                    std::copy_n(converted->begin()+row*width,width,pixels.pixels.begin()+(y+row)*std::size_t(pixels.width)+x);
+            }
+        return image(pixels);
+    } catch (const std::exception& error) {
+        return std::unexpected(std::string("Cannot prepare sequence display pixels: ")+error.what());
+    }
+}
+#endif
 bool hasNonlocalFilters(const Document& document)
 {
     return std::ranges::any_of(document.layers, [](const auto& layer) {
@@ -147,6 +194,10 @@ bool CanvasView::switch_document(Artwork& next)
     // retained frame-handler work before changing the borrowed owner.
     clear_pointer();
     cache_.clear();
+#if CONGREGATION_LAYER_SLICE_API
+    sequence_pixels_.reset();sequence_image_.reset();pre_sequence_viewport_.reset();sequence_pixel_aspect_=1;
+    sequence_navigation_only_=false;
+#endif
     mirror_cache_.entries.clear();
     for (auto& images : presented_tiles_) images.clear();
     prepared_tiles_.clear();
@@ -154,14 +205,25 @@ bool CanvasView::switch_document(Artwork& next)
     prepared_render_ = false;
     pending_aspect_change_.reset();
     clone_mask_.reset(); clone_reference_.reset(); clone_source_.reset(); clone_aligned_offset_.reset();
+#if CONGREGATION_LAYER_SLICE_API
+    scene_3d_stroke_.reset();scene_3d_stroke_document_.clear();clear_scene_3d_live_preview();
+#endif
     clone_source_layer_.clear(); clone_selected_.clear(); clone_document_.clear();
     clone_selection_.reset(); clone_tiled_selection_.reset(); clone_revision_ = 0;
     clone_preview_damage_.reset(); live_preview_damage_.reset();
     stroke_preview_available_.reset(); stroke_preview_region_.reset();
     stroke_render_pending_ = stroke_preview_unbounded_ = false;
-    outline_key_.reset(); outline_image_.reset();
+    outline_key_.reset(); outline_image_.reset(); layer_edge_snapshot_.reset();
+#if CONGREGATION_LAYER_SLICE_API
+    slice_geometry_.reset();
+    selected_guides_.clear();guide_gesture_.reset();
+#endif
     frame_ = 0;
     artwork_ = &next;
+    if (pattern_preview_) {
+        pattern_preview_=false;
+        if (pattern_preview_changed) pattern_preview_changed(false);
+    }
     fit();
     return true;
 }
@@ -199,6 +261,9 @@ void CanvasView::attach(ii::gui::Widget widget, ii::gui::Widget paint_host)
 }
 double CanvasView::horizontal_scale() const noexcept
 {
+#if CONGREGATION_LAYER_SLICE_API
+    if (sequence_pixels_) return viewport_.scale*(pixel_aspect_correction_ ? sequence_pixel_aspect_ : 1.);
+#endif
     const auto& ratio = artwork_->document().pixelAspectRatio;
     return viewport_.scale * (pixel_aspect_correction_ && ratio.numerator && ratio.denominator
         ? double(ratio.numerator) / ratio.denominator : 1.0);
@@ -206,25 +271,52 @@ double CanvasView::horizontal_scale() const noexcept
 bool CanvasView::prepare_layer_snap(std::span<const std::string> excluded)
 {
     snap_layer_snapshot_.reset();
-    if (!snap_settings.enabled || !snap_settings.layers) return true;
+    if (!snap_settings.enabled || (!snap_settings.layers && !snap_settings.slices && !snap_settings.guides)) return true;
     if (frame_ < 0) { report_error("Invalid layer snap frame"); return false; }
     const auto revision = artwork_->revision();
     constexpr std::uint64_t pixel_budget = 64ULL * 1024 * 1024;
     constexpr std::size_t layer_budget = 4096;
-    auto targets = collect_snap_layer_targets({artwork_->document(), static_cast<FrameIndex>(frame_),
-                                               excluded, pixel_budget, layer_budget});
-    if (!targets) { report_error(targets.error()); return false; }
     try {
+        SnapLayerTargets targets;
+        if (snap_settings.layers) {
+            auto layers=collect_snap_layer_targets({artwork_->document(),static_cast<FrameIndex>(frame_),
+                                                    excluded,pixel_budget,layer_budget});
+            if (!layers) { report_error(layers.error()); return false; }
+            targets=std::move(*layers);
+        }
+        if (snap_settings.slices) {
+#if CONGREGATION_LAYER_SLICE_API
+            auto slice_targets=collect_snap_slice_targets({artwork_->document(),excluded,
+                layer_slice_work_budget(artwork_->history_budget())});
+            if (!slice_targets) { report_error(slice_targets.error()); return false; }
+            targets.x.insert(targets.x.end(),slice_targets->x.begin(),slice_targets->x.end());
+            targets.y.insert(targets.y.end(),slice_targets->y.begin(),slice_targets->y.end());
+#else
+            report_error("Slice snap targets are unavailable"); return false;
+#endif
+        }
+        if (snap_settings.guides) {
+#if CONGREGATION_LAYER_SLICE_API
+            const auto* selected=findLayer(artwork_->document(),artwork_->selected());
+            const auto scope=selected ? layerProperties(*selected).artboardId.value_or(std::string{}) : std::string{};
+            auto guide_targets=guide_snap_targets(artwork_->document(),scope,SerializationLimits{}.maximumGuides);
+            if (!guide_targets) {report_error(guide_targets.error());return false;}
+            targets.x.insert(targets.x.end(),guide_targets->x.begin(),guide_targets->x.end());
+            targets.y.insert(targets.y.end(),guide_targets->y.begin(),guide_targets->y.end());
+#else
+            report_error("Guide snap targets are unavailable");return false;
+#endif
+        }
         if (snap_settings.document_bounds && artwork_->document().canvasMode == CanvasMode::Finite) {
             const auto region = artwork_->active_canvas_region();
-            targets->x.insert(targets->x.begin(), {double(region.origin.x), double(region.origin.x) + region.extent.width});
-            targets->y.insert(targets->y.begin(), {double(region.origin.y), double(region.origin.y) + region.extent.height});
+            targets.x.insert(targets.x.begin(), {double(region.origin.x), double(region.origin.x) + region.extent.width});
+            targets.y.insert(targets.y.begin(), {double(region.origin.y), double(region.origin.y) + region.extent.height});
         }
         if (artwork_->revision() != revision) {
             report_error("The document changed while preparing layer snap targets");
             return false;
         }
-        snap_layer_snapshot_ = LayerSnapSnapshot{std::move(*targets), revision, frame_,
+        snap_layer_snapshot_ = LayerSnapSnapshot{std::move(targets), revision, frame_,
             std::vector<std::string>{excluded.begin(), excluded.end()}, true};
         return true;
     } catch (const std::bad_alloc&) {
@@ -252,7 +344,7 @@ std::expected<Point, std::string_view> CanvasView::snapped_translation(
         return std::unexpected("Invalid canvas scale for snapping");
     std::array<double, 2> document_x{}, document_y{};
     std::size_t count = 0;
-    if (!snap_settings.layers && snap_settings.document_bounds && artwork_->document().canvasMode == CanvasMode::Finite) {
+    if (!snap_settings.layers && !snap_settings.slices && !snap_settings.guides && snap_settings.document_bounds && artwork_->document().canvasMode == CanvasMode::Finite) {
         const auto region = artwork_->active_canvas_region();
         document_x = {double(region.origin.x), double(region.origin.x) + region.extent.width};
         document_y = {double(region.origin.y), double(region.origin.y) + region.extent.height};
@@ -260,7 +352,7 @@ std::expected<Point, std::string_view> CanvasView::snapped_translation(
     }
     std::span<const double> target_x = std::span<const double>{document_x}.first(count);
     std::span<const double> target_y = std::span<const double>{document_y}.first(count);
-    if (snap_settings.layers) {
+    if (snap_settings.layers || snap_settings.slices || snap_settings.guides) {
         if (!snap_layer_snapshot_ || !snap_layer_snapshot_->targets_ready || snap_layer_snapshot_->revision != artwork_->revision() ||
             snap_layer_snapshot_->frame != frame_)
             return std::unexpected("The document or frame changed during layer snapping");
@@ -309,7 +401,7 @@ std::expected<Point, std::string> CanvasView::snapped_layer_point(
     if (!snap_settings.enabled || bypass ||
         (!(snap_settings.grid && grid && extras) &&
          !(snap_settings.document_bounds && document.canvasMode == CanvasMode::Finite) &&
-         !snap_settings.layers)) return point;
+         !snap_settings.layers && !snap_settings.slices && !snap_settings.guides)) return point;
     try {
         LayerContentBounds bounds;
         // The same shared 64 Mi-pixel measurement budget is used by layer
@@ -412,6 +504,9 @@ void CanvasView::present_pointer(std::optional<ii::gui::ImageRun> image, bool hi
 void CanvasView::refresh_pointer()
 {
     if (pointer_overlay_.is_null()) return;
+#if CONGREGATION_LAYER_SLICE_API
+    if (sequence_navigation_only_) return present_pointer({});
+#endif
     const ii::gui::Size size{viewport_.width, viewport_.height};
     if (presentation || space_ || panning_ || zooming_) return present_pointer({});
 
@@ -516,6 +611,13 @@ void CanvasView::present_drawing(ii::gui::WidgetDrawing drawing, std::size_t til
 void CanvasView::fit()
 {
     fitted_=true;
+#if CONGREGATION_LAYER_SLICE_API
+    if (sequence_pixels_) {
+        const double factor=horizontal_scale()/viewport_.scale;
+        const auto fitted=editor::fit(viewport_.width,viewport_.height,sequence_pixels_->width*factor,sequence_pixels_->height);
+        viewport_.scale=fitted.scale;viewport_.x=fitted.x;viewport_.y=fitted.y;render();return;
+    }
+#endif
     const auto& extent = artwork_->document().extent;
     const double factor = horizontal_scale() / viewport_.scale;
     const auto fitted=editor::fit(viewport_.width,viewport_.height,extent.width * factor,extent.height);
@@ -601,6 +703,110 @@ bool CanvasView::set_pixel_aspect_correction(bool enabled)
         throw;
     }
 }
+bool CanvasView::set_pattern_preview(bool enabled)
+{
+    if (pattern_preview_==enabled) return true;
+    if (interaction_active() || polygon_active() || crop_active() || quick_mask_active() || artwork_->stroke_active())
+        return false;
+    const auto& document=artwork_->document();
+    if (enabled && (document.canvasMode!=CanvasMode::Finite || !document.artboards.empty() ||
+        document.extent.width<=0 || document.extent.height<=0)) return false;
+#if CONGREGATION_LAYER_SLICE_API
+    if (enabled && sequence_navigation_only_) return false;
+#endif
+    pattern_preview_=enabled;
+    try {render();refresh_pointer();return true;}
+    catch (...) {pattern_preview_=!enabled;try {render();refresh_pointer();} catch (...) {} throw;}
+}
+std::expected<void,std::string> CanvasView::set_proof_preview(std::optional<ProofPreviewSettings> next)
+{
+    if (interaction_active() || polygon_active() || crop_active() || artwork_->stroke_active() ||
+        (quick_mask_ && quick_mask_->stroke_active()))
+        return std::unexpected("Finish the current canvas interaction before changing the proof");
+    if (next && (next->proof_colors || next->gamut_warning)) {
+        // Validate even an unattached view before its owner publishes state.
+        const std::array<std::uint32_t,1> sample{0xffff0000U};
+        auto checked=ProofPreview{}.execute({1,1,sample,next->source_profile,next->display_profile,next->proof_profile,
+            next->proof_colors,next->gamut_warning,next->warning_argb,next->warning_opacity,
+            next->maximum_pixels,next->maximum_profile_bytes,next->display_intent,next->proof_intent,
+            next->black_point_compensation,next->mode,next->vision_matrix});
+        if (!checked) return std::unexpected(checked.error());
+    }
+    auto previous=std::move(proof_preview_);
+    auto previous_cache=std::move(cache_);
+#if CONGREGATION_LAYER_SLICE_API
+    auto previous_sequence_image=std::move(sequence_image_);
+#endif
+    proof_preview_=std::move(next);
+    try {
+        render();
+        return {};
+    } catch (const std::exception& error) {
+        proof_preview_=std::move(previous);
+        cache_=std::move(previous_cache);
+#if CONGREGATION_LAYER_SLICE_API
+        sequence_image_=std::move(previous_sequence_image);
+#endif
+        try { render(); } catch (...) {}
+        return std::unexpected(std::string(error.what()));
+    } catch (...) {
+        proof_preview_=std::move(previous);
+        cache_=std::move(previous_cache);
+#if CONGREGATION_LAYER_SLICE_API
+        sequence_image_=std::move(previous_sequence_image);
+#endif
+        try { render(); } catch (...) {}
+        return std::unexpected("Cannot present the screen proof");
+    }
+}
+#if CONGREGATION_LAYER_SLICE_API
+bool CanvasView::set_sequence_navigation_only(bool enabled) noexcept
+{
+    if (enabled && (interaction_active() || polygon_active() || crop_active() || quick_mask_active() || artwork_->stroke_active()))
+        return false;
+    sequence_navigation_only_=enabled;
+    return true;
+}
+std::expected<void,std::string> CanvasView::set_sequence_preview(std::shared_ptr<const RasterLayer> pixels,double aspect)
+{
+    // Replacing an equally sized sequence frame does not change the coordinate
+    // system and is safe during a pan or zoom gesture on the owner thread.
+    const bool same_extent=sequence_pixels_ && pixels && pixels->width==sequence_pixels_->width &&
+        pixels->height==sequence_pixels_->height && aspect==sequence_pixel_aspect_;
+    const bool navigating=same_extent && (panning_ || zooming_) && !brush_pointer_;
+    if ((interaction_active() && !navigating) || polygon_active() || crop_active() || quick_mask_active() || artwork_->stroke_active())
+        return std::unexpected("Finish the current canvas interaction before changing the sequence preview");
+    if (pixels && (pixels->width<=0 || pixels->height<=0 || !std::isfinite(aspect) || aspect<=0 ||
+        std::uint64_t(pixels->width)*std::uint64_t(pixels->height)!=pixels->pixels.size()))
+        return std::unexpected("The sequence preview pixels or aspect ratio are invalid");
+    auto old_pixels=sequence_pixels_;auto old_image=sequence_image_;
+    const auto old_aspect=sequence_pixel_aspect_;
+    const auto old_viewport=viewport_;
+    const auto old_saved=pre_sequence_viewport_;const auto old_fitted=fitted_,old_saved_fitted=pre_sequence_fitted_;
+    const bool entering=!sequence_pixels_ && bool(pixels),exiting=bool(sequence_pixels_) && !pixels;
+    const bool extent_changed=pixels && (!sequence_pixels_ || pixels->width!=sequence_pixels_->width ||
+                                         pixels->height!=sequence_pixels_->height || aspect!=sequence_pixel_aspect_);
+    if (entering) {pre_sequence_viewport_=viewport_;pre_sequence_fitted_=fitted_;}
+    sequence_pixels_=std::move(pixels);sequence_image_.reset();sequence_pixel_aspect_=sequence_pixels_ ? aspect : 1.;
+    try {
+        if (exiting && pre_sequence_viewport_) {
+            viewport_=*pre_sequence_viewport_;fitted_=pre_sequence_fitted_;pre_sequence_viewport_.reset();render();
+        } else if (extent_changed) fit();
+        else render();
+        return {};
+    } catch (const std::exception& error) {
+        sequence_pixels_=std::move(old_pixels);sequence_image_=std::move(old_image);sequence_pixel_aspect_=old_aspect;
+        viewport_=old_viewport;pre_sequence_viewport_=old_saved;fitted_=old_fitted;pre_sequence_fitted_=old_saved_fitted;
+        try {render();} catch (...) {}
+        return std::unexpected(std::string(error.what()));
+    } catch (...) {
+        sequence_pixels_=std::move(old_pixels);sequence_image_=std::move(old_image);sequence_pixel_aspect_=old_aspect;
+        viewport_=old_viewport;pre_sequence_viewport_=old_saved;fitted_=old_fitted;pre_sequence_fitted_=old_saved_fitted;
+        try {render();} catch (...) {}
+        return std::unexpected("Cannot present the sequence preview");
+    }
+}
+#endif
 void CanvasView::set_zoom(double scale)
 {
     if (!std::isfinite(scale) || scale <= 0 || !std::isfinite(viewport_.scale) || viewport_.scale <= 0)
@@ -708,10 +914,17 @@ void CanvasView::prepare_change(const DocumentChange& change, const Document& be
                         whole = !prior.visible || sample.opacity != prior.opacity || !affine_equal(sample.transform, prior.transform) ||
                             p.blendMode != old.blendMode || p.appearance != old.appearance || p.artboardId != old.artboardId ||
                             !content || assetId(*content) != id || i != oldIndex;
-                        if (const auto* video = std::get_if<VideoLayer>(&layer))
+                        if (const auto* video = std::get_if<VideoLayer>(&layer)) {
                             whole |= videoFrameIndexAt(*doc,*video,frame) !=
                                 (std::holds_alternative<VideoLayer>(*previous)
                                      ? videoFrameIndexAt(other,std::get<VideoLayer>(*previous),frame) : std::nullopt);
+#if CONGREGATION_LAYER_SLICE_API
+                            const auto* edited=videoFrameOverrideAt(*doc,*video,frame);
+                            const auto* oldVideo=std::get_if<VideoLayer>(previous);
+                            const auto* oldEdited=oldVideo ? videoFrameOverrideAt(other,*oldVideo,frame) : nullptr;
+                            whole |= (edited ? edited->id : std::string{}) != (oldEdited ? oldEdited->id : std::string{});
+#endif
+                        }
                     }
                 }
                 if (!whole && pixels == impact.pixels.end()) continue;
@@ -779,6 +992,13 @@ void CanvasView::refresh_change(const DocumentChange& change)
     for (const auto& key : prepared_tiles_) cache_.erase(key);
     prepared_tiles_.clear();
     prepared_impact_.reset();
+#if CONGREGATION_LAYER_SLICE_API
+    const auto prior=selected_guides_.size();
+    std::erase_if(selected_guides_,[&](const auto& id) {
+        return std::ranges::none_of(artwork_->document().relations.guides,[&](const auto& guide){return guide.id==id;});
+    });
+    if (prior!=selected_guides_.size() && guide_selection_changed) guide_selection_changed();
+#endif
     if (prepared_render_ && !committing_stroke_)
         render();
 }
@@ -812,6 +1032,9 @@ void CanvasView::invalidate_stroke_tiles(const StrokeDamage& damage)
 
 std::optional<CanvasRegion> CanvasView::stroke_tile_region(const StrokeDamage& damage) const
 {
+    // A dirty canonical tile can appear anywhere in the repeated viewport.
+    // Selection previews therefore cannot be clipped to the central copy.
+    if (pattern_preview_) return std::nullopt;
     const auto& document = artwork_->document();
     const auto scale = viewport_.scale;
     const auto scale_x = horizontal_scale();
@@ -907,6 +1130,9 @@ void CanvasView::set_frame(int value)
     perspective_.reset();perspective_saved_.reset();perspective_drag_=-3;
     if (quick_mask_) { quick_mask_->cancel_stroke(); quick_mask_.reset(); quick_mask_dense_before_.reset(); quick_mask_tiled_before_.reset(); if (quick_mask_changed) quick_mask_changed(false); }
     clone_mask_.reset();clone_reference_.reset();clone_selection_.reset();clone_tiled_selection_.reset();
+#if CONGREGATION_LAYER_SLICE_API
+    scene_3d_stroke_.reset();scene_3d_stroke_document_.clear();clear_scene_3d_live_preview();
+#endif
     // A content gesture belongs to the frame where it began. A frame switch
     // cancels it before another frame can be displayed or receive the release.
     if (artwork_->stroke_active() || polygon_active_ || (drag_ && !panning_ && !zooming_))
@@ -949,6 +1175,21 @@ void CanvasView::render_stroke(std::optional<CanvasRegion> document_region)
     stroke_preview_unbounded_ = false;
     if (!attached_ || viewport_.width <= 0 || viewport_.height <= 0)
         return;
+#if CONGREGATION_LAYER_SLICE_API
+    if (sequence_pixels_) {
+        if (!sequence_image_) {
+            auto prepared=sequence_display_image(*sequence_pixels_,proof_preview_);
+            if (!prepared) throw std::runtime_error(prepared.error());
+            sequence_image_=std::move(*prepared);
+        }
+        ii::gui::WidgetDrawing drawing;
+        const auto width=float(sequence_pixels_->width*horizontal_scale()),height=float(sequence_pixels_->height*viewport_.scale);
+        drawing.panels.push_back({{float(viewport_.x),float(viewport_.y),width,height},
+            editor::linear(Color::textBase),editor::linear(Color::textBase),Metric::space0});
+        drawing.images.push_back({{float(viewport_.x),float(viewport_.y),width,height},sequence_image_});
+        viewport_.visible_tiles=1;present_drawing(std::move(drawing),1);return;
+    }
+#endif
     const bool profiling = stroke_profile_.active();
     const auto profile_start = profiling ? ProfileClock::now() : ProfileClock::time_point{};
     StrokeRenderSample profile_sample;
@@ -982,10 +1223,28 @@ void CanvasView::render_stroke(std::optional<CanvasRegion> document_region)
         stroke_preview_available_.reset();
         live_preview_damage_.reset();
     }
-    const bool needsPreview = artwork_->stroke_active() && artwork_->has_selection();
+    const bool needsPreview = artwork_->stroke_active() && artwork_->has_selection() && !artwork_->group_mask_selected();
     const auto& doc = needsPreview && !preview ? artwork_->committed_document() : artwork_->document();
+    if (pattern_preview_ && (doc.canvasMode!=CanvasMode::Finite || !doc.artboards.empty() ||
+        doc.extent.width<=0 || doc.extent.height<=0)) {
+        pattern_preview_=false;
+        if (pattern_preview_changed) pattern_preview_changed(false);
+    }
     std::optional<FrameBitmapOverlay> overlay;
-    if (preview) overlay.emplace(FrameBitmapOverlay{preview->asset_id,preview->tiles});
+    const SelectionPreview* visible_preview=preview ? &*preview : nullptr;
+#if CONGREGATION_LAYER_SLICE_API
+    if(scene_3d_live_preview_) {
+        if(scene_3d_stroke_current())visible_preview=&*scene_3d_live_preview_;
+        else clear_scene_3d_live_preview();
+    }
+#endif
+    if (visible_preview) {
+#if CONGREGATION_LAYER_SLICE_API
+        overlay.emplace(FrameBitmapOverlay{visible_preview->asset_id,visible_preview->tiles,visible_preview->layer_id});
+#else
+        overlay.emplace(FrameBitmapOverlay{visible_preview->asset_id,visible_preview->tiles});
+#endif
+    }
     const auto overlays = overlay ? std::span<const FrameBitmapOverlay>(&*overlay,1) : std::span<const FrameBitmapOverlay>{};
     const auto scale = viewport_.scale;
     const auto scale_x = horizontal_scale();
@@ -1000,7 +1259,7 @@ void CanvasView::render_stroke(std::optional<CanvasRegion> document_region)
                 editor::linear(Color::textBase), editor::linear(Color::textBase), Metric::space0});
     };
     if (doc.artboards.empty()) {
-        add_paper(infinite ? ii::gui::Rect{0, 0, float(viewport_.width), float(viewport_.height)}
+        add_paper((infinite || pattern_preview_) ? ii::gui::Rect{0, 0, float(viewport_.width), float(viewport_.height)}
                            : ii::gui::Rect{float(viewport_.x), float(viewport_.y),
                                            float(doc.extent.width * scale_x), float(doc.extent.height * scale)});
     } else {
@@ -1078,7 +1337,18 @@ void CanvasView::render_stroke(std::optional<CanvasRegion> document_region)
         ++viewport_.composition_batches;
         for (std::size_t i = 0; i < requests.size(); ++i) {
             const auto conversion_started = profiling ? ProfileClock::now() : ProfileClock::time_point{};
-            auto [found, inserted] = cache_.emplace(keys[i], image(result.tiles[i].pixels));
+            auto& pixels=result.tiles[i].pixels;
+            if (proof_preview_ && (proof_preview_->proof_colors || proof_preview_->gamut_warning)) {
+                const auto& settings=*proof_preview_;
+                auto converted=ProofPreview{}.execute({std::uint32_t(pixels.width),std::uint32_t(pixels.height),pixels.pixels,
+                    settings.source_profile,settings.display_profile,settings.proof_profile,settings.proof_colors,
+                    settings.gamut_warning,settings.warning_argb,settings.warning_opacity,settings.maximum_pixels,
+                    settings.maximum_profile_bytes,settings.display_intent,settings.proof_intent,settings.black_point_compensation,
+                    settings.mode,settings.vision_matrix});
+                if (!converted) throw std::runtime_error(converted.error());
+                pixels.pixels=std::move(*converted);
+            }
+            auto [found, inserted] = cache_.emplace(keys[i], image(pixels));
             if (profiling) {
                 profile_sample.conversion_us += profile_elapsed(conversion_started);
                 ++profile_sample.composed_tiles;
@@ -1090,7 +1360,62 @@ void CanvasView::render_stroke(std::optional<CanvasRegion> document_region)
         requests.clear();
     };
     viewport_.visible_tiles = 0;
-    for (int row = top; row <= bottom; ++row)
+    std::set<CanvasTileKey> pattern_visible;
+    if (pattern_preview_ && !infinite && doc.artboards.empty()) {
+        // One bounded viewport-sized raster avoids creating millions of
+        // native image layers for a tiny repeating canvas. Source tiles are
+        // composed once and sampled in the same document coordinate space.
+        constexpr int max_axis=2048;
+        constexpr std::size_t max_source_tiles=256;
+        const int output_width=int(std::ceil(std::clamp(viewport_.width,1.,double(max_axis))));
+        const int output_height=int(std::ceil(std::clamp(viewport_.height,1.,double(max_axis))));
+        std::vector<double> xs(static_cast<std::size_t>(output_width));
+        std::vector<double> ys(static_cast<std::size_t>(output_height));
+        std::set<int> columns,rows;
+        for (int x=0;x<output_width;++x) {
+            const auto value=periodic_coordinate(((x+.5)*viewport_.width/output_width-viewport_.x)/scale_x,doc.extent.width);
+            if (!value) throw std::runtime_error("Invalid pattern viewport");
+            xs[std::size_t(x)]=*value;columns.insert(int(*value)/tile);
+        }
+        for (int y=0;y<output_height;++y) {
+            const auto value=periodic_coordinate(((y+.5)*viewport_.height/output_height-viewport_.y)/scale,doc.extent.height);
+            if (!value) throw std::runtime_error("Invalid pattern viewport");
+            ys[std::size_t(y)]=*value;rows.insert(int(*value)/tile);
+        }
+        if (rows.empty() || columns.size()>max_source_tiles/rows.size())
+            throw std::runtime_error("Pattern preview exceeds the visible tile budget");
+        for (const auto row:rows) for (const auto column:columns) {
+            const CanvasTileKey key{lod,column,row,frame_};pattern_visible.insert(key);
+            auto found=cache_.find(key);
+            const int x=column*tile,y=row*tile,w=std::min(tile,doc.extent.width-x),h=std::min(tile,doc.extent.height-y);
+            drawing.images.push_back({{},found==cache_.end() ? nullptr : found->second});
+            if (found==cache_.end()) {
+                const auto index=requests.size();keys[index]=key;image_positions[index]=drawing.images.size()-1;
+                requests.push_back({{{x,y},{w,h}},{std::max(1,w >> std::max(0,lod)),
+                    std::max(1,h >> std::max(0,lod))},RasterSampling::Smooth});
+                if (requests.size()==batch_size) compose();
+            }
+        }
+        compose();
+        std::vector<std::uint8_t> rgba(std::size_t(output_width)*std::size_t(output_height)*4);
+        for (int y=0;y<output_height;++y) for (int x=0;x<output_width;++x) {
+            const auto px=xs[std::size_t(x)],py=ys[std::size_t(y)];
+            const int column=int(px)/tile,row=int(py)/tile;
+            const auto found=cache_.find(CanvasTileKey{lod,column,row,frame_});
+            if (found==cache_.end() || !found->second) throw std::runtime_error("Pattern source tile is unavailable");
+            const auto& image=*found->second;
+            const int x0=column*tile,y0=row*tile,w=std::min(tile,doc.extent.width-x0),h=std::min(tile,doc.extent.height-y0);
+            const auto ix=std::min(image.width()-1,std::uint32_t((px-x0)*image.width()/w));
+            const auto iy=std::min(image.height()-1,std::uint32_t((py-y0)*image.height()/h));
+            const auto source=(std::size_t(iy)*image.width()+ix)*4;
+            const auto destination=(std::size_t(y)*output_width+x)*4;
+            std::copy_n(image.rgba().data()+source,4,rgba.data()+destination);
+        }
+        drawing.images.clear();
+        drawing.images.push_back({{0,0,float(viewport_.width),float(viewport_.height)},
+            take(ii::gui::rgba_image(output_width,output_height,std::move(rgba)))});
+        viewport_.visible_tiles=1;
+    } else for (int row = top; row <= bottom; ++row)
         for (int column = left; column <= right; ++column)
         {
             const auto key = std::tuple{lod, column, row, frame_};
@@ -1279,6 +1604,51 @@ void CanvasView::render_stroke(std::optional<CanvasRegion> document_region)
         }
         drawing.images.push_back({{0,0,float(viewport_.width),float(viewport_.height)},outline_image_});
     } else { outline_key_.reset(); outline_image_.reset(); }
+    if (layer_edges && extras && !quick_mask_ && !artwork_->recovery().empty() && frame_ >= 0) {
+        const auto selected=artwork_->selected_layers();
+        const auto revision=artwork_->revision(), generation=artwork_->history_generation();
+        if (!layer_edge_snapshot_ || layer_edge_snapshot_->revision!=revision ||
+            layer_edge_snapshot_->generation!=generation || layer_edge_snapshot_->frame!=frame_ ||
+            layer_edge_snapshot_->selected!=selected) {
+            LayerEdgeSnapshot snapshot{revision,generation,frame_,selected};
+            const auto search=documentViewRegion(doc);
+            const auto pixels=search.extent.width>0 && search.extent.height>0 ?
+                std::uint64_t(search.extent.width)*std::uint64_t(search.extent.height) : 0;
+            std::uint64_t remaining=artwork_->history_budget();
+            for (const auto& id:selected) {
+                auto bounds=try_unclipped_layer_bounds(doc,id,static_cast<FrameIndex>(frame_),remaining);
+                if (!bounds) {
+                    if (!pixels || pixels>remaining || pixels>std::numeric_limits<std::size_t>::max()) {
+                        snapshot.error="Layer edges exceed the display work budget";break;
+                    }
+                    remaining-=pixels;
+                    bounds=selected_layer_content_bounds(doc,id,static_cast<FrameIndex>(frame_),search,std::size_t(pixels));
+                }
+                if (!bounds->ok()) {snapshot.error=bounds->error;break;}
+                if (bounds->bounds) snapshot.bounds.push_back(*bounds->bounds);
+            }
+            layer_edge_snapshot_=std::move(snapshot);
+        }
+        auto& snapshot=*layer_edge_snapshot_;
+        if (!snapshot.error.empty() && !snapshot.reported) {snapshot.reported=true;report_error(snapshot.error);}
+        const auto color=editor::linear(Color::blue);
+        for (const auto& region:snapshot.bounds) {
+            const auto x0=viewport_.x+region.origin.x*scale_x;
+            const auto y0=viewport_.y+region.origin.y*scale;
+            const auto x1=viewport_.x+(double(region.origin.x)+region.extent.width)*scale_x;
+            const auto y1=viewport_.y+(double(region.origin.y)+region.extent.height)*scale;
+            const auto left=std::max(0.,x0),right=std::min(viewport_.width,x1);
+            const auto top=std::max(0.,y0),bottom=std::min(viewport_.height,y1);
+            if (right>left) {
+                if (y0>=0 && y0<viewport_.height) drawing.panels.push_back({{float(left),float(y0),float(right-left),Metric::stroke1},color,color});
+                if (y1>=0 && y1<viewport_.height) drawing.panels.push_back({{float(left),float(y1),float(right-left),Metric::stroke1},color,color});
+            }
+            if (bottom>top) {
+                if (x0>=0 && x0<viewport_.width) drawing.panels.push_back({{float(x0),float(top),Metric::stroke1,float(bottom-top)},color,color});
+                if (x1>=0 && x1<viewport_.width) drawing.panels.push_back({{float(x1),float(top),Metric::stroke1,float(bottom-top)},color,color});
+            }
+        }
+    } else layer_edge_snapshot_.reset();
     if (grid && extras)
     {
         const auto color = editor::linear(Color::materialSurfaceDenseEdge);
@@ -1291,6 +1661,113 @@ void CanvasView::render_stroke(std::optional<CanvasRegion> document_region)
             drawing.panels.push_back(
                 {{0, float(y), float(viewport_.width), Metric::stroke1}, color, color});
     }
+    if (pixel_grid && extras && !quick_mask_ && !artwork_->recovery().empty() &&
+        scale_x>=Metric::gridMinimumStep && scale>=Metric::gridMinimumStep) {
+        // At this zoom each iteration advances at least one visible token-sized
+        // spacing, so even an infinite canvas remains bounded by the viewport.
+        const auto region=documentViewRegion(doc);
+        const auto left=pattern_preview_ ? 0. : std::max(0.,viewport_.x+region.origin.x*scale_x);
+        const auto right=pattern_preview_ ? viewport_.width : std::min(viewport_.width,viewport_.x+(double(region.origin.x)+region.extent.width)*scale_x);
+        const auto top=pattern_preview_ ? 0. : std::max(0.,viewport_.y+region.origin.y*scale);
+        const auto bottom=pattern_preview_ ? viewport_.height : std::min(viewport_.height,viewport_.y+(double(region.origin.y)+region.extent.height)*scale);
+        const auto color=editor::linear(Color::materialSurfaceDenseEdge);
+        if (right>left && bottom>top) {
+            const auto first_x=viewport_.x+std::ceil((left-viewport_.x)/scale_x)*scale_x;
+            const auto first_y=viewport_.y+std::ceil((top-viewport_.y)/scale)*scale;
+            const auto maximum_x=std::ceil((right-left)/scale_x)+2;
+            const auto maximum_y=std::ceil((bottom-top)/scale)+2;
+            for (auto x=first_x,n=0.;std::isfinite(x) && x<right && n<maximum_x && x+scale_x>x;x+=scale_x,++n)
+                drawing.panels.push_back({{float(x),float(top),Metric::stroke1,float(bottom-top)},color,color});
+            for (auto y=first_y,n=0.;std::isfinite(y) && y<bottom && n<maximum_y && y+scale>y;y+=scale,++n)
+                drawing.panels.push_back({{float(left),float(y),float(right-left),Metric::stroke1},color,color});
+        }
+    }
+#if CONGREGATION_LAYER_SLICE_API
+    if (target_path && extras && !quick_mask_ && doc.workPathAssetId) {
+        if (const auto* path=findVectorAsset(doc,*doc.workPathAssetId)) {
+            const int w=int(std::ceil(std::clamp(viewport_.width,1.,2048.)));
+            const int h=int(std::ceil(std::clamp(viewport_.height,1.,2048.)));
+            const auto color=Color::blue;
+            const std::array<std::uint8_t,4> rgba{
+                std::uint8_t(std::lround(color.red*255)),std::uint8_t(std::lround(color.green*255)),
+                std::uint8_t(std::lround(color.blue*255)),std::uint8_t(std::lround(color.alpha*255))};
+            auto overlay=work_path_overlay({*path,doc.workPathOrigin,doc.workPathTransform,viewport_.x,viewport_.y,scale_x,scale,
+                viewport_.width,viewport_.height,w,h,rgba,artwork_->history_budget()/4});
+            if (overlay) {
+                work_path_overlay_error_.reset();
+                drawing.images.push_back({{0,0,float(viewport_.width),float(viewport_.height)},
+                    take(ii::gui::rgba_image(w,h,std::move(*overlay)))});
+            } else if (work_path_overlay_error_!=overlay.error()) {
+                work_path_overlay_error_=overlay.error();report_error(overlay.error());
+            }
+        }
+    } else work_path_overlay_error_.reset();
+    if (slices && extras && !quick_mask_ && !artwork_->recovery().empty() && doc.canvasMode==CanvasMode::Finite) {
+        const auto revision=artwork_->revision(), generation=artwork_->history_generation();
+        if (!slice_geometry_ || slice_geometry_->revision!=revision || slice_geometry_->generation!=generation) {
+            auto geometry=derive_layer_slices(artwork_->document(),layer_slice_work_budget(artwork_->history_budget()));
+            slice_geometry_=SliceGeometrySnapshot{revision,generation,std::move(geometry),false};
+        }
+        if (!slice_geometry_->value) {
+            if (!slice_geometry_->reported) { slice_geometry_->reported=true; report_error(slice_geometry_->value.error()); }
+        } else {
+            // present_drawing reflects the complete drawing exactly once.
+            const auto outline=make_slice_overlay({*slice_geometry_->value,viewport_.x,viewport_.y,
+                viewport_.width,viewport_.height,scale_x,scale,false,
+                artwork_->history_budget()/sizeof(SliceOverlayLine)});
+            if (!outline) {
+                if (!slice_geometry_->reported) { slice_geometry_->reported=true; report_error(std::string(outline.error())); }
+            } else for (const auto& line:*outline) {
+                const auto color=editor::linear(line.automatic ? Color::materialSurfaceDenseEdge : Color::blue);
+                const bool horizontal=line.y1==line.y2;
+                const ii::gui::Rect rectangle{float(line.x1),float(line.y1),
+                    horizontal ? float(line.x2-line.x1) : Metric::stroke1,
+                    horizontal ? Metric::stroke1 : float(line.y2-line.y1)};
+                drawing.panels.push_back({rectangle,color,color});
+            }
+        }
+    }
+    if (guides_visible && extras && !quick_mask_ && !artwork_->recovery().empty()) {
+        const auto draw_guide=[&](const DocumentGuide& guide,double position,bool selected) {
+            if (guide.artboardId.empty() ? !canvas_guides_visible : !artboard_guides_visible) return;
+            auto region=documentViewRegion(doc);
+            if (!guide.artboardId.empty()) {
+                const auto* board=findArtboard(doc,guide.artboardId);
+                if (!board || !board->visible) return;
+                region=board->region;
+                position+=guide.orientation==GuideOrientation::Vertical ? region.origin.x : region.origin.y;
+            }
+            if (!std::isfinite(position) || region.extent.width<=0 || region.extent.height<=0) return;
+            const auto color=editor::linear(selected ? Color::blue : Color::blueOverlay);
+            if (guide.orientation==GuideOrientation::Vertical) {
+                if (position<region.origin.x || position>double(region.origin.x)+region.extent.width) return;
+                const double x=viewport_.x+position*scale_x;
+                const double top=std::max(0.,viewport_.y+region.origin.y*scale);
+                const double bottom=std::min(viewport_.height,viewport_.y+(double(region.origin.y)+region.extent.height)*scale);
+                if (x>=0 && x<viewport_.width && bottom>top)
+                    drawing.panels.push_back({{float(x),float(top),Metric::stroke1,float(bottom-top)},color,color});
+            } else {
+                if (position<region.origin.y || position>double(region.origin.y)+region.extent.height) return;
+                const double y=viewport_.y+position*scale;
+                const double left=std::max(0.,viewport_.x+region.origin.x*scale_x);
+                const double right=std::min(viewport_.width,viewport_.x+(double(region.origin.x)+region.extent.width)*scale_x);
+                if (y>=0 && y<viewport_.height && right>left)
+                    drawing.panels.push_back({{float(left),float(y),float(right-left),Metric::stroke1},color,color});
+            }
+        };
+        const auto preview=[&](const DocumentGuide& guide) {
+            if (!guide_gesture_) return guide.position;
+            const auto found=std::ranges::find(guide_gesture_->original,guide.id,&DocumentGuide::id);
+            if (found==guide_gesture_->original.end()) return guide.position;
+            return found->position+(guide.orientation==GuideOrientation::Vertical ?
+                guide_gesture_->current.x-guide_gesture_->down.x : guide_gesture_->current.y-guide_gesture_->down.y);
+        };
+        for (const auto& guide:doc.relations.guides)
+            draw_guide(guide,preview(guide),std::ranges::find(selected_guides_,guide.id)!=selected_guides_.end());
+        if (guide_gesture_ && guide_gesture_->creating && !guide_gesture_->original.empty())
+            draw_guide(guide_gesture_->original.front(),preview(guide_gesture_->original.front()),true);
+    }
+#endif
     const auto publish_started = profiling ? ProfileClock::now() : ProfileClock::time_point{};
     if (profiling) stroke_profile_.render_ready(profile_timestamp(publish_started));
     present_drawing(std::move(drawing), viewport_.visible_tiles);
@@ -1301,7 +1778,11 @@ void CanvasView::render_stroke(std::optional<CanvasRegion> document_region)
     }
     // Never evict a tile still visible in the submitted scene, even if a very
     // large viewport exceeds the ordinary offscreen cache capacity.
-    trim_canvas_tile_cache(cache_, {lod, left, top, right, bottom, frame_, viewport_.visible_tiles}, 96);
+    if (pattern_preview_) {
+        const auto target=std::max<std::size_t>(96,pattern_visible.size());
+        for (auto it=cache_.begin();it!=cache_.end() && cache_.size()>target;)
+            if (pattern_visible.contains(it->first)) ++it; else it=cache_.erase(it);
+    } else trim_canvas_tile_cache(cache_, {lod, left, top, right, bottom, frame_, viewport_.visible_tiles}, 96);
 }
 bool CanvasView::update_crop(Point point)
 {
@@ -1392,6 +1873,9 @@ void CanvasView::cancel()
     crop_.reset();crop_saved_.reset();crop_drag_=CropDrag::None;
     snap_preview_.reset();
     snap_layer_snapshot_.reset();
+#if CONGREGATION_LAYER_SLICE_API
+    guide_gesture_.reset();
+#endif
     perspective_.reset();perspective_saved_.reset();perspective_drag_=-3;
     artwork_->cancel();
     drag_ = panning_ = zooming_ = selecting_ = space_ = false;
@@ -1401,11 +1885,15 @@ void CanvasView::cancel()
     polygon_active_ = false;
     if (quick_mask_) { quick_mask_->cancel_stroke(); quick_mask_.reset(); quick_mask_dense_before_.reset(); quick_mask_tiled_before_.reset(); if (quick_mask_changed) quick_mask_changed(false); }
     clone_mask_.reset();clone_reference_.reset();clone_selection_.reset();clone_tiled_selection_.reset();
+#if CONGREGATION_LAYER_SLICE_API
+    scene_3d_stroke_.reset();scene_3d_stroke_document_.clear();clear_scene_3d_live_preview();
+#endif
     if (paint) schedule_stroke_render();
     else render();
 }
 bool CanvasView::begin_quick_mask()
 {
+    if (pattern_preview_) {if(status)status("Turn off Pattern Preview before using Quick Mask");return false;}
     if (quick_mask_) return true;
     if (artwork_->stroke_active() || drag_ || polygon_active_) cancel();
     const auto& doc=artwork_->document();const auto origin=canvasOrigin(doc);
@@ -1577,13 +2065,20 @@ StrokePoint CanvasView::stroke_sample(const ii::gui::WidgetInput& event, Point p
 }
 bool CanvasView::airbrush_active() const
 {
-    return airbrush_stroke_ && tool == "brush" && drag_ && (quick_mask_ ? quick_mask_->stroke_active() : artwork_->stroke_active());
+    return airbrush_stroke_ && tool == "brush" && drag_ && (quick_mask_ ? quick_mask_->stroke_active() :
+#if CONGREGATION_LAYER_SLICE_API
+        scene_3d_stroke_ ? scene_3d_stroke_->editor.strokeActive() :
+#endif
+        artwork_->stroke_active());
 }
 void CanvasView::cancel_airbrush_stroke()
 {
     active_mixer_stroke_ = false;
     const bool paint = !quick_mask_ && artwork_->stroke_active();
     if (quick_mask_ && quick_mask_->stroke_active()) quick_mask_->cancel_stroke();
+#if CONGREGATION_LAYER_SLICE_API
+    else if(scene_3d_stroke_) {scene_3d_stroke_.reset();scene_3d_stroke_document_.clear();clear_scene_3d_live_preview();}
+#endif
     else if (paint) artwork_->cancel();
     airbrush_stroke_ = false;
     drag_ = panning_ = zooming_ = selecting_ = false;
@@ -1603,7 +2098,16 @@ bool CanvasView::airbrush_tick(double elapsed)
         ok = quick_mask_->extend(sample);
         if (!ok)
             report_error(quick_mask_->error());
-    } else {
+    }
+#if CONGREGATION_LAYER_SLICE_API
+    else if(scene_3d_stroke_) {
+        if(!scene_3d_stroke_current()) {cancel();report_error("The 3D layer or selection changed during the stroke");return false;}
+        auto result=advance_scene_3d_stroke(*scene_3d_stroke_,sample,false);ok=bool(result);
+        if(!result) {const auto message=result.error();cancel();report_error(message);}
+        else if(scene_3d_preview_changed)scene_3d_preview_changed();
+    }
+#endif
+    else {
         ok = artwork_->extend_input(sample);
         if (!ok)
             report_error(artwork_->error());
@@ -1614,10 +2118,63 @@ bool CanvasView::airbrush_tick(double elapsed)
     if (quick_mask_) render();
     return true;
 }
+#if CONGREGATION_LAYER_SLICE_API
+bool CanvasView::scene_3d_stroke_current() const {
+    if(!scene_3d_stroke_ || artwork_->recovery()!=scene_3d_stroke_document_ ||
+       artwork_->revision()!=scene_3d_stroke_revision_ || artwork_->history_generation()!=scene_3d_stroke_generation_ ||
+       artwork_->selected()!=scene_3d_stroke_->layer || artwork_->selected_layers().size()!=1 ||
+       artwork_->layer_mask_selected() || frame_!=int(scene_3d_stroke_->frame) ||
+       artwork_->selection_mask_handle()!=scene_3d_stroke_->selection ||
+       artwork_->tiled_selection_handle()!=scene_3d_stroke_->tiled_selection)return false;
+    const auto* item=findLayer(artwork_->document(),scene_3d_stroke_->layer);
+    const auto* source=item ? staticLayerSource(*item) : nullptr;
+    const auto* raster=source ? findRasterAsset(artwork_->document(),source->assetId) : nullptr;
+    return source && source->assetId==scene_3d_stroke_->asset && raster && raster->scene3D==scene_3d_stroke_->archive;
+}
+void CanvasView::clear_scene_3d_live_preview() {
+    if(scene_3d_live_preview_) {scene_3d_live_preview_.reset();cache_.clear();}
+}
+std::expected<Scene3DStrokePreview,std::string> CanvasView::scene_3d_preview_snapshot() const {
+    if(!scene_3d_stroke_current())return std::unexpected("The 3D stroke is no longer active");
+    auto pixels=snapshot_scene_3d_stroke(*scene_3d_stroke_);if(!pixels)return std::unexpected(pixels.error());
+    return Scene3DStrokePreview{scene_3d_stroke_document_,scene_3d_stroke_revision_,scene_3d_stroke_generation_,
+        scene_3d_stroke_epoch_,scene_3d_stroke_->layer,scene_3d_stroke_->asset,scene_3d_stroke_->frame,
+        scene_3d_stroke_->erase,scene_3d_stroke_->archive,scene_3d_stroke_->selection,
+        scene_3d_stroke_->tiled_selection,std::move(*pixels)};
+}
+bool CanvasView::publish_scene_3d_preview(std::uint64_t epoch,::RasterLayer image) {
+    if(epoch!=scene_3d_stroke_epoch_ || !scene_3d_stroke_current() || image.width<=0 || image.height<=0 ||
+       std::uint64_t(image.width)*image.height!=image.pixels.size() ||
+       image.pixels.size()>scene_3d_stroke_maximum_pixels)return false;
+    try {
+        constexpr int side=BitmapPreviewTileSide;
+        const auto columns=(std::size_t(image.width)+side-1)/side,rows=(std::size_t(image.height)+side-1)/side;
+        if(columns && rows>std::numeric_limits<std::size_t>::max()/columns)return false;
+        SelectionPreview preview;preview.asset_id=scene_3d_stroke_->asset;preview.layer_id=scene_3d_stroke_->layer;
+        preview.pixels.reserve(columns*rows);std::vector<DevicePixelRect> bounds;bounds.reserve(columns*rows);
+        for(int y=0;y<image.height;y+=side)for(int x=0;x<image.width;x+=side) {
+            std::vector<std::uint32_t> tile(std::size_t(side)*side,0);
+            const auto width=std::min(side,image.width-x),height=std::min(side,image.height-y);
+            for(int row=0;row<height;++row)
+                std::copy_n(image.pixels.begin()+std::size_t(y+row)*image.width+x,width,tile.begin()+std::size_t(row)*side);
+            preview.pixels.push_back(std::move(tile));bounds.push_back({{x,y},side,side});
+        }
+        preview.tiles.reserve(bounds.size());
+        for(std::size_t i=0;i<bounds.size();++i)preview.tiles.push_back({bounds[i],preview.pixels[i]});
+        scene_3d_live_preview_=std::move(preview);cache_.clear();render();return true;
+    } catch(const std::bad_alloc&) {return false;}
+}
+#endif
 // Both eyedropper paths read the displayed composite in document coordinates,
 // including the current frame's layer transforms and visibility.
 void CanvasView::sample_canvas_color(Point point)
 {
+    if (pattern_preview_) {
+        const auto& extent=artwork_->document().extent;
+        const auto x=periodic_coordinate(point.x,extent.width),y=periodic_coordinate(point.y,extent.height);
+        if (!x || !y) {if(status)status("Invalid pattern coordinate");return;}
+        point={*x,*y};
+    }
     constexpr double lower = std::numeric_limits<int>::min();
     constexpr double upper = std::numeric_limits<int>::max();
     if (point.x >= lower && point.x < upper && point.y >= lower && point.y < upper)
@@ -1699,6 +2256,15 @@ ii::core::Result<bool> CanvasView::input(const ii::gui::WidgetInput& event)
 {
     using K = ii::gui::WidgetInputKind;
     using Key = ii::gui::WidgetKey;
+#if CONGREGATION_LAYER_SLICE_API
+    if (sequence_navigation_only_ && event.kind==K::pointer_down) {
+        if (!sequence_pixels_) {if (status) status("The sequence frame is loading");return true;}
+        if (!space_ && tool!="pan" && tool!="zoom" && !(event.buttons&4)) {
+            if (status) status("Switch to the canvas timeline to edit artwork");
+            return true;
+        }
+    }
+#endif
     const bool moved = event.kind == K::pointer_move || event.kind == K::pointer_down || event.kind == K::pointer_up;
     const bool left = event.kind == K::pointer_leave || event.kind == K::pointer_cancel || event.kind == K::focus_lost;
     if (moved || left) {
@@ -1717,10 +2283,192 @@ ii::core::Result<bool> CanvasView::input(const ii::gui::WidgetInput& event)
     return result;
 }
 
+#if CONGREGATION_LAYER_SLICE_API
+void CanvasView::clear_guide_selection()
+{
+    if (selected_guides_.empty()) return;
+    selected_guides_.clear();
+    if (guide_selection_changed) guide_selection_changed();
+}
+
+// Guide input owns a detached, revision-checked preview until pointer release.
+// It never mutates the document; the window explicitly authorizes and applies
+// one undoable edit through guide_edit_requested on the owner thread.
+std::optional<bool> CanvasView::handle_guide_input(const ii::gui::WidgetInput& event)
+{
+    using K=ii::gui::WidgetInputKind;
+    using Key=ii::gui::WidgetKey;
+    if (guide_gesture_) {
+        if (event.kind==K::focus_lost || event.kind==K::pointer_cancel ||
+            (event.kind==K::key_down && event.key==Key::escape)) {
+            guide_gesture_.reset();render();
+            return event.kind==K::key_down;
+        }
+        if (event.kind!=K::pointer_move && event.kind!=K::pointer_up) return std::nullopt;
+        if (event.device!=guide_gesture_->device || event.device_id!=guide_gesture_->device_id) return true;
+        const auto point=world(event.x,event.y);
+        if (!std::isfinite(point.x) || !std::isfinite(point.y)) return true;
+        auto& gesture=*guide_gesture_;
+        gesture.current=point;
+        const auto& doc=artwork_->document();
+        if (event.shift && !gesture.original.empty()) {
+            const auto& anchor=gesture.original.front();
+            auto region=documentViewRegion(doc);
+            if (!anchor.artboardId.empty()) {
+                const auto* board=findArtboard(doc,anchor.artboardId);
+                if (!board) {guide_gesture_.reset();render();return true;}
+                region=board->region;
+            }
+            const auto ruler=canvas_ruler_geometry(viewport_.x,viewport_.y,horizontal_scale(),viewport_.scale,
+                region.origin.x,region.origin.y,region.extent.width,region.extent.height);
+            if (anchor.orientation==GuideOrientation::Vertical) {
+                const auto value=anchor.position+gesture.current.x-gesture.down.x;
+                gesture.current.x+=std::round(value/ruler.step)*ruler.step-value;
+            } else {
+                const auto value=anchor.position+gesture.current.y-gesture.down.y;
+                gesture.current.y+=std::round(value/ruler.step_y)*ruler.step_y-value;
+            }
+        }
+        if (event.kind==K::pointer_move) {render();return true;}
+
+        // Take ownership before invoking the window: its callback may cause a
+        // synchronous history notification and can re-enter view rendering.
+        auto completed=std::move(*guide_gesture_);guide_gesture_.reset();
+        if (artwork_->revision()!=completed.revision) {
+            report_error("The document changed; guide movement was canceled");render();return true;
+        }
+        auto region=documentViewRegion(doc);
+        if (!completed.original.front().artboardId.empty()) {
+            const auto* board=findArtboard(doc,completed.original.front().artboardId);
+            if (!board) {render();return true;}
+            region=board->region;
+        }
+        const bool inside=point.x>=region.origin.x && point.y>=region.origin.y &&
+            point.x<=double(region.origin.x)+region.extent.width &&
+            point.y<=double(region.origin.y)+region.extent.height;
+        try {
+            GuideRequest request;request.maximum_guides=SerializationLimits{}.maximumGuides;
+            std::vector<DocumentGuide> additions;
+            std::vector<GuideMove> moves;
+            std::vector<std::string> removals;
+            if (completed.creating) {
+                if (!inside) {render();return true;}
+                additions=completed.original;
+                auto& guide=additions.front();
+                guide.position+=guide.orientation==GuideOrientation::Vertical ?
+                    completed.current.x-completed.down.x : completed.current.y-completed.down.y;
+                request.operation=GuideOperation::add;request.additions=additions;
+            } else {
+                for (const auto& guide:completed.original) {
+                    const auto delta=guide.orientation==GuideOrientation::Vertical ?
+                        completed.current.x-completed.down.x : completed.current.y-completed.down.y;
+                    if (delta==0) continue;
+                    auto scope=documentViewRegion(doc);
+                    if (!guide.artboardId.empty()) {
+                        const auto* board=findArtboard(doc,guide.artboardId);
+                        if (!board) {render();return true;}
+                        scope=board->region;
+                    }
+                    const bool vertical=guide.orientation==GuideOrientation::Vertical;
+                    const auto start=double(vertical ? scope.origin.x : scope.origin.y);
+                    const auto extent=double(vertical ? scope.extent.width : scope.extent.height);
+                    const auto position=guide.position+delta;
+                    const auto worldPosition=position+(guide.artboardId.empty() ? 0. : start);
+                    if (worldPosition<start || worldPosition>start+extent) removals.push_back(guide.id);
+                    else moves.push_back({guide.id,position});
+                }
+                if (moves.empty() && removals.empty()) {render();return true;}
+                request.operation=moves.empty() ? GuideOperation::remove : removals.empty() ? GuideOperation::move : GuideOperation::move_and_remove;
+                request.moves=moves;request.ids=removals;
+            }
+            const bool applied=guide_edit_requested && guide_edit_requested(request,completed.revision);
+            if (applied && completed.creating) {
+                selected_guides_={additions.front().id};
+                if (guide_selection_changed) guide_selection_changed();
+            } else if (applied && !removals.empty()) {
+                std::erase_if(selected_guides_,[&](const auto& id){return std::ranges::find(removals,id)!=removals.end();});
+                if (guide_selection_changed) guide_selection_changed();
+            }
+        } catch (const std::bad_alloc&) {report_error("Insufficient memory to edit guides");}
+        render();return true;
+    }
+    if (event.kind!=K::pointer_down || (event.buttons && !(event.buttons&1)) || space_ ||
+        presentation || pattern_preview_ || sequence_navigation_only_ || !guide_edit_requested || drag_ || brush_pointer_ ||
+        polygon_active_ || crop_active() || quick_mask_ || artwork_->stroke_active() ||
+        !guides_visible || guides_locked || !extras || artwork_->recovery().empty()) return std::nullopt;
+    const auto& doc=artwork_->document();
+    const auto point=world(event.x,event.y);
+    if (!std::isfinite(point.x) || !std::isfinite(point.y)) return std::nullopt;
+    const auto local_x=view_flipped_ ? viewport_.width-event.x : event.x;
+    const auto region=artwork_->active_canvas_region();
+    const auto ruler=canvas_ruler_geometry(viewport_.x,viewport_.y,horizontal_scale(),viewport_.scale,
+        region.origin.x,region.origin.y,region.extent.width,region.extent.height);
+    const bool top=rulers && doc.canvasMode==CanvasMode::Finite && local_x>=ruler.left &&
+        local_x<=ruler.left+ruler.width && event.y>=ruler.top-Metric::size18 && event.y<ruler.top;
+    const bool left=rulers && doc.canvasMode==CanvasMode::Finite && event.y>=ruler.top &&
+        event.y<=ruler.top+ruler.height && local_x>=ruler.left-Metric::size28 && local_x<ruler.left;
+    try {
+        if (top || left) {
+            std::set<std::string> ids;
+            for (const auto& guide:doc.relations.guides) ids.insert(guide.id);
+            std::string id;
+            for (std::size_t n=1;n<=SerializationLimits{}.maximumGuides+1;++n) {
+                id="guide-"+std::to_string(n);
+                if (!ids.contains(id)) break;
+            }
+            if (ids.contains(id)) {report_error("Guide identities are exhausted");return true;}
+            const auto* layer=findLayer(doc,artwork_->selected());
+            const auto board=layer ? layerProperties(*layer).artboardId.value_or(std::string{}) : std::string{};
+            if (board.empty() ? !canvas_guides_visible : !artboard_guides_visible) return std::nullopt;
+            const auto orientation=left ? GuideOrientation::Vertical : GuideOrientation::Horizontal;
+            const auto origin=board.empty() ? 0. : double(left ? region.origin.x : region.origin.y);
+            DocumentGuide guide{std::move(id),orientation,(left ? point.x : point.y)-origin,board};
+            guide_gesture_=GuideGesture{true,{std::move(guide)},point,point,artwork_->revision(),event.device,event.device_id};
+            render();return true;
+        }
+        if (tool!="select") return std::nullopt;
+        const DocumentGuide* nearest=nullptr;
+        double distance=8.;
+        for (const auto& guide:doc.relations.guides) {
+            if (guide.artboardId.empty() ? !canvas_guides_visible : !artboard_guides_visible) continue;
+            auto bounds=documentViewRegion(doc);double position=guide.position;
+            if (!guide.artboardId.empty()) {
+                const auto* board=findArtboard(doc,guide.artboardId);
+                if (!board || !board->visible) continue;
+                bounds=board->region;
+                position+=guide.orientation==GuideOrientation::Vertical ? bounds.origin.x : bounds.origin.y;
+            }
+            if (point.x<bounds.origin.x || point.y<bounds.origin.y ||
+                point.x>double(bounds.origin.x)+bounds.extent.width || point.y>double(bounds.origin.y)+bounds.extent.height) continue;
+            const auto d=guide.orientation==GuideOrientation::Vertical ?
+                std::abs(point.x-position)*horizontal_scale() : std::abs(point.y-position)*viewport_.scale;
+            if (d<=distance) {distance=d;nearest=&guide;}
+        }
+        if (!nearest) {clear_guide_selection();return std::nullopt;}
+        const auto selected=std::ranges::find(selected_guides_,nearest->id);
+        if (event.shift && event.alt) {
+            if (selected==selected_guides_.end()) selected_guides_.push_back(nearest->id);
+            else selected_guides_.erase(selected);
+        } else if (selected==selected_guides_.end()) selected_guides_={nearest->id};
+        if (guide_selection_changed) guide_selection_changed();
+        std::vector<DocumentGuide> original;
+        for (const auto& guide:doc.relations.guides)
+            if ((guide.artboardId.empty() ? canvas_guides_visible : artboard_guides_visible) &&
+                std::ranges::find(selected_guides_,guide.id)!=selected_guides_.end()) original.push_back(guide);
+        if (!original.empty())
+            guide_gesture_=GuideGesture{false,std::move(original),point,point,artwork_->revision(),event.device,event.device_id};
+        render();return true;
+    } catch (const std::bad_alloc&) {report_error("Insufficient memory to select guides");return true;}
+}
+#endif
+
 ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& event)
 {
     using K = ii::gui::WidgetInputKind;
     using Key = ii::gui::WidgetKey;
+#if CONGREGATION_LAYER_SLICE_API
+    if (const auto handled=handle_guide_input(event);handled) return *handled;
+#endif
     if (event.kind == K::focus_lost || event.kind == K::pointer_cancel)
     {
         if (brush_pointer_)
@@ -1792,6 +2540,7 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
         }
         return true;
     }
+    if (event.kind == K::drop && pattern_preview_) {if(status)status("Turn off Pattern Preview before importing content");return true;}
     if (event.kind == K::drop && quick_mask_) { if (status) status("Finish quick mask before importing content"); return true; }
     if (event.kind == K::drop && event.content)
     {
@@ -1838,6 +2587,11 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
     if (presentation && (event.kind == K::pointer_down || event.kind == K::pointer_move || event.kind == K::pointer_up))
     {
         cancel_brush_pointer();
+        return true;
+    }
+    if (pattern_preview_ && event.kind==K::pointer_down && !space_ && !(event.buttons&4) &&
+        tool!="brush" && tool!="eraser" && tool!="eyedropper" && tool!="pan" && tool!="zoom") {
+        if (status) status("Turn off Pattern Preview to use this tool");
         return true;
     }
     if ((brush_pointer_ || (event.kind == K::pointer_down && event.alt)) && brush_pointer_shortcut(event))
@@ -1936,7 +2690,14 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
         drag_ = true;
         if (panning_ || zooming_)
             return true;
-        if (artwork_->layer_mask_selected() && !quick_mask_ &&
+        if (pattern_preview_) {
+            const auto& extent=artwork_->document().extent;
+            const auto x=periodic_coordinate(down_.x,extent.width),y=periodic_coordinate(down_.y,extent.height);
+            if (!x || !y) {drag_=false;report_error("Invalid pattern coordinate");return true;}
+            pattern_gesture_offset_={down_.x-*x,down_.y-*y};
+            down_={*x,*y};
+        }
+        if ((artwork_->layer_mask_selected() || artwork_->group_mask_selected()) && !quick_mask_ &&
             (tool == "fill" || tool == "gradient" || tool == "line" || tool == "rectangle" ||
              tool == "ellipse" || tool == "polygon" || tool == "text" || tool == "clone-stamp")) {
             drag_ = false;
@@ -2064,7 +2825,7 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
         if (tool == "select")
         {
             selecting_ = hit(down_);
-            if (selecting_ && snap_settings.enabled && snap_settings.layers && !event.shift && !event.alt) {
+            if (selecting_ && snap_settings.enabled && (snap_settings.layers || snap_settings.slices || snap_settings.guides) && !event.shift && !event.alt) {
                 try {
                     const auto selected = artwork_->linked_transform_layers();
                     if (event.control || event.meta)
@@ -2087,7 +2848,17 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
                 artwork_->cancel();
                 schedule_stroke_render();
             }
-            if (!artwork_->select_canvas_at(down_, static_cast<FrameIndex>(frame_))) {
+            // Canvas hit testing may otherwise replace the selected group
+            // with a projected child before Artwork validates the paint target.
+            const auto nodes=artwork_->selected_layer_nodes();
+            if (!artwork_->group_mask_selected() && std::ranges::any_of(nodes,[&](const auto& id) {
+                    return artwork_->document().relations.groups.find(id)!=nullptr;
+                })) {
+                drag_=false;
+                report_error("Select a layer before painting");
+                return true;
+            }
+            if (!artwork_->group_mask_selected() && !artwork_->select_canvas_at(down_, static_cast<FrameIndex>(frame_))) {
                 drag_ = false;
                 report_error(artwork_->error());
                 return true;
@@ -2119,13 +2890,36 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
                 taper_options.strength = 0;
                 if (status) status("Whole-stroke taper is not yet available for infinite canvases");
             }
+#if CONGREGATION_LAYER_SLICE_API
+            const auto* selected_item=findLayer(artwork_->document(),artwork_->selected());
+            const auto* selected_source=selected_item ? staticLayerSource(*selected_item) : nullptr;
+            const auto* selected_raster=selected_source ? findRasterAsset(artwork_->document(),selected_source->assetId) : nullptr;
+            if(!artwork_->layer_mask_selected() && !artwork_->group_mask_selected() && selected_raster && selected_raster->scene3D) {
+                if(!scene_3d_paint_requested || !scene_3d_paint_allowed || !scene_3d_paint_allowed() ||
+                   !scene_3d_stroke_maximum_pixels || pattern_preview_ || mixer_brush ||
+                   (taper_options.strength>0 && taper_options.minimum<1 && (taper_options.start>0 || taper_options.end>0))) {
+                    drag_=false;report_error("The selected 3D layer cannot use these brush options");return true;
+                }
+                auto started=begin_scene_3d_stroke(artwork_->document(),artwork_->selected(),static_cast<FrameIndex>(frame_),
+                    artwork_->selection_mask_handle(),artwork_->tiled_selection_handle(),stroke_sample(event,down_,true),
+                    brush,scene_3d_stroke_maximum_pixels);
+                if(!started) {drag_=false;report_error(started.error());return true;}
+                scene_3d_stroke_=std::move(*started);scene_3d_stroke_document_=artwork_->recovery();
+                scene_3d_stroke_revision_=artwork_->revision();scene_3d_stroke_generation_=artwork_->history_generation();
+                scene_3d_stroke_epoch_=scene_3d_stroke_epoch_==std::numeric_limits<std::uint64_t>::max() ? 1 : scene_3d_stroke_epoch_+1;
+                airbrush_stroke_=!brush.eraser && brush.engineState && brush.engineState->rasterizer.airbrushEnabled;
+                if(airbrush_stroke_)++airbrush_generation_;
+                if(scene_3d_preview_changed)scene_3d_preview_changed();
+                return true;
+            }
+#endif
             const bool profiling = stroke_profile_.enabled();
             StrokeInputSample input_profile;
             const auto profile_start = profiling ? ProfileClock::now() : ProfileClock::time_point{};
             const auto ok = artwork_->begin_input(stroke_sample(event, down_, true), brush,
                                                  static_cast<FrameIndex>(frame_), taper_options,
                                                  profiling ? &input_profile : nullptr,
-                                                 mixer_brush && mixer_sample_all_layers);
+                                                 mixer_brush && mixer_sample_all_layers,pattern_preview_);
             active_mixer_stroke_ = ok && mixer_brush && !brush.eraser;
             if (ok && profiling) {
                 stroke_profile_.begin(profile_elapsed(profile_start), event.timestamp);
@@ -2219,9 +3013,19 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
             if (!quick_mask_->extend(sample))
                 report_error(quick_mask_->error());
         }
+#if CONGREGATION_LAYER_SLICE_API
+        else if(scene_3d_stroke_) {
+            if(!scene_3d_stroke_current()) {cancel();report_error("The 3D layer or selection changed during the stroke");return true;}
+            auto updated=advance_scene_3d_stroke(*scene_3d_stroke_,stroke_sample(event,world(event.x,event.y),false),false);
+            if(!updated) {const auto message=updated.error();cancel();report_error(message);return true;}
+            if(scene_3d_preview_changed)scene_3d_preview_changed();
+            last_={event.x,event.y};return true;
+        }
+#endif
         else if (artwork_->stroke_active())
         {
             auto point = world(event.x, event.y);
+            if (pattern_preview_) {point.x-=pattern_gesture_offset_.x;point.y-=pattern_gesture_offset_.y;}
             const bool profiling = stroke_profile_.active();
             StrokeInputSample input_profile;
             const auto profile_start = profiling ? ProfileClock::now() : ProfileClock::time_point{};
@@ -2258,6 +3062,9 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
         } release_layer_snapshot{snap_layer_snapshot_};
         auto point = world(event.x, event.y);
         const bool was_pan = panning_ || zooming_;
+        if (!was_pan && pattern_preview_ && artwork_->stroke_active()) {
+            point.x-=pattern_gesture_offset_.x;point.y-=pattern_gesture_offset_.y;
+        }
         drag_ = panning_ = zooming_ = false;
         if (!was_pan && !quick_mask_ && snap_point_tool(tool)) {
             const auto snapped = snapped_point(point);
@@ -2283,6 +3090,27 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
             else if(clone_aligned)clone_aligned_offset_=clone_offset_;
             clone_mask_.reset();clone_reference_.reset();clone_selection_.reset();clone_tiled_selection_.reset();render();return true;
         }
+#if CONGREGATION_LAYER_SLICE_API
+        if(!was_pan && scene_3d_stroke_) {
+            if(!scene_3d_stroke_current()) {
+                scene_3d_stroke_.reset();scene_3d_stroke_document_.clear();clear_scene_3d_live_preview();
+                report_error("The 3D layer or selection changed during the stroke");render();return true;
+            }
+            auto finished=advance_scene_3d_stroke(*scene_3d_stroke_,stroke_sample(event,point,false),true);
+            if(!finished) {
+                const auto message=finished.error();scene_3d_stroke_.reset();scene_3d_stroke_document_.clear();clear_scene_3d_live_preview();
+                report_error(message);render();return true;
+            }
+            auto pixels=finish_scene_3d_stroke(*scene_3d_stroke_);
+            if(!pixels) {
+                const auto message=pixels.error();scene_3d_stroke_.reset();scene_3d_stroke_document_.clear();clear_scene_3d_live_preview();
+                report_error(message);render();return true;
+            }
+            auto stroke=std::move(scene_3d_stroke_);scene_3d_stroke_document_.clear();airbrush_stroke_=false;clear_scene_3d_live_preview();
+            if(scene_3d_paint_requested)scene_3d_paint_requested(std::move(stroke),std::move(*pixels));
+            render();return true;
+        }
+#endif
         if (!was_pan && quick_mask_)
         {
             if (quick_mask_->stroke_active()) {
@@ -2317,8 +3145,14 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
             if (ok && active_mixer_stroke_) {
                 if (mixer_clean_after) mixer_reservoir_ = 0;
                 else {
+                    auto picked_point=point;
+                    if (pattern_preview_) {
+                        const auto& extent=artwork_->document().extent;
+                        const auto x=periodic_coordinate(point.x,extent.width),y=periodic_coordinate(point.y,extent.height);
+                        if (x && y) picked_point={*x,*y};
+                    }
                     const auto picked = renderFrameRegion(artwork_->document(),frame_,
-                        {{int(std::floor(point.x)),int(std::floor(point.y))},{1,1}},{1,1});
+                        {{int(std::floor(picked_point.x)),int(std::floor(picked_point.y))},{1,1}},{1,1});
                     if (picked.ok() && !picked.pixels.pixels.empty() && (picked.pixels.pixels.front() >> 24))
                         mixer_reservoir_ = picked.pixels.pixels.front();
                 }
@@ -2346,7 +3180,7 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
                 if (!snapped) { report_error(snapped.error()); render(); return true; }
                 point = *snapped;
             }
-            if (selected.size() > 1) {
+            if ((!event.shift && !event.alt) || selected.size() > 1 || !artwork_->linked_transform_groups().empty()) {
                 if (event.shift || event.alt) report_error("Select one layer for this interactive transform");
                 else if (!artwork_->translate_selected_layers(point.x - down_.x, point.y - down_.y))
                     report_error(artwork_->error());
@@ -2398,12 +3232,7 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
                         transform.translationX = cx - transform.m11 * w / 2 - transform.m21 * h / 2;
                         transform.translationY = cy - transform.m12 * w / 2 - transform.m22 * h / 2;
                     }
-                    else
-                    {
-                        transform.translationX += point.x - down_.x;
-                        transform.translationY += point.y - down_.y;
-                    }
-                    artwork_->transform(transform);
+                    if (!artwork_->transform(transform)) report_error(artwork_->error());
                     break;
                 }
         }

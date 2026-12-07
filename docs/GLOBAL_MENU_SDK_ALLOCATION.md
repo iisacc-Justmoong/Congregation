@@ -397,7 +397,7 @@ LVUI 메뉴를 표시한다. 이 연결은 나머지 미구현 명령이나 새�
 
 2026-12-04 현재 당시 별표로 제안된 모듈 중 `ii3DPrinting`, `ii3DRender`, `ii3DScene`, `iiAudioProcessing`, `iiAutomation`, `iiCommandRegistry`, `iiDocumentSession`, `iiDocumentVariables`, `iiPresetManager`, `iiPrint`, `iiSpeechRecognition`, `iiTextServices`, `iiTimelineRender`의 SDK 소스와 CMake 프로젝트가 존재한다. `iiHelp`, `iiMeshProcessing`, `iiViewport`는 같은 위치에서 프로젝트를 확인하지 못했다. 소스의 존재만으로 설치, 플랫폼별 검증 또는 Congregation 메뉴 연결을 뜻하지 않는다.
 
-`Select > Isolate Layers`는 선택된 모든 시각 레이어를 목록에 표시한다. Shift 및 Control/Command로 여러 시각 행을 선택할 수 있으며 그룹 자체 선택은 아직 지원하지 않는다.
+`Select > Isolate Layers`는 선택된 시각 레이어와 그룹의 자손 및 필요한 상위 그룹을 목록에 표시한다. Shift 및 Control/Command로 레이어와 그룹 행을 선택한다.
 
 `Select > Deselect Layers`는 선택 집합과 활성 레이어 및 마스크 편집 대상을 해제한다. 문서나 픽셀 선택은 변경하지 않는다.
 
@@ -407,23 +407,23 @@ LVUI 메뉴를 표시한다. 이 연결은 나머지 미구현 명령이나 새�
 
 `Select > All Layers`의 선택 집합은 문서 세션 상태이고, 일괄 정렬·이동·병합은 `iiSharedCanvas`의 문서 편집과 트랜잭션 검증을 사용한다. 지원하지 않는 다중 대상 명령은 거부한다.
 
-Congregation의 고정 `Edit > Transform`은 앱의 순수 경계 계획과 `iiSharedCanvas` 문서 트랜잭션을 사용한다. 픽셀 선택·마스크 및 상세 조작 변형의 미완료 범위는 제품 계약에 별도로 기록한다.
+Congregation의 고정 `Edit > Transform`은 앱의 경계 계획과 `iiSharedCanvas` 문서 트랜잭션을 사용한다. 선택 픽셀·마스크·전체 레이어 경로와 미지원 대상은 제품 계약에 기록하며 상세 조작 변형은 별도 보류한다.
 
 `View > Flip Horizontal`의 현재 창별 뷰 상태, 캔버스 렌더·입력 연결과 독립 에이전트 상태는 Congregation에서 구현했다. 별도 `iiViewport` 모듈은 제안된 배정이며 이를 이미 구현된 SDK로 간주하지 않는다.
 
 `File > Open Recent`는 최근에 성공적으로 연 파일을 순서가 있는 하위 메뉴에 표시한다. 기존 문서는 미저장 내용을 보존해 활성화하고 새 파일은 독립 세션으로 연다. 최근 목록의 저장·복구와 누락 파일·열기 실패는 명시적으로 처리한다. [Adobe의 최근 파일 열기](https://helpx.adobe.com/photoshop/desktop/create-open-import-images/import-files/open-and-import-files-in-photoshop.html).
 
-`Layer > Layer Mask > Apply`는 현재 Congregation의 문서 편집 경계와 메뉴·독립 에이전트에 연결됐다. 범용 마스크 변환과 애니메이션·페더 등은 여전히 구현해야 할 iiSharedCanvas 협력 범위로 남아 있다.
+`Layer > Layer Mask > Apply`는 Congregation의 문서 편집 경계와 메뉴·독립 에이전트에 연결됐다. 정적·애니메이션 비트맵 및 비활성·페더 마스크의 검사 범위와 다른 입력의 제한은 [마스크 명령 계약](LAYER_MASK_COMMANDS.md)을 따른다.
 
-`View > Pixel Aspect Ratio`와 `Pixel Aspect Ratio Correction`의 계약: 미리 정의된 비율을 선택하면 문서의 양의 유리수 픽셀 종횡비만 실행 취소 가능한 문서 변경으로 기록하며 원본 픽셀은 재배열하지 않는다. 보정 전환은 창별 표시 상태로서 가로 표시 배율, 입력의 역변환, 맞춤·줌·반전과 오버레이를 함께 적용하고 문서나 이력을 변경하지 않는다. 비정방 픽셀 문서의 초기 보정은 켠다. 사용자 정의와 삭제는 단순 입력·선택이므로 범위에 포함한다. Congregation에 기본 프리셋, 표시 보정, 메뉴와 독립 에이전트 경로를 연결했으며 사용자 정의·삭제·초기화도 연결했으며 자석 올가미의 두 축 보정은 남아 있다. iiSharedCanvas는 비율 메타데이터와 표시 크기 계산을 제공한다. [Adobe 비디오 픽셀 비율](https://helpx.adobe.com/photoshop/desktop/add-video-and-animation/create-animation-frames/create-images-for-videos.html).
+`View > Pixel Aspect Ratio`와 `Pixel Aspect Ratio Correction`의 계약: 미리 정의된 비율을 선택하면 문서의 양의 유리수 픽셀 종횡비만 실행 취소 가능한 문서 변경으로 기록하며 원본 픽셀은 재배열하지 않는다. 보정 전환은 창별 표시 상태로서 가로 표시 배율, 입력의 역변환, 맞춤·줌·반전과 오버레이를 함께 적용하고 문서나 이력을 변경하지 않는다. 비정방 픽셀 문서의 초기 보정은 켠다. 사용자 정의와 삭제는 단순 입력·선택이므로 범위에 포함한다. Congregation은 기본 프리셋과 사용자 정의·삭제·초기화, 표시 보정, 메뉴 및 독립 에이전트 경로를 연결했다. 자석 올가미의 두 축 보정은 남아 있다. iiSharedCanvas는 비율 메타데이터와 표시 크기 계산을 제공한다. [Adobe 비디오 픽셀 비율](https://helpx.adobe.com/photoshop/desktop/add-video-and-animation/create-animation-frames/create-images-for-videos.html).
 
 `Layer > Layer Mask > From Transparency`의 정적 비트맵 경로는 Congregation의 문서 편집·메뉴 및 독립 에이전트에 구현했다. 범용 애니메이션 및 효과가 있는 레이어의 변환은 계속 남아 있다.
 
-픽셀 종횡비의 기본 프리셋 명세는 Square `1/1`, D1/DV NTSC `10/11`, D1/DV PAL `768/702`, D1/DV NTSC Widescreen `40/33`, HDV `4/3`, D1/DV PAL Widescreen `1024/702`, Anamorphic `2/1`, DVCPRO HD 1080 `3/2`이다. 메뉴 표시 소수는 반올림하되 문서에는 정확한 유리수를 저장한다. 동등한 기약·비기약 분수는 같은 메뉴 선택으로 판정한다. [Adobe Premiere SDK의 방송 비율 명세](https://ioconsolerykerprodcdn.azureedge.net/static/installers/pr/plugin_sdk/cc_2019/doc/Premiere_SDK_Guide.pdf#page=61)를 참고한다. 프리셋 초기화는 비율 메타데이터를 수정하지 않고 기본 목록 복구 및 사용자 프리셋 보존·제거 선택을 다룬다. 이 문단은 계약이며 현재 제품 메뉴의 구현 완료를 뜻하지 않는다.
+픽셀 종횡비의 기본 프리셋 명세는 Square `1/1`, D1/DV NTSC `10/11`, D1/DV PAL `768/702`, D1/DV NTSC Widescreen `40/33`, HDV `4/3`, D1/DV PAL Widescreen `1024/702`, Anamorphic `2/1`, DVCPRO HD 1080 `3/2`이다. 메뉴 표시 소수는 반올림하되 문서에는 정확한 유리수를 저장한다. 동등한 기약·비기약 분수는 같은 메뉴 선택으로 판정한다. [Adobe Premiere SDK의 방송 비율 명세](https://ioconsolerykerprodcdn.azureedge.net/static/installers/pr/plugin_sdk/cc_2019/doc/Premiere_SDK_Guide.pdf#page=61)를 참고한다. 프리셋 초기화는 비율 메타데이터를 수정하지 않고 기본 목록 복구 및 사용자 프리셋 보존·제거 선택을 다룬다.
 
-`Layer > Link Layers`와 `Select Linked Layers`는 시각 레이어의 문서 저장 연결, 전이적 선택, 이동과 고정 회전·반전을 지원한다. 연결 편집은 실행 취소할 수 있으며 그룹 자체 연결과 다중 대상 대화형 크기·회전은 아직 미구현이다. 상세 계약은 [레이어 연결](LAYER_LINK_COMMANDS.md)을 따른다. [Adobe의 연결 및 선택 계약](https://helpx.adobe.com/photoshop/desktop/create-manage-layers/transform-manipulate-layers/link-and-unlink-layers.html).
+`Layer > Link Layers`와 `Select Linked Layers`는 시각 레이어와 그룹의 문서 저장 연결, 전이적 선택, 이동과 고정 회전·반전을 지원한다. 그룹 마스크와 숨겨진 자손도 함께 변환하며 연결 편집은 실행 취소할 수 있다. 다중 대상 대화형 크기·회전은 상세 조작 화면 보류 대상이다. 상세 계약은 [레이어 연결](LAYER_LINK_COMMANDS.md)을 따른다. [Adobe의 연결 및 선택 계약](https://helpx.adobe.com/photoshop/desktop/create-manage-layers/transform-manipulate-layers/link-and-unlink-layers.html).
 
-`Layer > Align`의 여섯 방향과 `Distribute`의 여덟 방향은 iiSharedCanvas 계산을 재사용해 정적 비트맵 및 단순 배경에 연결됐다. 그룹·마스크의 가시 경계·효과·애니메이션과 연결 관계의 모든 경우는 남아 있다. [제품 계약](LAYER_ALIGNMENT.md)은 지원 범위와 검증을 구분한다.
+`Layer > Align`의 여섯 방향과 `Distribute`의 여덟 방향은 iiSharedCanvas 계산을 재사용한다. 선택한 각 그룹은 자손과 마스크를 보존하는 하나의 대상으로 계산하며 레이어와 함께 정렬·분포할 수 있다. 경계 근사와 상충하는 연결 이동은 [제품 계약](LAYER_ALIGNMENT.md)을 따른다.
 
 2026-12-04 즉시 적용 가능한 선명하게 세 종류와 기본 Blur·Noise·Pixelate·Stylize·Video 필터 일부를 iiGraphicAdjust 계산과 iiSharedCanvas 이력에 연결했다. 지원되는 명령과 데이터 제약은 [필터 계약](FILTER_IMMEDIATE.md)을 따른다.
 
@@ -435,7 +435,7 @@ Congregation의 고정 `Edit > Transform`은 앱의 순수 경계 계획과 `iiS
 
 다중 문서 이력 정리는 iiDocumentSession과 각 문서 소유자가 담당하며 Clouds는 iiGraphicAdjust를 호출한다. 메뉴는 iiGUI가 공개한 한도와 이전 버전의 512항목 한도를 각각 존중한다.
 
-격자·문서 경계·다른 레이어 맞춤은 현재 Congregation의 순수 좌표 계산과 iiGUI 입력으로 연결한다. 안내선·슬라이스 대상과 별도 `iiViewport` 모듈 구현은 남아 있다. [맞춤 계약](VIEW_SNAP.md)을 따른다.
+격자·문서 경계·다른 레이어·안내선·레이어 기반 슬라이스 맞춤은 Congregation의 좌표 계산과 iiGUI 입력으로 연결한다. 별도 `iiViewport` 모듈은 제안 상태이다. [맞춤 계약](VIEW_SNAP.md)을 따른다.
 
 `File > Print One Copy`는 현재 iiPrint의 배치와 iiSharedCanvas 문서 사본, iiColorManager의 CUPS 프로파일 검증 및 iiGUI 메뉴를 Congregation 플랫폼 어댑터가 조합한다. `Print…`와 `Trap…`의 상세 조작 기능을 구현했다는 뜻은 아니다. [인쇄 계약](FILE_PRINT_ONE_COPY.md)을 따른다.
 
@@ -443,13 +443,13 @@ Congregation의 고정 `Edit > Transform`은 앱의 순수 경계 계획과 `iiS
 
 `Edit > Define Brush Preset…`은 iiSharedCanvas의 선택·합성, iiPaintEngine의 브러시 캡처·직렬화, iiPresetManager의 식별·충돌 계약을 사용한다. 저장·목록과 사용자 작업 흐름은 Congregation이 소유한다.
 
-`Edit > Purge > Undo`는 현재 앱의 공유 문서 이력 저장소와 확인 경로에 연결되어 있다. iiResource에는 선택된 임시 자원만 계획·검증하는 별도 계산이 추가됐으나 앱의 전체 자원 등록과 Clipboard·Video Cache·All 연결은 아직 구현되지 않았다.
+`Edit > Purge`의 Undo·Clipboard·Video Cache·All은 앱이 소유한 이력·클립보드·영상 캐시와 확인 경로에 연결되어 있다. iiResource는 선택된 임시 자원의 계획과 검증을 담당한다.
 
 `Edit > Define Pattern…`은 iiSharedCanvas 합성 결과를 iiPresetManager 기반의 앱 소유 저장소에 보존하고, 저장된 타일을 선택해 반복 래스터 레이어로 적용한다. 자세한 범위와 검증은 [패턴 계약](EDIT_DEFINE_PATTERN.md)을 따른다.
 
 `Select > Subject`와 `Select > Sky`는 iiSharedCanvas의 현재 프레임과 iiVisualCodec의 로컬 의미 분할을 사용한다. 모델, 실행 예산 및 검증 범위는 [선택 계약](SELECT_SUBJECT_SKY.md)을 따른다.
 
-`View > Snap To > All`은 현재 구현된 격자·문서 경계·레이어만 선택한다. 안내선과 슬라이스는 아직 구현되지 않았다. [맞춤 계약](VIEW_SNAP.md)을 따른다.
+`View > Snap To > All`은 사용 가능한 격자·문서 경계·레이어·안내선·슬라이스 대상을 선택한다. [맞춤 계약](VIEW_SNAP.md)을 따른다.
 
 `Edit > Define Custom Shape…`은 iiPresetManager와 iiSharedCanvas의 독립적인 벡터 페이로드를 사용해 경로를 보존한다. 저장·적용과 제한은 [사용자 도형 계약](EDIT_DEFINE_CUSTOM_SHAPE.md)을 따른다.
 
@@ -457,8 +457,14 @@ Congregation의 고정 `Edit > Transform`은 앱의 순수 경계 계획과 `iiS
 
 Equalize의 선택 가중 히스토그램은 iiGraphicAdjust를 사용하고 문서 편집과 이력은 iiSharedCanvas를 사용한다.
 
-일반 레이어의 스타일 복사·붙여넣기·지우기는 iiSharedCanvas의 효과·혼합값과 문서 이력을 사용한다. 그룹 자체의 스타일 속성은 추가 구현이 필요하다.
+일반 레이어와 선택 그룹의 스타일 복사·붙여넣기·지우기는 iiSharedCanvas의 효과·혼합값과 문서 이력을 사용한다. 데스크톱 전용 클립보드 형식으로 창 사이에 스타일을 전달한다.
 
-Combine Shapes는 iiSharedCanvas ShapeCombinationPlan과 문서 이력으로 벡터 불리언 식을 보존한다. 복잡한 레이어 관계와 실제 경로 평탄화는 별도 구현이 필요하다.
+Combine Shapes는 iiSharedCanvas ShapeCombinationPlan과 문서 이력으로 벡터 불리언 식을 보존한다. Merge Shape Components는 설정된 오차·연산 예산 안에서 식을 실제 경로로 평탄화한다.
 
-Video Layers의 빈 레이어와 프레임 편집은 iiSharedCanvas의 유한·청크 동적 래스터, 타임라인, 자산 참조 및 문서 이력을 사용한다. 비디오는 iiVisualCodec::Video로 디코딩하고 비디오 자산에 기록하며, 이미지 시퀀스는 iiFileProvider와 iiSharedCanvas 이미지 디코더를 통해 독립 래스터 자산과 키프레임으로 기록한다.
+Video Layers의 빈 레이어와 프레임 편집은 iiSharedCanvas의 유한·청크 동적 래스터, 타임라인, 자산 참조 및 문서 이력을 사용한다. 원본 비디오 레이어의 프레임 순서는 iiSharedCanvas 0.41.0의 비디오 프레임 계획기와 1.31 직렬화로 기록한다. 비디오는 iiVisualCodec::Video로 디코딩하며 이미지 시퀀스는 iiFileProvider와 iiSharedCanvas 이미지 디코더로 독립 래스터 자산과 키프레임을 만든다.
+
+Sequence > Snap in Timeline은 iiSharedCanvas 문서와 독립 시퀀스 타이밍을 투영하고 창이 배율·허용 거리를 제공한다. 제품은 같은 종류의 트랙 내 또는 트랙 간 선택 클립 양쪽 경계 맞춤, 목적지 미리보기와 단일 이력 게시를 조정하며 Python·MCP에도 독립 세션 API를 제공한다. 드래그의 기존 클립 덮어쓰기와 남은 구간 보존을 지원한다. [타임라인 맞춤](SEQUENCE_TIMELINE_SNAP.md).
+
+Sequence > Go to Gap은 캔버스의 시각·오디오 타이밍을 iiSharedCanvas TimelineGapIndex에 투영하며 독립 시퀀스에서는 전체 또는 선택 트랙의 한 프레임 이상 구간과 표시 가능한 첫 프레임을 계산한다. 창은 재생 위치만 변경하고 Python·MCP는 명시적인 독립 시퀀스 탐색을 제공한다. [빈 구간 탐색](SEQUENCE_GO_TO_GAP.md).
+
+타임라인 뷰는 표현 가능한 정수 프레임 범위에서 긴 문서와 빈 구간을 다루고, 재생 범위 밖 프레임 경계는 맞춤 후보에서 제외한다. [재생 범위](SEQUENCE_TIMELINE_RANGE.md).

@@ -22,6 +22,9 @@ bool Artwork::apply_object_mask_groups(std::string_view expected_layer,std::uint
         const auto& before=draft_.relations;
         const auto& old_groups=before.groups.groups(); const auto& new_groups=relations.groups.groups();
         if (relations.selections!=before.selections || relations.links!=before.links || relations.locks!=before.locks ||
+#if CONGREGATION_LAYER_SLICE_API
+            relations.slices!=before.slices || relations.guides!=before.guides ||
+#endif
             relations.groups.memberships()!=before.groups.memberships() || new_groups.size()<old_groups.size() ||
             new_groups.size()-old_groups.size()>maximum_objects ||
             !std::equal(old_groups.begin(),old_groups.end(),new_groups.begin()))
@@ -31,6 +34,9 @@ bool Artwork::apply_object_mask_groups(std::string_view expected_layer,std::uint
             const auto& group=new_groups[i];
             if (group.parentId!=parent || group.emptyAboveLayerId!=expected_layer || !group.mask ||
                 !group.mask->coverage || !*group.mask->coverage || !group.visible ||
+#if defined(IISHAREDCANVAS_GROUP_VECTOR_MASK_API)
+                group.vectorMask ||
+#endif
                 group.mode!=LayerGroupMode::PassThrough)
                 return fail("The object-mask result contains an invalid group");
         }

@@ -15,6 +15,7 @@ namespace ii::gui { struct TextInputRevision; }
 #include <fstream>
 #include <memory>
 #include <iostream>
+#include <limits>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -150,6 +151,47 @@ void check_new_canvas_timeline(const std::shared_ptr<ii::gui::detail::WidgetStat
     view.refresh_document(document, "animated");
     require(model.state.get().rate == 12.5, "The timeline must retain a fractional frame rate");
     frame_pitch(0, 63);
+
+    // Drive the retained widget tree without opening a native application or
+    // window. The button, ruler hit test and projected document boundaries
+    // must agree with the model both before and after a structural change.
+    const bool previous_snap = model.snap_enabled.get();
+    model.snap_enabled.set(false);
+    (void)model.set_zoom(1);
+    model.set_rate(24);
+    document.timeline = {{24, 1}, 200};
+    document.layers.front() = iiSharedCanvas::DynamicBitmapLayer{
+        {"animated", "Animated raster"}, iiSharedCanvas::KeyframedSource{{4}}};
+    iiSharedCanvas::layerProperties(document.layers.front()).frameRange = iiSharedCanvas::LayerFrameRange{0, 199};
+    document.frames = {{4, {{"animated", "blank"}}}};
+    model.set_duration(200.0 / 24.0);
+    model.scrub(0);
+    view.refresh_document(document, "animated");
+    const auto ruler = take(widget(tree, "/timeline-ruler").snapshot()).bounds;
+    const auto pitch = (ruler.width - Metric::timelineColumnsWidth) / 200.0;
+    require(pitch > 0 && pitch * .6 < Metric::space8 && pitch * 4.6 > Metric::space8,
+            "The timeline snap fixture does not distinguish the nearest boundary");
+    const auto click = [&](double x, double y) {
+        good(tree->input({.kind=WidgetInputKind::pointer_down, .x=x, .y=y, .buttons=1}));
+        good(tree->input({.kind=WidgetInputKind::pointer_up, .x=x, .y=y}));
+    };
+    const auto ruler_x = ruler.x + Metric::timelineColumnsWidth + pitch * 4.6;
+    const auto ruler_y = ruler.y + ruler.height / 2;
+    click(ruler_x, ruler_y);
+    require(model.frame() == 5, "Disabled timeline snapping changed the ruler position");
+    const auto magnet = take(widget(tree, "/timeline-snap").snapshot()).bounds;
+    click(magnet.x + magnet.width / 2, magnet.y + magnet.height / 2);
+    require(model.snap_enabled.get(), "The retained timeline magnet did not enable snapping");
+    click(ruler_x, ruler_y);
+    require(model.frame() == 4, "The ruler did not snap to the document keyframe");
+    document.layers.front() = iiSharedCanvas::DynamicBitmapLayer{
+        {"animated", "Animated raster"}, iiSharedCanvas::KeyframedSource{{8}}};
+    iiSharedCanvas::layerProperties(document.layers.front()).frameRange = iiSharedCanvas::LayerFrameRange{0, 199};
+    document.frames = {{8, {{"animated", "blank"}}}};
+    view.apply_document_change(document, "animated", {congregation::native::DocumentChangeKind::structure});
+    click(ruler_x, ruler_y);
+    require(model.frame() == 5, "A document change left a stale timeline snap target");
+    model.snap_enabled.set(previous_snap);
     model.set_rate(previous.rate);
     model.set_duration(previous.duration);
     model.scrub(double(previous.frame) / previous.rate);
@@ -448,6 +490,24 @@ int main(int argc,char** argv){
     view->refresh_frame(document, 7);
     require(is_color(take(tree->drawing_snapshot({1999,1080})), 0, 255),
             "Timeline preview must follow dynamic layer keyframes");
+    // The retained view must use the representable current frame even when a
+    // document's unsigned frame count is larger than the view's signed range.
+    const auto previous_timing = model->timeline->state.get();
+    const auto previous_count = document.timeline.frameCount;
+    document.timeline.frameCount = std::numeric_limits<std::uint32_t>::max();
+    model->timeline->set_duration(double(document.timeline.frameCount) / previous_timing.rate);
+    model->timeline->scrub(7.0 / previous_timing.rate);
+    view->refresh_document(document, "layer-test");
+    require(is_color(take(tree->drawing_snapshot({1999,1080})), 0, 255),
+            "A large document must retain the current timeline preview frame");
+    view->refresh_frame(document, 0);
+    view->refresh_frame(document, 7);
+    require(is_color(take(tree->drawing_snapshot({1999,1080})), 0, 255),
+            "Refreshing a large document must use the requested timeline frame");
+    document.timeline.frameCount = previous_count;
+    model->timeline->set_duration(previous_timing.duration);
+    model->timeline->scrub(double(previous_timing.frame) / previous_timing.rate);
+    view->refresh_document(document, "layer-test");
     iiSharedCanvas::layerProperties(document.layers.back()).visible = false;
     view->refresh_document(document, "layer-test");
     require(is_color(take(tree->drawing_snapshot({1999,1080})), 0, 255),
@@ -633,6 +693,24 @@ int main(int argc,char** argv){
     const auto empty_bounds=take(widget(tree,"/retained-row-4").snapshot()).bounds;
     click_group(empty_bounds.x+120,empty_bounds.y+empty_bounds.height/2);
     require(clicked_group=="panel-empty", "An empty group could not be selected");
+    std::string modified_group;
+    bool group_shift=false,group_toggle=false;
+    std::vector<std::string> group_rows;
+    model->group_node_selection_requested=[&](std::string id,bool shift,bool toggle,std::vector<std::string> rows) {
+        modified_group=std::move(id);group_shift=shift;group_toggle=toggle;group_rows=std::move(rows);
+    };
+    good(tree->input({.kind=ii::gui::WidgetInputKind::pointer_down,.x=group_bounds.x+110,
+        .y=group_bounds.y+group_bounds.height/2,.shift=true,.control=true,.buttons=1}));
+    good(tree->input({.kind=ii::gui::WidgetInputKind::pointer_up,.x=group_bounds.x+110,
+        .y=group_bounds.y+group_bounds.height/2}));
+    require(modified_group=="panel-group" && group_shift && group_toggle &&
+            std::ranges::find(group_rows,"panel-child")!=group_rows.end() &&
+            std::ranges::find(group_rows,"layer-test")!=group_rows.end(),
+            "Group selection did not forward modifiers and visible layer/group rows");
+    model->selected_group_ids.set({"panel-group","panel-empty"});
+    (void)take(tree->drawing_snapshot({1999,1080}));
+    model->selected_group_ids.set({});
+    model->group_node_selection_requested = {};
     model->group_selection_requested = {};
     model->group_visibility_requested = {};
     view->refresh_document(document,"layer-test");

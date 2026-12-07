@@ -169,15 +169,33 @@ resources/
 # Desktop print configuration, profiles and dependency notices are product
 # inputs; test-only Win32 declarations live under tests/fakes/.
 !/resources/print-one-copy.json
+!/resources/scanned-photo-policy.json
+!/resources/proof-preview-policy.json
+!/resources/color-mode-policy.json
+!/resources/sequence-render-policy.json
+!/resources/shape-merge-policy.json
+!/resources/scene-3d-policy.json
+!/resources/scene-3d-mesh-presets.json
+!/resources/script-policy.json
 !/resources/color/
 /resources/color/*
 !/resources/color/print-srgb.icc
 !/resources/color/print-srgb-v4-test.icc
+!/resources/color/proof-fogra39l.icc
 !/resources/licenses/
 /resources/licenses/*
 !/resources/licenses/iiColorManager-MIT.txt
+!/resources/licenses/FOGRA39L-CTAN-README.txt
 !/resources/licenses/iiTextServices-Apache-2.0.txt
 !/resources/licenses/ICU-Unicode-3.0.txt
 !/resources/licenses/iiDocumentSession-Apache-2.0.txt
 !/resources/licenses/iiPrint-Apache-2.0.txt
+!/resources/licenses/iiTimelineRender-Apache-2.0.txt
+!/resources/licenses/ii3DScene-Apache-2.0.txt
+!/resources/licenses/ii3DRender-Apache-2.0.txt
+!/resources/licenses/ii3DPrinting-Apache-2.0.txt
+!/resources/licenses/Manifold-Apache-2.0.txt
+!/resources/licenses/Manifold-AUTHORS.txt
+!/resources/licenses/Assimp-BSD-3-Clause.txt
+!/resources/licenses/Clipper2-Boost-1.0.txt
 !/resources/licenses/LittleCMS2-MIT.txt

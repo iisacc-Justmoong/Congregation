@@ -1,6 +1,6 @@
 # Layer > Video Layers > New Video Layer from File 계약
 
-상태: 데스크톱 메뉴와 독립 에이전트에 구현했으며 플랫폼별 검증을 진행 중이다. [Photoshop의 비디오 레이어 가져오기](https://helpx.adobe.com/photoshop/desktop/add-video-and-animation/create-animation-frames/create-and-manage-video-layers.html)를 참고하여 일반 파일 선택기에서 비디오 파일 하나 또는 이미지 시퀀스를 선택하고 현재 표시 프레임에 새 비디오 레이어로 넣는다. 상세 편집 대화상자는 열지 않는다.
+상태: 데스크톱 메뉴와 독립 에이전트에 구현했으며 플랫폼별 빌드와 자동 검사 결과는 네이티브 검증 기록을 따른다. [Photoshop의 비디오 레이어 가져오기](https://helpx.adobe.com/photoshop/desktop/add-video-and-animation/create-animation-frames/create-and-manage-video-layers.html)를 참고하여 일반 파일 선택기에서 비디오 파일 하나 또는 이미지 시퀀스를 선택하고 현재 표시 프레임에 새 비디오 레이어로 넣는다. 상세 편집 대화상자는 열지 않는다.
 
 MP4, M4V, MOV, MKV, WebM 및 AVI 파일은 iiVisualCodec::Video의 허용된 코덱으로 메모리에서 디코딩한다. 파일 선택은 앱 소유 창에서 시작하고 요청한 문서, 이력 세대, 표시 프레임과 캔버스가 바뀌면 응답을 버린다. 선택 취소는 상태를 바꾸지 않는다. 활성 캔버스의 원점에서 시작하며 기존 레이어와 자산을 보존하고 필요하면 타임라인을 늘린다. 오류 또는 크기 제한을 넘는 요청은 문서·선택·이력을 바꾸지 않는다. 성공은 한 번의 Undo/Redo로 되돌릴 수 있고 저장 후 다시 열어도 보존된다. 원본 오디오와 자막을 가져오지 못하면 성공 경고로 명시한다.
 

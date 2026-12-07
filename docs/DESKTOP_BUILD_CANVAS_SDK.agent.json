@@ -1,0 +1,113 @@
+{
+  "format": "iisacc.agent-document",
+  "schema_version": 1,
+  "document_id": "urn:iisacc:document:90e274105bb8a578085a6eaef18f777cec3a245c6028dc4a8568ffa5fa052357",
+  "project": {
+    "id": "urn:iisacc:project:Product%2FCongregation",
+    "name": "Congregation",
+    "root": "Product/Congregation",
+    "kind": "application"
+  },
+  "source": {
+    "path": "docs/DESKTOP_BUILD_CANVAS_SDK.md",
+    "sha256": "71db33f27e27915a25cd4baf488e21c1055c47bcc28dbc89d758092682115d10",
+    "bytes": 1609,
+    "line_count": 9,
+    "encoding": "utf-8",
+    "language": "ko"
+  },
+  "document": {
+    "title": "데스크톱 표준 빌드의 캔버스 SDK 계약",
+    "role": "guide",
+    "authority": "markdown_source"
+  },
+  "blocks": [
+    {
+      "id": "b000001",
+      "kind": "heading",
+      "start_line": 1,
+      "end_line": 1,
+      "raw": "# 데스크톱 표준 빌드의 캔버스 SDK 계약\n",
+      "level": 1,
+      "title": "데스크톱 표준 빌드의 캔버스 SDK 계약"
+    },
+    {
+      "id": "b000002",
+      "kind": "blank",
+      "start_line": 2,
+      "end_line": 2,
+      "raw": "\n"
+    },
+    {
+      "id": "b000003",
+      "kind": "paragraph",
+      "start_line": 3,
+      "end_line": 3,
+      "raw": "상태: 표준 iiSDKBuilder 매니페스트에 적용했다. 제품의 표준 iiSDKBuilder 매니페스트는 작업 공간의 iiSharedCanvas 소스를 명시적으로 선택하고 앱의 의존성으로 연결한다. 이렇게 만들어진 해당 대상 플랫폼용 Native 패키지를 앱에 전달하며 개발 머신의 특정 설치 경로나 이전 ABI를 하드코딩하지 않는다.\n"
+    },
+    {
+      "id": "b000004",
+      "kind": "blank",
+      "start_line": 4,
+      "end_line": 4,
+      "raw": "\n"
+    },
+    {
+      "id": "b000005",
+      "kind": "paragraph",
+      "start_line": 5,
+      "end_line": 5,
+      "raw": "Qt 레거시 인터페이스는 빌드하지 않는다. 앱 빌드에 대상 Python 인터프리터를 요구하지 않으며 iiSharedCanvas의 Python API 자체는 독립 SDK 빌드에서 유지하고 검증한다. iiSDKCore는 빌더가 공통 기반으로 구성한다. 나머지 패키지는 각 플랫폼의 설치된 SDK 키트에서 명시적으로 제공한다.\n"
+    },
+    {
+      "id": "b000006",
+      "kind": "blank",
+      "start_line": 6,
+      "end_line": 6,
+      "raw": "\n"
+    },
+    {
+      "id": "b000007",
+      "kind": "paragraph",
+      "start_line": 7,
+      "end_line": 7,
+      "raw": "매니페스트 계약 검사는 소스 경로, 앱 의존성, Qt 비활성화 및 교차 빌드 설정을 확인한다. macOS에서는 실제 SDK 구성·컴파일·링크와 설치 소비자 검사를 확인했다. Windows·Linux 교차 빌드는 진행 중이며 대상 앱, 창, 운영체제 및 장치에서의 실행은 수행하지 않는다. 구성 성공은 대상 플랫폼에서 실행 또는 배포가 검증되었다는 뜻이 아니다.\n"
+    },
+    {
+      "id": "b000008",
+      "kind": "blank",
+      "start_line": 8,
+      "end_line": 8,
+      "raw": "\n"
+    },
+    {
+      "id": "b000009",
+      "kind": "paragraph",
+      "start_line": 9,
+      "end_line": 9,
+      "raw": "검증: macOS iiSDKBuilder 누적 앱 빌드와 집중 자동 검사 9개가 통과했다. 별도의 표준 빌더 구성에서 iiSharedCanvas 0.41.0을 직접 빌드한 뒤 소비자 검사 1개가 통과했다. 전체 회귀 및 Windows·Linux 교차 빌드는 진행 중이며 실제 앱과 대상 플랫폼은 실행하지 않았다.\n"
+    }
+  ],
+  "outline": [
+    {
+      "block_id": "b000001",
+      "parent_id": null,
+      "level": 1,
+      "title": "데스크톱 표준 빌드의 캔버스 SDK 계약",
+      "anchor": "데스크톱-표준-빌드의-캔버스-sdk-계약",
+      "start_line": 1
+    }
+  ],
+  "indexes": {
+    "directive_candidates": [],
+    "commands": [],
+    "links": [],
+    "tables": []
+  },
+  "provenance": {
+    "generator": "codex-document-projection",
+    "version": "1.0.0",
+    "profile": "lossless-blocks-v1",
+    "derived": true
+  }
+}

@@ -10,8 +10,8 @@
   },
   "source": {
     "path": "docs/LAYER_MASK_ALL_OBJECTS.md",
-    "sha256": "4a197c653d2cbdc4e2df58a0b89080adab4c0377b9732af81e852548eaa23e0c",
-    "bytes": 2658,
+    "sha256": "48653faabea4fb21fbc1262441145be59d2b2d47da55ef574888fa354b690891",
+    "bytes": 2596,
     "line_count": 13,
     "encoding": "utf-8",
     "language": "ko"
@@ -99,7 +99,7 @@
       "kind": "paragraph",
       "start_line": 11,
       "end_line": 11,
-      "raw": "생성된 그룹은 타임라인에서 마스크 표시를 제공하며 같은 부모의 레이어를 그룹 행으로 끌어 넣으면 마스크를 적용한다. 이 이동은 한 번에 실행 취소되며 잠금·클리핑·그룹 연속성을 위반하면 거부한다. 그룹 마스크의 세부 편집은 별도 조작 인터페이스가 필요하다. 마스크를 보존하는 그룹 해제는 아직 미구현이며 즉시 실행 명령으로 이번 범위에 남는다.\n"
+      "raw": "생성된 그룹은 타임라인에서 마스크 표시를 제공하며 같은 부모의 레이어를 그룹 행으로 끌어 넣으면 마스크를 적용한다. 이 이동은 한 번에 실행 취소되며 잠금·클리핑·그룹 연속성을 위반하면 거부한다. 그룹 마스크의 세부 편집은 별도 조작 인터페이스가 필요하다. 그룹 해제는 단일 하위 그룹 또는 호환되는 단일 레이어에 마스크를 안전하게 이전할 수 있는 경우 이를 보존하며, 그 외 보존할 수 없는 조합은 명시적인 처리 또는 오류가 필요하다.\n"
     },
     {
       "id": "b000012",
@@ -113,7 +113,7 @@
       "kind": "paragraph",
       "start_line": 13,
       "end_line": 13,
-      "raw": "검증: 현재 누적판의 macOS 집중 자동 검사 16/16을 통과했고 앞선 누적판의 macOS 전체 앱 빌드가 성공했다. 현재 누적판의 전체 빌드·회귀 및 Windows·Linux 교차 빌드는 진행 중이다. 실제 앱, 대상 플랫폼 실행과 수동 GUI 검사는 하지 않았다.\n"
+      "raw": "각 플랫폼 빌드와 자동 검사의 현재 결과 및 실제 앱 실행 여부는 네이티브 검증 기록을 따른다.\n"
     }
   ],
   "indexes": {
@@ -129,5 +129,21 @@
         "line": 3
       }
     ]
+  },
+  "outline": [
+    {
+      "block_id": "b000001",
+      "parent_id": null,
+      "level": 1,
+      "title": "Layer > Mask All Objects 계약",
+      "anchor": "layer->-mask-all-objects-계약",
+      "start_line": 1
+    }
+  ],
+  "provenance": {
+    "generator": "codex-document-projection",
+    "version": "1.0.0",
+    "profile": "lossless-blocks-v1",
+    "derived": true
   }
 }

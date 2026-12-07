@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "curve_tolerance": 0.25,
+  "maximum_segments": 65536,
+  "maximum_nodes": 4096,
+  "maximum_overlay_work": 16777216,
+  "maximum_subdivision_depth": 20
+}

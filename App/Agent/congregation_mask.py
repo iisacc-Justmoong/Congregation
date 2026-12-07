@@ -74,6 +74,22 @@ class MaskSession:
         """Return open documents, recents and any pending close effect."""
         return self.call("document_state")
 
+    def migrate_presets(self, source_directory, *, expected_brush_generation=None,
+                        expected_pattern_generation=None, expected_shape_generation=None):
+        """Merge earlier catalogs into this isolated session and report skipped conflicts.
+
+        Source access is limited to the supplied absolute directory. A failed
+        publication can leave earlier catalog kinds imported; inspect complete
+        and the per-catalog results before treating the migration as finished.
+        """
+        arguments = {"source_directory": os.fspath(source_directory)}
+        optional = dict(expected_brush_generation=expected_brush_generation,
+                        expected_pattern_generation=expected_pattern_generation,
+                        expected_shape_generation=expected_shape_generation)
+        arguments.update({key: value for key, value in optional.items() if value is not None})
+        _validate_tool("migrate_presets", arguments)
+        return self.call("migrate_presets", **arguments)
+
     def create_document(self, width, height):
         """Create an unsaved document in this independent workspace."""
         return self.call("create_document", width=width, height=height)
@@ -101,6 +117,261 @@ class MaskSession:
         if expected_revision is not None:
             arguments["expected_revision"] = expected_revision
         return self.call("duplicate_document", **arguments)
+
+    def physical_zoom(self, *, document_pixels_per_inch, display_pixel_height, display_height_mm, backing_scale):
+        """Compute a physical-size scale from supplied measurements without accessing a window."""
+        arguments = dict(document_pixels_per_inch=document_pixels_per_inch,
+                         display_pixel_height=display_pixel_height,
+                         display_height_mm=display_height_mm, backing_scale=backing_scale)
+        _validate_tool("physical_zoom", arguments)
+        return self.call("physical_zoom", **arguments)
+
+    def scene_3d(self, operation, *, resource_directory=None, path=None, object_ids=None,
+                 expected_revision=None, asset_id=None, frame=None, preset_id=None,
+                 texture_channel=None, x1=None, y1=None, x2=None, y2=None,
+                 size=None, argb=None, opacity=None, erase=None):
+        """Inspect or edit an isolated document's selected 3D scene.
+
+        Mesh catalog inspection, creation, rendering, grouping, grounding, packing, splitting and unifying use the
+        explicit resource directory's work policy. Import reads only the
+        supplied absolute path. Object IDs come from a fresh inspect result
+        and are scoped to its document revision.
+        """
+        arguments={"operation": operation}
+        optional={"resource_directory": os.fspath(resource_directory) if resource_directory is not None else None,
+                  "path": os.fspath(path) if path is not None else None, "object_ids": object_ids,
+                  "expected_revision": expected_revision, "asset_id": asset_id, "frame": frame, "preset_id": preset_id}
+        optional.update(texture_channel=texture_channel,x1=x1,y1=y1,x2=x2,y2=y2,size=size,argb=argb,opacity=opacity,erase=erase)
+        arguments.update({key:value for key,value in optional.items() if value is not None})
+        _validate_tool("scene_3d", arguments)
+        return self.call("scene_3d", **arguments)
+
+    def sequence_cache(self, operation, *, sequence_id=None, resource_directory=None, start_frame=None,
+                       end_frame=None, frame=None, maximum_pixels=None, maximum_samples=None, expected_revision=None,
+                       caption_bitmaps=None):
+        """Render, inspect, read, or clear this isolated session's sequence cache.
+
+        ``render_effects`` renders only uncached frames requiring the software
+        effects or compositing path; ``render`` covers the complete interval.
+
+        Frame rendering requires an absolute resource directory and a half-open
+        frame range. ``render_audio`` uses the sequence's work area and renders
+        its supported nested audio as well. Clearing accepts both range bounds
+        or neither. The session owns its cache and never accesses a running
+        application's render files.
+        """
+        arguments = {"operation": operation}
+        optional = dict(sequence_id=sequence_id,
+                        resource_directory=str(resource_directory) if resource_directory is not None else None,
+                        start_frame=start_frame, end_frame=end_frame, frame=frame, maximum_pixels=maximum_pixels,
+                        maximum_samples=maximum_samples, expected_revision=expected_revision,
+                        caption_bitmaps=caption_bitmaps)
+        arguments.update({key: value for key, value in optional.items() if value is not None})
+        _validate_tool("sequence_cache", arguments)
+        return self.call("sequence_cache", **arguments)
+
+    def sequence_render_frame(self, frame, *, maximum_items, maximum_matches, maximum_media_bytes, maximum_input_bytes,
+                              maximum_frame_pixels, maximum_total_pixels, maximum_output_pixels, maximum_video_frames,
+                              maximum_video_decoded_bytes, maximum_video_packets, track_order, crop_units, skew_units,
+                              sequence_id=None, expected_revision=None, caption_track_id=None, caption_clip_id=None,
+                              caption_x=None, caption_y=None, caption_width=None, caption_height=None,
+                              caption_pixels_argb=None, caption_bitmaps=None):
+        """Render a bounded frame with explicit ARGB bitmaps for its active captions."""
+        arguments = dict(frame=frame, maximum_items=maximum_items, maximum_matches=maximum_matches,
+                         maximum_media_bytes=maximum_media_bytes, maximum_input_bytes=maximum_input_bytes,
+                         maximum_frame_pixels=maximum_frame_pixels, maximum_total_pixels=maximum_total_pixels,
+                         maximum_output_pixels=maximum_output_pixels, maximum_video_frames=maximum_video_frames,
+                         maximum_video_decoded_bytes=maximum_video_decoded_bytes, maximum_video_packets=maximum_video_packets,
+                         track_order=track_order, crop_units=crop_units, skew_units=skew_units)
+        optional = dict(sequence_id=sequence_id, expected_revision=expected_revision,
+                        caption_track_id=caption_track_id, caption_clip_id=caption_clip_id,
+                        caption_x=caption_x, caption_y=caption_y, caption_width=caption_width,
+                        caption_height=caption_height, caption_pixels_argb=caption_pixels_argb,
+                        caption_bitmaps=caption_bitmaps)
+        arguments.update({key: value for key, value in optional.items() if value is not None})
+        _validate_tool("sequence_render_frame", arguments)
+        return self.call("sequence_render_frame", **arguments)
+
+    def sequence_reverse_match(self, media_source_id, stream_id, source_frame, *, maximum_frames,
+                               maximum_matches, maximum_items, sequence_id=None, expected_revision=None):
+        """Find bounded sequence-frame occurrences of an explicit source frame."""
+        arguments = dict(media_source_id=media_source_id, stream_id=stream_id, source_frame=source_frame,
+                         maximum_frames=maximum_frames, maximum_matches=maximum_matches, maximum_items=maximum_items)
+        optional = dict(sequence_id=sequence_id, expected_revision=expected_revision)
+        arguments.update({key: value for key, value in optional.items() if value is not None})
+        _validate_tool("sequence_reverse_match", arguments)
+        return self.call("sequence_reverse_match", **arguments)
+
+    def sequence_frame_sources(self, frame, *, maximum_items, maximum_matches, maximum_media_bytes,
+                               sequence_id=None, expected_revision=None):
+        """Resolve exact media frames and nested clip paths without decoding or file access."""
+        arguments = dict(frame=frame, maximum_items=maximum_items, maximum_matches=maximum_matches,
+                         maximum_media_bytes=maximum_media_bytes)
+        optional = dict(sequence_id=sequence_id, expected_revision=expected_revision)
+        arguments.update({key: value for key, value in optional.items() if value is not None})
+        _validate_tool("sequence_frame_sources", arguments)
+        return self.call("sequence_frame_sources", **arguments)
+
+    def sequence_caption_neighbor(self, frame, direction, *, maximum_items, sequence_id=None, expected_revision=None):
+        """Find a displayable neighboring caption frame without changing the document."""
+        arguments = dict(frame=frame, direction=direction, maximum_items=maximum_items)
+        optional = dict(sequence_id=sequence_id, expected_revision=expected_revision)
+        arguments.update({key: value for key, value in optional.items() if value is not None})
+        _validate_tool("sequence_caption_neighbor", arguments)
+        return self.call("sequence_caption_neighbor", **arguments)
+
+    def sequence_add_caption(self, track_id, clip_id, frame, text, *, duration_milliseconds,
+                             maximum_items, sequence_id=None, expected_revision=None):
+        """Insert a generated caption into an empty interval as one undoable edit."""
+        arguments = dict(track_id=track_id, clip_id=clip_id, frame=frame, text=text,
+                         duration_milliseconds=duration_milliseconds, maximum_items=maximum_items)
+        optional = dict(sequence_id=sequence_id, expected_revision=expected_revision)
+        arguments.update({key: value for key, value in optional.items() if value is not None})
+        _validate_tool("sequence_add_caption", arguments)
+        return self.call("sequence_add_caption", **arguments)
+
+    def sequence_split_caption(self, track_id, frame, id_prefix, *, maximum_items, sequence_id=None, expected_revision=None):
+        """Split the caption at the playhead while preserving text on both sides."""
+        arguments = dict(track_id=track_id, frame=frame, id_prefix=id_prefix, maximum_items=maximum_items)
+        optional = dict(sequence_id=sequence_id, expected_revision=expected_revision)
+        arguments.update({key: value for key, value in optional.items() if value is not None})
+        _validate_tool("sequence_split_caption", arguments)
+        return self.call("sequence_split_caption", **arguments)
+
+    def sequence_caption_visibility(self, mode, *, maximum_items, track_ids=None, sequence_id=None, expected_revision=None):
+        """Set session caption-row visibility; targeted mode names one active track."""
+        arguments = dict(mode=mode, maximum_items=maximum_items)
+        optional = dict(track_ids=track_ids, sequence_id=sequence_id, expected_revision=expected_revision)
+        arguments.update({key: value for key, value in optional.items() if value is not None})
+        _validate_tool("sequence_caption_visibility", arguments)
+        return self.call("sequence_caption_visibility", **arguments)
+
+    def sequence_merge_captions(self, clip_ids, *, maximum_items, maximum_text_bytes, sequence_id=None, expected_revision=None):
+        """Merge compatible caption segments as one revision-checked undoable edit."""
+        arguments = dict(clip_ids=clip_ids, maximum_items=maximum_items, maximum_text_bytes=maximum_text_bytes)
+        optional = dict(sequence_id=sequence_id, expected_revision=expected_revision)
+        arguments.update({key: value for key, value in optional.items() if value is not None})
+        _validate_tool("sequence_merge_captions", arguments)
+        return self.call("sequence_merge_captions", **arguments)
+
+    def sequence_state(self, *, maximum_items, sequence_id=None, selected_clip_ids=None,
+                       show_through_edits=False, expected_revision=None):
+        """Inspect sequence tracks, exact clip timing, and optional through-edit markers."""
+        arguments = dict(maximum_items=maximum_items, show_through_edits=show_through_edits)
+        optional = dict(sequence_id=sequence_id, selected_clip_ids=selected_clip_ids, expected_revision=expected_revision)
+        arguments.update({key: value for key, value in optional.items() if value is not None})
+        _validate_tool("sequence_state", arguments)
+        return self.call("sequence_state", **arguments)
+
+    def sequence_gap_neighbor(self, frame, *, scope, direction, maximum_items, track_ids=None,
+                              sequence_id=None, expected_revision=None):
+        """Find the first frame of a neighboring independent-sequence gap."""
+        arguments = dict(frame=frame, scope=scope, direction=direction, maximum_items=maximum_items)
+        optional = dict(track_ids=track_ids, sequence_id=sequence_id, expected_revision=expected_revision)
+        arguments.update({key: value for key, value in optional.items() if value is not None})
+        _validate_tool("sequence_gap_neighbor", arguments)
+        return self.call("sequence_gap_neighbor", **arguments)
+
+    def sequence_snap_position(self, position, *, pixels_per_frame, tolerance, maximum_items,
+                               sequence_id=None, expected_revision=None):
+        """Resolve a playhead position against an independent sequence's boundaries."""
+        arguments = dict(position=position, pixels_per_frame=pixels_per_frame, tolerance=tolerance,
+                         maximum_items=maximum_items)
+        optional = dict(sequence_id=sequence_id, expected_revision=expected_revision)
+        arguments.update({key: value for key, value in optional.items() if value is not None})
+        _validate_tool("sequence_snap_position", arguments)
+        return self.call("sequence_snap_position", **arguments)
+
+    def sequence_move_clips(self, clip_ids, delta_frames, *, pixels_per_frame, tolerance, playhead_frame,
+                            maximum_items, linked=False, sequence_id=None, expected_revision=None,
+                            source_track_id=None, destination_track_id=None, overwrite=False):
+        """Move selected clips as one revision-checked history entry.
+
+        Provide both track identities for a compatible track move. Other
+        selected stream kinds keep their tracks while sharing the time delta.
+        Set overwrite to replace occupied destination intervals.
+        """
+        arguments = dict(clip_ids=clip_ids, delta_frames=delta_frames, pixels_per_frame=pixels_per_frame,
+                         tolerance=tolerance, playhead_frame=playhead_frame, maximum_items=maximum_items,
+                         linked=linked, overwrite=overwrite)
+        optional = dict(sequence_id=sequence_id, expected_revision=expected_revision,
+                        source_track_id=source_track_id, destination_track_id=destination_track_id)
+        arguments.update({key: value for key, value in optional.items() if value is not None})
+        _validate_tool("sequence_move_clips", arguments)
+        return self.call("sequence_move_clips", **arguments)
+
+    def sequence_selection(self, requested, *, maximum_items, additive=False, linked=False, current=None,
+                           sequence_id=None, expected_revision=None):
+        """Resolve a bounded sequence clip selection without editing the document."""
+        arguments = dict(requested=requested, maximum_items=maximum_items, additive=additive, linked=linked)
+        optional = dict(current=current, sequence_id=sequence_id, expected_revision=expected_revision)
+        arguments.update({key: value for key, value in optional.items() if value is not None})
+        _validate_tool("sequence_selection", arguments)
+        return self.call("sequence_selection", **arguments)
+
+    def sequence_edit(self, operation, *, maximum_items, sequence_id=None, clip_ids=None, track_ids=None,
+                      playhead_ticks=None, range_start=None, range_duration=None, id_prefix=None,
+                      new_sequence_id=None, expected_revision=None):
+        """Apply one bounded, revision-checked edit to an independent sequence project."""
+        arguments = dict(operation=operation, maximum_items=maximum_items)
+        optional = dict(sequence_id=sequence_id, clip_ids=clip_ids, track_ids=track_ids,
+                        playhead_ticks=playhead_ticks, range_start=range_start, range_duration=range_duration,
+                        id_prefix=id_prefix, new_sequence_id=new_sequence_id, expected_revision=expected_revision)
+        arguments.update({key: value for key, value in optional.items() if value is not None})
+        _validate_tool("sequence_edit", arguments)
+        return self.call("sequence_edit", **arguments)
+
+    def sequence_default_transitions(self, scope, *, id_prefix, playhead_ticks, video_frames,
+                                     audio_milliseconds, maximum_items, sequence_id=None, clip_ids=None,
+                                     track_ids=None, expected_revision=None):
+        """Apply bounded default transitions atomically with explicit duration and selection policy."""
+        arguments = dict(scope=scope, id_prefix=id_prefix, playhead_ticks=playhead_ticks, video_frames=video_frames,
+                         audio_milliseconds=audio_milliseconds, maximum_items=maximum_items)
+        optional = dict(sequence_id=sequence_id, clip_ids=clip_ids, track_ids=track_ids,
+                        expected_revision=expected_revision)
+        arguments.update({key: value for key, value in optional.items() if value is not None})
+        _validate_tool("sequence_default_transitions", arguments)
+        return self.call("sequence_default_transitions", **arguments)
+
+    def proof_preview(self, *, resource_directory, frame, maximum_pixels, proof_colors, gamut_warning,
+                      proof_type=None, expected_revision=None):
+        """Return bounded proofed ARGB pixels without changing the source document."""
+        arguments = dict(resource_directory=str(resource_directory), frame=frame, maximum_pixels=maximum_pixels,
+                         proof_colors=proof_colors, gamut_warning=gamut_warning)
+        if proof_type is not None:
+            arguments["proof_type"] = proof_type
+        if expected_revision is not None:
+            arguments["expected_revision"] = expected_revision
+        _validate_tool("proof_preview", arguments)
+        return self.call("proof_preview", **arguments)
+
+    def convert_color_mode(self, mode, depth, *, resource_directory, allow_color_loss=False, expected_revision=None):
+        """Convert owned native channels and previews as one undoable edit."""
+        arguments = dict(mode=mode, depth=depth, resource_directory=str(resource_directory),
+                         allow_color_loss=allow_color_loss)
+        if expected_revision is not None:
+            arguments["expected_revision"] = expected_revision
+        _validate_tool("convert_color_mode", arguments)
+        return self.call("convert_color_mode", **arguments)
+
+    def split_scanned_photos(self, name, *, frame, background_tolerance, minimum_rectangularity,
+                             minimum_component_pixels, maximum_pixels, maximum_photos,
+                             maximum_boundary_points, maximum_geometry_comparisons,
+                             maximum_output_pixels, maximum_render_bytes,
+                             document_id=None, expected_revision=None):
+        """Create detached unsaved photographs from one explicitly bounded source frame."""
+        arguments = dict(name=name, frame=frame, background_tolerance=background_tolerance,
+                         minimum_rectangularity=minimum_rectangularity, minimum_component_pixels=minimum_component_pixels,
+                         maximum_pixels=maximum_pixels, maximum_photos=maximum_photos,
+                         maximum_boundary_points=maximum_boundary_points,
+                         maximum_geometry_comparisons=maximum_geometry_comparisons,
+                         maximum_output_pixels=maximum_output_pixels, maximum_render_bytes=maximum_render_bytes)
+        if document_id is not None:
+            arguments["document_id"] = document_id
+        if expected_revision is not None:
+            arguments["expected_revision"] = expected_revision
+        _validate_tool("split_scanned_photos", arguments)
+        return self.call("split_scanned_photos", **arguments)
 
     def activate_document(self, document_id):
         """Make an open document active while preserving the others' history."""
@@ -160,9 +431,11 @@ class MaskSession:
         """Move this session's selected visual layers in one undoable edit."""
         return self.call("translate_layers", dx=dx, dy=dy)
 
-    def transform_layers(self, operation, frame=0):
+    def transform_layers(self, operation, frame=0, *, mask_background_argb=None):
         """Rotate or reflect supported selected layers together as one edit."""
-        return self.call("transform_layers", operation=operation, frame=frame)
+        args={"operation":operation,"frame":frame}
+        if mask_background_argb is not None: args["mask_background_argb"]=mask_background_argb
+        return self.call("transform_layers", **args)
 
     def deselect_layers(self):
         """Clear this session's active layer without changing pixel selection."""
@@ -189,19 +462,19 @@ class MaskSession:
         return self.call("merge_visible")
 
     def auto_adjust(self, operation, frame=0):
-        """Apply an automatic tone, contrast or color correction to one frame."""
+        """Apply automatic tone, contrast or color to a frame or selected mask."""
         return self.call("auto_adjust", operation=operation, frame=frame)
 
     def sharpen(self, operation, frame=0):
-        """Apply a parameter-free sharpening filter to one raster frame."""
+        """Apply a parameter-free sharpening filter to a frame or selected mask."""
         return self.call("sharpen", operation=operation, frame=frame)
 
     def raster_filter(self, operation, frame=0):
-        """Apply a parameter-free blur, noise, pixel, stylize, or video filter."""
+        """Apply a parameter-free filter to a frame or selected raster mask."""
         return self.call("raster_filter", operation=operation, frame=frame)
 
     def adjust_image(self, operation, *, frame=0, expected_revision=None, expected_generation=None):
-        """Invert or desaturate one selected raster frame as one undoable edit.
+        """Invert or desaturate the selected frame or mask as one undoable edit.
 
         Optional revision and history guards reject stale requests in the
         independent session; the method never accesses an open GUI document.
@@ -215,7 +488,7 @@ class MaskSession:
         return self.call("adjust_image", **arguments)
 
     def equalize_image(self, target, *, frame=0, expected_revision=None, expected_generation=None):
-        """Equalize a raster frame using the current selection as the sample.
+        """Equalize the active frame or mask using the current selection as the sample.
 
         The caller chooses selected_area or entire_layer and may supply
         revision and history guards. This session owns its document.
@@ -290,17 +563,27 @@ class MaskSession:
         """Arrange the selected layer in its group as one reversible edit."""
         return self.call("arrange_layer", direction=direction)
 
-    def layout_layers(self, operation, frame=0):
-        """Align or distribute selected layers in one undoable document edit."""
-        return self.call("layout_layers", operation=operation, frame=frame)
+    def layout_layers(self, operation, frame=0, *, group_id=None):
+        """Align selected layers, or one selected group as a rigid object, in one edit."""
+        arguments = {"operation": operation, "frame": frame}
+        if group_id is not None:
+            arguments["group_id"] = group_id
+        return self.call("layout_layers", **arguments)
 
     def select_layer_mask(self, layer_id):
-        """Select an existing raster mask for subsequent painting."""
+        """Select a layer or group raster mask for subsequent editing."""
         return self.call("select_layer_mask", layer_id=layer_id)
 
     def create_vector_mask(self, mode, asset_id):
         """Create whole-plane vector coverage using a caller-owned unique ID."""
         return self.call("create_vector_mask", mode=mode, asset_id=asset_id)
+
+    def create_vector_mask_from_work_path(self, asset_id, *, expected_revision=None):
+        """Copy the current work path into an independently owned vector mask."""
+        arguments={"asset_id":asset_id}
+        if expected_revision is not None:
+            arguments["expected_revision"]=expected_revision
+        return self.call("create_vector_mask_from_work_path",**arguments)
 
     def set_vector_mask_enabled(self, enabled):
         """Enable or disable a vector mask without changing its paths."""
@@ -311,15 +594,15 @@ class MaskSession:
         return self.call("remove_vector_mask")
 
     def create_layer_mask(self, frame=0, mode="automatic"):
-        """Create a mask with explicit coverage or select an existing one."""
+        """Create and select raster coverage on the selected layer or group."""
         return self.call("create_layer_mask", frame=frame, mode=mode)
 
     def set_layer_mask_enabled(self, enabled):
-        """Toggle an existing mask without changing its pixel content."""
+        """Toggle the selected layer or group's mask without changing its coverage."""
         return self.call("set_layer_mask_enabled", enabled=enabled)
 
     def remove_layer_mask(self):
-        """Remove the selected layer's raster mask as an undoable edit."""
+        """Remove the selected layer or group's raster mask as an undoable edit."""
         return self.call("remove_layer_mask")
 
     def apply_layer_mask(self):
@@ -340,6 +623,21 @@ class MaskSession:
             arguments["expected_revision"] = expected_revision
         return self.call("rasterize_video", **arguments)
 
+    def delete_empty_layers(self, *, expected_revision=None):
+        """Remove eligible empty layers and groups in one undoable edit."""
+        arguments = {}
+        if expected_revision is not None:
+            arguments["expected_revision"] = expected_revision
+        return self.call("delete_empty_layers", **arguments)
+
+    def flatten_layer_appearance(self, kind, *, expected_revision=None):
+        """Bake all eligible masks or effects and return the locked-layer count."""
+        arguments={"kind":kind}
+        if expected_revision is not None:
+            arguments["expected_revision"]=expected_revision
+        _validate_tool("flatten_layer_appearance",arguments)
+        return self.call("flatten_layer_appearance",**arguments)
+
     def rasterize_shape(self, *, expected_revision=None):
         """Rasterize selected supported vector shapes as one undoable edit."""
         arguments = {}
@@ -355,21 +653,25 @@ class MaskSession:
         """Set the selected layer's clipping state explicitly."""
         return self.call("set_clipping_mask", enabled=enabled)
 
-    def copy_layer_style(self):
-        """Copy the active layer's style into this independent session."""
-        return self.call("copy_layer_style")
+    def copy_layer_style(self, *, group_id=None):
+        """Copy the active layer or an explicitly identified group's style."""
+        arguments = {} if group_id is None else {"group_id": group_id}
+        _validate_tool("copy_layer_style", arguments)
+        return self.call("copy_layer_style", **arguments)
 
-    def paste_layer_style(self, *, expected_revision=None, expected_generation=None):
-        """Apply this session's copied style to selected layers atomically."""
+    def paste_layer_style(self, *, group_id=None, expected_revision=None, expected_generation=None):
+        """Apply this session's style to selected layers or the specified group."""
         arguments = {}
+        if group_id is not None: arguments["group_id"] = group_id
         if expected_revision is not None: arguments["expected_revision"] = expected_revision
         if expected_generation is not None: arguments["expected_generation"] = expected_generation
         _validate_tool("paste_layer_style", arguments)
         return self.call("paste_layer_style", **arguments)
 
-    def clear_layer_style(self, *, expected_revision=None, expected_generation=None):
-        """Remove selected layers' effects while preserving their content."""
+    def clear_layer_style(self, *, group_id=None, expected_revision=None, expected_generation=None):
+        """Remove selected layers' or the specified group's effects."""
         arguments = {}
+        if group_id is not None: arguments["group_id"] = group_id
         if expected_revision is not None: arguments["expected_revision"] = expected_revision
         if expected_generation is not None: arguments["expected_generation"] = expected_generation
         _validate_tool("clear_layer_style", arguments)
@@ -405,13 +707,17 @@ class MaskSession:
         return self.call("similar_selection", frame=frame, tolerance=tolerance,
                          current_layer=current_layer, antialias=antialias)
 
-    def clear_pixels(self, frame=0):
-        """Clear selected pixels in the isolated session as one undoable edit."""
-        return self.call("clear_pixels", frame=frame)
+    def clear_pixels(self, frame=0, *, mask_background_argb=None):
+        """Clear selected pixels; a selected mask requires a background ARGB value."""
+        args = {"frame": frame}
+        if mask_background_argb is not None: args["mask_background_argb"] = mask_background_argb
+        return self.call("clear_pixels", **args)
 
-    def cut_pixels(self, frame=0):
-        """Cut selected pixels and return PNG bytes and their document origin."""
-        result = self.call("cut_pixels", frame=frame)
+    def cut_pixels(self, frame=0, *, mask_background_argb=None):
+        """Cut selected pixels; a selected mask requires a background ARGB value."""
+        args = {"frame": frame}
+        if mask_background_argb is not None: args["mask_background_argb"] = mask_background_argb
+        result = self.call("cut_pixels", **args)
         result["clipboard_png"] = bytes(result["clipboard_png"])
         return result
 
@@ -445,6 +751,12 @@ class MaskSession:
             raise ValueError("layer_ids must be a sequence of layer identities")
         return self.call("select_layers", layer_ids=list(layer_ids), active=active)
 
+    def select_layer_nodes(self, node_ids, active):
+        """Select explicit layer and group rows in this independent session."""
+        if isinstance(node_ids, (str, bytes)):
+            raise ValueError("node_ids must be a sequence of identities")
+        return self.call("select_layer_nodes", node_ids=list(node_ids), active=active)
+
     def import_video(self, path, *, frame, x, y, expected_revision=None, expected_generation=None):
         """Import an explicit local video and return any omitted-stream warnings."""
         arguments = {"path": os.fspath(path), "frame": frame, "x": x, "y": y}
@@ -469,6 +781,32 @@ class MaskSession:
         _validate_tool("edit_video_frame", arguments)
         return self.call("edit_video_frame", **arguments)
 
+    def replace_video_footage(self, paths, *, expected_revision=None, expected_generation=None):
+        """Replace the selected source with explicitly supplied video or image frames."""
+        arguments = {"paths": paths}
+        if expected_revision is not None: arguments["expected_revision"] = expected_revision
+        if expected_generation is not None: arguments["expected_generation"] = expected_generation
+        _validate_tool("replace_video_footage", arguments)
+        return self.call("replace_video_footage", **arguments)
+
+    def restore_video_frames(self, frame=None, *, expected_revision=None, expected_generation=None):
+        """Restore original pixels for one frame, or every source-video frame."""
+        arguments = {"all": frame is None}
+        if frame is not None: arguments["frame"] = frame
+        if expected_revision is not None: arguments["expected_revision"] = expected_revision
+        if expected_generation is not None: arguments["expected_generation"] = expected_generation
+        _validate_tool("restore_video_frames", arguments)
+        return self.call("restore_video_frames", **arguments)
+
+    def paint_video_frame(self, x1, y1, x2, y2, *, frame, size, argb,
+                          expected_revision=None, expected_generation=None):
+        """Paint one undoable video frame without changing its preserved original."""
+        arguments = dict(x1=x1, y1=y1, x2=x2, y2=y2, frame=frame, size=size, argb=argb)
+        if expected_revision is not None: arguments["expected_revision"] = expected_revision
+        if expected_generation is not None: arguments["expected_generation"] = expected_generation
+        _validate_tool("paint_video_frame", arguments)
+        return self.call("paint_video_frame", **arguments)
+
     def new_blank_video_layer(self, frame, *, expected_revision=None, expected_generation=None):
         """Create a transparent dynamic layer at the explicitly supplied frame."""
         arguments = {"frame": frame}
@@ -485,20 +823,63 @@ class MaskSession:
         _validate_tool("combine_shapes", arguments)
         return self.call("combine_shapes", **arguments)
 
+    def merge_shape_components(self, *, curve_tolerance, maximum_segments, maximum_nodes,
+                               maximum_overlay_work, maximum_subdivision_depth,
+                               expected_revision=None, expected_generation=None):
+        """Flatten the selected compound shape within explicit precision and work limits."""
+        arguments = {"curve_tolerance": curve_tolerance, "maximum_segments": maximum_segments,
+                     "maximum_nodes": maximum_nodes, "maximum_overlay_work": maximum_overlay_work,
+                     "maximum_subdivision_depth": maximum_subdivision_depth}
+        if expected_revision is not None: arguments["expected_revision"] = expected_revision
+        if expected_generation is not None: arguments["expected_generation"] = expected_generation
+        _validate_tool("merge_shape_components", arguments)
+        return self.call("merge_shape_components", **arguments)
+
     def group_layers(self, group_id, name):
         """Group selected visual layers using an explicit identity and name."""
         return self.call("group_layers", group_id=group_id, name=name)
 
-    def ungroup_layers(self, group_id):
-        """Ungroup the identified supported group in one undoable edit."""
-        return self.call("ungroup_layers", group_id=group_id)
+    def new_layer_based_slice(self, slice_id, *, maximum_frames, maximum_pixels,
+                              maximum_slices, maximum_layout_work):
+        """Create one slice for the selected layer using explicit work limits."""
+        arguments = dict(slice_id=slice_id, maximum_frames=maximum_frames, maximum_pixels=maximum_pixels,
+                         maximum_slices=maximum_slices, maximum_layout_work=maximum_layout_work)
+        _validate_tool("new_layer_based_slice", arguments)
+        return self.call("new_layer_based_slice", **arguments)
+
+    def clear_layer_slices(self):
+        """Remove document slice relationships in one undoable edit."""
+        return self.call("clear_layer_slices")
+
+    def set_slices_locked(self, locked):
+        """Prevent slice edits in this independent agent session."""
+        return self.call("set_slices_locked", locked=locked)
+
+    def layer_slice_layout(self, *, maximum_frames, maximum_pixels, maximum_slices, maximum_layout_work):
+        """Return detached layer and automatic bounds without changing the document."""
+        arguments = dict(maximum_frames=maximum_frames, maximum_pixels=maximum_pixels,
+                         maximum_slices=maximum_slices, maximum_layout_work=maximum_layout_work)
+        _validate_tool("layer_slice_layout", arguments)
+        return self.call("layer_slice_layout", **arguments)
+
+    def ungroup_layers(self, group_id, discard_group_properties=False):
+        """Ungroup in one undoable edit; explicitly authorize loss of group properties when needed."""
+        return self.call("ungroup_layers", group_id=group_id, discard_group_properties=discard_group_properties)
+
+    def ungroup_selected_groups(self, discard_group_properties=False):
+        """Ungroup all selected group rows in one reversible transaction."""
+        return self.call("ungroup_selected_groups", discard_group_properties=discard_group_properties)
 
     def set_group_visible(self, group_id, visible):
         """Set inherited visibility for one group in this session."""
         return self.call("set_group_visible", group_id=group_id, visible=visible)
 
+    def set_layer_nodes_visible(self, visible):
+        """Set selected layer and group rows in one undoable session edit."""
+        return self.call("set_layer_nodes_visible", visible=visible)
+
     def link_layers(self, linked):
-        """Link or unlink selected layers in one undoable document edit."""
+        """Link or unlink selected layers and groups in one undoable edit."""
         return self.call("link_layers", linked=linked)
 
     def select_linked_layers(self):
@@ -509,9 +890,62 @@ class MaskSession:
         """Set this independent session's view-only horizontal reflection."""
         return self.call("set_view_flipped", flipped=flipped)
 
-    def set_snap_settings(self, *, enabled, grid, document_bounds, layers=False):
+    def set_pattern_preview(self, enabled):
+        """Change only this independent session's pattern presentation."""
+        return self.call("set_pattern_preview", enabled=enabled)
+
+    def render_pattern_preview(self, *, width, height, origin_x, origin_y, scale_x, scale_y, frame,
+                               maximum_source_pixels, expected_revision=None):
+        """Return bounded repeated ARGB pixels from the independent document."""
+        arguments = dict(width=width, height=height, origin_x=origin_x, origin_y=origin_y,
+                         scale_x=scale_x, scale_y=scale_y, frame=frame, maximum_source_pixels=maximum_source_pixels)
+        if expected_revision is not None:
+            arguments["expected_revision"] = expected_revision
+        _validate_tool("render_pattern_preview", arguments)
+        return self.call("render_pattern_preview", **arguments)
+
+    def paint_pattern_stroke(self, x1, y1, x2, y2, *, size, argb, frame=0, expected_revision=None):
+        """Paint one periodic stroke as one undoable document edit."""
+        arguments = dict(x1=x1, y1=y1, x2=x2, y2=y2, size=size, argb=argb, frame=frame)
+        if expected_revision is not None:
+            arguments["expected_revision"] = expected_revision
+        _validate_tool("paint_pattern_stroke", arguments)
+        return self.call("paint_pattern_stroke", **arguments)
+
+    def find_timeline_gap(self, position, *, scope, direction, track_ids=None):
+        """Find a gap frame without changing the independent document."""
+        arguments = {"position": position, "scope": scope, "direction": direction}
+        if track_ids is not None:
+            arguments["track_ids"] = track_ids
+        _validate_tool("find_timeline_gap", arguments)
+        return self.call("find_timeline_gap", **arguments)
+
+    def set_snap_settings(self, *, enabled, grid, document_bounds, layers=False, slices=False, guides=False):
         """Set view preferences owned by this independent agent session."""
-        return self.call("set_snap_settings", enabled=enabled, grid=grid, document_bounds=document_bounds, layers=layers)
+        return self.call("set_snap_settings", enabled=enabled, grid=grid, document_bounds=document_bounds,
+                         layers=layers, slices=slices, guides=guides)
+
+    def guides(self, operation, *, maximum_guides, id=None, orientation=None, position=None,
+               artboard_id=None, id_prefix=None, frame=None, maximum_pixels=None, expected_revision=None):
+        """Inspect or edit document guides with caller-owned identities and budgets."""
+        arguments = {"operation": operation, "maximum_guides": maximum_guides}
+        for name, value in (("id", id), ("orientation", orientation), ("position", position),
+                            ("artboard_id", artboard_id), ("id_prefix", id_prefix), ("frame", frame),
+                            ("maximum_pixels", maximum_pixels), ("expected_revision", expected_revision)):
+            if value is not None:
+                arguments[name] = value
+        _validate_tool("guides", arguments)
+        return self.call("guides", **arguments)
+
+    def set_timeline_snap(self, enabled):
+        """Set this independent session's timeline magnet preference."""
+        return self.call("set_timeline_snap", enabled=enabled)
+
+    def snap_timeline_position(self, position, *, pixels_per_frame, tolerance):
+        """Resolve a playhead position using explicit view scale and tolerance."""
+        arguments = {"position": position, "pixels_per_frame": pixels_per_frame, "tolerance": tolerance}
+        _validate_tool("snap_timeline_position", arguments)
+        return self.call("snap_timeline_position", **arguments)
 
     def snap_to_all(self, *, grid_visible):
         """Enable every available snap target in this independent session."""
@@ -541,6 +975,49 @@ class MaskSession:
     def set_pixel_aspect_ratio(self, numerator, denominator):
         """Set exact positive document metadata in one undoable history step."""
         return self.call("set_pixel_aspect_ratio", numerator=numerator, denominator=denominator)
+
+    def measurement_scale(self):
+        """Read the active document's calibrated measurement scale."""
+        return self.call("measurement_scale")
+
+    def set_measurement_scale(self, pixel_length=None, logical_length=None, logical_unit=None, *, expected_revision=None):
+        """Set a calibrated scale or restore the pixel default with no values."""
+        if pixel_length is None and logical_length is None and logical_unit is None:
+            arguments={"default": True}
+        else:
+            arguments={"pixel_length":pixel_length,"logical_length":logical_length,"logical_unit":logical_unit}
+        if expected_revision is not None:
+            arguments["expected_revision"]=expected_revision
+        return self.call("set_measurement_scale",**arguments)
+
+    def measure_pixels(self, pixels, *, area=False):
+        """Convert a pixel length or area using the active document calibration."""
+        return self.call("measure_pixels",pixels=pixels,area=area)
+
+    def measurement_scale_catalog(self):
+        """Read this independent session's measurement presets and generation."""
+        return self.call("measurement_scale_catalog")
+
+    def define_measurement_scale(self, id, name, pixel_length, logical_length, logical_unit, *, expected_generation=None):
+        """Store a caller-specified preset without opening the deferred editor."""
+        arguments={"id":id,"name":name,"pixel_length":pixel_length,"logical_length":logical_length,"logical_unit":logical_unit}
+        if expected_generation is not None:
+            arguments["expected_generation"]=expected_generation
+        return self.call("define_measurement_scale",**arguments)
+
+    def delete_measurement_scale(self, id, *, expected_generation=None):
+        arguments={"id":id}
+        if expected_generation is not None:
+            arguments["expected_generation"]=expected_generation
+        return self.call("delete_measurement_scale",**arguments)
+
+    def apply_measurement_scale(self, id, *, expected_revision=None, expected_generation=None):
+        arguments={"id":id}
+        if expected_revision is not None:
+            arguments["expected_revision"]=expected_revision
+        if expected_generation is not None:
+            arguments["expected_generation"]=expected_generation
+        return self.call("apply_measurement_scale",**arguments)
 
     def brush_preset_catalog(self):
         """Inspect this isolated session's sampled brushes and generation."""
@@ -678,6 +1155,32 @@ class MaskSession:
         """Set this independent session's selection-edge display preference."""
         return self.call("set_selection_edges_visible", visible=visible)
 
+    def set_target_path_visible(self, visible):
+        """Set this independent session's target-path display preference."""
+        return self.call("set_target_path_visible",visible=visible)
+
+    def set_extra_visibility(self, name, visible):
+        """Set one non-printing overlay preference in this independent session."""
+        return self.call("set_extra_visibility", name=name, visible=visible)
+
+    def set_all_extras(self, visible):
+        """Show or hide all non-printing overlays in this independent session."""
+        return self.call("set_all_extras", visible=visible)
+
+    def run_script(self, source, *, resource_directory, expected_revision=None, expected_generation=None):
+        """Run JavaScript against an isolated copy and atomically publish its result."""
+        arguments = {"source": source, "resource_directory": os.fspath(resource_directory)}
+        if expected_revision is not None:
+            arguments["expected_revision"] = expected_revision
+        if expected_generation is not None:
+            arguments["expected_generation"] = expected_generation
+        _validate_tool("run_script", arguments)
+        return self.call("run_script", **arguments)
+
+    def dynamic_video_footage(self, layer_id):
+        """Read the full retained replacement footage's ordered source frames."""
+        return self.call("dynamic_video_footage",layer_id=layer_id)
+
     def find_layers(self, query):
         """Filter this agent session's layer list by a Unicode name query."""
         return self.call("find_layers", query=query)
@@ -758,8 +1261,231 @@ def _schema(properties=None, required=()):
 
 _NUMBER = {"type": "number"}
 _STRING = {"type": "string", "minLength": 1}
+_CAPTION_BITMAPS = {"type": "array", "maxItems": 1024, "items": _schema({
+    "track_id": _STRING, "clip_id": _STRING,
+    "x": {"type": "integer", "minimum": 0, "maximum": 8191},
+    "y": {"type": "integer", "minimum": 0, "maximum": 8191},
+    "width": {"type": "integer", "minimum": 1, "maximum": 8192},
+    "height": {"type": "integer", "minimum": 1, "maximum": 8192},
+    "pixels_argb": {"type": "array", "minItems": 1, "maxItems": 65536,
+                    "items": {"type": "integer", "minimum": 0, "maximum": 4294967295}},
+}, ("track_id", "clip_id", "x", "y", "width", "height", "pixels_argb"))}
 _COORDS = {name: _NUMBER for name in ("x1", "y1", "x2", "y2")}
+_SLICE_LIMITS = {name: {"type": "integer", "minimum": 0, "maximum": 18446744073709551615}
+                 for name in ("maximum_frames", "maximum_pixels", "maximum_slices", "maximum_layout_work")}
+_SCANNED_PHOTO_LIMITS = {name: {"type": "integer", "minimum": 1, "maximum": 18446744073709551615}
+                         for name in ("minimum_component_pixels", "maximum_pixels", "maximum_photos",
+                                      "maximum_boundary_points", "maximum_geometry_comparisons",
+                                      "maximum_output_pixels", "maximum_render_bytes")}
 _TOOLS = {
+    "scene_3d": ("Import, inspect, edit, rasterize or render the selected 3D layer in an isolated session.",
+                 _schema({"operation": {"type": "string", "enum": ["import", "postcard", "tiled_painting", "list_mesh_presets", "mesh_preset", "merge", "inspect", "group", "group_all",
+                                                                       "ground", "pack", "split", "unify", "render", "rasterize", "work_path", "select_paintable", "paint",
+                                                                       "extrude_layer", "extrude_path", "extrude_selection"]},
+                          "resource_directory": _STRING, "path": _STRING,
+                          "asset_id": _STRING, "preset_id": _STRING, "frame": {"type":"integer","minimum":0,"maximum":4294967295},
+                          "texture_channel": {"type":"string","enum":["diffuse","bump","specular_color","opacity","shininess","self_illumination","reflectivity","roughness","depth"]},
+                          "x1": _NUMBER, "y1": _NUMBER, "x2": _NUMBER, "y2": _NUMBER, "size": {"type":"number","exclusiveMinimum":0},
+                          "argb": {"type":"integer","minimum":0,"maximum":4294967295}, "opacity":{"type":"number","minimum":0,"maximum":1}, "erase":{"type":"boolean"},
+                          "object_ids": {"type": "array", "minItems": 1, "maxItems": 2048, "uniqueItems": True,
+                                         "items": {"type": "integer", "minimum": 1, "maximum": 18446744073709551615}},
+                          "expected_revision": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615}},
+                         ("operation",))),
+    "physical_zoom": ("Calculate logical zoom from explicit document and display measurements.",
+                      _schema({"document_pixels_per_inch": _NUMBER, "display_pixel_height": _NUMBER,
+                               "display_height_mm": _NUMBER, "backing_scale": _NUMBER},
+                              ("document_pixels_per_inch", "display_pixel_height", "display_height_mm", "backing_scale"))),
+    "sequence_cache": ("Render, inspect, read, or clear the isolated session's sequence frame and audio cache.",
+                       _schema({"operation": {"type": "string", "enum": ["render", "render_effects", "render_audio", "state", "frame", "audio", "clear"]},
+                                "sequence_id": _STRING, "resource_directory": _STRING,
+                                "start_frame": {"type": "integer", "minimum": 0, "maximum": 2147483647},
+                                "end_frame": {"type": "integer", "minimum": 1, "maximum": 2147483647},
+                                "frame": {"type": "integer", "minimum": 0, "maximum": 2147483647},
+                                "maximum_pixels": {"type": "integer", "minimum": 1, "maximum": 99968},
+                                "maximum_samples": {"type": "integer", "minimum": 1, "maximum": 99968},
+                                "caption_bitmaps": _CAPTION_BITMAPS,
+                                "expected_revision": {"type": "integer", "minimum": 0,
+                                                      "maximum": 18446744073709551615}},
+                               ("operation",))),
+    "sequence_render_frame": ("Render a supported bounded sequence frame as detached ARGB pixels.",
+                              _schema({"frame": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615},
+                                       "maximum_items": {"type": "integer", "minimum": 1, "maximum": 1048576},
+                                       "maximum_matches": {"type": "integer", "minimum": 1, "maximum": 1048576},
+                                       "maximum_media_bytes": {"type": "integer", "minimum": 1, "maximum": 1073741824},
+                                       "maximum_input_bytes": {"type": "integer", "minimum": 1, "maximum": 1073741824},
+                                       "maximum_frame_pixels": {"type": "integer", "minimum": 1, "maximum": 268435456},
+                                       "maximum_total_pixels": {"type": "integer", "minimum": 1, "maximum": 268435456},
+                                       "maximum_output_pixels": {"type": "integer", "minimum": 1, "maximum": 99968},
+                                       "maximum_video_frames": {"type": "integer", "minimum": 0, "maximum": 262144},
+                                       "maximum_video_decoded_bytes": {"type": "integer", "minimum": 0, "maximum": 1073741824},
+                                       "maximum_video_packets": {"type": "integer", "minimum": 0, "maximum": 1000000},
+                                       "track_order": {"type": "string", "enum": ["first_is_bottom", "first_is_top"]},
+                                       "crop_units": {"type": "string", "enum": ["pixels", "percent"]},
+                                       "skew_units": {"type": "string", "enum": ["factor", "degrees"]},
+                                       "caption_track_id": _STRING, "caption_clip_id": _STRING,
+                                       "caption_x": {"type": "integer", "minimum": 0, "maximum": 8191},
+                                       "caption_y": {"type": "integer", "minimum": 0, "maximum": 8191},
+                                       "caption_width": {"type": "integer", "minimum": 1, "maximum": 8192},
+                                       "caption_height": {"type": "integer", "minimum": 1, "maximum": 8192},
+                                       "caption_pixels_argb": {"type": "array", "minItems": 1, "maxItems": 65536,
+                                           "items": {"type": "integer", "minimum": 0, "maximum": 4294967295}},
+                                       "caption_bitmaps": _CAPTION_BITMAPS,
+                                       "sequence_id": _STRING,
+                                       "expected_revision": {"type": "integer", "minimum": 0,
+                                                             "maximum": 18446744073709551615}},
+                                      ("frame", "maximum_items", "maximum_matches", "maximum_media_bytes", "maximum_input_bytes",
+                                       "maximum_frame_pixels", "maximum_total_pixels", "maximum_output_pixels", "maximum_video_frames",
+                                       "maximum_video_decoded_bytes", "maximum_video_packets", "track_order", "crop_units", "skew_units"))),
+    "sequence_reverse_match": ("Find sequence frames that use an explicitly identified source frame.",
+                               _schema({"media_source_id": _STRING, "stream_id": _STRING,
+                                        "source_frame": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615},
+                                        "maximum_frames": {"type": "integer", "minimum": 1, "maximum": 262144},
+                                        "maximum_matches": {"type": "integer", "minimum": 1, "maximum": 1048576},
+                                        "maximum_items": {"type": "integer", "minimum": 1, "maximum": 1048576},
+                                        "sequence_id": _STRING,
+                                        "expected_revision": {"type": "integer", "minimum": 0,
+                                                              "maximum": 18446744073709551615}},
+                                       ("media_source_id", "stream_id", "source_frame", "maximum_frames", "maximum_matches", "maximum_items"))),
+    "sequence_frame_sources": ("Resolve exact source frames and clip paths from document-owned media.",
+                              _schema({"frame": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615},
+                                       "maximum_items": {"type": "integer", "minimum": 1, "maximum": 1048576},
+                                       "maximum_matches": {"type": "integer", "minimum": 1, "maximum": 1048576},
+                                       "maximum_media_bytes": {"type": "integer", "minimum": 1, "maximum": 1073741824},
+                                       "sequence_id": _STRING,
+                                       "expected_revision": {"type": "integer", "minimum": 0,
+                                                             "maximum": 18446744073709551615}},
+                                      ("frame", "maximum_items", "maximum_matches", "maximum_media_bytes"))),
+    "sequence_state": ("Inspect detached sequence tracks, clip timing and through-edit markers.",
+                       _schema({"maximum_items": {"type": "integer", "minimum": 1, "maximum": 1048576},
+                                "show_through_edits": {"type": "boolean"}, "sequence_id": _STRING,
+                                "selected_clip_ids": {"type": "array", "minItems": 0, "maxItems": 10000,
+                                                      "uniqueItems": True, "items": _STRING},
+                                "expected_revision": {"type": "integer", "minimum": 0,
+                                                      "maximum": 18446744073709551615}},
+                               ("maximum_items", "show_through_edits"))),
+    "sequence_gap_neighbor": ("Find a neighboring gap in an independent sequence or its target tracks.",
+        _schema({"frame": {"type": "integer", "minimum": 0, "maximum": 2147483647},
+                 "scope": {"type": "string", "enum": ["sequence", "tracks"]},
+                 "direction": {"type": "string", "enum": ["previous", "next"]},
+                 "track_ids": {"type": "array", "minItems": 1, "maxItems": 10000, "uniqueItems": True, "items": _STRING},
+                 "maximum_items": {"type": "integer", "minimum": 1, "maximum": 1048576},
+                 "sequence_id": _STRING,
+                 "expected_revision": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615}},
+                ("frame", "scope", "direction", "maximum_items"))),
+    "sequence_snap_position": ("Resolve a playhead against an independent sequence's clip and marker boundaries.",
+        _schema({"position": _NUMBER, "pixels_per_frame": {"type": "number", "exclusiveMinimum": 0},
+                 "tolerance": {"type": "number", "minimum": 0},
+                 "maximum_items": {"type": "integer", "minimum": 1, "maximum": 1048576},
+                 "sequence_id": _STRING,
+                 "expected_revision": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615}},
+                ("position", "pixels_per_frame", "tolerance", "maximum_items"))),
+    "sequence_move_clips": ("Move selected sequence clips with optional session-local snapping in one history entry.",
+        _schema({"clip_ids": {"type": "array", "minItems": 1, "maxItems": 10000, "uniqueItems": True, "items": _STRING},
+                 "delta_frames": _NUMBER, "pixels_per_frame": {"type": "number", "exclusiveMinimum": 0},
+                 "tolerance": {"type": "number", "minimum": 0},
+                 "playhead_frame": {"type": "integer", "minimum": 0, "maximum": 2147483647},
+                 "maximum_items": {"type": "integer", "minimum": 1, "maximum": 1048576},
+                 "linked": {"type": "boolean"}, "overwrite": {"type": "boolean"}, "sequence_id": _STRING,
+                 "source_track_id": _STRING, "destination_track_id": _STRING,
+                 "expected_revision": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615}},
+                ("clip_ids", "delta_frames", "pixels_per_frame", "tolerance", "playhead_frame", "maximum_items", "linked"))),
+    "migrate_presets": ("Merge catalogs from an explicitly granted earlier application-data directory into this isolated session.",
+        _schema({"source_directory": _STRING,
+                 "expected_brush_generation": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615},
+                 "expected_pattern_generation": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615},
+                 "expected_shape_generation": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615}},
+                ("source_directory",))),
+    "sequence_caption_neighbor": ("Find the neighboring enabled caption segment without editing the document.",
+        _schema({"frame": {"type": "integer", "minimum": 0, "maximum": 2147483647},
+                 "direction": {"type": "string", "enum": ["next", "previous"]},
+                 "maximum_items": {"type": "integer", "minimum": 1, "maximum": 1048576},
+                 "sequence_id": _STRING,
+                 "expected_revision": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615}},
+                ("frame", "direction", "maximum_items"))),
+    "sequence_add_caption": ("Insert a generated caption at a frame without overwriting existing captions.",
+        _schema({"track_id": _STRING, "clip_id": _STRING, "text": _STRING,
+                 "frame": {"type": "integer", "minimum": 0, "maximum": 2147483647},
+                 "duration_milliseconds": {"type": "integer", "minimum": 1, "maximum": 4294967295},
+                 "maximum_items": {"type": "integer", "minimum": 1, "maximum": 1048576},
+                 "sequence_id": _STRING,
+                 "expected_revision": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615}},
+                ("track_id", "clip_id", "frame", "text", "duration_milliseconds", "maximum_items"))),
+    "sequence_split_caption": ("Split one active-track caption at the playhead, preserving its text and style.",
+        _schema({"track_id": _STRING, "id_prefix": _STRING,
+                 "frame": {"type": "integer", "minimum": 0, "maximum": 2147483647},
+                 "maximum_items": {"type": "integer", "minimum": 1, "maximum": 1048576},
+                 "sequence_id": _STRING,
+                 "expected_revision": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615}},
+                ("track_id", "id_prefix", "frame", "maximum_items"))),
+    "sequence_caption_visibility": ("Set the independent session's caption track row visibility.",
+        _schema({"mode": {"type": "string", "enum": ["all", "hidden", "targeted"]},
+                 "track_ids": {"type": "array", "minItems": 1, "maxItems": 1, "uniqueItems": True, "items": _STRING},
+                 "maximum_items": {"type": "integer", "minimum": 1, "maximum": 1048576},
+                 "sequence_id": _STRING,
+                 "expected_revision": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615}},
+                ("mode", "maximum_items"))),
+    "sequence_merge_captions": ("Merge compatible caption segments into one undoable sequence edit.",
+        _schema({"clip_ids": {"type": "array", "minItems": 2, "maxItems": 10000, "uniqueItems": True, "items": _STRING},
+                 "maximum_items": {"type": "integer", "minimum": 1, "maximum": 1048576},
+                 "maximum_text_bytes": {"type": "integer", "minimum": 1, "maximum": 18446744073709551615},
+                 "sequence_id": _STRING,
+                 "expected_revision": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615}},
+                ("clip_ids", "maximum_items", "maximum_text_bytes"))),
+    "sequence_selection": ("Resolve clip and linked-clip selection without changing document state.",
+                           _schema({"requested": {"type": "array", "minItems": 0, "maxItems": 10000,
+                                                  "uniqueItems": True, "items": _STRING},
+                                    "current": {"type": "array", "minItems": 0, "maxItems": 10000,
+                                                "uniqueItems": True, "items": _STRING},
+                                    "maximum_items": {"type": "integer", "minimum": 1, "maximum": 1048576},
+                                    "additive": {"type": "boolean"}, "linked": {"type": "boolean"},
+                                    "sequence_id": _STRING,
+                                    "expected_revision": {"type": "integer", "minimum": 0,
+                                                          "maximum": 18446744073709551615}},
+                                   ("requested", "maximum_items", "additive", "linked"))),
+    "sequence_default_transitions": ("Apply explicit default video and audio transitions in one atomic sequence edit.",
+        _schema({"scope": {"type": "string", "enum": ["video", "audio", "selection"]},
+                 "id_prefix": _STRING,
+                 "playhead_ticks": {"type": "integer", "minimum": -9223372036854775808, "maximum": 9223372036854775807},
+                 "video_frames": {"type": "integer", "minimum": 1, "maximum": 4294967295},
+                 "audio_milliseconds": {"type": "integer", "minimum": 1, "maximum": 4294967295},
+                 "maximum_items": {"type": "integer", "minimum": 1, "maximum": 1048576},
+                 "sequence_id": _STRING,
+                 "clip_ids": {"type": "array", "minItems": 1, "maxItems": 10000, "uniqueItems": True, "items": _STRING},
+                 "track_ids": {"type": "array", "minItems": 1, "maxItems": 10000, "uniqueItems": True, "items": _STRING},
+                 "expected_revision": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615}},
+                ("scope", "id_prefix", "playhead_ticks", "video_frames", "audio_milliseconds", "maximum_items"))),
+    "sequence_edit": ("Publish one atomic edit to the active document's independent sequence project.",
+                      _schema({"operation": {"type": "string", "enum": ["split", "extend_start", "extend_end",
+                                                                          "close_gap", "lift", "extract", "make_subsequence"]},
+                               "maximum_items": {"type": "integer", "minimum": 1, "maximum": 1048576},
+                               "sequence_id": _STRING,
+                               "clip_ids": {"type": "array", "minItems": 1, "maxItems": 10000,
+                                            "uniqueItems": True, "items": _STRING},
+                               "track_ids": {"type": "array", "minItems": 1, "maxItems": 10000,
+                                             "uniqueItems": True, "items": _STRING},
+                               "playhead_ticks": {"type": "integer", "minimum": -9223372036854775808,
+                                                  "maximum": 9223372036854775807},
+                               "range_start": {"type": "integer", "minimum": -9223372036854775808,
+                                               "maximum": 9223372036854775807},
+                               "range_duration": {"type": "integer", "minimum": 1, "maximum": 9223372036854775807},
+                               "id_prefix": _STRING, "new_sequence_id": _STRING,
+                               "expected_revision": {"type": "integer", "minimum": 0,
+                                                     "maximum": 18446744073709551615}}, ("operation", "maximum_items"))),
+    "proof_preview": ("Render detached screen-proof ARGB pixels using explicit bounded resources.",
+                      _schema({"resource_directory": _STRING,
+                               "frame": {"type": "integer", "minimum": 0, "maximum": 4294967295},
+                               "maximum_pixels": {"type": "integer", "minimum": 1, "maximum": 16777216},
+                               "proof_colors": {"type": "boolean"}, "gamut_warning": {"type": "boolean"},
+                               "proof_type": {"type": "string", "enum": ["working_cmyk", "protanopia", "deuteranopia"]},
+                               "expected_revision": {"type": "integer", "minimum": 0,
+                                                     "maximum": 18446744073709551615}},
+                              ("resource_directory", "frame", "maximum_pixels", "proof_colors", "gamut_warning"))),
+    "convert_color_mode": ("Convert document native color channels and their previews as one undoable edit.",
+        _schema({"mode":{"type":"string","enum":["rgb","grayscale","cmyk","lab","multichannel"]},
+                 "depth":{"type":"integer","enum":[8,16,32]},"resource_directory":_STRING,
+                 "allow_color_loss":{"type":"boolean"},
+                 "expected_revision":{"type":"integer","minimum":0,"maximum":18446744073709551615}},
+                ("mode","depth","resource_directory"))),
     "open": ("Open or activate a document without discarding other open documents.", _schema({"path": _STRING}, ("path",))),
     "open_as": ("Open a document with an explicit format, independent of its filename.",
                 _schema({"path": _STRING, "format": _STRING}, ("path", "format"))),
@@ -779,6 +1505,15 @@ _TOOLS = {
                            _schema({"name": _STRING, "document_id": _STRING, "merge_visible": {"type": "boolean"},
                                     "expected_revision": {"type": "integer", "minimum": 0,
                                                           "maximum": 18446744073709551615}}, ("name",))),
+    "split_scanned_photos": ("Create separate unsaved photographs from a bounded source frame.",
+                             _schema({"name": _STRING, "document_id": _STRING,
+                                      "frame": {"type": "integer", "minimum": 0, "maximum": 4294967295},
+                                      "expected_revision": {"type": "integer", "minimum": 0,
+                                                            "maximum": 18446744073709551615},
+                                      "background_tolerance": {"type": "number", "minimum": 0, "maximum": 1},
+                                      "minimum_rectangularity": {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
+                                      **_SCANNED_PHOTO_LIMITS},
+                                     ("name", "frame", "background_tolerance", "minimum_rectangularity", *_SCANNED_PHOTO_LIMITS))),
     "activate_document": ("Activate a document by its session identity.", _schema({"document_id": _STRING}, ("document_id",))),
     "close_document": ("Close one document or request its save decision.", _schema({"document_id": _STRING}, ("document_id",))),
     "close_all_documents": ("Close all documents in sequence, preserving pending decisions.", _schema()),
@@ -798,32 +1533,33 @@ _TOOLS = {
     "transform_layers": ("Rotate or reflect selected supported layers as one edit.", _schema({
         "operation": {"type": "string", "enum": ["rotate_180", "rotate_clockwise", "rotate_counterclockwise",
                                                    "flip_horizontal", "flip_vertical"]},
-        "frame": {"type": "integer", "minimum": 0}}, ("operation",))),
+        "frame": {"type": "integer", "minimum": 0},
+        "mask_background_argb": {"type": "integer", "minimum": 0, "maximum": 4294967295}}, ("operation",))),
     "deselect_layers": ("Clear the session's active layer, preserving pixel selection.", _schema()),
     "rename_layer": ("Rename an identified layer.", _schema({"layer_id": _STRING, "name": _STRING}, ("layer_id", "name"))),
     "flatten_image": ("Flatten the image over white as an undoable edit.", _schema()),
     "merge_down": ("Merge the selected bitmap with the visible bitmap below it.", _schema()),
-    "merge_layers": ("Merge the selected bitmap layers as one edit.", _schema()),
-    "merge_visible": ("Merge visible bitmap layers and retain hidden layers.", _schema()),
-    "auto_adjust": ("Apply an automatic tone, contrast or color correction to a raster frame.",
+    "merge_layers": ("Merge selected artwork when the full composite is preserved.", _schema()),
+    "merge_visible": ("Merge visible artwork and group effects while retaining hidden layers.", _schema()),
+    "auto_adjust": ("Apply automatic tone, contrast or color to a raster frame or selected mask.",
                     _schema({"operation": {"type": "string", "enum": ["tone", "contrast", "color"]},
                              "frame": {"type": "integer", "minimum": 0}}, ("operation",))),
-    "adjust_image": ("Invert or desaturate one selected raster frame as one undoable edit.",
+    "adjust_image": ("Invert or desaturate the active frame or selected mask as one undoable edit.",
                     _schema({"operation": {"type": "string", "enum": ["invert", "desaturate"]},
                              "frame": {"type": "integer", "minimum": 0, "maximum": 4294967295},
                              "expected_revision": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615},
                              "expected_generation": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615}},
                             ("operation",))),
-    "equalize_image": ("Equalize a raster frame using its current selection as the sample.",
+    "equalize_image": ("Equalize the active frame or selected mask using the current selection as the sample.",
                     _schema({"target": {"type": "string", "enum": ["selected_area", "entire_layer"]},
                              "frame": {"type": "integer", "minimum": 0, "maximum": 4294967295},
                              "expected_revision": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615},
                              "expected_generation": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615}},
                             ("target",))),
-    "sharpen": ("Apply an immediate sharpening filter to a raster frame.",
+    "sharpen": ("Apply immediate sharpening to a raster frame or selected mask.",
                 _schema({"operation": {"type": "string", "enum": ["sharpen", "more", "edges"]},
                          "frame": {"type": "integer", "minimum": 0}}, ("operation",))),
-    "raster_filter": ("Apply a parameter-free raster filter to a frame.",
+    "raster_filter": ("Apply a parameter-free filter to a frame or selected mask.",
                       _schema({"operation": {"type": "string", "enum": ["average", "blur", "blur_more", "despeckle", "facet",
                                                                           "fragment", "find_edges", "solarize", "ntsc_colors"]},
                                "frame": {"type": "integer", "minimum": 0}}, ("operation",))),
@@ -852,12 +1588,15 @@ _TOOLS = {
                                  "quality": {"type": "integer", "minimum": -1, "maximum": 100},
                                  "matte_argb": {"type": "integer", "minimum": 4278190080, "maximum": 4294967295},
                                  "group_id": _STRING}, ("directory",))),
-    "select_layer_mask": ("Select a raster mask for painting.", _schema({"layer_id": _STRING}, ("layer_id",))),
+    "select_layer_mask": ("Select a layer or group raster mask for editing.", _schema({"layer_id": _STRING}, ("layer_id",))),
     "create_vector_mask": ("Create a reveal-all or hide-all vector mask using a unique asset ID.", _schema({
         "mode": {"type": "string", "enum": ["reveal_all", "hide_all"]}, "asset_id": _STRING}, ("mode", "asset_id"))),
-    "set_vector_mask_enabled": ("Enable or disable the selected layer's vector mask.",
+    "create_vector_mask_from_work_path": ("Create an independent vector mask from the current work path.",
+        _schema({"asset_id":_STRING,"expected_revision":{"type":"integer","minimum":0,"maximum":18446744073709551615}},
+                ("asset_id",))),
+    "set_vector_mask_enabled": ("Enable or disable the selected layer or group's vector mask.",
                                 _schema({"enabled": {"type": "boolean"}}, ("enabled",))),
-    "remove_vector_mask": ("Remove the selected layer's vector mask.", _schema()),
+    "remove_vector_mask": ("Remove the selected layer or group's vector mask.", _schema()),
     "crop_to_selection": ("Crop the canvas to the current pixel selection.", _schema()),
     "reveal_all": ("Expand the canvas to reveal supported off-canvas content.", _schema()),
     "rotate_canvas": ("Rotate the canvas by signed clockwise degrees.",
@@ -865,7 +1604,7 @@ _TOOLS = {
     "orient_canvas": ("Rotate or mirror the canvas and its selection.", _schema({
         "operation": {"type": "string", "enum": ["rotate_180", "rotate_clockwise", "rotate_counterclockwise",
                                                    "flip_horizontal", "flip_vertical"]}}, ("operation",))),
-    "arrange_layer": ("Move the selected layer within its group.",
+    "arrange_layer": ("Move selected layer and group rows within their parent scopes.",
                       _schema({"direction": {"type": "string", "enum": ["front", "forward", "backward", "back"]}}, ("direction",))),
     "layout_layers": ("Align or distribute the selected layers as one document edit.",
                       _schema({"operation": {"type": "string", "enum": [
@@ -874,28 +1613,37 @@ _TOOLS = {
                           "distribute_top", "distribute_vertical_centers", "distribute_bottom",
                           "distribute_left", "distribute_horizontal_centers", "distribute_right",
                           "distribute_horizontal_gaps", "distribute_vertical_gaps"]},
-                               "frame": {"type": "integer", "minimum": 0}}, ("operation",))),
-    "create_layer_mask": ("Create or select a raster mask.", _schema({
+                               "frame": {"type": "integer", "minimum": 0},
+                               "group_id": {"type": "string", "minLength": 1}}, ("operation",))),
+    "create_layer_mask": ("Create and select a raster mask on the selected layer or group.", _schema({
         "frame": {"type": "integer", "minimum": 0},
         "mode": {"type": "string", "enum": ["automatic", "reveal_all", "hide_all", "reveal_selection", "hide_selection"]}})),
-    "set_layer_mask_enabled": ("Enable or disable the selected raster mask.",
+    "set_layer_mask_enabled": ("Enable or disable the selected layer or group's raster mask.",
                                _schema({"enabled": {"type": "boolean"}}, ("enabled",))),
-    "remove_layer_mask": ("Remove the selected layer's raster mask.", _schema()),
+    "remove_layer_mask": ("Remove the selected layer or group's raster mask.", _schema()),
     "apply_layer_mask": ("Apply the selected layer's raster mask to its pixels.", _schema()),
     "rasterize_vector_mask": ("Convert selected vector masks to pixel masks as one undoable edit.",
         _schema({"expected_revision": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615}})),
     "rasterize_video": ("Freeze selected video layers at a timeline frame as one undoable edit.",
         _schema({"frame": {"type": "integer", "minimum": 0, "maximum": 4294967295},
                  "expected_revision": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615}}, ("frame",))),
+    "delete_empty_layers": ("Remove eligible empty layers and groups as one undoable edit.",
+        _schema({"expected_revision": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615}})),
+    "flatten_layer_appearance": ("Flatten all eligible layer masks or effects in one undoable edit.",
+        _schema({"kind":{"type":"string","enum":["masks","effects"]},
+                 "expected_revision":{"type":"integer","minimum":0,"maximum":18446744073709551615}},("kind",))),
     "rasterize_shape": ("Rasterize selected supported vector shapes as one undoable edit.",
         _schema({"expected_revision": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615}})),
     "create_mask_from_transparency": ("Move the selected bitmap's alpha into an editable mask.", _schema()),
     "set_clipping_mask": ("Set clipping against the lower base.", _schema({"enabled": {"type": "boolean"}}, ("enabled",))),
-    "copy_layer_style": ("Copy the active visual layer style into this session.", _schema()),
-    "paste_layer_style": ("Apply the session's style to selected layers as one edit.", _schema({
+    "copy_layer_style": ("Copy a layer or group style into this session.", _schema({
+        "group_id": {"type": "string", "minLength": 1}})),
+    "paste_layer_style": ("Apply the session's style to selected layers or a group as one edit.", _schema({
+        "group_id": {"type": "string", "minLength": 1},
         "expected_revision": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615},
         "expected_generation": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615}})),
-    "clear_layer_style": ("Remove selected layers' effects as one edit.", _schema({
+    "clear_layer_style": ("Remove selected layers' or a group's effects as one edit.", _schema({
+        "group_id": {"type": "string", "minLength": 1},
         "expected_revision": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615},
         "expected_generation": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615}})),
     "import_video": ("Import one explicitly supplied local video at a document frame and position.", _schema({
@@ -911,11 +1659,27 @@ _TOOLS = {
         "x": {"type": "number"}, "y": {"type": "number"},
         "expected_revision": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615},
         "expected_generation": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615}}, ("paths", "frame", "x", "y"))),
+    "replace_video_footage": ("Replace a selected video's source while preserving layer edits.", _schema({
+        "paths": {"type": "array", "minItems": 1, "maxItems": 256, "uniqueItems": True,
+                  "items": {"type": "string", "minLength": 1}},
+        "expected_revision": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615},
+        "expected_generation": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615}}, ("paths",))),
     "edit_video_frame": ("Insert, duplicate or delete one selected video frame.", _schema({
         "operation": {"type": "string", "enum": ["insert", "duplicate", "delete"]},
         "frame": {"type": "integer", "minimum": 0, "maximum": 4294967295},
         "expected_revision": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615},
         "expected_generation": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615}}, ("operation", "frame"))),
+    "restore_video_frames": ("Discard edited pixels for one or all source-video frames.", _schema({
+        "all": {"type": "boolean"}, "frame": {"type": "integer", "minimum": 0, "maximum": 4294967295},
+        "expected_revision": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615},
+        "expected_generation": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615}}, ("all",))),
+    "paint_video_frame": ("Paint one video frame as a non-destructive edit.", _schema({
+        **_COORDS, "frame": {"type": "integer", "minimum": 0, "maximum": 4294967295},
+        "size": {"type": "number", "exclusiveMinimum": 0},
+        "argb": {"type": "integer", "minimum": 0, "maximum": 4294967295},
+        "expected_revision": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615},
+        "expected_generation": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615}},
+        ("x1", "y1", "x2", "y2", "frame", "size", "argb"))),
     "new_blank_video_layer": ("Create a transparent dynamic layer at an explicit timeline frame.", _schema({
         "frame": {"type": "integer", "minimum": 0, "maximum": 4294967295},
         "expected_revision": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615},
@@ -924,6 +1688,15 @@ _TOOLS = {
         "operation": {"type": "string", "enum": ["union", "subtract", "intersect", "xor"]},
         "expected_revision": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615},
         "expected_generation": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615}}, ("operation",))),
+    "merge_shape_components": ("Flatten a compound vector shape into editable polygon paths.", _schema({
+        "curve_tolerance": {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
+        "maximum_segments": {"type": "integer", "minimum": 1, "maximum": 18446744073709551615},
+        "maximum_nodes": {"type": "integer", "minimum": 1, "maximum": 4096},
+        "maximum_overlay_work": {"type": "integer", "minimum": 1, "maximum": 18446744073709551615},
+        "maximum_subdivision_depth": {"type": "integer", "minimum": 1, "maximum": 32},
+        "expected_revision": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615},
+        "expected_generation": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615}},
+        ("curve_tolerance", "maximum_segments", "maximum_nodes", "maximum_overlay_work", "maximum_subdivision_depth"))),
     "select_rectangle": ("Replace the pixel selection with a rectangle.", _schema(_COORDS, _COORDS)),
     "feather_selection": ("Soften the current selection by a pixel radius.",
                           _schema({"radius": {"type": "number", "minimum": 0, "maximum": 256}}, ("radius",))),
@@ -940,8 +1713,10 @@ _TOOLS = {
     "similar_selection": ("Add matching colors throughout the image.", _schema({
         "frame": {"type": "integer", "minimum": 0}, "tolerance": {"type": "number", "minimum": 0, "maximum": 1},
         "current_layer": {"type": "boolean"}, "antialias": {"type": "boolean"}})),
-    "clear_pixels": ("Clear selected pixels in the isolated document.", _schema({"frame": {"type": "integer", "minimum": 0}})),
-    "cut_pixels": ("Cut selected pixels and return a PNG with its document origin.", _schema({"frame": {"type": "integer", "minimum": 0}})),
+    "clear_pixels": ("Clear selected pixels; supply mask_background_argb for a selected mask.", _schema({
+        "frame": {"type": "integer", "minimum": 0}, "mask_background_argb": {"type": "integer", "minimum": 0, "maximum": 4294967295}})),
+    "cut_pixels": ("Cut selected pixels and return PNG bytes; supply mask_background_argb for a selected mask.", _schema({
+        "frame": {"type": "integer", "minimum": 0}, "mask_background_argb": {"type": "integer", "minimum": 0, "maximum": 4294967295}})),
     "paste_special_png": ("Paste explicit PNG bytes at document coordinates, optionally through the current selection.",
         _schema({"png": {"type": "array", "minItems": 1, "maxItems": 131072,
                          "items": {"type": "integer", "minimum": 0, "maximum": 255}},
@@ -959,20 +1734,77 @@ _TOOLS = {
                       _schema({"layer_ids": {"type": "array", "minItems": 1, "maxItems": 10000,
                                               "uniqueItems": True, "items": {"type": "string", "minLength": 1}},
                                "active": _STRING}, ("layer_ids", "active"))),
-    "group_layers": ("Group the selected visual layers using an explicit identity.",
+    "select_layer_nodes": ("Select layer and group rows in the isolated session.",
+                           _schema({"node_ids": {"type": "array", "minItems": 1, "maxItems": 10000,
+                                                 "uniqueItems": True, "items": {"type": "string", "minLength": 1}},
+                                    "active": _STRING}, ("node_ids", "active"))),
+    "new_layer_based_slice": ("Create a slice for one selected layer in a reversible edit.",
+        _schema({"slice_id": _STRING, **_SLICE_LIMITS}, ("slice_id", *_SLICE_LIMITS))),
+    "clear_layer_slices": ("Clear layer slices without removing layer content.", _schema()),
+    "set_slices_locked": ("Set the independent session's slice edit lock.",
+                          _schema({"locked": {"type": "boolean"}}, ("locked",))),
+    "layer_slice_layout": ("Calculate detached layer and automatic slice bounds.",
+        _schema(_SLICE_LIMITS, tuple(_SLICE_LIMITS))),
+    "guides": ("Inspect, create, move or clear document and artboard guides as undoable edits.",
+        _schema({"operation": {"type": "string", "enum": ["inspect", "add", "move", "remove", "clear_all",
+                                                               "clear_canvas", "clear_artboard", "from_shape"]},
+                 "maximum_guides": {"type": "integer", "minimum": 1, "maximum": 65536},
+                 "id": _STRING, "orientation": {"type": "string", "enum": ["vertical", "horizontal"]},
+                 "position": _NUMBER, "artboard_id": _STRING, "id_prefix": _STRING,
+                 "frame": {"type": "integer", "minimum": 0, "maximum": 4294967295},
+                 "maximum_pixels": {"type": "integer", "minimum": 1, "maximum": 67108864},
+                 "expected_revision": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615}},
+                ("operation", "maximum_guides"))),
+    "group_layers": ("Group selected sibling layer and group rows using an explicit identity.",
                      _schema({"group_id": _STRING, "name": _STRING}, ("group_id", "name"))),
-    "ungroup_layers": ("Ungroup an identified group.", _schema({"group_id": _STRING}, ("group_id",))),
+    "ungroup_layers": ("Ungroup an identified group; discarding group properties requires explicit authorization.",
+                       _schema({"group_id": _STRING, "discard_group_properties": {"type": "boolean"}}, ("group_id",))),
+    "ungroup_selected_groups": ("Ungroup selected group rows as one undoable edit.",
+                       _schema({"discard_group_properties": {"type": "boolean"}})),
     "set_group_visible": ("Set an identified group's inherited visibility.",
                           _schema({"group_id": _STRING, "visible": {"type": "boolean"}}, ("group_id", "visible"))),
-    "link_layers": ("Link or unlink selected layers in one undoable edit.",
+    "set_layer_nodes_visible": ("Set visibility on selected layer and group rows.",
+                               _schema({"visible": {"type": "boolean"}}, ("visible",))),
+    "link_layers": ("Link or unlink selected layers and groups in one undoable edit.",
                     _schema({"linked": {"type": "boolean"}}, ("linked",))),
     "select_linked_layers": ("Select layers linked to the current selection.", _schema()),
     "set_view_flipped": ("Set the independent session's horizontal view reflection.",
                          _schema({"flipped": {"type": "boolean"}}, ("flipped",))),
+    "set_pattern_preview": ("Set this independent session's repeating canvas presentation.",
+                            _schema({"enabled": {"type": "boolean"}}, ("enabled",))),
+    "render_pattern_preview": ("Return bounded repeating ARGB pixels from the independent document.",
+        _schema({"width": {"type": "integer", "minimum": 1, "maximum": 99968},
+                 "height": {"type": "integer", "minimum": 1, "maximum": 99968},
+                 "origin_x": _NUMBER, "origin_y": _NUMBER, "scale_x": _NUMBER, "scale_y": _NUMBER,
+                 "frame": {"type": "integer", "minimum": 0, "maximum": 4294967295},
+                 "maximum_source_pixels": {"type": "integer", "minimum": 1, "maximum": 16777216},
+                 "expected_revision": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615}},
+                ("width", "height", "origin_x", "origin_y", "scale_x", "scale_y", "frame", "maximum_source_pixels"))),
+    "paint_pattern_stroke": ("Paint a periodic raster stroke as one undoable edit.",
+        _schema({**_COORDS, "size": {"type": "number", "exclusiveMinimum": 0},
+                 "argb": {"type": "integer", "minimum": 0, "maximum": 4294967295},
+                 "frame": {"type": "integer", "minimum": 0, "maximum": 4294967295},
+                 "expected_revision": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615}},
+                ("x1", "y1", "x2", "y2", "size", "argb", "frame"))),
+    "find_timeline_gap": ("Find a sequence or selected-track gap without changing the document.",
+        _schema({"position": {"type": "integer", "minimum": 0, "maximum": 4294967295},
+                 "scope": {"type": "string", "enum": ["sequence", "tracks"]},
+                 "direction": {"type": "string", "enum": ["previous", "next"]},
+                 "track_ids": {"type": "array", "minItems": 1, "maxItems": 10000, "uniqueItems": True,
+                               "items": {"type": "string", "minLength": 1}}},
+                ("position", "scope", "direction"))),
     "set_snap_settings": ("Set this independent session's snapping preferences.",
                           _schema({"enabled": {"type": "boolean"}, "grid": {"type": "boolean"},
-                                   "document_bounds": {"type": "boolean"}, "layers": {"type": "boolean"}},
+                                   "document_bounds": {"type": "boolean"}, "layers": {"type": "boolean"},
+                                   "slices": {"type": "boolean"}, "guides": {"type": "boolean"}},
                                   ("enabled", "grid", "document_bounds"))),
+    "set_timeline_snap": ("Set this independent session's timeline snap preference.",
+                          _schema({"enabled": {"type": "boolean"}}, ("enabled",))),
+    "snap_timeline_position": ("Resolve a timeline position against this document's timing boundaries.",
+        _schema({"position": {"type": "number"},
+                 "pixels_per_frame": {"type": "number", "exclusiveMinimum": 0},
+                 "tolerance": {"type": "number", "minimum": 0}},
+                ("position", "pixels_per_frame", "tolerance"))),
     "snap_to_all": ("Enable every available snapping target; hidden grids are excluded.",
                     _schema({"grid_visible": {"type": "boolean"}}, ("grid_visible",))),
     "snap_position": ("Calculate a snapped document point with explicit view geometry.",
@@ -992,6 +1824,24 @@ _TOOLS = {
                                _schema({"numerator": {"type": "integer", "minimum": 1, "maximum": 4294967295},
                                         "denominator": {"type": "integer", "minimum": 1, "maximum": 4294967295}},
                                        ("numerator", "denominator"))),
+    "measurement_scale": ("Read the active document's measurement calibration.",_schema()),
+    "set_measurement_scale": ("Set a document measurement scale or restore the default pixel scale.",
+        _schema({"default":{"type":"boolean"},"pixel_length":{"type":"number","exclusiveMinimum":0},
+                 "logical_length":{"type":"number","exclusiveMinimum":0},"logical_unit":_STRING,
+                 "expected_revision":{"type":"integer","minimum":0,"maximum":18446744073709551615}})),
+    "measure_pixels": ("Convert a pixel length or area using the active document calibration.",
+        _schema({"pixels":{"type":"number","minimum":0},"area":{"type":"boolean"}},("pixels",))),
+    "measurement_scale_catalog": ("Read this independent session's measurement scale presets.",_schema()),
+    "define_measurement_scale": ("Save a measurement scale preset in this independent session.",
+        _schema({"id":_STRING,"name":_STRING,"pixel_length":{"type":"number","exclusiveMinimum":0},
+                 "logical_length":{"type":"number","exclusiveMinimum":0},"logical_unit":_STRING,
+                 "expected_generation":{"type":"integer","minimum":0,"maximum":18446744073709551615}},
+                ("id","name","pixel_length","logical_length","logical_unit"))),
+    "delete_measurement_scale": ("Delete a measurement scale preset from this independent session.",
+        _schema({"id":_STRING,"expected_generation":{"type":"integer","minimum":0,"maximum":18446744073709551615}},("id",))),
+    "apply_measurement_scale": ("Apply a saved measurement scale as an undoable document edit.",
+        _schema({"id":_STRING,"expected_revision":{"type":"integer","minimum":0,"maximum":18446744073709551615},
+                 "expected_generation":{"type":"integer","minimum":0,"maximum":18446744073709551615}},("id",))),
     "brush_preset_catalog": ("Inspect this independent session's sampled brush presets.", _schema()),
     "define_brush_preset": ("Capture selected visible pixels as a sampled brush in this independent session.",
         _schema({"id": _STRING, "name": _STRING, "frame": {"type": "integer", "minimum": 0, "maximum": 4294967295},
@@ -1055,6 +1905,20 @@ _TOOLS = {
                                                                            "maximum": 18446744073709551615}}, ("id",))),
     "set_selection_edges_visible": ("Set the independent session's selection-edge display preference.",
                                     _schema({"visible": {"type": "boolean"}}, ("visible",))),
+    "set_target_path_visible": ("Set the independent session's target-path display preference.",
+                                _schema({"visible":{"type":"boolean"}},("visible",))),
+    "set_extra_visibility": ("Set one independent session overlay preference.",
+                             _schema({"name": {"type": "string", "enum": ["extras", "layer_edges", "selection_edges", "target_path", "grid", "pixel_grid", "guides", "canvas_guides", "artboard_guides", "slices"]},
+                                      "visible": {"type": "boolean"}}, ("name", "visible"))),
+    "set_all_extras": ("Show or hide all independent session overlay preferences.",
+                       _schema({"visible": {"type": "boolean"}}, ("visible",))),
+    "run_script": ("Run bounded JavaScript against an isolated document copy and publish one undoable result.",
+                   _schema({"source": _STRING, "resource_directory": _STRING,
+                            "expected_revision": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615},
+                            "expected_generation": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615}},
+                           ("source", "resource_directory"))),
+    "dynamic_video_footage": ("Read retained dynamic replacement footage frame identities and rate.",
+                             _schema({"layer_id":_STRING},("layer_id",))),
     "find_layers": ("Filter the session's layers by name without editing the document.",
                     _schema({"query": {"type": "string"}}, ("query",))),
     "clear_layer_filter": ("Restore the session's complete layer list.", _schema()),
@@ -1077,12 +1941,22 @@ _TOOLS = {
 
 
 def _valid_array_item(value, rule):
-    """Validate supported scalar array members without coercing booleans."""
-    if rule.get("type") == "string":
+    """Validate bounded scalar, array and object members without coercion."""
+    kind = rule.get("type")
+    if kind == "string":
         return isinstance(value, str) and len(value) >= rule.get("minLength", 0)
-    if rule.get("type") == "integer":
+    if kind == "integer":
         return (isinstance(value, int) and not isinstance(value, bool) and
                 rule.get("minimum", value) <= value <= rule.get("maximum", value))
+    if kind == "array":
+        return (isinstance(value, list) and rule.get("minItems", 0) <= len(value) <= rule.get("maxItems", len(value)) and
+                all(_valid_array_item(item, rule.get("items", {})) for item in value))
+    if kind == "object":
+        if not isinstance(value, dict):
+            return False
+        properties = rule.get("properties", {})
+        return (not (set(value) - set(properties)) and not (set(rule.get("required", ())) - set(value)) and
+                all(_valid_array_item(item, properties[key]) for key, item in value.items()))
     return False
 
 
@@ -1094,8 +1968,17 @@ def _validate_tool(name, arguments):
     properties = schema["properties"]
     if set(arguments) - set(properties) or set(schema["required"]) - set(arguments):
         raise ValueError("Tool arguments do not match the declared schema")
+    caption_fields = {"caption_track_id", "caption_clip_id", "caption_x", "caption_y", "caption_width", "caption_height", "caption_pixels_argb"}
+    if name == "sequence_render_frame" and set(arguments).intersection(caption_fields) not in (set(), caption_fields):
+        raise ValueError("Supply every caption bitmap field together")
+    if name == "sequence_render_frame" and "caption_bitmaps" in arguments and set(arguments).intersection(caption_fields):
+        raise ValueError("Choose one caption bitmap format")
+    if name == "sequence_cache" and "caption_bitmaps" in arguments and arguments.get("operation") not in ("render", "render_effects"):
+        raise ValueError("Caption bitmaps are accepted only for frame-cache rendering")
     if name == "save" and arguments.get("allow_replace") and not arguments.get("replacement_digest"):
         raise ValueError("Replacing a file requires its previously observed digest")
+    if name == "restore_video_frames" and (arguments.get("all") is False) != ("frame" in arguments):
+        raise ValueError("Supply a frame exactly when restoring one frame")
     for key, value in arguments.items():
         rule = properties[key]
         kind = rule["type"]

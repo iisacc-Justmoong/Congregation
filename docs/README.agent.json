@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/README.md",
-    "sha256": "ad18acf4d275e4c84b1c35eccfa75c4e5fbd34ecf9b11d1c1f6106e941a2549e",
-    "bytes": 14479,
-    "line_count": 133,
+    "sha256": "4e608e3b68668246eccb02c67ecf2ca8ce7f7a4546a385770ed69a44cbb02076",
+    "bytes": 15670,
+    "line_count": 146,
     "encoding": "utf-8",
     "language": "en"
   },
@@ -40,7 +40,7 @@
     },
     {
       "id": "b000003",
-      "kind": "html",
+      "kind": "paragraph",
       "start_line": 3,
       "end_line": 3,
       "raw": "<!-- workspace-docs:document-map:start -->\n"
@@ -79,8 +79,8 @@
       "id": "b000008",
       "kind": "list",
       "start_line": 8,
-      "end_line": 57,
-      "raw": "- Document: [`AGENT.md`](../AGENT.md); Agent JSON: [JSON](Entrypoints/AGENT.agent.json)\n- Document: [`AGENTS.md`](../AGENTS.md); Agent JSON: [JSON](Entrypoints/AGENTS.agent.json)\n- Document: [`CONTRIBUTING.md`](../CONTRIBUTING.md); Agent JSON: [JSON](Entrypoints/CONTRIBUTING.agent.json)\n- Document: [`Changelog.md`](../Changelog.md); Agent JSON: [JSON](Entrypoints/Changelog.agent.json)\n- Document: [`README.md`](../README.md); Agent JSON: [JSON](Entrypoints/README.agent.json)\n- Document: [`design-qa.md`](../design-qa.md); Agent JSON: [JSON](Entrypoints/design-qa.agent.json)\n- Document: [`docs/APP_ENGINE.md`](APP_ENGINE.md); Agent JSON: [JSON](APP_ENGINE.agent.json)\n- Document: [`docs/APP_ICON.md`](APP_ICON.md); Agent JSON: [JSON](APP_ICON.agent.json)\n- Document: [`docs/BUILD.md`](BUILD.md); Agent JSON: [JSON](BUILD.agent.json)\n- Document: [`docs/CONTRIBUTING.md`](CONTRIBUTING.md); Agent JSON: [JSON](CONTRIBUTING.agent.json)\n- Document: [`docs/Changelog.md`](Changelog.md); Agent JSON: [JSON](Changelog.agent.json)\n- Document: [`docs/DocumentationPaths.md`](DocumentationPaths.md); Agent JSON: [JSON](DocumentationPaths.agent.json)\n- Document: [`docs/FIGMA_APPLICATION_WINDOW.md`](FIGMA_APPLICATION_WINDOW.md); Agent JSON: [JSON](FIGMA_APPLICATION_WINDOW.agent.json)\n- Document: [`docs/FIGMA_UI_VERIFICATION.md`](FIGMA_UI_VERIFICATION.md); Agent JSON: [JSON](FIGMA_UI_VERIFICATION.agent.json)\n- Document: [`docs/FILE_PROVIDER.md`](FILE_PROVIDER.md); Agent JSON: [JSON](FILE_PROVIDER.agent.json)\n- Document: [`docs/GLOBAL_MENU_SDK_ALLOCATION.md`](GLOBAL_MENU_SDK_ALLOCATION.md); Agent JSON: [JSON](GLOBAL_MENU_SDK_ALLOCATION.agent.json)\n- Document: [`docs/IPADOS.md`](IPADOS.md); Agent JSON: [JSON](IPADOS.agent.json)\n- Document: [`docs/IPADOS_BRUSH_PROFILE_2026-11-09.md`](IPADOS_BRUSH_PROFILE_2026-11-09.md); Agent JSON: [JSON](IPADOS_BRUSH_PROFILE_2026-11-09.agent.json)\n- Document: [`docs/IPADOS_INCREMENTAL_UPDATES_2026-11-08.md`](IPADOS_INCREMENTAL_UPDATES_2026-11-08.md); Agent JSON: [JSON](IPADOS_INCREMENTAL_UPDATES_2026-11-08.agent.json)\n- Document: [`docs/LVUI_VIEWMODELS.md`](LVUI_VIEWMODELS.md); Agent JSON: [JSON](LVUI_VIEWMODELS.agent.json)\n- Document: [`docs/LVUI_VIEW_MIGRATION.md`](LVUI_VIEW_MIGRATION.md); Agent JSON: [JSON](LVUI_VIEW_MIGRATION.agent.json)\n- Document: [`docs/MACOS_INSTALLER.md`](MACOS_INSTALLER.md); Agent JSON: [JSON](MACOS_INSTALLER.agent.json)\n- Document: [`docs/NATIVE_RUNTIME.md`](NATIVE_RUNTIME.md); Agent JSON: [JSON](NATIVE_RUNTIME.agent.json)\n- Document: [`docs/NATIVE_UI.md`](NATIVE_UI.md); Agent JSON: [JSON](NATIVE_UI.agent.json)\n- Document: [`docs/NATIVE_VERIFICATION.md`](NATIVE_VERIFICATION.md); Agent JSON: [JSON](NATIVE_VERIFICATION.agent.json)\n- Document: [`docs/NEW_CANVAS_WINDOW.md`](NEW_CANVAS_WINDOW.md); Agent JSON: [JSON](NEW_CANVAS_WINDOW.agent.json)\n- Document: [`docs/PAINTING_INCREMENTAL_RENDERING.md`](PAINTING_INCREMENTAL_RENDERING.md); Agent JSON: [JSON](PAINTING_INCREMENTAL_RENDERING.agent.json)\n- Document: [`docs/QT_INDEPENDENCE_AUDIT.md`](QT_INDEPENDENCE_AUDIT.md); Agent JSON: [JSON](QT_INDEPENDENCE_AUDIT.agent.json)\n- Document: [`docs/SDK_CAPABILITY_AUDIT_2026-10-26.md`](SDK_CAPABILITY_AUDIT_2026-10-26.md); Agent JSON: [JSON](SDK_CAPABILITY_AUDIT_2026-10-26.agent.json)\n- Document: [`docs/SDK_CAPABILITY_REVIEW_2026-10-27.md`](SDK_CAPABILITY_REVIEW_2026-10-27.md); Agent JSON: [JSON](SDK_CAPABILITY_REVIEW_2026-10-27.agent.json)\n- Document: [`docs/SDK_UPGRADE_PROGRESS.md`](SDK_UPGRADE_PROGRESS.md); Agent JSON: [JSON](SDK_UPGRADE_PROGRESS.agent.json)\n- Document: [`docs/SHARED_CANVAS.md`](SHARED_CANVAS.md); Agent JSON: [JSON](SHARED_CANVAS.agent.json)\n- Document: [`docs/SingleAppBuild.md`](SingleAppBuild.md); Agent JSON: [JSON](SingleAppBuild.agent.json)\n- Document: [`docs/TOOLBAR_FUNCTIONAL_SPEC_2026-10-30.md`](TOOLBAR_FUNCTIONAL_SPEC_2026-10-30.md); Agent JSON: [JSON](TOOLBAR_FUNCTIONAL_SPEC_2026-10-30.agent.json)\n- Document: [`docs/TOOL_SHORTCUTS.md`](TOOL_SHORTCUTS.md); Agent JSON: [JSON](TOOL_SHORTCUTS.agent.json)\n- Document: [`docs/UI_STYLE_TOKENS.md`](UI_STYLE_TOKENS.md); Agent JSON: [JSON](UI_STYLE_TOKENS.agent.json)\n- Document: [`docs/VINCENT_UI.md`](VINCENT_UI.md); Agent JSON: [JSON](VINCENT_UI.agent.json)\n- Document: [`docs/WEB_ACCOUNT.md`](WEB_ACCOUNT.md); Agent JSON: [JSON](WEB_ACCOUNT.agent.json)\n- Document: [`docs/WindowsValidation.md`](WindowsValidation.md); Agent JSON: [JSON](WindowsValidation.agent.json)\n- Document: [`docs/app_structure.md`](app_structure.md); Agent JSON: [JSON](app_structure.agent.json)\n- Document: [`docs/design-qa.md`](design-qa.md); Agent JSON: [JSON](design-qa.agent.json)\n- Document: [`docs/documentation-structure.md`](documentation-structure.md); Agent JSON: [JSON](documentation-structure.agent.json)\n- Document: [`docs/Legacy/BUILD_QT.md`](Legacy/BUILD_QT.md); Agent JSON: [JSON](Legacy/BUILD_QT.agent.json)\n- Document: [`docs/Legacy/app_structure.md`](Legacy/app_structure.md); Agent JSON: [JSON](Legacy/app_structure.agent.json)\n- Document: [`docs/Legacy/Automation/AUTOMATION.md`](Legacy/Automation/AUTOMATION.md); Agent JSON: [JSON](Legacy/Automation/AUTOMATION.agent.json)\n- Document: [`docs/Marketing/PLATFORM_COPY.md`](Marketing/PLATFORM_COPY.md); Agent JSON: [JSON](Marketing/PLATFORM_COPY.agent.json)\n- Document: [`example/README.md`](../example/README.md); Agent JSON: [JSON](Mirrors/Example/README.agent.json)\n- Document: [`resources/AppStore/6.0/README.md`](../resources/AppStore/6.0/README.md); Agent JSON: [JSON](Mirrors/Resources/AppStore/6.0/README.agent.json)\n- Document: [`resources/figma/README.md`](../resources/figma/README.md); Agent JSON: [JSON](Mirrors/Resources/Figma/README.agent.json)\n- Document: [`resources/icons/README.md`](../resources/icons/README.md); Agent JSON: [JSON](Mirrors/Resources/Icons/README.agent.json)\n",
+      "end_line": 58,
+      "raw": "- Document: [`AGENT.md`](../AGENT.md); Agent JSON: [JSON](Entrypoints/AGENT.agent.json)\n- Document: [`AGENTS.md`](../AGENTS.md); Agent JSON: [JSON](Entrypoints/AGENTS.agent.json)\n- Document: [`CONTRIBUTING.md`](../CONTRIBUTING.md); Agent JSON: [JSON](Entrypoints/CONTRIBUTING.agent.json)\n- Document: [`Changelog.md`](../Changelog.md); Agent JSON: [JSON](Entrypoints/Changelog.agent.json)\n- Document: [`README.md`](../README.md); Agent JSON: [JSON](Entrypoints/README.agent.json)\n- Document: [`design-qa.md`](../design-qa.md); Agent JSON: [JSON](Entrypoints/design-qa.agent.json)\n- Document: [`docs/APP_ENGINE.md`](APP_ENGINE.md); Agent JSON: [JSON](APP_ENGINE.agent.json)\n- Document: [`docs/APP_ICON.md`](APP_ICON.md); Agent JSON: [JSON](APP_ICON.agent.json)\n- Document: [`docs/BUILD.md`](BUILD.md); Agent JSON: [JSON](BUILD.agent.json)\n- Document: [`docs/CONTRIBUTING.md`](CONTRIBUTING.md); Agent JSON: [JSON](CONTRIBUTING.agent.json)\n- Document: [`docs/Changelog.md`](Changelog.md); Agent JSON: [JSON](Changelog.agent.json)\n- Document: [`docs/DocumentationPaths.md`](DocumentationPaths.md); Agent JSON: [JSON](DocumentationPaths.agent.json)\n- Document: [`docs/FIGMA_APPLICATION_WINDOW.md`](FIGMA_APPLICATION_WINDOW.md); Agent JSON: [JSON](FIGMA_APPLICATION_WINDOW.agent.json)\n- Document: [`docs/FIGMA_UI_VERIFICATION.md`](FIGMA_UI_VERIFICATION.md); Agent JSON: [JSON](FIGMA_UI_VERIFICATION.agent.json)\n- Document: [`docs/FILE_PROVIDER.md`](FILE_PROVIDER.md); Agent JSON: [JSON](FILE_PROVIDER.agent.json)\n- Document: [`docs/GLOBAL_MENU_SDK_ALLOCATION.md`](GLOBAL_MENU_SDK_ALLOCATION.md); Agent JSON: [JSON](GLOBAL_MENU_SDK_ALLOCATION.agent.json)\n- Document: [`docs/GLOBAL_MENU_IMPLEMENTATION.md`](GLOBAL_MENU_IMPLEMENTATION.md); Agent JSON: [JSON](GLOBAL_MENU_IMPLEMENTATION.agent.json)\n- Document: [`docs/IPADOS.md`](IPADOS.md); Agent JSON: [JSON](IPADOS.agent.json)\n- Document: [`docs/IPADOS_BRUSH_PROFILE_2026-11-09.md`](IPADOS_BRUSH_PROFILE_2026-11-09.md); Agent JSON: [JSON](IPADOS_BRUSH_PROFILE_2026-11-09.agent.json)\n- Document: [`docs/IPADOS_INCREMENTAL_UPDATES_2026-11-08.md`](IPADOS_INCREMENTAL_UPDATES_2026-11-08.md); Agent JSON: [JSON](IPADOS_INCREMENTAL_UPDATES_2026-11-08.agent.json)\n- Document: [`docs/LVUI_VIEWMODELS.md`](LVUI_VIEWMODELS.md); Agent JSON: [JSON](LVUI_VIEWMODELS.agent.json)\n- Document: [`docs/LVUI_VIEW_MIGRATION.md`](LVUI_VIEW_MIGRATION.md); Agent JSON: [JSON](LVUI_VIEW_MIGRATION.agent.json)\n- Document: [`docs/MACOS_INSTALLER.md`](MACOS_INSTALLER.md); Agent JSON: [JSON](MACOS_INSTALLER.agent.json)\n- Document: [`docs/NATIVE_RUNTIME.md`](NATIVE_RUNTIME.md); Agent JSON: [JSON](NATIVE_RUNTIME.agent.json)\n- Document: [`docs/NATIVE_UI.md`](NATIVE_UI.md); Agent JSON: [JSON](NATIVE_UI.agent.json)\n- Document: [`docs/NATIVE_VERIFICATION.md`](NATIVE_VERIFICATION.md); Agent JSON: [JSON](NATIVE_VERIFICATION.agent.json)\n- Document: [`docs/NEW_CANVAS_WINDOW.md`](NEW_CANVAS_WINDOW.md); Agent JSON: [JSON](NEW_CANVAS_WINDOW.agent.json)\n- Document: [`docs/PAINTING_INCREMENTAL_RENDERING.md`](PAINTING_INCREMENTAL_RENDERING.md); Agent JSON: [JSON](PAINTING_INCREMENTAL_RENDERING.agent.json)\n- Document: [`docs/QT_INDEPENDENCE_AUDIT.md`](QT_INDEPENDENCE_AUDIT.md); Agent JSON: [JSON](QT_INDEPENDENCE_AUDIT.agent.json)\n- Document: [`docs/SDK_CAPABILITY_AUDIT_2026-10-26.md`](SDK_CAPABILITY_AUDIT_2026-10-26.md); Agent JSON: [JSON](SDK_CAPABILITY_AUDIT_2026-10-26.agent.json)\n- Document: [`docs/SDK_CAPABILITY_REVIEW_2026-10-27.md`](SDK_CAPABILITY_REVIEW_2026-10-27.md); Agent JSON: [JSON](SDK_CAPABILITY_REVIEW_2026-10-27.agent.json)\n- Document: [`docs/SDK_UPGRADE_PROGRESS.md`](SDK_UPGRADE_PROGRESS.md); Agent JSON: [JSON](SDK_UPGRADE_PROGRESS.agent.json)\n- Document: [`docs/SHARED_CANVAS.md`](SHARED_CANVAS.md); Agent JSON: [JSON](SHARED_CANVAS.agent.json)\n- Document: [`docs/SingleAppBuild.md`](SingleAppBuild.md); Agent JSON: [JSON](SingleAppBuild.agent.json)\n- Document: [`docs/TOOLBAR_FUNCTIONAL_SPEC_2026-10-30.md`](TOOLBAR_FUNCTIONAL_SPEC_2026-10-30.md); Agent JSON: [JSON](TOOLBAR_FUNCTIONAL_SPEC_2026-10-30.agent.json)\n- Document: [`docs/TOOL_SHORTCUTS.md`](TOOL_SHORTCUTS.md); Agent JSON: [JSON](TOOL_SHORTCUTS.agent.json)\n- Document: [`docs/UI_STYLE_TOKENS.md`](UI_STYLE_TOKENS.md); Agent JSON: [JSON](UI_STYLE_TOKENS.agent.json)\n- Document: [`docs/VINCENT_UI.md`](VINCENT_UI.md); Agent JSON: [JSON](VINCENT_UI.agent.json)\n- Document: [`docs/WEB_ACCOUNT.md`](WEB_ACCOUNT.md); Agent JSON: [JSON](WEB_ACCOUNT.agent.json)\n- Document: [`docs/WindowsValidation.md`](WindowsValidation.md); Agent JSON: [JSON](WindowsValidation.agent.json)\n- Document: [`docs/app_structure.md`](app_structure.md); Agent JSON: [JSON](app_structure.agent.json)\n- Document: [`docs/design-qa.md`](design-qa.md); Agent JSON: [JSON](design-qa.agent.json)\n- Document: [`docs/documentation-structure.md`](documentation-structure.md); Agent JSON: [JSON](documentation-structure.agent.json)\n- Document: [`docs/Legacy/BUILD_QT.md`](Legacy/BUILD_QT.md); Agent JSON: [JSON](Legacy/BUILD_QT.agent.json)\n- Document: [`docs/Legacy/app_structure.md`](Legacy/app_structure.md); Agent JSON: [JSON](Legacy/app_structure.agent.json)\n- Document: [`docs/Legacy/Automation/AUTOMATION.md`](Legacy/Automation/AUTOMATION.md); Agent JSON: [JSON](Legacy/Automation/AUTOMATION.agent.json)\n- Document: [`docs/Marketing/PLATFORM_COPY.md`](Marketing/PLATFORM_COPY.md); Agent JSON: [JSON](Marketing/PLATFORM_COPY.agent.json)\n- Document: [`example/README.md`](../example/README.md); Agent JSON: [JSON](Mirrors/Example/README.agent.json)\n- Document: [`resources/AppStore/6.0/README.md`](../resources/AppStore/6.0/README.md); Agent JSON: [JSON](Mirrors/Resources/AppStore/6.0/README.agent.json)\n- Document: [`resources/figma/README.md`](../resources/figma/README.md); Agent JSON: [JSON](Mirrors/Resources/Figma/README.agent.json)\n- Document: [`resources/icons/README.md`](../resources/icons/README.md); Agent JSON: [JSON](Mirrors/Resources/Icons/README.agent.json)\n",
       "items": [
         {
           "marker": "-",
@@ -160,6 +160,11 @@
         {
           "marker": "-",
           "text": "Document: [`docs/GLOBAL_MENU_SDK_ALLOCATION.md`](GLOBAL_MENU_SDK_ALLOCATION.md); Agent JSON: [JSON](GLOBAL_MENU_SDK_ALLOCATION.agent.json)",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "Document: [`docs/GLOBAL_MENU_IMPLEMENTATION.md`](GLOBAL_MENU_IMPLEMENTATION.md); Agent JSON: [JSON](GLOBAL_MENU_IMPLEMENTATION.agent.json)",
           "checked": null
         },
         {
@@ -336,444 +341,528 @@
     },
     {
       "id": "b000009",
-      "kind": "html",
-      "start_line": 58,
-      "end_line": 58,
+      "kind": "paragraph",
+      "start_line": 59,
+      "end_line": 59,
       "raw": "<!-- workspace-docs:document-map:end -->\n"
     },
     {
       "id": "b000010",
       "kind": "blank",
-      "start_line": 59,
-      "end_line": 59,
+      "start_line": 60,
+      "end_line": 60,
       "raw": "\n"
     },
     {
       "id": "b000011",
       "kind": "paragraph",
-      "start_line": 60,
-      "end_line": 61,
+      "start_line": 61,
+      "end_line": 62,
       "raw": "For canvas creation and multi-canvas editing, see [the human guide](MULTI_CANVAS.md)\nand its [agent document](MULTI_CANVAS.agent.json).\n"
     },
     {
       "id": "b000012",
       "kind": "blank",
-      "start_line": 62,
-      "end_line": 62,
+      "start_line": 63,
+      "end_line": 63,
       "raw": "\n"
     },
     {
       "id": "b000013",
       "kind": "paragraph",
-      "start_line": 63,
-      "end_line": 64,
+      "start_line": 64,
+      "end_line": 65,
       "raw": "For layer masks and clipping, see [the human guide](MASK_WORKFLOW.md)\nand its [agent document](MASK_WORKFLOW.agent.json).\n"
     },
     {
       "id": "b000014",
       "kind": "blank",
-      "start_line": 65,
-      "end_line": 65,
+      "start_line": 66,
+      "end_line": 66,
       "raw": "\n"
     },
     {
       "id": "b000015",
       "kind": "paragraph",
-      "start_line": 66,
-      "end_line": 66,
+      "start_line": 67,
+      "end_line": 67,
       "raw": "Global menu contracts and agent projections: [deferred interfaces](GLOBAL_MENU_UI_DEFERRALS.md) ([JSON](GLOBAL_MENU_UI_DEFERRALS.agent.json)), [revert](FILE_REVERT.md) ([JSON](FILE_REVERT.agent.json)), [crop](IMAGE_CROP_MENU.md) ([JSON](IMAGE_CROP_MENU.agent.json)), [orientation](IMAGE_ORIENTATION_MENU.md) ([JSON](IMAGE_ORIENTATION_MENU.agent.json)), [automatic adjustments](IMAGE_AUTO_ADJUST.md) ([JSON](IMAGE_AUTO_ADJUST.agent.json)), [Reveal All](IMAGE_REVEAL_ALL.md) ([JSON](IMAGE_REVEAL_ALL.agent.json)), [layer arrangement](LAYER_ARRANGEMENT.md) ([JSON](LAYER_ARRANGEMENT.agent.json)), [layer mask](LAYER_MASK_COMMANDS.md) ([JSON](LAYER_MASK_COMMANDS.agent.json)), [layer isolation](SELECT_ISOLATE_LAYERS.md) ([JSON](SELECT_ISOLATE_LAYERS.agent.json)), [layer name search](SELECT_FIND_LAYERS.md) ([JSON](SELECT_FIND_LAYERS.agent.json)), [layer deselection](SELECT_DESELECT_LAYERS.md) ([JSON](SELECT_DESELECT_LAYERS.agent.json)), [all layers selection](SELECT_ALL_LAYERS.md) ([JSON](SELECT_ALL_LAYERS.agent.json)), [selection edges](VIEW_SELECTION_EDGES.md) ([JSON](VIEW_SELECTION_EDGES.agent.json)), [fixed layer transforms](EDIT_TRANSFORM_FIXED.md) ([JSON](EDIT_TRANSFORM_FIXED.agent.json)), [history purge](EDIT_PURGE_HISTORIES.md) ([JSON](EDIT_PURGE_HISTORIES.agent.json)), [vector mask](LAYER_VECTOR_MASK_COMMANDS.md) ([JSON](LAYER_VECTOR_MASK_COMMANDS.agent.json)), [layer rename](LAYER_RENAME_MENU.md) ([JSON](LAYER_RENAME_MENU.agent.json)), [flatten](LAYER_FLATTEN_MENU.md) ([JSON](LAYER_FLATTEN_MENU.agent.json)), [merge](LAYER_MERGE_MENU.md) ([JSON](LAYER_MERGE_MENU.agent.json)), [CSS](LAYER_CSS_MENU.md) ([JSON](LAYER_CSS_MENU.agent.json)), [SVG](LAYER_SVG_MENU.md) ([JSON](LAYER_SVG_MENU.agent.json)) and [runtime resource links](RUNTIME_RESOURCE_LINKS.md) ([JSON](RUNTIME_RESOURCE_LINKS.agent.json)).\n"
     },
     {
       "id": "b000016",
       "kind": "blank",
-      "start_line": 67,
-      "end_line": 67,
+      "start_line": 68,
+      "end_line": 68,
       "raw": "\n"
     },
     {
       "id": "b000017",
       "kind": "paragraph",
-      "start_line": 68,
-      "end_line": 68,
+      "start_line": 69,
+      "end_line": 69,
       "raw": "View-only mirror specification: [human contract](VIEW_FLIP_HORIZONTAL.md) and [agent projection](VIEW_FLIP_HORIZONTAL.agent.json).\n"
     },
     {
       "id": "b000018",
       "kind": "blank",
-      "start_line": 69,
-      "end_line": 69,
+      "start_line": 70,
+      "end_line": 70,
       "raw": "\n"
     },
     {
       "id": "b000019",
       "kind": "paragraph",
-      "start_line": 70,
-      "end_line": 70,
+      "start_line": 71,
+      "end_line": 71,
       "raw": "픽셀 종횡비 프리셋과 창별 보정의 현재 계약은 [사람용 문서](VIEW_PIXEL_ASPECT.md)와 [에이전트 JSON](VIEW_PIXEL_ASPECT.agent.json)을 참고한다. 레이어 정렬·분포 계약은 [사람용 문서](LAYER_ALIGNMENT.md)와 [에이전트 JSON](LAYER_ALIGNMENT.agent.json)을 참고한다. 사본 저장 계약과 현재 지원 범위는 [사람용 문서](FILE_SAVE_COPY.md)와 [에이전트 JSON](FILE_SAVE_COPY.agent.json)을 참고한다. 레이어 연결은 [사람용 문서](LAYER_LINK_COMMANDS.md)와 [에이전트 JSON](LAYER_LINK_COMMANDS.agent.json)을 참고한다.\n"
     },
     {
       "id": "b000020",
       "kind": "blank",
-      "start_line": 71,
-      "end_line": 71,
+      "start_line": 72,
+      "end_line": 72,
       "raw": "\n"
     },
     {
       "id": "b000021",
       "kind": "paragraph",
-      "start_line": 72,
-      "end_line": 72,
+      "start_line": 73,
+      "end_line": 73,
       "raw": "Layer grouping supports selected sibling layers and one selected group, with remaining limitations in the [contract](LAYER_GROUP_COMMANDS.md) ([agent JSON](LAYER_GROUP_COMMANDS.agent.json)).\n"
     },
     {
       "id": "b000022",
       "kind": "blank",
-      "start_line": 73,
-      "end_line": 73,
+      "start_line": 74,
+      "end_line": 74,
       "raw": "\n"
     },
     {
       "id": "b000023",
       "kind": "paragraph",
-      "start_line": 74,
-      "end_line": 74,
+      "start_line": 75,
+      "end_line": 75,
       "raw": "단순 반경 입력의 선택 영역 페더와 지원 제한은 [선택 영역 페더](SELECT_MODIFY_FEATHER.md)와 [에이전트 문서](SELECT_MODIFY_FEATHER.agent.json)에 기록한다.\n"
     },
     {
       "id": "b000024",
       "kind": "blank",
-      "start_line": 75,
-      "end_line": 75,
+      "start_line": 76,
+      "end_line": 76,
       "raw": "\n"
     },
     {
       "id": "b000025",
       "kind": "paragraph",
-      "start_line": 76,
-      "end_line": 76,
+      "start_line": 77,
+      "end_line": 77,
       "raw": "그룹 명령의 지원 범위와 남은 제약은 [레이어 그룹 계약](LAYER_GROUP_COMMANDS.md)과 [에이전트 문서](LAYER_GROUP_COMMANDS.agent.json)에 기록한다.\n"
     },
     {
       "id": "b000026",
       "kind": "blank",
-      "start_line": 77,
-      "end_line": 77,
+      "start_line": 78,
+      "end_line": 78,
       "raw": "\n"
     },
     {
       "id": "b000027",
       "kind": "paragraph",
-      "start_line": 78,
-      "end_line": 78,
+      "start_line": 79,
+      "end_line": 79,
       "raw": "선택 영역 Border와 Smooth의 계약은 [선택 영역 명세](SELECT_MODIFY_BORDER_SMOOTH.md)와 [JSON](SELECT_MODIFY_BORDER_SMOOTH.agent.json)을 따른다.\n"
     },
     {
       "id": "b000028",
       "kind": "blank",
-      "start_line": 79,
-      "end_line": 79,
+      "start_line": 80,
+      "end_line": 80,
       "raw": "\n"
     },
     {
       "id": "b000029",
       "kind": "paragraph",
-      "start_line": 80,
-      "end_line": 80,
+      "start_line": 81,
+      "end_line": 81,
       "raw": "선택 영역의 [확장·축소 계약](SELECT_MODIFY_EXPAND_CONTRACT.md) ([JSON](SELECT_MODIFY_EXPAND_CONTRACT.agent.json))은 구현 범위와 선택 이력·검증 제한을 설명한다.\n"
     },
     {
       "id": "b000030",
       "kind": "blank",
-      "start_line": 81,
-      "end_line": 81,
+      "start_line": 82,
+      "end_line": 82,
       "raw": "\n"
     },
     {
       "id": "b000031",
       "kind": "paragraph",
-      "start_line": 82,
-      "end_line": 82,
+      "start_line": 83,
+      "end_line": 83,
       "raw": "레이어별 JPG 빠른 내보내기 범위와 에이전트 계약은 [빠른 내보내기 명세](LAYER_QUICK_EXPORT_JPG.md)와 [구조화 문서](LAYER_QUICK_EXPORT_JPG.agent.json)를 따른다.\n"
     },
     {
       "id": "b000032",
       "kind": "blank",
-      "start_line": 83,
-      "end_line": 83,
+      "start_line": 84,
+      "end_line": 84,
       "raw": "\n"
     },
     {
       "id": "b000033",
       "kind": "paragraph",
-      "start_line": 84,
-      "end_line": 84,
+      "start_line": 85,
+      "end_line": 85,
       "raw": "즉시 적용 선명하게 필터의 범위는 [선명하게 필터 명세](FILTER_SHARPEN_IMMEDIATE.md)와 [구조화 문서](FILTER_SHARPEN_IMMEDIATE.agent.json)를 따른다.\n"
     },
     {
       "id": "b000034",
       "kind": "blank",
-      "start_line": 85,
-      "end_line": 85,
+      "start_line": 86,
+      "end_line": 86,
       "raw": "\n"
     },
     {
       "id": "b000035",
       "kind": "paragraph",
-      "start_line": 86,
-      "end_line": 86,
+      "start_line": 87,
+      "end_line": 87,
       "raw": "추가 즉시 필터의 범위와 알파 계약은 [래스터 필터 명세](FILTER_IMMEDIATE.md)와 [구조화 문서](FILTER_IMMEDIATE.agent.json)를 따른다.\n"
     },
     {
       "id": "b000036",
       "kind": "blank",
-      "start_line": 87,
-      "end_line": 87,
+      "start_line": 88,
+      "end_line": 88,
       "raw": "\n"
     },
     {
       "id": "b000037",
       "kind": "paragraph",
-      "start_line": 88,
-      "end_line": 88,
+      "start_line": 89,
+      "end_line": 89,
       "raw": "다중 문서 열기·닫기와 최근 목록은 [문서 세션 명세](FILE_DOCUMENT_SESSIONS.md)와 [구조화 문서](FILE_DOCUMENT_SESSIONS.agent.json)를 따른다.\n"
     },
     {
       "id": "b000038",
       "kind": "blank",
-      "start_line": 89,
-      "end_line": 89,
+      "start_line": 90,
+      "end_line": 90,
       "raw": "\n"
     },
     {
       "id": "b000039",
       "kind": "paragraph",
-      "start_line": 90,
-      "end_line": 90,
+      "start_line": 91,
+      "end_line": 91,
       "raw": "구현된 구름 렌더 필터의 동작과 자원 계약은 [Clouds](FILTER_RENDER_CLOUDS.md)와 [에이전트 문서](FILTER_RENDER_CLOUDS.agent.json)에 기록한다.\n"
     },
     {
       "id": "b000040",
       "kind": "blank",
-      "start_line": 91,
-      "end_line": 91,
+      "start_line": 92,
+      "end_line": 92,
       "raw": "\n"
     },
     {
       "id": "b000041",
       "kind": "paragraph",
-      "start_line": 92,
-      "end_line": 92,
+      "start_line": 93,
+      "end_line": 93,
       "raw": "캔버스 맞춤 동작과 현재 지원 범위는 [Snap 계약](VIEW_SNAP.md)과 [에이전트 문서](VIEW_SNAP.agent.json)에 기록한다.\n"
     },
     {
       "id": "b000042",
       "kind": "blank",
-      "start_line": 93,
-      "end_line": 93,
+      "start_line": 94,
+      "end_line": 94,
       "raw": "\n"
     },
     {
       "id": "b000043",
       "kind": "paragraph",
-      "start_line": 94,
-      "end_line": 94,
+      "start_line": 95,
+      "end_line": 95,
       "raw": "한 부 인쇄의 지원 범위와 제한은 [출력 계약](FILE_PRINT_ONE_COPY.md)과 [에이전트 문서](FILE_PRINT_ONE_COPY.agent.json)에 기록한다.\n"
     },
     {
       "id": "b000044",
       "kind": "blank",
-      "start_line": 95,
-      "end_line": 95,
+      "start_line": 96,
+      "end_line": 96,
       "raw": "\n"
     },
     {
       "id": "b000045",
       "kind": "paragraph",
-      "start_line": 96,
-      "end_line": 96,
+      "start_line": 97,
+      "end_line": 97,
       "raw": "선택 영역에서 사용자 브러시를 만드는 동작과 제한은 [브러시 프리셋 계약](EDIT_DEFINE_BRUSH_PRESET.md)과 [에이전트 문서](EDIT_DEFINE_BRUSH_PRESET.agent.json)에 기록한다.\n"
     },
     {
       "id": "b000046",
       "kind": "blank",
-      "start_line": 97,
-      "end_line": 97,
+      "start_line": 98,
+      "end_line": 98,
       "raw": "\n"
     },
     {
       "id": "b000047",
       "kind": "paragraph",
-      "start_line": 98,
-      "end_line": 98,
+      "start_line": 99,
+      "end_line": 99,
       "raw": "Edit > Purge > Undo: [사용자 계약](EDIT_PURGE_UNDO.md), [에이전트 JSON](EDIT_PURGE_UNDO.agent.json).\n"
     },
     {
       "id": "b000048",
       "kind": "blank",
-      "start_line": 99,
-      "end_line": 99,
+      "start_line": 100,
+      "end_line": 100,
       "raw": "\n"
     },
     {
       "id": "b000049",
       "kind": "paragraph",
-      "start_line": 100,
-      "end_line": 100,
+      "start_line": 101,
+      "end_line": 101,
       "raw": "Edit > Define Pattern: [사용자 계약](EDIT_DEFINE_PATTERN.md), [에이전트 JSON](EDIT_DEFINE_PATTERN.agent.json).\n"
     },
     {
       "id": "b000050",
       "kind": "blank",
-      "start_line": 101,
-      "end_line": 101,
+      "start_line": 102,
+      "end_line": 102,
       "raw": "\n"
     },
     {
       "id": "b000051",
       "kind": "paragraph",
-      "start_line": 102,
-      "end_line": 102,
+      "start_line": 103,
+      "end_line": 103,
       "raw": "Select > Subject / Sky: [사용자 계약](SELECT_SUBJECT_SKY.md), [에이전트 JSON](SELECT_SUBJECT_SKY.agent.json).\n"
     },
     {
       "id": "b000052",
       "kind": "blank",
-      "start_line": 103,
-      "end_line": 103,
+      "start_line": 104,
+      "end_line": 104,
       "raw": "\n"
     },
     {
       "id": "b000053",
       "kind": "paragraph",
-      "start_line": 104,
-      "end_line": 104,
+      "start_line": 105,
+      "end_line": 105,
       "raw": "View > Snap To > All의 지원 대상과 제한은 [맞춤 계약](VIEW_SNAP.md)을 따른다.\n"
     },
     {
       "id": "b000054",
       "kind": "blank",
-      "start_line": 105,
-      "end_line": 105,
+      "start_line": 106,
+      "end_line": 106,
       "raw": "\n"
     },
     {
       "id": "b000055",
       "kind": "paragraph",
-      "start_line": 106,
-      "end_line": 106,
+      "start_line": 107,
+      "end_line": 107,
       "raw": "Edit > Define Custom Shape: [사용자 계약](EDIT_DEFINE_CUSTOM_SHAPE.md), [에이전트 JSON](EDIT_DEFINE_CUSTOM_SHAPE.agent.json).\n"
     },
     {
       "id": "b000056",
       "kind": "blank",
-      "start_line": 107,
-      "end_line": 107,
+      "start_line": 108,
+      "end_line": 108,
       "raw": "\n"
     },
     {
       "id": "b000057",
       "kind": "paragraph",
-      "start_line": 108,
-      "end_line": 119,
+      "start_line": 109,
+      "end_line": 120,
       "raw": "Layer > Rasterize > Shape: [LAYER_RASTERIZE_SHAPE.md](LAYER_RASTERIZE_SHAPE.md), [에이전트 JSON](LAYER_RASTERIZE_SHAPE.agent.json).\nEdit > Purge > Video Cache: [EDIT_PURGE_VIDEO_CACHE.md](EDIT_PURGE_VIDEO_CACHE.md), [에이전트 JSON](EDIT_PURGE_VIDEO_CACHE.agent.json).\nLayer > Rasterize > Video: [LAYER_RASTERIZE_VIDEO.md](LAYER_RASTERIZE_VIDEO.md), [에이전트 JSON](LAYER_RASTERIZE_VIDEO.agent.json).\nLayer > Rasterize > Vector Mask: [LAYER_RASTERIZE_VECTOR_MASK.md](LAYER_RASTERIZE_VECTOR_MASK.md), [에이전트 JSON](LAYER_RASTERIZE_VECTOR_MASK.agent.json).\nEdit > Purge > Clipboard: [EDIT_PURGE_CLIPBOARD.md](EDIT_PURGE_CLIPBOARD.md), [에이전트 JSON](EDIT_PURGE_CLIPBOARD.agent.json).\nEdit > Purge > All: [EDIT_PURGE_ALL.md](EDIT_PURGE_ALL.md), [에이전트 JSON](EDIT_PURGE_ALL.agent.json).\nLayer > Matting > Remove Black/White Matte: [LAYER_REMOVE_MATTE.md](LAYER_REMOVE_MATTE.md), [에이전트 JSON](LAYER_REMOVE_MATTE.agent.json).\nLayer > Mask All Objects: [LAYER_MASK_ALL_OBJECTS.md](LAYER_MASK_ALL_OBJECTS.md), [에이전트 JSON](LAYER_MASK_ALL_OBJECTS.agent.json).\nLayer > Matting > Defringe: [LAYER_DEFRINGE.md](LAYER_DEFRINGE.md), [에이전트 JSON](LAYER_DEFRINGE.agent.json).\nEdit > Paste Special: [EDIT_PASTE_SPECIAL.md](EDIT_PASTE_SPECIAL.md), [에이전트 JSON](EDIT_PASTE_SPECIAL.agent.json).\nImage > Adjustments 즉시 보정: [IMAGE_IMMEDIATE_ADJUSTMENTS.md](IMAGE_IMMEDIATE_ADJUSTMENTS.md), [에이전트 JSON](IMAGE_IMMEDIATE_ADJUSTMENTS.agent.json).\n글로벌 메뉴 초기화: [GLOBAL_MENU_INITIALIZATION.md](GLOBAL_MENU_INITIALIZATION.md), [에이전트 JSON](GLOBAL_MENU_INITIALIZATION.agent.json).\n"
     },
     {
       "id": "b000058",
       "kind": "blank",
-      "start_line": 120,
-      "end_line": 120,
+      "start_line": 121,
+      "end_line": 121,
       "raw": "\n"
     },
     {
       "id": "b000059",
       "kind": "paragraph",
-      "start_line": 121,
-      "end_line": 121,
+      "start_line": 122,
+      "end_line": 122,
       "raw": "Image > Adjustments > Equalize: [계약](IMAGE_EQUALIZE.md), [에이전트 JSON](IMAGE_EQUALIZE.agent.json).\n"
     },
     {
       "id": "b000060",
       "kind": "blank",
-      "start_line": 122,
-      "end_line": 122,
+      "start_line": 123,
+      "end_line": 123,
       "raw": "\n"
     },
     {
       "id": "b000061",
       "kind": "paragraph",
-      "start_line": 123,
-      "end_line": 123,
+      "start_line": 124,
+      "end_line": 124,
       "raw": "Layer > Layer Style의 복사·붙여넣기·지우기: [계약](LAYER_STYLE_COMMANDS.md), [에이전트 JSON](LAYER_STYLE_COMMANDS.agent.json).\n"
     },
     {
       "id": "b000062",
       "kind": "blank",
-      "start_line": 124,
-      "end_line": 124,
+      "start_line": 125,
+      "end_line": 125,
       "raw": "\n"
     },
     {
       "id": "b000063",
       "kind": "paragraph",
-      "start_line": 125,
-      "end_line": 125,
+      "start_line": 126,
+      "end_line": 126,
       "raw": "Layer > Combine Shapes 네 불리언 명령: [계약](LAYER_COMBINE_SHAPES.md), [에이전트 JSON](LAYER_COMBINE_SHAPES.agent.json).\n"
     },
     {
       "id": "b000064",
       "kind": "blank",
-      "start_line": 126,
-      "end_line": 126,
+      "start_line": 127,
+      "end_line": 127,
       "raw": "\n"
     },
     {
       "id": "b000065",
       "kind": "paragraph",
-      "start_line": 127,
-      "end_line": 127,
+      "start_line": 128,
+      "end_line": 128,
       "raw": "Layer > Video Layers의 빈 레이어와 프레임 편집: [레이어 계약](LAYER_BLANK_VIDEO.md), [레이어 JSON](LAYER_BLANK_VIDEO.agent.json), [프레임 계약](LAYER_VIDEO_FRAMES.md), [프레임 JSON](LAYER_VIDEO_FRAMES.agent.json).\n"
     },
     {
       "id": "b000066",
       "kind": "blank",
-      "start_line": 128,
-      "end_line": 128,
+      "start_line": 129,
+      "end_line": 129,
       "raw": "\n"
     },
     {
       "id": "b000067",
       "kind": "paragraph",
-      "start_line": 129,
-      "end_line": 129,
+      "start_line": 130,
+      "end_line": 130,
       "raw": "Layer > Video Layers의 파일 가져오기: [가져오기 계약](LAYER_VIDEO_IMPORT.md), [가져오기 JSON](LAYER_VIDEO_IMPORT.agent.json).\n"
     },
     {
       "id": "b000068",
       "kind": "blank",
-      "start_line": 130,
-      "end_line": 130,
+      "start_line": 131,
+      "end_line": 131,
       "raw": "\n"
     },
     {
       "id": "b000069",
       "kind": "paragraph",
-      "start_line": 131,
-      "end_line": 131,
+      "start_line": 132,
+      "end_line": 132,
       "raw": "Layer > Video Layers의 이미지 시퀀스: [시퀀스 계약](LAYER_IMAGE_SEQUENCE.md), [시퀀스 JSON](LAYER_IMAGE_SEQUENCE.agent.json).\n"
     },
     {
       "id": "b000070",
       "kind": "blank",
-      "start_line": 132,
-      "end_line": 132,
+      "start_line": 133,
+      "end_line": 133,
       "raw": "\n"
     },
     {
       "id": "b000071",
       "kind": "paragraph",
-      "start_line": 133,
-      "end_line": 133,
+      "start_line": 134,
+      "end_line": 134,
       "raw": "Layer > Video Layers의 희소 프레임: [프레임 계약](LAYER_VIDEO_CHUNK_FRAMES.md), [프레임 JSON](LAYER_VIDEO_CHUNK_FRAMES.agent.json).\n"
+    },
+    {
+      "id": "b000072",
+      "kind": "blank",
+      "start_line": 135,
+      "end_line": 135,
+      "raw": "\n"
+    },
+    {
+      "id": "b000073",
+      "kind": "paragraph",
+      "start_line": 136,
+      "end_line": 136,
+      "raw": "Layer > Video Layers의 원본 비디오 프레임: [프레임 계약](LAYER_ORIGINAL_VIDEO_FRAMES.md), [프레임 JSON](LAYER_ORIGINAL_VIDEO_FRAMES.agent.json).\n"
+    },
+    {
+      "id": "b000074",
+      "kind": "blank",
+      "start_line": 137,
+      "end_line": 137,
+      "raw": "\n"
+    },
+    {
+      "id": "b000075",
+      "kind": "paragraph",
+      "start_line": 138,
+      "end_line": 138,
+      "raw": "Sequence > Snap in Timeline: [재생 헤드 맞춤 계약](SEQUENCE_TIMELINE_SNAP.md), [맞춤 JSON](SEQUENCE_TIMELINE_SNAP.agent.json). 표준 빌드의 캔버스 SDK: [빌드 계약](DESKTOP_BUILD_CANVAS_SDK.md), [빌드 JSON](DESKTOP_BUILD_CANVAS_SDK.agent.json).\n"
+    },
+    {
+      "id": "b000076",
+      "kind": "blank",
+      "start_line": 139,
+      "end_line": 139,
+      "raw": "\n"
+    },
+    {
+      "id": "b000077",
+      "kind": "paragraph",
+      "start_line": 140,
+      "end_line": 140,
+      "raw": "Sequence > Go to Gap의 캔버스 타임라인 탐색: [빈 구간 계약](SEQUENCE_GO_TO_GAP.md), [빈 구간 JSON](SEQUENCE_GO_TO_GAP.agent.json).\n"
+    },
+    {
+      "id": "b000078",
+      "kind": "blank",
+      "start_line": 141,
+      "end_line": 141,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 142,
+      "end_line": 142,
+      "raw": "Sequence > Render Effects in Work Area와 전체 구간 렌더: [효과 렌더 계약](SEQUENCE_RENDER_EFFECTS.md), [효과 렌더 JSON](SEQUENCE_RENDER_EFFECTS.agent.json).\n",
+      "id": "b000079"
+    },
+    {
+      "id": "b000080",
+      "kind": "blank",
+      "start_line": 143,
+      "end_line": 143,
+      "raw": "\n"
+    },
+    {
+      "id": "b000081",
+      "kind": "paragraph",
+      "start_line": 144,
+      "end_line": 144,
+      "raw": "긴 타임라인의 프레임 범위와 맞춤: [재생 범위 계약](SEQUENCE_TIMELINE_RANGE.md), [재생 범위 JSON](SEQUENCE_TIMELINE_RANGE.agent.json).\n"
+    },
+    {
+      "id": "b000082",
+      "kind": "blank",
+      "start_line": 145,
+      "end_line": 145,
+      "raw": "\n"
+    },
+    {
+      "id": "b000083",
+      "kind": "paragraph",
+      "start_line": 146,
+      "end_line": 146,
+      "raw": "레이어 기반 슬라이스와 보기 명령: [기능 계약](LAYER_BASED_SLICES.md), [계약 JSON](LAYER_BASED_SLICES.agent.json).\n"
     }
   ],
   "outline": [
@@ -795,7 +884,15 @@
     }
   ],
   "indexes": {
-    "directive_candidates": [],
+    "directive_candidates": [
+      {
+        "block_id": "b000017",
+        "line": 69,
+        "text": "View-only mirror specification: [human contract](VIEW_FLIP_HORIZONTAL.md) and [agent projection](VIEW_FLIP_HORIZONTAL.agent.json).",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      }
+    ],
     "commands": [],
     "links": [
       {
@@ -1024,1416 +1121,1528 @@
       },
       {
         "block_id": "b000008",
+        "label": "`docs/GLOBAL_MENU_IMPLEMENTATION.md`",
+        "target": "GLOBAL_MENU_IMPLEMENTATION.md",
+        "kind": "relative",
+        "line": 24
+      },
+      {
+        "block_id": "b000008",
+        "label": "JSON",
+        "target": "GLOBAL_MENU_IMPLEMENTATION.agent.json",
+        "kind": "relative",
+        "line": 24
+      },
+      {
+        "block_id": "b000008",
         "label": "`docs/IPADOS.md`",
         "target": "IPADOS.md",
         "kind": "relative",
-        "line": 24
+        "line": 25
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "IPADOS.agent.json",
         "kind": "relative",
-        "line": 24
+        "line": 25
       },
       {
         "block_id": "b000008",
         "label": "`docs/IPADOS_BRUSH_PROFILE_2026-11-09.md`",
         "target": "IPADOS_BRUSH_PROFILE_2026-11-09.md",
         "kind": "relative",
-        "line": 25
+        "line": 26
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "IPADOS_BRUSH_PROFILE_2026-11-09.agent.json",
         "kind": "relative",
-        "line": 25
+        "line": 26
       },
       {
         "block_id": "b000008",
         "label": "`docs/IPADOS_INCREMENTAL_UPDATES_2026-11-08.md`",
         "target": "IPADOS_INCREMENTAL_UPDATES_2026-11-08.md",
         "kind": "relative",
-        "line": 26
+        "line": 27
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "IPADOS_INCREMENTAL_UPDATES_2026-11-08.agent.json",
         "kind": "relative",
-        "line": 26
+        "line": 27
       },
       {
         "block_id": "b000008",
         "label": "`docs/LVUI_VIEWMODELS.md`",
         "target": "LVUI_VIEWMODELS.md",
         "kind": "relative",
-        "line": 27
+        "line": 28
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "LVUI_VIEWMODELS.agent.json",
         "kind": "relative",
-        "line": 27
+        "line": 28
       },
       {
         "block_id": "b000008",
         "label": "`docs/LVUI_VIEW_MIGRATION.md`",
         "target": "LVUI_VIEW_MIGRATION.md",
         "kind": "relative",
-        "line": 28
+        "line": 29
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "LVUI_VIEW_MIGRATION.agent.json",
         "kind": "relative",
-        "line": 28
+        "line": 29
       },
       {
         "block_id": "b000008",
         "label": "`docs/MACOS_INSTALLER.md`",
         "target": "MACOS_INSTALLER.md",
         "kind": "relative",
-        "line": 29
+        "line": 30
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "MACOS_INSTALLER.agent.json",
         "kind": "relative",
-        "line": 29
+        "line": 30
       },
       {
         "block_id": "b000008",
         "label": "`docs/NATIVE_RUNTIME.md`",
         "target": "NATIVE_RUNTIME.md",
         "kind": "relative",
-        "line": 30
+        "line": 31
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "NATIVE_RUNTIME.agent.json",
         "kind": "relative",
-        "line": 30
+        "line": 31
       },
       {
         "block_id": "b000008",
         "label": "`docs/NATIVE_UI.md`",
         "target": "NATIVE_UI.md",
         "kind": "relative",
-        "line": 31
+        "line": 32
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "NATIVE_UI.agent.json",
         "kind": "relative",
-        "line": 31
+        "line": 32
       },
       {
         "block_id": "b000008",
         "label": "`docs/NATIVE_VERIFICATION.md`",
         "target": "NATIVE_VERIFICATION.md",
         "kind": "relative",
-        "line": 32
+        "line": 33
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "NATIVE_VERIFICATION.agent.json",
         "kind": "relative",
-        "line": 32
+        "line": 33
       },
       {
         "block_id": "b000008",
         "label": "`docs/NEW_CANVAS_WINDOW.md`",
         "target": "NEW_CANVAS_WINDOW.md",
         "kind": "relative",
-        "line": 33
+        "line": 34
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "NEW_CANVAS_WINDOW.agent.json",
         "kind": "relative",
-        "line": 33
+        "line": 34
       },
       {
         "block_id": "b000008",
         "label": "`docs/PAINTING_INCREMENTAL_RENDERING.md`",
         "target": "PAINTING_INCREMENTAL_RENDERING.md",
         "kind": "relative",
-        "line": 34
+        "line": 35
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "PAINTING_INCREMENTAL_RENDERING.agent.json",
         "kind": "relative",
-        "line": 34
+        "line": 35
       },
       {
         "block_id": "b000008",
         "label": "`docs/QT_INDEPENDENCE_AUDIT.md`",
         "target": "QT_INDEPENDENCE_AUDIT.md",
         "kind": "relative",
-        "line": 35
+        "line": 36
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "QT_INDEPENDENCE_AUDIT.agent.json",
         "kind": "relative",
-        "line": 35
+        "line": 36
       },
       {
         "block_id": "b000008",
         "label": "`docs/SDK_CAPABILITY_AUDIT_2026-10-26.md`",
         "target": "SDK_CAPABILITY_AUDIT_2026-10-26.md",
         "kind": "relative",
-        "line": 36
+        "line": 37
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "SDK_CAPABILITY_AUDIT_2026-10-26.agent.json",
         "kind": "relative",
-        "line": 36
+        "line": 37
       },
       {
         "block_id": "b000008",
         "label": "`docs/SDK_CAPABILITY_REVIEW_2026-10-27.md`",
         "target": "SDK_CAPABILITY_REVIEW_2026-10-27.md",
         "kind": "relative",
-        "line": 37
+        "line": 38
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "SDK_CAPABILITY_REVIEW_2026-10-27.agent.json",
         "kind": "relative",
-        "line": 37
+        "line": 38
       },
       {
         "block_id": "b000008",
         "label": "`docs/SDK_UPGRADE_PROGRESS.md`",
         "target": "SDK_UPGRADE_PROGRESS.md",
         "kind": "relative",
-        "line": 38
+        "line": 39
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "SDK_UPGRADE_PROGRESS.agent.json",
         "kind": "relative",
-        "line": 38
+        "line": 39
       },
       {
         "block_id": "b000008",
         "label": "`docs/SHARED_CANVAS.md`",
         "target": "SHARED_CANVAS.md",
         "kind": "relative",
-        "line": 39
+        "line": 40
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "SHARED_CANVAS.agent.json",
         "kind": "relative",
-        "line": 39
+        "line": 40
       },
       {
         "block_id": "b000008",
         "label": "`docs/SingleAppBuild.md`",
         "target": "SingleAppBuild.md",
         "kind": "relative",
-        "line": 40
+        "line": 41
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "SingleAppBuild.agent.json",
         "kind": "relative",
-        "line": 40
+        "line": 41
       },
       {
         "block_id": "b000008",
         "label": "`docs/TOOLBAR_FUNCTIONAL_SPEC_2026-10-30.md`",
         "target": "TOOLBAR_FUNCTIONAL_SPEC_2026-10-30.md",
         "kind": "relative",
-        "line": 41
+        "line": 42
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "TOOLBAR_FUNCTIONAL_SPEC_2026-10-30.agent.json",
         "kind": "relative",
-        "line": 41
+        "line": 42
       },
       {
         "block_id": "b000008",
         "label": "`docs/TOOL_SHORTCUTS.md`",
         "target": "TOOL_SHORTCUTS.md",
         "kind": "relative",
-        "line": 42
+        "line": 43
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "TOOL_SHORTCUTS.agent.json",
         "kind": "relative",
-        "line": 42
+        "line": 43
       },
       {
         "block_id": "b000008",
         "label": "`docs/UI_STYLE_TOKENS.md`",
         "target": "UI_STYLE_TOKENS.md",
         "kind": "relative",
-        "line": 43
+        "line": 44
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "UI_STYLE_TOKENS.agent.json",
         "kind": "relative",
-        "line": 43
+        "line": 44
       },
       {
         "block_id": "b000008",
         "label": "`docs/VINCENT_UI.md`",
         "target": "VINCENT_UI.md",
         "kind": "relative",
-        "line": 44
+        "line": 45
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "VINCENT_UI.agent.json",
         "kind": "relative",
-        "line": 44
+        "line": 45
       },
       {
         "block_id": "b000008",
         "label": "`docs/WEB_ACCOUNT.md`",
         "target": "WEB_ACCOUNT.md",
         "kind": "relative",
-        "line": 45
+        "line": 46
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "WEB_ACCOUNT.agent.json",
         "kind": "relative",
-        "line": 45
+        "line": 46
       },
       {
         "block_id": "b000008",
         "label": "`docs/WindowsValidation.md`",
         "target": "WindowsValidation.md",
         "kind": "relative",
-        "line": 46
+        "line": 47
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "WindowsValidation.agent.json",
         "kind": "relative",
-        "line": 46
+        "line": 47
       },
       {
         "block_id": "b000008",
         "label": "`docs/app_structure.md`",
         "target": "app_structure.md",
         "kind": "relative",
-        "line": 47
+        "line": 48
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "app_structure.agent.json",
         "kind": "relative",
-        "line": 47
+        "line": 48
       },
       {
         "block_id": "b000008",
         "label": "`docs/design-qa.md`",
         "target": "design-qa.md",
         "kind": "relative",
-        "line": 48
+        "line": 49
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "design-qa.agent.json",
         "kind": "relative",
-        "line": 48
+        "line": 49
       },
       {
         "block_id": "b000008",
         "label": "`docs/documentation-structure.md`",
         "target": "documentation-structure.md",
         "kind": "relative",
-        "line": 49
+        "line": 50
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "documentation-structure.agent.json",
         "kind": "relative",
-        "line": 49
+        "line": 50
       },
       {
         "block_id": "b000008",
         "label": "`docs/Legacy/BUILD_QT.md`",
         "target": "Legacy/BUILD_QT.md",
         "kind": "relative",
-        "line": 50
+        "line": 51
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "Legacy/BUILD_QT.agent.json",
         "kind": "relative",
-        "line": 50
+        "line": 51
       },
       {
         "block_id": "b000008",
         "label": "`docs/Legacy/app_structure.md`",
         "target": "Legacy/app_structure.md",
         "kind": "relative",
-        "line": 51
+        "line": 52
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "Legacy/app_structure.agent.json",
         "kind": "relative",
-        "line": 51
+        "line": 52
       },
       {
         "block_id": "b000008",
         "label": "`docs/Legacy/Automation/AUTOMATION.md`",
         "target": "Legacy/Automation/AUTOMATION.md",
         "kind": "relative",
-        "line": 52
+        "line": 53
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "Legacy/Automation/AUTOMATION.agent.json",
         "kind": "relative",
-        "line": 52
+        "line": 53
       },
       {
         "block_id": "b000008",
         "label": "`docs/Marketing/PLATFORM_COPY.md`",
         "target": "Marketing/PLATFORM_COPY.md",
         "kind": "relative",
-        "line": 53
+        "line": 54
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "Marketing/PLATFORM_COPY.agent.json",
         "kind": "relative",
-        "line": 53
+        "line": 54
       },
       {
         "block_id": "b000008",
         "label": "`example/README.md`",
         "target": "../example/README.md",
         "kind": "relative",
-        "line": 54
+        "line": 55
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "Mirrors/Example/README.agent.json",
         "kind": "relative",
-        "line": 54
+        "line": 55
       },
       {
         "block_id": "b000008",
         "label": "`resources/AppStore/6.0/README.md`",
         "target": "../resources/AppStore/6.0/README.md",
         "kind": "relative",
-        "line": 55
+        "line": 56
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "Mirrors/Resources/AppStore/6.0/README.agent.json",
         "kind": "relative",
-        "line": 55
+        "line": 56
       },
       {
         "block_id": "b000008",
         "label": "`resources/figma/README.md`",
         "target": "../resources/figma/README.md",
         "kind": "relative",
-        "line": 56
+        "line": 57
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "Mirrors/Resources/Figma/README.agent.json",
         "kind": "relative",
-        "line": 56
+        "line": 57
       },
       {
         "block_id": "b000008",
         "label": "`resources/icons/README.md`",
         "target": "../resources/icons/README.md",
         "kind": "relative",
-        "line": 57
+        "line": 58
       },
       {
         "block_id": "b000008",
         "label": "JSON",
         "target": "Mirrors/Resources/Icons/README.agent.json",
         "kind": "relative",
-        "line": 57
+        "line": 58
       },
       {
         "block_id": "b000011",
         "label": "the human guide",
         "target": "MULTI_CANVAS.md",
         "kind": "relative",
-        "line": 60
+        "line": 61
       },
       {
         "block_id": "b000011",
         "label": "agent document",
         "target": "MULTI_CANVAS.agent.json",
         "kind": "relative",
-        "line": 61
+        "line": 62
       },
       {
         "block_id": "b000013",
         "label": "the human guide",
         "target": "MASK_WORKFLOW.md",
         "kind": "relative",
-        "line": 63
+        "line": 64
       },
       {
         "block_id": "b000013",
         "label": "agent document",
         "target": "MASK_WORKFLOW.agent.json",
         "kind": "relative",
-        "line": 64
+        "line": 65
       },
       {
         "block_id": "b000015",
         "label": "deferred interfaces",
         "target": "GLOBAL_MENU_UI_DEFERRALS.md",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "JSON",
         "target": "GLOBAL_MENU_UI_DEFERRALS.agent.json",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "revert",
         "target": "FILE_REVERT.md",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "JSON",
         "target": "FILE_REVERT.agent.json",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "crop",
         "target": "IMAGE_CROP_MENU.md",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "JSON",
         "target": "IMAGE_CROP_MENU.agent.json",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "orientation",
         "target": "IMAGE_ORIENTATION_MENU.md",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "JSON",
         "target": "IMAGE_ORIENTATION_MENU.agent.json",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "automatic adjustments",
         "target": "IMAGE_AUTO_ADJUST.md",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "JSON",
         "target": "IMAGE_AUTO_ADJUST.agent.json",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "Reveal All",
         "target": "IMAGE_REVEAL_ALL.md",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "JSON",
         "target": "IMAGE_REVEAL_ALL.agent.json",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "layer arrangement",
         "target": "LAYER_ARRANGEMENT.md",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "JSON",
         "target": "LAYER_ARRANGEMENT.agent.json",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "layer mask",
         "target": "LAYER_MASK_COMMANDS.md",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "JSON",
         "target": "LAYER_MASK_COMMANDS.agent.json",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "layer isolation",
         "target": "SELECT_ISOLATE_LAYERS.md",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "JSON",
         "target": "SELECT_ISOLATE_LAYERS.agent.json",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "layer name search",
         "target": "SELECT_FIND_LAYERS.md",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "JSON",
         "target": "SELECT_FIND_LAYERS.agent.json",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "layer deselection",
         "target": "SELECT_DESELECT_LAYERS.md",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "JSON",
         "target": "SELECT_DESELECT_LAYERS.agent.json",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "all layers selection",
         "target": "SELECT_ALL_LAYERS.md",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "JSON",
         "target": "SELECT_ALL_LAYERS.agent.json",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "selection edges",
         "target": "VIEW_SELECTION_EDGES.md",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "JSON",
         "target": "VIEW_SELECTION_EDGES.agent.json",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "fixed layer transforms",
         "target": "EDIT_TRANSFORM_FIXED.md",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "JSON",
         "target": "EDIT_TRANSFORM_FIXED.agent.json",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "history purge",
         "target": "EDIT_PURGE_HISTORIES.md",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "JSON",
         "target": "EDIT_PURGE_HISTORIES.agent.json",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "vector mask",
         "target": "LAYER_VECTOR_MASK_COMMANDS.md",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "JSON",
         "target": "LAYER_VECTOR_MASK_COMMANDS.agent.json",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "layer rename",
         "target": "LAYER_RENAME_MENU.md",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "JSON",
         "target": "LAYER_RENAME_MENU.agent.json",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "flatten",
         "target": "LAYER_FLATTEN_MENU.md",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "JSON",
         "target": "LAYER_FLATTEN_MENU.agent.json",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "merge",
         "target": "LAYER_MERGE_MENU.md",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "JSON",
         "target": "LAYER_MERGE_MENU.agent.json",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "CSS",
         "target": "LAYER_CSS_MENU.md",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "JSON",
         "target": "LAYER_CSS_MENU.agent.json",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "SVG",
         "target": "LAYER_SVG_MENU.md",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "JSON",
         "target": "LAYER_SVG_MENU.agent.json",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "runtime resource links",
         "target": "RUNTIME_RESOURCE_LINKS.md",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000015",
         "label": "JSON",
         "target": "RUNTIME_RESOURCE_LINKS.agent.json",
         "kind": "relative",
-        "line": 66
+        "line": 67
       },
       {
         "block_id": "b000017",
         "label": "human contract",
         "target": "VIEW_FLIP_HORIZONTAL.md",
         "kind": "relative",
-        "line": 68
+        "line": 69
       },
       {
         "block_id": "b000017",
         "label": "agent projection",
         "target": "VIEW_FLIP_HORIZONTAL.agent.json",
         "kind": "relative",
-        "line": 68
+        "line": 69
       },
       {
         "block_id": "b000019",
         "label": "사람용 문서",
         "target": "VIEW_PIXEL_ASPECT.md",
         "kind": "relative",
-        "line": 70
+        "line": 71
       },
       {
         "block_id": "b000019",
         "label": "에이전트 JSON",
         "target": "VIEW_PIXEL_ASPECT.agent.json",
         "kind": "relative",
-        "line": 70
+        "line": 71
       },
       {
         "block_id": "b000019",
         "label": "사람용 문서",
         "target": "LAYER_ALIGNMENT.md",
         "kind": "relative",
-        "line": 70
+        "line": 71
       },
       {
         "block_id": "b000019",
         "label": "에이전트 JSON",
         "target": "LAYER_ALIGNMENT.agent.json",
         "kind": "relative",
-        "line": 70
+        "line": 71
       },
       {
         "block_id": "b000019",
         "label": "사람용 문서",
         "target": "FILE_SAVE_COPY.md",
         "kind": "relative",
-        "line": 70
+        "line": 71
       },
       {
         "block_id": "b000019",
         "label": "에이전트 JSON",
         "target": "FILE_SAVE_COPY.agent.json",
         "kind": "relative",
-        "line": 70
+        "line": 71
       },
       {
         "block_id": "b000019",
         "label": "사람용 문서",
         "target": "LAYER_LINK_COMMANDS.md",
         "kind": "relative",
-        "line": 70
+        "line": 71
       },
       {
         "block_id": "b000019",
         "label": "에이전트 JSON",
         "target": "LAYER_LINK_COMMANDS.agent.json",
         "kind": "relative",
-        "line": 70
+        "line": 71
       },
       {
         "block_id": "b000021",
         "label": "contract",
         "target": "LAYER_GROUP_COMMANDS.md",
         "kind": "relative",
-        "line": 72
+        "line": 73
       },
       {
         "block_id": "b000021",
         "label": "agent JSON",
         "target": "LAYER_GROUP_COMMANDS.agent.json",
         "kind": "relative",
-        "line": 72
+        "line": 73
       },
       {
         "block_id": "b000023",
         "label": "선택 영역 페더",
         "target": "SELECT_MODIFY_FEATHER.md",
         "kind": "relative",
-        "line": 74
+        "line": 75
       },
       {
         "block_id": "b000023",
         "label": "에이전트 문서",
         "target": "SELECT_MODIFY_FEATHER.agent.json",
         "kind": "relative",
-        "line": 74
+        "line": 75
       },
       {
         "block_id": "b000025",
         "label": "레이어 그룹 계약",
         "target": "LAYER_GROUP_COMMANDS.md",
         "kind": "relative",
-        "line": 76
+        "line": 77
       },
       {
         "block_id": "b000025",
         "label": "에이전트 문서",
         "target": "LAYER_GROUP_COMMANDS.agent.json",
         "kind": "relative",
-        "line": 76
+        "line": 77
       },
       {
         "block_id": "b000027",
         "label": "선택 영역 명세",
         "target": "SELECT_MODIFY_BORDER_SMOOTH.md",
         "kind": "relative",
-        "line": 78
+        "line": 79
       },
       {
         "block_id": "b000027",
         "label": "JSON",
         "target": "SELECT_MODIFY_BORDER_SMOOTH.agent.json",
         "kind": "relative",
-        "line": 78
+        "line": 79
       },
       {
         "block_id": "b000029",
         "label": "확장·축소 계약",
         "target": "SELECT_MODIFY_EXPAND_CONTRACT.md",
         "kind": "relative",
-        "line": 80
+        "line": 81
       },
       {
         "block_id": "b000029",
         "label": "JSON",
         "target": "SELECT_MODIFY_EXPAND_CONTRACT.agent.json",
         "kind": "relative",
-        "line": 80
+        "line": 81
       },
       {
         "block_id": "b000031",
         "label": "빠른 내보내기 명세",
         "target": "LAYER_QUICK_EXPORT_JPG.md",
         "kind": "relative",
-        "line": 82
+        "line": 83
       },
       {
         "block_id": "b000031",
         "label": "구조화 문서",
         "target": "LAYER_QUICK_EXPORT_JPG.agent.json",
         "kind": "relative",
-        "line": 82
+        "line": 83
       },
       {
         "block_id": "b000033",
         "label": "선명하게 필터 명세",
         "target": "FILTER_SHARPEN_IMMEDIATE.md",
         "kind": "relative",
-        "line": 84
+        "line": 85
       },
       {
         "block_id": "b000033",
         "label": "구조화 문서",
         "target": "FILTER_SHARPEN_IMMEDIATE.agent.json",
         "kind": "relative",
-        "line": 84
+        "line": 85
       },
       {
         "block_id": "b000035",
         "label": "래스터 필터 명세",
         "target": "FILTER_IMMEDIATE.md",
         "kind": "relative",
-        "line": 86
+        "line": 87
       },
       {
         "block_id": "b000035",
         "label": "구조화 문서",
         "target": "FILTER_IMMEDIATE.agent.json",
         "kind": "relative",
-        "line": 86
+        "line": 87
       },
       {
         "block_id": "b000037",
         "label": "문서 세션 명세",
         "target": "FILE_DOCUMENT_SESSIONS.md",
         "kind": "relative",
-        "line": 88
+        "line": 89
       },
       {
         "block_id": "b000037",
         "label": "구조화 문서",
         "target": "FILE_DOCUMENT_SESSIONS.agent.json",
         "kind": "relative",
-        "line": 88
+        "line": 89
       },
       {
         "block_id": "b000039",
         "label": "Clouds",
         "target": "FILTER_RENDER_CLOUDS.md",
         "kind": "relative",
-        "line": 90
+        "line": 91
       },
       {
         "block_id": "b000039",
         "label": "에이전트 문서",
         "target": "FILTER_RENDER_CLOUDS.agent.json",
         "kind": "relative",
-        "line": 90
+        "line": 91
       },
       {
         "block_id": "b000041",
         "label": "Snap 계약",
         "target": "VIEW_SNAP.md",
         "kind": "relative",
-        "line": 92
+        "line": 93
       },
       {
         "block_id": "b000041",
         "label": "에이전트 문서",
         "target": "VIEW_SNAP.agent.json",
         "kind": "relative",
-        "line": 92
+        "line": 93
       },
       {
         "block_id": "b000043",
         "label": "출력 계약",
         "target": "FILE_PRINT_ONE_COPY.md",
         "kind": "relative",
-        "line": 94
+        "line": 95
       },
       {
         "block_id": "b000043",
         "label": "에이전트 문서",
         "target": "FILE_PRINT_ONE_COPY.agent.json",
         "kind": "relative",
-        "line": 94
+        "line": 95
       },
       {
         "block_id": "b000045",
         "label": "브러시 프리셋 계약",
         "target": "EDIT_DEFINE_BRUSH_PRESET.md",
         "kind": "relative",
-        "line": 96
+        "line": 97
       },
       {
         "block_id": "b000045",
         "label": "에이전트 문서",
         "target": "EDIT_DEFINE_BRUSH_PRESET.agent.json",
         "kind": "relative",
-        "line": 96
+        "line": 97
       },
       {
         "block_id": "b000047",
         "label": "사용자 계약",
         "target": "EDIT_PURGE_UNDO.md",
         "kind": "relative",
-        "line": 98
+        "line": 99
       },
       {
         "block_id": "b000047",
         "label": "에이전트 JSON",
         "target": "EDIT_PURGE_UNDO.agent.json",
         "kind": "relative",
-        "line": 98
+        "line": 99
       },
       {
         "block_id": "b000049",
         "label": "사용자 계약",
         "target": "EDIT_DEFINE_PATTERN.md",
         "kind": "relative",
-        "line": 100
+        "line": 101
       },
       {
         "block_id": "b000049",
         "label": "에이전트 JSON",
         "target": "EDIT_DEFINE_PATTERN.agent.json",
         "kind": "relative",
-        "line": 100
+        "line": 101
       },
       {
         "block_id": "b000051",
         "label": "사용자 계약",
         "target": "SELECT_SUBJECT_SKY.md",
         "kind": "relative",
-        "line": 102
+        "line": 103
       },
       {
         "block_id": "b000051",
         "label": "에이전트 JSON",
         "target": "SELECT_SUBJECT_SKY.agent.json",
         "kind": "relative",
-        "line": 102
+        "line": 103
       },
       {
         "block_id": "b000053",
         "label": "맞춤 계약",
         "target": "VIEW_SNAP.md",
         "kind": "relative",
-        "line": 104
+        "line": 105
       },
       {
         "block_id": "b000055",
         "label": "사용자 계약",
         "target": "EDIT_DEFINE_CUSTOM_SHAPE.md",
         "kind": "relative",
-        "line": 106
+        "line": 107
       },
       {
         "block_id": "b000055",
         "label": "에이전트 JSON",
         "target": "EDIT_DEFINE_CUSTOM_SHAPE.agent.json",
         "kind": "relative",
-        "line": 106
+        "line": 107
       },
       {
         "block_id": "b000057",
         "label": "LAYER_RASTERIZE_SHAPE.md",
         "target": "LAYER_RASTERIZE_SHAPE.md",
         "kind": "relative",
-        "line": 108
+        "line": 109
       },
       {
         "block_id": "b000057",
         "label": "에이전트 JSON",
         "target": "LAYER_RASTERIZE_SHAPE.agent.json",
         "kind": "relative",
-        "line": 108
+        "line": 109
       },
       {
         "block_id": "b000057",
         "label": "EDIT_PURGE_VIDEO_CACHE.md",
         "target": "EDIT_PURGE_VIDEO_CACHE.md",
         "kind": "relative",
-        "line": 109
+        "line": 110
       },
       {
         "block_id": "b000057",
         "label": "에이전트 JSON",
         "target": "EDIT_PURGE_VIDEO_CACHE.agent.json",
         "kind": "relative",
-        "line": 109
+        "line": 110
       },
       {
         "block_id": "b000057",
         "label": "LAYER_RASTERIZE_VIDEO.md",
         "target": "LAYER_RASTERIZE_VIDEO.md",
         "kind": "relative",
-        "line": 110
+        "line": 111
       },
       {
         "block_id": "b000057",
         "label": "에이전트 JSON",
         "target": "LAYER_RASTERIZE_VIDEO.agent.json",
         "kind": "relative",
-        "line": 110
+        "line": 111
       },
       {
         "block_id": "b000057",
         "label": "LAYER_RASTERIZE_VECTOR_MASK.md",
         "target": "LAYER_RASTERIZE_VECTOR_MASK.md",
         "kind": "relative",
-        "line": 111
+        "line": 112
       },
       {
         "block_id": "b000057",
         "label": "에이전트 JSON",
         "target": "LAYER_RASTERIZE_VECTOR_MASK.agent.json",
         "kind": "relative",
-        "line": 111
+        "line": 112
       },
       {
         "block_id": "b000057",
         "label": "EDIT_PURGE_CLIPBOARD.md",
         "target": "EDIT_PURGE_CLIPBOARD.md",
         "kind": "relative",
-        "line": 112
+        "line": 113
       },
       {
         "block_id": "b000057",
         "label": "에이전트 JSON",
         "target": "EDIT_PURGE_CLIPBOARD.agent.json",
         "kind": "relative",
-        "line": 112
+        "line": 113
       },
       {
         "block_id": "b000057",
         "label": "EDIT_PURGE_ALL.md",
         "target": "EDIT_PURGE_ALL.md",
         "kind": "relative",
-        "line": 113
+        "line": 114
       },
       {
         "block_id": "b000057",
         "label": "에이전트 JSON",
         "target": "EDIT_PURGE_ALL.agent.json",
         "kind": "relative",
-        "line": 113
+        "line": 114
       },
       {
         "block_id": "b000057",
         "label": "LAYER_REMOVE_MATTE.md",
         "target": "LAYER_REMOVE_MATTE.md",
         "kind": "relative",
-        "line": 114
+        "line": 115
       },
       {
         "block_id": "b000057",
         "label": "에이전트 JSON",
         "target": "LAYER_REMOVE_MATTE.agent.json",
         "kind": "relative",
-        "line": 114
+        "line": 115
       },
       {
         "block_id": "b000057",
         "label": "LAYER_MASK_ALL_OBJECTS.md",
         "target": "LAYER_MASK_ALL_OBJECTS.md",
         "kind": "relative",
-        "line": 115
+        "line": 116
       },
       {
         "block_id": "b000057",
         "label": "에이전트 JSON",
         "target": "LAYER_MASK_ALL_OBJECTS.agent.json",
         "kind": "relative",
-        "line": 115
+        "line": 116
       },
       {
         "block_id": "b000057",
         "label": "LAYER_DEFRINGE.md",
         "target": "LAYER_DEFRINGE.md",
         "kind": "relative",
-        "line": 116
+        "line": 117
       },
       {
         "block_id": "b000057",
         "label": "에이전트 JSON",
         "target": "LAYER_DEFRINGE.agent.json",
         "kind": "relative",
-        "line": 116
+        "line": 117
       },
       {
         "block_id": "b000057",
         "label": "EDIT_PASTE_SPECIAL.md",
         "target": "EDIT_PASTE_SPECIAL.md",
         "kind": "relative",
-        "line": 117
+        "line": 118
       },
       {
         "block_id": "b000057",
         "label": "에이전트 JSON",
         "target": "EDIT_PASTE_SPECIAL.agent.json",
         "kind": "relative",
-        "line": 117
+        "line": 118
       },
       {
         "block_id": "b000057",
         "label": "IMAGE_IMMEDIATE_ADJUSTMENTS.md",
         "target": "IMAGE_IMMEDIATE_ADJUSTMENTS.md",
         "kind": "relative",
-        "line": 118
+        "line": 119
       },
       {
         "block_id": "b000057",
         "label": "에이전트 JSON",
         "target": "IMAGE_IMMEDIATE_ADJUSTMENTS.agent.json",
         "kind": "relative",
-        "line": 118
+        "line": 119
       },
       {
         "block_id": "b000057",
         "label": "GLOBAL_MENU_INITIALIZATION.md",
         "target": "GLOBAL_MENU_INITIALIZATION.md",
         "kind": "relative",
-        "line": 119
+        "line": 120
       },
       {
         "block_id": "b000057",
         "label": "에이전트 JSON",
         "target": "GLOBAL_MENU_INITIALIZATION.agent.json",
         "kind": "relative",
-        "line": 119
+        "line": 120
       },
       {
         "block_id": "b000059",
         "label": "계약",
         "target": "IMAGE_EQUALIZE.md",
         "kind": "relative",
-        "line": 121
+        "line": 122
       },
       {
         "block_id": "b000059",
         "label": "에이전트 JSON",
         "target": "IMAGE_EQUALIZE.agent.json",
         "kind": "relative",
-        "line": 121
+        "line": 122
       },
       {
         "block_id": "b000061",
         "label": "계약",
         "target": "LAYER_STYLE_COMMANDS.md",
         "kind": "relative",
-        "line": 123
+        "line": 124
       },
       {
         "block_id": "b000061",
         "label": "에이전트 JSON",
         "target": "LAYER_STYLE_COMMANDS.agent.json",
         "kind": "relative",
-        "line": 123
+        "line": 124
       },
       {
         "block_id": "b000063",
         "label": "계약",
         "target": "LAYER_COMBINE_SHAPES.md",
         "kind": "relative",
-        "line": 125
+        "line": 126
       },
       {
         "block_id": "b000063",
         "label": "에이전트 JSON",
         "target": "LAYER_COMBINE_SHAPES.agent.json",
         "kind": "relative",
-        "line": 125
+        "line": 126
       },
       {
         "block_id": "b000065",
         "label": "레이어 계약",
         "target": "LAYER_BLANK_VIDEO.md",
         "kind": "relative",
-        "line": 127
+        "line": 128
       },
       {
         "block_id": "b000065",
         "label": "레이어 JSON",
         "target": "LAYER_BLANK_VIDEO.agent.json",
         "kind": "relative",
-        "line": 127
+        "line": 128
       },
       {
         "block_id": "b000065",
         "label": "프레임 계약",
         "target": "LAYER_VIDEO_FRAMES.md",
         "kind": "relative",
-        "line": 127
+        "line": 128
       },
       {
         "block_id": "b000065",
         "label": "프레임 JSON",
         "target": "LAYER_VIDEO_FRAMES.agent.json",
         "kind": "relative",
-        "line": 127
+        "line": 128
       },
       {
         "block_id": "b000067",
         "label": "가져오기 계약",
         "target": "LAYER_VIDEO_IMPORT.md",
         "kind": "relative",
-        "line": 129
+        "line": 130
       },
       {
         "block_id": "b000067",
         "label": "가져오기 JSON",
         "target": "LAYER_VIDEO_IMPORT.agent.json",
         "kind": "relative",
-        "line": 129
+        "line": 130
       },
       {
         "block_id": "b000069",
         "label": "시퀀스 계약",
         "target": "LAYER_IMAGE_SEQUENCE.md",
         "kind": "relative",
-        "line": 131
+        "line": 132
       },
       {
         "block_id": "b000069",
         "label": "시퀀스 JSON",
         "target": "LAYER_IMAGE_SEQUENCE.agent.json",
         "kind": "relative",
-        "line": 131
+        "line": 132
       },
       {
         "block_id": "b000071",
         "label": "프레임 계약",
         "target": "LAYER_VIDEO_CHUNK_FRAMES.md",
         "kind": "relative",
-        "line": 133
+        "line": 134
       },
       {
         "block_id": "b000071",
         "label": "프레임 JSON",
         "target": "LAYER_VIDEO_CHUNK_FRAMES.agent.json",
         "kind": "relative",
-        "line": 133
+        "line": 134
+      },
+      {
+        "block_id": "b000073",
+        "label": "프레임 계약",
+        "target": "LAYER_ORIGINAL_VIDEO_FRAMES.md",
+        "kind": "relative",
+        "line": 136
+      },
+      {
+        "block_id": "b000073",
+        "label": "프레임 JSON",
+        "target": "LAYER_ORIGINAL_VIDEO_FRAMES.agent.json",
+        "kind": "relative",
+        "line": 136
+      },
+      {
+        "block_id": "b000075",
+        "label": "재생 헤드 맞춤 계약",
+        "target": "SEQUENCE_TIMELINE_SNAP.md",
+        "kind": "relative",
+        "line": 138
+      },
+      {
+        "block_id": "b000075",
+        "label": "맞춤 JSON",
+        "target": "SEQUENCE_TIMELINE_SNAP.agent.json",
+        "kind": "relative",
+        "line": 138
+      },
+      {
+        "block_id": "b000075",
+        "label": "빌드 계약",
+        "target": "DESKTOP_BUILD_CANVAS_SDK.md",
+        "kind": "relative",
+        "line": 138
+      },
+      {
+        "block_id": "b000075",
+        "label": "빌드 JSON",
+        "target": "DESKTOP_BUILD_CANVAS_SDK.agent.json",
+        "kind": "relative",
+        "line": 138
+      },
+      {
+        "block_id": "b000077",
+        "label": "빈 구간 계약",
+        "target": "SEQUENCE_GO_TO_GAP.md",
+        "kind": "relative",
+        "line": 140
+      },
+      {
+        "block_id": "b000077",
+        "label": "빈 구간 JSON",
+        "target": "SEQUENCE_GO_TO_GAP.agent.json",
+        "kind": "relative",
+        "line": 140
+      },
+      {
+        "block_id": "b000079",
+        "label": "효과 렌더 계약",
+        "target": "SEQUENCE_RENDER_EFFECTS.md",
+        "kind": "relative",
+        "line": 142
+      },
+      {
+        "block_id": "b000079",
+        "label": "효과 렌더 JSON",
+        "target": "SEQUENCE_RENDER_EFFECTS.agent.json",
+        "kind": "relative",
+        "line": 142
+      },
+      {
+        "block_id": "b000081",
+        "label": "재생 범위 계약",
+        "target": "SEQUENCE_TIMELINE_RANGE.md",
+        "kind": "relative",
+        "line": 144
+      },
+      {
+        "block_id": "b000081",
+        "label": "재생 범위 JSON",
+        "target": "SEQUENCE_TIMELINE_RANGE.agent.json",
+        "kind": "relative",
+        "line": 144
+      },
+      {
+        "block_id": "b000083",
+        "label": "기능 계약",
+        "target": "LAYER_BASED_SLICES.md",
+        "kind": "relative",
+        "line": 146
+      },
+      {
+        "block_id": "b000083",
+        "label": "계약 JSON",
+        "target": "LAYER_BASED_SLICES.agent.json",
+        "kind": "relative",
+        "line": 146
       }
     ],
     "tables": []
   },
   "provenance": {
-    "generator": "workspace-docs",
+    "generator": "codex-document-projection",
     "version": "1.0.0",
     "profile": "lossless-blocks-v1",
     "derived": true

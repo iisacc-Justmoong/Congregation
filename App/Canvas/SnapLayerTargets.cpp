@@ -1,6 +1,7 @@
 #include "SnapLayerTargets.h"
 #include "LayerContentGeometry.h"
 
+#include <Document/CanvasSampling.h>
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -64,13 +65,25 @@ collect_snap_layer_targets(const SnapLayerTargetRequest& request) {
                 properties.appearance.fillOpacity > 1)
                 return std::unexpected("A layer has invalid opacity");
             if (properties.opacity == 0) continue;
+            const auto sampled = sampleLayerAt(document, layer, request.frame);
+            if (!std::isfinite(sampled.opacity) || sampled.opacity < 0 || sampled.opacity > 1)
+                return std::unexpected("A sampled layer has invalid opacity");
+            if (sampled.opacity == 0) continue;
+            // A dynamic layer before its first authored frame has no target,
+            // including when its later appearance cannot yet be measured.
+            if (std::holds_alternative<DynamicBitmapLayer>(layer) ||
+                std::holds_alternative<DynamicVectorLayer>(layer)) {
+                const auto* source = keyframedLayerSource(layer);
+                if (source && (source->frameIndices.empty() || request.frame < source->frameIndices.front()))
+                    continue;
+            }
             const auto& appearance = properties.appearance;
             if ((appearance.rasterMask && appearance.rasterMask->enabled) ||
                 (appearance.vectorMask && appearance.vectorMask->enabled) ||
                 (appearance.maskStackEnabled && !appearance.maskStack.empty()) ||
                 appearance.clippedToBelow || appearance.blendIf)
                 return std::unexpected("Cannot measure masked or clipped snap target content");
-            const auto bounds = measure_layer_content(document, layer, request.frame, remaining);
+            const auto bounds = measure_snap_layer_content(document, layer, request.frame, remaining);
             if (!bounds) return std::unexpected(bounds.error());
             if (!bounds->any || appearance.fillOpacity == 0) continue;
             targets.x.push_back(bounds->left);

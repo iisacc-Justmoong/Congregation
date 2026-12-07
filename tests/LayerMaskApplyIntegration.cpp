@@ -113,6 +113,47 @@ int main(int argc, char** argv) try {
     const auto locked_before = locked.snapshot(); const auto locked_revision = locked.revision();
     check(!locked.apply_layer_mask() && locked.snapshot() == locked_before && locked.revision() == locked_revision,
           "applying a mask changed a locked layer");
+
+    // A disabled, feathered mask is explicitly applied to each animated
+    // bitmap frame. Compare rendered output with the same mask enabled on an
+    // untouched source, including a held keyframe between two authored frames.
+    Document animated; animated.extent = {4, 1}; animated.timeline.frameCount = 3;
+    animated.assets.emplace_back(RasterAsset{"frame-a", makeRasterLayer(4, 1, 0xffc02010U)});
+    animated.assets.emplace_back(RasterAsset{"frame-b", makeRasterLayer(4, 1, 0xff20c010U)});
+    auto coverage = makeRasterLayer(4, 1, 0xffffffffU);
+    coverage.pixels = {0xff000000U, 0xff808080U, 0xffffffffU, 0xffffffffU};
+    animated.assets.emplace_back(RasterAsset{"animated-mask", std::move(coverage)});
+    LayerProperties animated_properties{"animated", "Animated"};
+    LayerMask animated_mask; animated_mask.assetId = "animated-mask";
+    animated_mask.enabled = false; animated_mask.featherRadius = .5;
+    animated_properties.appearance.rasterMask = animated_mask;
+    DynamicBitmapContent animated_content; animated_content.frameIndices = {0, 2};
+    animated.layers.emplace_back(DynamicBitmapLayer{std::move(animated_properties), std::move(animated_content)});
+    animated.frames = {{0, {{"animated", "frame-a"}}}, {2, {{"animated", "frame-b"}}}};
+    auto enabled_reference = animated;
+    layerProperties(enabled_reference.layers.front()).appearance.rasterMask->enabled = true;
+    std::vector<RasterLayer> expected_frames;
+    for (FrameIndex frame = 0; frame < 3; ++frame) {
+        const auto rendered = renderFrame(enabled_reference, frame);
+        check(rendered.ok(), "cannot render the animated mask reference");
+        expected_frames.push_back(rendered.pixels);
+    }
+    Artwork animated_art(directory.path());
+    check(animated_art.replace(std::move(animated)) && animated_art.select("animated"),
+          "cannot prepare an animated masked layer");
+    const auto animated_before = animated_art.snapshot();
+    check(animated_art.apply_layer_mask(), "cannot apply a feathered animated mask");
+    check(!layerProperties(*findLayer(animated_art.document(), "animated")).appearance.rasterMask,
+          "the applied animated mask remained attached");
+    for (FrameIndex frame = 0; frame < 3; ++frame) {
+        const auto rendered = renderFrame(animated_art.document(), frame);
+        check(rendered.ok() && rendered.pixels.pixels == expected_frames[frame].pixels,
+              "animated mask application changed a rendered frame");
+    }
+    const auto animated_after = animated_art.snapshot();
+    check(animated_art.undo() && animated_art.snapshot() == animated_before &&
+          animated_art.redo() && animated_art.snapshot() == animated_after,
+          "animated mask application was not one reversible edit");
     std::cout << "LAYER_MASK_APPLY_INTEGRATION_OK\n";
     return 0;
 } catch (const std::exception& error) {

@@ -23,6 +23,7 @@ struct LayerLinkMenuState final {
     if (selected.empty()) return {};
     std::unordered_set<std::string_view> document_ids;
     for (const auto& layer : document.layers) document_ids.insert(iiSharedCanvas::layerProperties(layer).id);
+    for (const auto& group : document.relations.groups.groups()) document_ids.insert(group.id);
     if (std::ranges::any_of(selected, [&](const auto& id) { return !document_ids.contains(id); })) return {};
     const auto first = document.relations.links.component(selected.front());
     std::unordered_set<std::string_view> component(first.begin(), first.end());

@@ -32,6 +32,12 @@ struct BrushPresetStoreSnapshot final {
     std::optional<std::string> original;
 };
 
+// Validate and serialize a detached catalog without accessing any file. The
+// caller owns the input and output and may use this preflight before a
+// multi-catalog operation; the same limits apply to a subsequent checked write.
+[[nodiscard]] std::expected<std::string, std::string>
+encode_brush_preset_catalog(const std::vector<StoredBrushPreset>& entries);
+
 // Read or atomically publish one bounded catalog. Invalid presets, corrupt
 // data, links, inaccessible paths and concurrent changes fail without changing
 // caller data or replacing an existing catalog. Calls accessing the same path

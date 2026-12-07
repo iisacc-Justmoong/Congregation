@@ -131,6 +131,12 @@ std::expected<std::string, std::string> encode(const Catalog& entries) {
 }
 } // namespace
 
+std::expected<std::string, std::string>
+encode_pattern_preset_catalog(const std::vector<StoredPatternPreset>& entries) {
+    try { return encode(entries); }
+    catch (const std::exception& error) { return std::unexpected(error.what()); }
+}
+
 std::expected<PatternPresetStoreSnapshot, std::string>
 execute_pattern_preset_store(const PatternPresetStoreRequest& request) {
     try {

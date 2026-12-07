@@ -1,4 +1,7 @@
 #include "Artwork.h"
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+#include "ColorModeConversion.h"
+#endif
 #include <iiFileProvider>
 #include <cmath>
 #include <cstdint>
@@ -99,8 +102,23 @@ bool Artwork::paste_special_pixels(::RasterLayer pixels, std::string name, Point
         const auto layer_transform = board_relative_translation(position, board);
         const auto mask_transform = board_relative_translation({double(region.origin.x), double(region.origin.y)}, board);
         if (!layer_transform || (masked && !mask_transform)) return fail("The destination canvas transform is invalid");
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+        std::shared_ptr<const NativeRasterColor> nativeColor;
+        if (draft_.colorEncoding) {
+            auto converted=prepare_native_color_source(*draft_.colorEncoding,content_id,pixels,history_budget_);
+            if (!converted) return fail(converted.error());
+            pixels=std::move(converted->pixels);nativeColor=std::move(converted->nativeColor);
+        }
+#endif
         return edit([&](DocumentEditor& editor) {
             if (!editor.insertRasterAsset(content_id, std::move(pixels)).ok()) return false;
+#if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
+            if (nativeColor) {
+                auto* inserted=findRasterAsset(draft_,content_id);
+                if (!inserted) return false;
+                inserted->nativeColor=std::move(nativeColor);
+            }
+#endif
             if (coverage && !editor.insertRasterAsset(mask_id, std::move(*coverage)).ok()) return false;
             LayerProperties properties{layer_id, name.empty() ? "Pasted image" : std::move(name)};
             properties.transform = *layer_transform;

@@ -1,5 +1,6 @@
 #include "ObjectMaskCapture.h"
 #include "EmbeddedRenderBudget.h"
+#include <algorithm>
 #include <cstdint>
 #include <exception>
 #include <limits>
@@ -58,6 +59,16 @@ capture_object_mask_source(const ObjectMaskCaptureRequest& request) {
         selected.layerIndex=0; selected.artboardId.reset(); selected.blendMode=RasterBlendMode::SourceOver;
         FrameLayerBatchRenderResult batch;
         batch.requests.push_back(tile); batch.groups=groups; batch.layers.push_back(std::move(selected));
+#if defined(IISHAREDCANVAS_GROUP_VECTOR_MASK_API)
+        // Detached composition must retain the vector assets of all ancestor
+        // groups; otherwise isolation would bypass their document-space masks.
+        for (const auto& group:groups.groups()) if (group.vectorMask) {
+            const auto* vector=findVectorAsset(document,group.vectorMask->assetId);
+            if (!vector) return std::unexpected("A group vector mask is unavailable");
+            if (std::ranges::find(batch.groupVectorMaskAssets,vector->id,&VectorAsset::id)==batch.groupVectorMaskAssets.end())
+                batch.groupVectorMaskAssets.push_back(*vector);
+        }
+#endif
         auto composite=composeFrameLayers(batch);
         const auto count=std::size_t(region.extent.width)*std::size_t(region.extent.height);
         if (!composite.ok() || composite.tiles.size()!=1 || composite.tiles.front().pixels.pixels.size()!=count)

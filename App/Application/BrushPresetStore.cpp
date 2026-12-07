@@ -100,6 +100,12 @@ std::expected<std::string, std::string> encode(const Catalog& entries) {
 }
 } // namespace
 
+std::expected<std::string, std::string>
+encode_brush_preset_catalog(const std::vector<StoredBrushPreset>& entries) {
+    try { return encode(entries); }
+    catch (const std::exception& error) { return std::unexpected(error.what()); }
+}
+
 std::expected<BrushPresetStoreSnapshot, std::string>
 execute_brush_preset_store(const BrushPresetStoreRequest& request) {
     try {

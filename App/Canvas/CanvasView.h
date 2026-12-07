@@ -5,6 +5,12 @@
 #include "QuickMask.h"
 #include "SnapLayerTargets.h"
 #include "SnapSolver.h"
+#include "ProofPreview.h"
+#if CONGREGATION_LAYER_SLICE_API
+#include "LayerSlicePlan.h"
+#include "GuidePlan.h"
+#include "Scene3DStroke.h"
+#endif
 #include "Tools/StrokeProfile.h"
 #include <iiGUI>
 #include <chrono>
@@ -27,6 +33,21 @@ struct Viewport final
     // Successful CPU composition calls, independent of the number of tiles.
     std::uint64_t composition_batches = 0;
 };
+#if CONGREGATION_LAYER_SLICE_API
+// An immutable preview request owns brush pixels and shared archive/selection
+// snapshots. Epoch and revision let the view reject stale worker results.
+struct Scene3DStrokePreview final {
+    std::filesystem::path recovery;
+    std::uint64_t revision=0,generation=0,epoch=0;
+    std::string layer,asset;
+    iiSharedCanvas::FrameIndex frame=0;
+    bool erase=false;
+    std::shared_ptr<const std::vector<std::uint8_t>> archive;
+    std::shared_ptr<const iiSharedCanvas::RasterMask> selection;
+    std::shared_ptr<const iiSharedCanvas::TiledMask> tiled_selection;
+    ::RasterLayer pixels;
+};
+#endif
 class CanvasView final
 {
   public:
@@ -82,6 +103,33 @@ class CanvasView final
     // center. Active gestures are rejected; document and history are not edited.
     [[nodiscard]] bool set_pixel_aspect_correction(bool enabled);
     [[nodiscard]] bool pixel_aspect_correction() const noexcept { return pixel_aspect_correction_; }
+    // A window-local repeating presentation for a finite, single canvas.
+    // Switching rejects active gestures; painting folds supported raster
+    // strokes into one undo entry. The caller serializes view and document use.
+    [[nodiscard]] bool set_pattern_preview(bool enabled);
+    [[nodiscard]] bool pattern_preview() const noexcept { return pattern_preview_; }
+    // Atomically replace this view's detached proof settings and recompute only
+    // composed image tiles. Invalid profiles, an active gesture or a render
+    // failure retain the prior settings and visible drawing. The caller owns
+    // scheduling on the window thread; the document and history are untouched.
+    [[nodiscard]] std::expected<void,std::string> set_proof_preview(std::optional<ProofPreviewSettings>);
+    [[nodiscard]] const std::optional<ProofPreviewSettings>& proof_preview() const noexcept { return proof_preview_; }
+#if CONGREGATION_LAYER_SLICE_API
+    // Present an immutable, externally rendered sequence frame. A null value
+    // restores the preceding canvas viewport. The caller owns the pixels and
+    // serializes publication with input; invalid data or render errors leave
+    // the previous image and viewport unchanged and never edit the document.
+    [[nodiscard]] std::expected<void,std::string> set_sequence_preview(
+        std::shared_ptr<const RasterLayer> pixels,double pixel_aspect=1);
+    [[nodiscard]] bool sequence_preview_active() const noexcept { return bool(sequence_pixels_); }
+    // The window owns this mode and serializes changes with canvas gestures.
+    // It prevents editing the underlying artwork while a frame is pending.
+    [[nodiscard]] bool set_sequence_navigation_only(bool enabled) noexcept;
+    // Worker previews replace only presentation tiles while the same gesture
+    // remains active. The document and its history stay untouched.
+    [[nodiscard]] std::expected<Scene3DStrokePreview,std::string> scene_3d_preview_snapshot() const;
+    [[nodiscard]] bool publish_scene_3d_preview(std::uint64_t epoch,::RasterLayer);
+#endif
     // Convert a widget-local point to document coordinates using the same
     // window-local viewport and reflection as pointer input. The view borrows
     // no event or external state; callers serialize access on its owner thread.
@@ -102,7 +150,13 @@ class CanvasView final
     bool polygon_active() const noexcept { return polygon_active_; }
     bool crop_active() const noexcept { return crop_.has_value() || perspective_.has_value(); }
     // A pending license denial must not discard an in-flight pointer gesture.
-    bool interaction_active() const noexcept { return drag_ || brush_pointer_.has_value(); }
+    bool interaction_active() const noexcept {
+        return drag_ || brush_pointer_.has_value()
+#if CONGREGATION_LAYER_SLICE_API
+            || guide_gesture_.has_value()
+#endif
+            ;
+    }
     bool apply_crop();
     void cancel_crop() { if (crop_ || perspective_) cancel(); }
     void cancel_interaction() { cancel(); }
@@ -135,6 +189,23 @@ class CanvasView final
     // Window-local pixel-selection outline preference; independent of the
     // selection and document. Extras remains its master visibility gate.
     bool selection_edges = true;
+    // Presentation-only choices. Pixel grid is drawn only when pixels are
+    // large enough to distinguish; layer edges use bounded detached bounds.
+    bool layer_edges = false, pixel_grid = false;
+    // The current work path belongs to the document; visibility is per view.
+    bool target_path = true;
+    // Slice display is independent from the Extras master switch.
+    bool slices = true;
+#if CONGREGATION_LAYER_SLICE_API
+    bool guides_visible=true, guides_locked=false;
+    bool canvas_guides_visible=true, artboard_guides_visible=true;
+    [[nodiscard]] const std::vector<std::string>& selected_guides() const noexcept {return selected_guides_;}
+    void clear_guide_selection();
+    // Synchronous owner callback: the borrowed request remains alive through
+    // return, and the observed revision must still match before publication.
+    std::function<bool(const GuideRequest&,std::uint64_t)> guide_edit_requested;
+    std::function<void()> guide_selection_changed;
+#endif
     // Rulers belong to the selected canvas and move with the viewport.
     bool rulers = true;
     PolygonOptions polygon_options;
@@ -159,6 +230,16 @@ class CanvasView final
     // document pixels and hardness is in percentage points (0–100).
     std::function<void(ToolParameter, double)> brush_parameter_requested;
     std::function<void(bool)> quick_mask_changed;
+    // Notifies the owner when a document change retires periodic presentation.
+    std::function<void(bool)> pattern_preview_changed;
+#if CONGREGATION_LAYER_SLICE_API
+    // The window owns policy, asynchronous projection and publication. This
+    // view delivers a detached completed gesture and never changes a scene.
+    std::size_t scene_3d_stroke_maximum_pixels=0;
+    std::function<bool()> scene_3d_paint_allowed;
+    std::function<void(std::unique_ptr<Scene3DStroke>,::RasterLayer)> scene_3d_paint_requested;
+    std::function<void()> scene_3d_preview_changed;
+#endif
 
   private:
     // Preserve the existing status text and notify the owning application.
@@ -189,6 +270,10 @@ class CanvasView final
     [[nodiscard]] bool brush_pointer_shortcut(const ii::gui::WidgetInput&);
     // Handle document gestures after recording the viewport-local pointer.
     ii::core::Result<bool> handle_input(const ii::gui::WidgetInput&);
+#if CONGREGATION_LAYER_SLICE_API
+    // Nullopt passes the event to the ordinary canvas tools; true owns it.
+    [[nodiscard]] std::optional<bool> handle_guide_input(const ii::gui::WidgetInput&);
+#endif
     // Publish only the pointer drawing and keep the system pointer in sync.
     void present_pointer(std::optional<ii::gui::ImageRun>, bool hide_system = false);
     // Sample one composited pixel at the document point on the visible frame.
@@ -207,6 +292,14 @@ class CanvasView final
     void render_stroke(std::optional<iiSharedCanvas::CanvasRegion>);
     std::optional<std::vector<iiSharedCanvas::Point>> magnetic_segment(iiSharedCanvas::Point, bool manual);
     ::StrokePoint stroke_sample(const ii::gui::WidgetInput&, iiSharedCanvas::Point, bool first);
+#if CONGREGATION_LAYER_SLICE_API
+    [[nodiscard]] bool scene_3d_stroke_current() const;
+    void clear_scene_3d_live_preview();
+    std::unique_ptr<Scene3DStroke> scene_3d_stroke_;
+    std::filesystem::path scene_3d_stroke_document_;
+    std::uint64_t scene_3d_stroke_revision_=0,scene_3d_stroke_generation_=0,scene_3d_stroke_epoch_=0;
+    std::optional<SelectionPreview> scene_3d_live_preview_;
+#endif
     Artwork* artwork_; // Borrowed from the externally managed active document.
     std::size_t paint_layer_budget_;
     StrokeProfile stroke_profile_;
@@ -240,6 +333,15 @@ class CanvasView final
     CanvasMirrorCache mirror_cache_;
     bool view_flipped_ = false;
     bool pixel_aspect_correction_ = true;
+    std::optional<ProofPreviewSettings> proof_preview_;
+#if CONGREGATION_LAYER_SLICE_API
+    std::shared_ptr<const RasterLayer> sequence_pixels_;
+    std::shared_ptr<const ii::gui::RasterImage> sequence_image_;
+    bool sequence_navigation_only_=false;
+    double sequence_pixel_aspect_=1;
+    std::optional<Viewport> pre_sequence_viewport_;
+    bool pre_sequence_fitted_=false;
+#endif
     // A ratio change is staged during document preparation and applied only
     // after its matching durable event is published by the owning Artwork.
     std::optional<std::pair<double, double>> pending_aspect_change_;
@@ -260,9 +362,23 @@ class CanvasView final
     };
     std::optional<OutlineKey> outline_key_;
     std::shared_ptr<const ii::gui::RasterImage> outline_image_;
+    std::optional<std::string> work_path_overlay_error_;
+    // Bounds are retained only while the borrowed document, frame and
+    // selection generation agree; they never own or mutate source layers.
+    struct LayerEdgeSnapshot final {
+        std::uint64_t revision=0, generation=0;
+        int frame=0;
+        std::vector<std::string> selected;
+        std::vector<iiSharedCanvas::CanvasRegion> bounds;
+        std::string error;
+        bool reported=false;
+    };
+    std::optional<LayerEdgeSnapshot> layer_edge_snapshot_;
     int frame_ = 0;
     bool fitted_ = true, attached_ = false, drag_ = false, panning_ = false, zooming_ = false, space_ = false,
          selecting_ = false;
+    bool pattern_preview_=false;
+    iiSharedCanvas::Point pattern_gesture_offset_{};
     bool frame_handler_ready_ = false, stroke_render_pending_ = false, committing_stroke_ = false,
          stroke_preview_unbounded_ = false;
     // Snapshot the press in logical viewport coordinates so screen motion has
@@ -293,6 +409,27 @@ class CanvasView final
         bool targets_ready = true;
     };
     std::optional<LayerSnapSnapshot> snap_layer_snapshot_;
+#if CONGREGATION_LAYER_SLICE_API
+    // Cached owned geometry is valid only for one document and history
+    // generation. A failed derivation is cached too, so repainting does not
+    // repeatedly scan a large or unsupported layer.
+    struct SliceGeometrySnapshot final {
+        std::uint64_t revision,generation;
+        std::expected<DerivedLayerSlices,std::string> value;
+        bool reported=false;
+    };
+    std::optional<SliceGeometrySnapshot> slice_geometry_;
+    struct GuideGesture final {
+        bool creating=false;
+        std::vector<iiSharedCanvas::DocumentGuide> original;
+        iiSharedCanvas::Point down,current;
+        std::uint64_t revision=0;
+        ii::gui::PointerDevice device=ii::gui::PointerDevice::mouse;
+        std::uint64_t device_id=0;
+    };
+    std::vector<std::string> selected_guides_;
+    std::optional<GuideGesture> guide_gesture_;
+#endif
     bool polygon_regular_preview_ = false;
     std::vector<iiSharedCanvas::Point> lasso_path_, polygon_path_, magnetic_preview_;
     std::vector<std::size_t> magnetic_anchors_;

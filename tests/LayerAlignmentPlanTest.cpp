@@ -1,4 +1,5 @@
 #include <Canvas/LayerAlignment.h>
+#include <Bitmap/TiledMask.h>
 #include <iiSharedCanvas>
 
 #include <cmath>
@@ -78,5 +79,32 @@ int main() try {
     const std::vector<std::string> missing{"a", "missing"};
     require(!plan_layer_layout(doc, missing, 0, std::nullopt, LayerLayoutCommand::align_left, 100),
             "layout accepted a missing identity");
+
+    auto grouped = fixture();
+    require(grouped.relations.groups.insert({"group", "Group", "", LayerGroupMode::PassThrough, true}) &&
+            grouped.relations.groups.insert({"nested", "Nested", "group", LayerGroupMode::PassThrough, true}) &&
+            grouped.relations.groups.assign("a", "group") && grouped.relations.groups.assign("b", "nested") &&
+            grouped.relations.groups.assign("c", "nested"), "cannot build the group fixture");
+    layerProperties(grouped.layers[2]).visible = false;
+    const CanvasRegion selection{{4,3},{9,9}};
+    const auto group = plan_group_alignment(grouped, ids, "group", 0, selection,
+                                             LayerLayoutCommand::align_right, 100);
+    require(group && group->size() == 3 && near((*group)[0].x, 1) &&
+            near((*group)[1].x, 1) && near((*group)[2].x, 1),
+            "group alignment changed child spacing or used hidden content for its bounds");
+    require(!plan_group_alignment(grouped, ids, "group", 0, selection,
+                                   LayerLayoutCommand::distribute_right, 100),
+            "a single group was distributed as separate layers");
+    const std::vector<std::string> incomplete{"a", "b"};
+    require(!plan_group_alignment(grouped, incomplete, "group", 0, selection,
+                                   LayerLayoutCommand::align_right, 100),
+            "a stale group selection produced a partial plan");
+    const auto coverage = TiledMask::fromRaster({{0,0},{8,8}}, {0,0}, RasterMask{{2,2},{255,0,0,255}});
+    require(coverage.ok() && grouped.relations.groups.setMask(
+                "nested", LayerGroupMask{std::make_shared<TiledMask>(coverage.mask)}),
+            "cannot construct the group mask fixture");
+    require(!plan_group_alignment(grouped, ids, "group", 0, selection,
+                                   LayerLayoutCommand::align_right, 100),
+            "group alignment detached a document-space group mask");
     std::cout << "LAYER_ALIGNMENT_PLAN_OK\n"; return 0;
 } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }

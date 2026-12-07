@@ -22,6 +22,9 @@ struct FixedLayerTransformChange final {
 };
 struct FixedLayerTransformPlan final {
     std::vector<FixedLayerTransformChange> changes;
+    // The same document-space transform is also applied to any selected
+    // group's retained mask. It owns no references to the planned document.
+    ::AffineTransform world;
 };
 
 // Calculate the union of selected content in world coordinates, then compose
