@@ -153,6 +153,7 @@ class MaskSession:
 
         ``render_effects`` renders only uncached frames requiring the software
         effects or compositing path; ``render`` covers the complete interval.
+        Child caption bitmaps identify their originating ``sequence_id``.
 
         Frame rendering requires an absolute resource directory and a half-open
         frame range. ``render_audio`` uses the sequence's work area and renders
@@ -175,8 +176,13 @@ class MaskSession:
                               maximum_video_decoded_bytes, maximum_video_packets, track_order, crop_units, skew_units,
                               sequence_id=None, expected_revision=None, caption_track_id=None, caption_clip_id=None,
                               caption_x=None, caption_y=None, caption_width=None, caption_height=None,
-                              caption_pixels_argb=None, caption_bitmaps=None):
-        """Render a bounded frame with explicit ARGB bitmaps for its active captions."""
+                              caption_pixels_argb=None, caption_bitmaps=None, optical_flow=None):
+        """Render a bounded frame with explicit ARGB bitmaps for active captions.
+
+        A child caption bitmap includes its ``sequence_id``; omitting that key
+        retains the original root-sequence bitmap convention. Optical-flow
+        sampling requires an explicit bounded ``optical_flow`` policy.
+        """
         arguments = dict(frame=frame, maximum_items=maximum_items, maximum_matches=maximum_matches,
                          maximum_media_bytes=maximum_media_bytes, maximum_input_bytes=maximum_input_bytes,
                          maximum_frame_pixels=maximum_frame_pixels, maximum_total_pixels=maximum_total_pixels,
@@ -187,7 +193,7 @@ class MaskSession:
                         caption_track_id=caption_track_id, caption_clip_id=caption_clip_id,
                         caption_x=caption_x, caption_y=caption_y, caption_width=caption_width,
                         caption_height=caption_height, caption_pixels_argb=caption_pixels_argb,
-                        caption_bitmaps=caption_bitmaps)
+                        caption_bitmaps=caption_bitmaps, optical_flow=optical_flow)
         arguments.update({key: value for key, value in optional.items() if value is not None})
         _validate_tool("sequence_render_frame", arguments)
         return self.call("sequence_render_frame", **arguments)
@@ -204,7 +210,7 @@ class MaskSession:
 
     def sequence_frame_sources(self, frame, *, maximum_items, maximum_matches, maximum_media_bytes,
                                sequence_id=None, expected_revision=None):
-        """Resolve exact media frames and nested clip paths without decoding or file access."""
+        """Resolve media, child frames and active captions without decoding or file access."""
         arguments = dict(frame=frame, maximum_items=maximum_items, maximum_matches=maximum_matches,
                          maximum_media_bytes=maximum_media_bytes)
         optional = dict(sequence_id=sequence_id, expected_revision=expected_revision)
@@ -334,12 +340,14 @@ class MaskSession:
         return self.call("sequence_default_transitions", **arguments)
 
     def proof_preview(self, *, resource_directory, frame, maximum_pixels, proof_colors, gamut_warning,
-                      proof_type=None, expected_revision=None):
-        """Return bounded proofed ARGB pixels without changing the source document."""
+                      proof_type=None, monitor_profile_path=None, expected_revision=None):
+        """Return bounded proofed pixels; Monitor RGB uses a caller-supplied ICC file."""
         arguments = dict(resource_directory=str(resource_directory), frame=frame, maximum_pixels=maximum_pixels,
                          proof_colors=proof_colors, gamut_warning=gamut_warning)
         if proof_type is not None:
             arguments["proof_type"] = proof_type
+        if monitor_profile_path is not None:
+            arguments["monitor_profile_path"] = str(monitor_profile_path)
         if expected_revision is not None:
             arguments["expected_revision"] = expected_revision
         _validate_tool("proof_preview", arguments)
@@ -644,6 +652,29 @@ class MaskSession:
         if expected_revision is not None:
             arguments["expected_revision"] = expected_revision
         return self.call("rasterize_shape", **arguments)
+
+    def rasterize_layer_content(self, mode, frame, *, expected_revision=None):
+        """Rasterize supported layer content as one reversible document edit."""
+        arguments = {"mode": mode, "frame": frame}
+        if expected_revision is not None:
+            arguments["expected_revision"] = expected_revision
+        _validate_tool("rasterize_layer_content", arguments)
+        return self.call("rasterize_layer_content", **arguments)
+
+    def text_layer(self, action, *, text, font_family, font_size, color_argb, width, height, pixels_argb,
+                   maximum_pixels, x=None, y=None, expected_revision=None):
+        """Create or replace a type layer with a caller-rendered ARGB preview."""
+        arguments=dict(action=action,text=text,font_family=font_family,font_size=font_size,color_argb=color_argb,
+                       width=width,height=height,pixels_argb=pixels_argb,maximum_pixels=maximum_pixels)
+        if x is not None: arguments["x"]=x
+        if y is not None: arguments["y"]=y
+        if expected_revision is not None: arguments["expected_revision"]=expected_revision
+        _validate_tool("text_layer",arguments)
+        return self.call("text_layer",**arguments)
+
+    def text_layer_info(self):
+        """Read the selected type layer's retained source and preview dimensions."""
+        return self.call("text_layer_info")
 
     def create_mask_from_transparency(self):
         """Move bitmap alpha into an editable mask as one undoable edit."""
@@ -980,6 +1011,30 @@ class MaskSession:
         """Read the active document's calibrated measurement scale."""
         return self.call("measurement_scale")
 
+    def document_notes(self):
+        """Read document-owned, non-printing note text and coordinates."""
+        return self.call("document_notes")
+
+    def count_groups(self):
+        """Read detached non-printing count groups and their revision."""
+        return self.call("count_groups")
+
+    def set_count_groups(self, groups, *, expected_revision=None, expected_generation=None):
+        """Replace document count groups as one revision-checked undoable edit."""
+        arguments={"groups":list(groups)}
+        if expected_revision is not None: arguments["expected_revision"]=expected_revision
+        if expected_generation is not None: arguments["expected_generation"]=expected_generation
+        return self.call("set_count_groups",**arguments)
+
+    def import_document_notes(self, path, *, expected_revision=None, expected_generation=None,
+                              maximum_input_bytes=None, maximum_notes=None):
+        """Import PDF/FDF text notes as one revision-checked undoable edit."""
+        arguments={"path":os.fspath(path)}
+        for key,value in (("expected_revision",expected_revision),("expected_generation",expected_generation),
+                          ("maximum_input_bytes",maximum_input_bytes),("maximum_notes",maximum_notes)):
+            if value is not None: arguments[key]=value
+        return self.call("import_document_notes",**arguments)
+
     def set_measurement_scale(self, pixel_length=None, logical_length=None, logical_unit=None, *, expected_revision=None):
         """Set a calibrated scale or restore the pixel default with no values."""
         if pixel_length is None and logical_length is None and logical_unit is None:
@@ -997,6 +1052,31 @@ class MaskSession:
     def measurement_scale_catalog(self):
         """Read this independent session's measurement presets and generation."""
         return self.call("measurement_scale_catalog")
+
+    def measurement_data_point_catalog(self):
+        """Read saved measurement data-point sets and the active selection."""
+        return self.call("measurement_data_point_catalog")
+
+    def define_measurement_data_point_preset(self, id, name, points, *, expected_generation=None):
+        """Save owned data-point identifiers in this independent session."""
+        arguments={"id":id,"name":name,"points":list(points)}
+        if expected_generation is not None: arguments["expected_generation"]=expected_generation
+        return self.call("define_measurement_data_point_preset",**arguments)
+
+    def delete_measurement_data_point_preset(self, id, *, expected_generation=None):
+        arguments={"id":id}
+        if expected_generation is not None: arguments["expected_generation"]=expected_generation
+        return self.call("delete_measurement_data_point_preset",**arguments)
+
+    def select_measurement_data_point_preset(self, id, *, expected_generation=None):
+        arguments={"id":id}
+        if expected_generation is not None: arguments["expected_generation"]=expected_generation
+        return self.call("select_measurement_data_point_preset",**arguments)
+
+    def select_all_measurement_data_points(self, *, expected_generation=None):
+        arguments={}
+        if expected_generation is not None: arguments["expected_generation"]=expected_generation
+        return self.call("select_all_measurement_data_points",**arguments)
 
     def define_measurement_scale(self, id, name, pixel_length, logical_length, logical_unit, *, expected_generation=None):
         """Store a caller-specified preset without opening the deferred editor."""
@@ -1262,7 +1342,7 @@ def _schema(properties=None, required=()):
 _NUMBER = {"type": "number"}
 _STRING = {"type": "string", "minLength": 1}
 _CAPTION_BITMAPS = {"type": "array", "maxItems": 1024, "items": _schema({
-    "track_id": _STRING, "clip_id": _STRING,
+    "sequence_id": _STRING, "track_id": _STRING, "clip_id": _STRING,
     "x": {"type": "integer", "minimum": 0, "maximum": 8191},
     "y": {"type": "integer", "minimum": 0, "maximum": 8191},
     "width": {"type": "integer", "minimum": 1, "maximum": 8192},
@@ -1270,6 +1350,12 @@ _CAPTION_BITMAPS = {"type": "array", "maxItems": 1024, "items": _schema({
     "pixels_argb": {"type": "array", "minItems": 1, "maxItems": 65536,
                     "items": {"type": "integer", "minimum": 0, "maximum": 4294967295}},
 }, ("track_id", "clip_id", "x", "y", "width", "height", "pixels_argb"))}
+_OPTICAL_FLOW = _schema({
+    "search_radius": {"type": "integer", "minimum": 0, "maximum": 64},
+    "patch_radius": {"type": "integer", "minimum": 0, "maximum": 16},
+    "strip_rows": {"type": "integer", "minimum": 1, "maximum": 4294967295},
+    "maximum_comparisons": {"type": "integer", "minimum": 1, "maximum": 18446744073709551615},
+}, ("search_radius", "patch_radius", "strip_rows", "maximum_comparisons"))
 _COORDS = {name: _NUMBER for name in ("x1", "y1", "x2", "y2")}
 _SLICE_LIMITS = {name: {"type": "integer", "minimum": 0, "maximum": 18446744073709551615}
                  for name in ("maximum_frames", "maximum_pixels", "maximum_slices", "maximum_layout_work")}
@@ -1329,7 +1415,7 @@ _TOOLS = {
                                        "caption_height": {"type": "integer", "minimum": 1, "maximum": 8192},
                                        "caption_pixels_argb": {"type": "array", "minItems": 1, "maxItems": 65536,
                                            "items": {"type": "integer", "minimum": 0, "maximum": 4294967295}},
-                                       "caption_bitmaps": _CAPTION_BITMAPS,
+                                       "caption_bitmaps": _CAPTION_BITMAPS, "optical_flow": _OPTICAL_FLOW,
                                        "sequence_id": _STRING,
                                        "expected_revision": {"type": "integer", "minimum": 0,
                                                              "maximum": 18446744073709551615}},
@@ -1476,7 +1562,10 @@ _TOOLS = {
                                "frame": {"type": "integer", "minimum": 0, "maximum": 4294967295},
                                "maximum_pixels": {"type": "integer", "minimum": 1, "maximum": 16777216},
                                "proof_colors": {"type": "boolean"}, "gamut_warning": {"type": "boolean"},
-                               "proof_type": {"type": "string", "enum": ["working_cmyk", "protanopia", "deuteranopia"]},
+                               "proof_type": {"type": "string", "enum": ["working_cmyk", "protanopia", "deuteranopia",
+                                   "cyan_plate", "magenta_plate", "yellow_plate", "black_plate", "cmy_plates",
+                                   "legacy_mac_rgb", "internet_srgb", "monitor_rgb"]},
+                               "monitor_profile_path": _STRING,
                                "expected_revision": {"type": "integer", "minimum": 0,
                                                      "maximum": 18446744073709551615}},
                               ("resource_directory", "frame", "maximum_pixels", "proof_colors", "gamut_warning"))),
@@ -1604,8 +1693,8 @@ _TOOLS = {
     "orient_canvas": ("Rotate or mirror the canvas and its selection.", _schema({
         "operation": {"type": "string", "enum": ["rotate_180", "rotate_clockwise", "rotate_counterclockwise",
                                                    "flip_horizontal", "flip_vertical"]}}, ("operation",))),
-    "arrange_layer": ("Move selected layer and group rows within their parent scopes.",
-                      _schema({"direction": {"type": "string", "enum": ["front", "forward", "backward", "back"]}}, ("direction",))),
+    "arrange_layer": ("Move or reverse selected layer and group rows within their parent scopes.",
+                      _schema({"direction": {"type": "string", "enum": ["front", "forward", "backward", "back", "reverse"]}}, ("direction",))),
     "layout_layers": ("Align or distribute the selected layers as one document edit.",
                       _schema({"operation": {"type": "string", "enum": [
                           "align_top", "align_vertical_centers", "align_bottom",
@@ -1634,6 +1723,22 @@ _TOOLS = {
                  "expected_revision":{"type":"integer","minimum":0,"maximum":18446744073709551615}},("kind",))),
     "rasterize_shape": ("Rasterize selected supported vector shapes as one undoable edit.",
         _schema({"expected_revision": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615}})),
+    "text_layer_info": ("Read the selected type layer's retained source and revision.",_schema()),
+    "text_layer": ("Create or replace a type layer with a caller-rendered bounded preview.",
+        _schema({"action":{"type":"string","enum":["create","replace"]},"text":_STRING,"font_family":_STRING,
+                 "font_size":{"type":"number","exclusiveMinimum":0},
+                 "color_argb":{"type":"integer","minimum":0,"maximum":4294967295},
+                 "width":{"type":"integer","minimum":1,"maximum":2147483647},
+                 "height":{"type":"integer","minimum":1,"maximum":2147483647},
+                 "pixels_argb":{"type":"array","minItems":1,"maxItems":99968,
+                                "items":{"type":"integer","minimum":0,"maximum":4294967295}},
+                 "maximum_pixels":{"type":"integer","minimum":1,"maximum":67108864},
+                 "x":_NUMBER,"y":_NUMBER,"expected_revision":{"type":"integer","minimum":0,"maximum":18446744073709551615}},
+                ("action","text","font_family","font_size","color_argb","width","height","pixels_argb","maximum_pixels"))),
+    "rasterize_layer_content": ("Rasterize selected, all, fill, type or embedded layer content as one undoable edit.",
+        _schema({"mode": {"type": "string", "enum": ["selected", "all", "fill_content", "smart_object", "type"]},
+                 "frame": {"type": "integer", "minimum": 0, "maximum": 4294967295},
+                 "expected_revision": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615}}, ("mode", "frame"))),
     "create_mask_from_transparency": ("Move the selected bitmap's alpha into an editable mask.", _schema()),
     "set_clipping_mask": ("Set clipping against the lower base.", _schema({"enabled": {"type": "boolean"}}, ("enabled",))),
     "copy_layer_style": ("Copy a layer or group style into this session.", _schema({
@@ -1825,6 +1930,21 @@ _TOOLS = {
                                         "denominator": {"type": "integer", "minimum": 1, "maximum": 4294967295}},
                                        ("numerator", "denominator"))),
     "measurement_scale": ("Read the active document's measurement calibration.",_schema()),
+    "document_notes": ("Read non-printing document note text and coordinates.",_schema()),
+    "count_groups": ("Read non-printing count groups, markers and document revision.",_schema()),
+    "set_count_groups": ("Replace count groups as one revision-checked undoable edit.",
+        _schema({"groups":{"type":"array","maxItems":4096,"items":{"type":"object",
+            "properties":{"id":_STRING,"name":_STRING,"color_argb":{"type":"integer","minimum":4278190080,"maximum":4294967295},
+                "marker_size":{"type":"integer","minimum":1,"maximum":10},"label_size":{"type":"integer","minimum":8,"maximum":72},
+                "visible":{"type":"boolean"},"markers":{"type":"array","maxItems":65536,"items":{"type":"object",
+                    "properties":{"id":_STRING,"x":{"type":"number"},"y":{"type":"number"}},"required":["id","x","y"]}}},
+            "required":["id","name","color_argb","marker_size","label_size","visible","markers"]}},
+            "expected_revision":{"type":"integer","minimum":0},"expected_generation":{"type":"integer","minimum":0}},("groups",))),
+    "import_document_notes": ("Import PDF/FDF text notes from an explicit absolute path as one undoable edit.",
+        _schema({"path":_STRING,"expected_revision":{"type":"integer","minimum":0},
+                 "expected_generation":{"type":"integer","minimum":0},
+                 "maximum_input_bytes":{"type":"integer","minimum":1},
+                 "maximum_notes":{"type":"integer","minimum":1}},("path",))),
     "set_measurement_scale": ("Set a document measurement scale or restore the default pixel scale.",
         _schema({"default":{"type":"boolean"},"pixel_length":{"type":"number","exclusiveMinimum":0},
                  "logical_length":{"type":"number","exclusiveMinimum":0},"logical_unit":_STRING,
@@ -1832,6 +1952,17 @@ _TOOLS = {
     "measure_pixels": ("Convert a pixel length or area using the active document calibration.",
         _schema({"pixels":{"type":"number","minimum":0},"area":{"type":"boolean"}},("pixels",))),
     "measurement_scale_catalog": ("Read this independent session's measurement scale presets.",_schema()),
+    "measurement_data_point_catalog": ("Read saved data-point presets and the active selection.",_schema()),
+    "define_measurement_data_point_preset": ("Save a data-point preset in this independent session.",
+        _schema({"id":_STRING,"name":_STRING,"points":{"type":"array","maxItems":128,"items":_STRING},
+                 "expected_generation":{"type":"integer","minimum":0,"maximum":18446744073709551615}},
+                ("id","name","points"))),
+    "delete_measurement_data_point_preset": ("Delete a data-point preset without discarding its active points.",
+        _schema({"id":_STRING,"expected_generation":{"type":"integer","minimum":0,"maximum":18446744073709551615}},("id",))),
+    "select_measurement_data_point_preset": ("Select a saved measurement data-point preset.",
+        _schema({"id":_STRING,"expected_generation":{"type":"integer","minimum":0,"maximum":18446744073709551615}},("id",))),
+    "select_all_measurement_data_points": ("Restore the default selection of all data points.",
+        _schema({"expected_generation":{"type":"integer","minimum":0,"maximum":18446744073709551615}})),
     "define_measurement_scale": ("Save a measurement scale preset in this independent session.",
         _schema({"id":_STRING,"name":_STRING,"pixel_length":{"type":"number","exclusiveMinimum":0},
                  "logical_length":{"type":"number","exclusiveMinimum":0},"logical_unit":_STRING,
@@ -1908,7 +2039,7 @@ _TOOLS = {
     "set_target_path_visible": ("Set the independent session's target-path display preference.",
                                 _schema({"visible":{"type":"boolean"}},("visible",))),
     "set_extra_visibility": ("Set one independent session overlay preference.",
-                             _schema({"name": {"type": "string", "enum": ["extras", "layer_edges", "selection_edges", "target_path", "grid", "pixel_grid", "guides", "canvas_guides", "artboard_guides", "slices"]},
+                             _schema({"name": {"type": "string", "enum": ["extras", "layer_edges", "selection_edges", "target_path", "notes", "artboard_names", "smart_guides", "count", "grid", "pixel_grid", "guides", "canvas_guides", "artboard_guides", "slices"]},
                                       "visible": {"type": "boolean"}}, ("name", "visible"))),
     "set_all_extras": ("Show or hide all independent session overlay preferences.",
                        _schema({"visible": {"type": "boolean"}}, ("visible",))),
@@ -1986,6 +2117,7 @@ def _validate_tool(name, arguments):
                  (kind == "boolean" and isinstance(value, bool)) or
                  (kind == "integer" and isinstance(value, int) and not isinstance(value, bool)) or
                  (kind == "number" and isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)) or
+                 (kind == "object" and _valid_array_item(value, rule)) or
                  (kind == "array" and isinstance(value, list) and
                   rule.get("minItems", 0) <= len(value) <= rule.get("maxItems", len(value)) and
                   all(_valid_array_item(item, rule.get("items", {})) for item in value) and

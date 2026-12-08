@@ -222,11 +222,38 @@ std::expected<Scene3DPrepared,std::string> prepare_scene_3d_preset(
         ii::scene3d::Object object;object.id=1;object.geometry="mesh:0";object.bounds=bounds;
         Scene3DState state{std::make_shared<const ii::visual::geometry::Scene>(std::move(scene)),{},{{1,preset.title}}};
         state.graph.objects.push_back(std::move(object));
-        auto options=preview_options(state,std::uint32_t(pixels.width),std::uint32_t(pixels.height),policy,opaque);
+        const bool panorama=preset.kind==Scene3DMeshKind::panorama;
+        auto options=preview_options(state,std::uint32_t(pixels.width),std::uint32_t(pixels.height),policy,opaque,
+                                     panorama ? std::optional<std::size_t>{0} : std::nullopt);
         if (!options) return std::unexpected(options.error());
-        auto framing=policy.framing;framing.width=options->width;framing.height=options->height;
-        auto camera=frame_scene_3d(state,policy.limits,framing);if (!camera) return std::unexpected(camera.error());
-        auto view=policy.default_view;view.camera=*camera;
+        auto view=policy.default_view;
+        if (panorama) {
+            const auto& direction=preset.panorama_direction;const auto& up=policy.framing.up;
+            const auto length=std::hypot(direction[0],direction[1],direction[2]);
+            if (!std::isfinite(length) || length<=0 || !std::isfinite(up.x) || !std::isfinite(up.y) || !std::isfinite(up.z) ||
+                !std::isfinite(policy.framing.vertical_fov_degrees) || policy.framing.vertical_fov_degrees<=0 ||
+                policy.framing.vertical_fov_degrees>=179 || !std::isfinite(policy.framing.near_fraction) ||
+                policy.framing.near_fraction<=0 || policy.framing.near_fraction>=1 ||
+                !std::isfinite(policy.framing.far_margin) || policy.framing.far_margin<=1)
+                return std::unexpected("The panorama camera policy is invalid");
+            const ii::render3d::Vec3 forward{direction[0]/length,direction[1]/length,direction[2]/length};
+            const auto cross=ii::render3d::Vec3{forward.y*up.z-forward.z*up.y,
+                forward.z*up.x-forward.x*up.z,forward.x*up.y-forward.y*up.x};
+            const auto cross_length=std::hypot(cross.x,cross.y,cross.z);
+            const auto near_plane=preset.radius*policy.framing.near_fraction;
+            const auto far_plane=preset.radius*(1+policy.framing.far_margin);
+            if (!std::isfinite(cross_length) || cross_length<=0 || !std::isfinite(near_plane) || near_plane<=0 ||
+                !std::isfinite(far_plane) || far_plane<=near_plane)
+                return std::unexpected("The panorama camera direction or clipping range is invalid");
+            // A panorama is an environment image: lighting must not darken
+            // it, and the camera begins inside the inward-facing mesh.
+            view.camera={{0,0,0},forward,up,policy.framing.vertical_fov_degrees,near_plane,far_plane};
+            view.ambient=1;view.lights.clear();view.background={0,0,0,0};
+        } else {
+            auto framing=policy.framing;framing.width=options->width;framing.height=options->height;
+            auto camera=frame_scene_3d(state,policy.limits,framing);if (!camera) return std::unexpected(camera.error());
+            view.camera=*camera;
+        }
         auto prepared=finish({std::move(state),std::move(view)},*options,policy);
         if (!prepared) return std::unexpected(prepared.error());
         if (prepared->preview.width!=pixels.width || prepared->preview.height!=pixels.height) {

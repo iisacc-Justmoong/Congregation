@@ -34,6 +34,7 @@
 #include "Timeline/DocumentFrame.h"
 #if CONGREGATION_DESKTOP_DOCUMENTS
 #include "Agent/ScriptRunner.h"
+#include "Canvas/NoteImport.h"
 #include "Timeline/TimelineGap.h"
 #endif
 #include "CanvasToolBindings.h"
@@ -80,6 +81,7 @@
 #include "PixelRatioMenu.h"
 #include "PixelRatioSession.h"
 #include "MeasurementScaleMenu.h"
+#include "MeasurementDataPointMenu.h"
 #include "BrushPresetSession.h"
 #include "BrushPresetRuntime.h"
 #include "Canvas/SampledBrush.h"
@@ -299,6 +301,7 @@ struct State final : std::enable_shared_from_this<State>
     // A window-local projection; the menu retains no document or track owner.
     std::optional<std::pair<bool, bool>> published_timeline_gap_state;
     std::optional<LayerLinkMenuState> published_layer_link_state;
+    std::optional<bool> published_reverse_layers_available;
     std::optional<LayerLayoutMenuState> published_layer_layout_state;
     std::optional<LayerGroupMenuState> published_layer_group_state;
     // The confirmation carries only owned identities and history tokens; it
@@ -341,10 +344,12 @@ struct State final : std::enable_shared_from_this<State>
     std::optional<RecentStoreSnapshot> recent_store;
     // Page navigation belongs to this window and is clamped as documents close.
     std::size_t document_menu_page = 0, recent_menu_page = 0, pixel_ratio_menu_page = 0, measurement_scale_page = 0;
+    std::size_t measurement_data_point_page = 0;
     // The owner injects its settings path and serializes every catalog edit.
     // Pending choices carry only a generation, never a mutable preset pointer.
     PixelRatioSessionState pixel_ratios;
     MeasurementScaleSession measurement_scales;
+    MeasurementDataPointSession measurement_data_points;
     std::optional<std::string> pending_measurement_scale_selection;
     // The catalog and selected brush are window-owned; choices only carry
     // detached metadata and callbacks to the owner thread.
@@ -395,6 +400,8 @@ struct State final : std::enable_shared_from_this<State>
     std::optional<bool> published_shape_available;
     std::optional<bool> published_rasterize_shape_available, published_rasterize_video_available;
     std::optional<bool> published_rasterize_vector_mask_available;
+    std::optional<std::array<bool,4>> published_rasterize_content_available;
+    std::optional<bool> published_rasterize_type_available;
     std::optional<bool> published_work_path_mask_available;
     std::optional<std::uint64_t> pending_pixel_ratio_custom, pending_pixel_ratio_reset;
     std::optional<std::string> pending_pixel_ratio_selection;
@@ -410,6 +417,8 @@ struct State final : std::enable_shared_from_this<State>
     // discovered implicitly, and all menu state remains window-local.
     std::optional<ProofPreviewResources> proof_resources;
     std::optional<bool> published_proof_available;
+    std::optional<bool> published_proof_rgb_available,published_monitor_profile_available;
+    std::optional<iiColorManager::ProfileData> monitor_profile;
     std::optional<ColorModeResources> color_mode_resources;
     std::optional<ColorModeMenuState> published_color_mode_menu;
     bool color_mode_pending=false;
@@ -432,6 +441,7 @@ struct State final : std::enable_shared_from_this<State>
     std::optional<ShapeMergeLimits> shape_merge_policy;
     std::optional<ScriptLimits> script_policy;
     bool script_pending=false;
+    bool note_import_pending=false;
     bool shape_merge_pending=false;
     bool scene_3d_pending=false;
     Scene3DTextureChannel scene_3d_texture_channel=Scene3DTextureChannel::diffuse;
@@ -568,6 +578,8 @@ struct State final : std::enable_shared_from_this<State>
     ii::core::ObservableSubscription layer_edges_visibility_subscription, pixel_grid_visibility_subscription;
 #if CONGREGATION_LAYER_SLICE_API
     ii::core::ObservableSubscription target_path_visibility_subscription;
+    ii::core::ObservableSubscription document_notes_visibility_subscription;
+    ii::core::ObservableSubscription artboard_names_visibility_subscription, smart_guides_visibility_subscription, count_visibility_subscription;
     ii::core::ObservableSubscription slices_visibility_subscription, slices_lock_subscription;
     ii::core::ObservableSubscription guides_visibility_subscription, guides_lock_subscription;
     ii::core::ObservableSubscription canvas_guides_visibility_subscription, artboard_guides_visibility_subscription;
@@ -609,6 +621,7 @@ struct State final : std::enable_shared_from_this<State>
           document_workspace(directory / "recovery"),
           pixel_ratios{std::filesystem::absolute(directory / "pixel-ratios.json"), default_pixel_ratio_catalog()},
           measurement_scales{std::filesystem::absolute(directory / "measurement-scales.json")},
+          measurement_data_points{std::filesystem::absolute(directory / "measurement-data-points.json")},
           brush_presets{std::filesystem::absolute(directory / "brush-presets.json")},
           pattern_presets{std::filesystem::absolute(directory / "pattern-presets.json")},
           shape_presets{std::filesystem::absolute(directory / "shape-presets.json")},
@@ -1486,6 +1499,58 @@ struct State final : std::enable_shared_from_this<State>
         return true;
     }
 
+    // Availability is a cheap projection only. The detached job checks each
+    // source, geometry, lock and budget again before publishing a transaction.
+    bool rasterize_content_available(LayerRasterizationMode mode)
+    {
+        if (placeholder || pending_document_effect || current_artwork().layer_mask_selected()) return false;
+        const auto& document=current_artwork().document();
+        const auto frame=timeline_model->frame();
+        if ((document.colorEncoding && mode!=LayerRasterizationMode::type) || frame<0 || std::uint64_t(frame)>=document.timeline.frameCount) return false;
+        std::vector<std::string> ids;
+        if (mode==LayerRasterizationMode::all) {
+            for (const auto& layer:document.layers) ids.push_back(layerProperties(layer).id);
+        } else {
+            const auto nodes=current_artwork().selected_layer_nodes();
+            if (std::ranges::any_of(nodes,[&](const auto& id){return document.relations.groups.find(id)!=nullptr;})) return false;
+            ids=current_artwork().selected_layers();
+        }
+        if (ids.empty() || ids.size()>1024) return false;
+        bool found=false;
+        for (const auto& id:ids) {
+            const auto* layer=findLayer(document,id);if (!layer) return false;
+            const auto* source=staticLayerSource(*layer);const auto* asset=source ? findAsset(document,source->assetId) : nullptr;
+            const auto* raster=asset ? std::get_if<RasterAsset>(asset) : nullptr;
+            const bool text=raster && raster->textSource;
+            const bool vector=std::holds_alternative<StaticVectorLayer>(*layer);
+            const bool fill=asset && std::holds_alternative<FillLayerContent>(*asset);
+            const bool linked=asset && std::holds_alternative<LinkedCanvasAsset>(*asset);
+            const auto* dynamic=std::get_if<DynamicBitmapLayer>(layer);
+#if CONGREGATION_LAYER_SLICE_API
+            const bool dynamic_video=dynamic && !dynamic->originalFrames.empty();
+#else
+            const bool dynamic_video=false;
+#endif
+            const bool video=std::holds_alternative<VideoLayer>(*layer) || dynamic_video;
+            const bool eligible=mode==LayerRasterizationMode::fill_content ? (vector || fill) :
+                mode==LayerRasterizationMode::smart_object ? linked :
+                mode==LayerRasterizationMode::type ? text :
+                (vector || fill || linked || video || (raster && (raster->scene3D || text)));
+            if (!eligible) {
+                if (mode==LayerRasterizationMode::fill_content || mode==LayerRasterizationMode::smart_object || mode==LayerRasterizationMode::type ||
+                    std::holds_alternative<DynamicVectorLayer>(*layer)) return false;
+                continue;
+            }
+            if (document.relations.locks.effective(document,id)!=LayerLock::None) return false;
+            if (vector && (!asset || !std::holds_alternative<VectorAsset>(*asset) ||
+                !layerProperties(*layer).motion.empty() ||
+                std::ranges::any_of(layerProperties(*layer).appearance.filters,[](const auto& filter){return filter.enabled;}) ||
+                (mode==LayerRasterizationMode::fill_content && layerProperties(*layer).appearance.vectorMask))) return false;
+            found=true;
+        }
+        return found;
+    }
+
     void publish_saved_shapes()
     {
         std::vector<std::shared_ptr<ui::SavedShapeChoice>> rows;
@@ -1744,6 +1809,42 @@ struct State final : std::enable_shared_from_this<State>
         if (global_menu_items.empty()) return;
         const auto& ratio = current_artwork().document().pixelAspectRatio;
         const bool ready = !placeholder && !pending_document_effect && !pending_save_replacement;
+        const auto data_pages=measurement_data_points.entries.empty() ? 1 :
+            1+(measurement_data_points.entries.size()-1)/measurement_data_point_page_size;
+        measurement_data_point_page=std::min(measurement_data_point_page,data_pages-1);
+        const auto data_generation=measurement_data_points.generation;
+        const auto data_owner=weak_from_this();
+        if (!project_measurement_data_point_menu(global_menu_items,measurement_data_points,ready,
+                measurement_data_point_page,[data_owner,data_generation](std::string id) {
+                    if (auto owner=data_owner.lock();owner && owner->host && !owner->closed) {
+                        const auto queued=owner->host->executor().post([data_owner,data_generation,id=std::move(id)] {
+                            if (auto state=data_owner.lock();state && !state->closed) {
+                                if (state->placeholder || state->pending_document_effect || state->pending_save_replacement ||
+                                    state->measurement_data_points.generation!=data_generation) {
+                                    state->status("The data point preset list or document changed; choose again"); return;
+                                }
+                                MeasurementDataPointRequest request;
+                                request.operation=MeasurementDataPointOperation::select;
+                                request.expected_generation=data_generation; request.preset.id=id;
+                                const auto selected=execute_measurement_data_points(state->measurement_data_points,request);
+                                if (!selected) {state->report_error(selected.error()); return;}
+                                state->publish_pixel_ratio_menu();
+                                state->status("Measurement data point preset selected");
+                            }
+                        });
+                        if (!queued) owner->report_error("Cannot select the measurement data point preset");
+                    }
+                },[data_owner,data_generation](std::size_t page) {
+                    if (auto owner=data_owner.lock();owner && owner->host && !owner->closed) {
+                        const auto queued=owner->host->executor().post([data_owner,data_generation,page] {
+                            if (auto state=data_owner.lock();state && !state->closed &&
+                                state->measurement_data_points.generation==data_generation) {
+                                state->measurement_data_point_page=page; state->publish_pixel_ratio_menu();
+                            }
+                        });
+                        if (!queued) owner->report_error("Cannot change the data point preset page");
+                    }
+                })) {report_error("Cannot update the measurement data point menu");return;}
         const auto scale_pages=measurement_scales.entries.empty() ? 1 :
             1+(measurement_scales.entries.size()-1)/measurement_scale_page_size;
         measurement_scale_page=std::min(measurement_scale_page,scale_pages-1);
@@ -1785,8 +1886,9 @@ struct State final : std::enable_shared_from_this<State>
         state.page = pixel_ratio_menu_page;
         const auto reserve = document_menu_reserved_capacity(global_menu_items);
         const auto measurement_reserve = measurement_scale_reserved_capacity(global_menu_items);
-        if (!reserve || !measurement_reserve) { report_error("Cannot reserve dynamic menu capacity"); return; }
-        state.reserved_menu_items = *reserve + *measurement_reserve;
+        const auto data_reserve = measurement_data_point_reserved_capacity(global_menu_items);
+        if (!reserve || !measurement_reserve || !data_reserve) { report_error("Cannot reserve dynamic menu capacity"); return; }
+        state.reserved_menu_items = *reserve + *measurement_reserve + *data_reserve;
         const auto generation = pixel_ratios.generation;
         const auto weak = weak_from_this();
         if (!update_pixel_ratio_menu(global_menu_items, state, [weak, generation](std::string id) {
@@ -1854,8 +1956,9 @@ struct State final : std::enable_shared_from_this<State>
         menu.page = pixel_ratio_menu_page;
         const auto reserve = document_menu_reserved_capacity(global_menu_items);
         const auto measurement_reserve = measurement_scale_reserved_capacity(global_menu_items);
-        if (!reserve || !measurement_reserve) return std::unexpected("Cannot reserve dynamic menu capacity");
-        menu.reserved_menu_items = *reserve + *measurement_reserve;
+        const auto data_reserve = measurement_data_point_reserved_capacity(global_menu_items);
+        if (!reserve || !measurement_reserve || !data_reserve) return std::unexpected("Cannot reserve dynamic menu capacity");
+        menu.reserved_menu_items = *reserve + *measurement_reserve + *data_reserve;
         return preflight_pixel_ratio_menu_change(global_menu_items, menu, pixel_ratios.defaults, proposed);
     }
 
@@ -2077,6 +2180,8 @@ struct State final : std::enable_shared_from_this<State>
         const bool available = !menu.busy && !menu.documents.empty();
         (void)set_menu_command_state(global_menu_items,"script-browse","Browse…",
                                      available && !placeholder && script_policy.has_value() && !script_pending);
+        (void)set_menu_command_state(global_menu_items,"import-notes","Notes…",
+                                     available && !placeholder && !note_import_pending);
 #if CONGREGATION_LAYER_SLICE_API
         (void)set_menu_command_state(global_menu_items,"script-delete-empty-layers","Delete All Empty Layers",available && !placeholder);
         (void)set_menu_command_state(global_menu_items,"script-flatten-layer-effects","Flatten All Layer Effects",available && !placeholder);
@@ -2115,6 +2220,17 @@ struct State final : std::enable_shared_from_this<State>
             if (auto owner = weak.lock(); owner && !owner->closed) owner->act(action);
         }, vector_mask_available);
         published_rasterize_vector_mask_available = vector_mask_available;
+        const std::array<bool,4> content_available{
+            available && rasterize_content_available(LayerRasterizationMode::fill_content),
+            available && rasterize_content_available(LayerRasterizationMode::smart_object),
+            available && rasterize_content_available(LayerRasterizationMode::selected),
+            available && rasterize_content_available(LayerRasterizationMode::all)};
+        const bool type_available=available && rasterize_content_available(LayerRasterizationMode::type);
+        configure_rasterize_content_menu(global_menu_items,[weak](Action action) {
+            if (auto owner=weak.lock();owner && !owner->closed) owner->act(action);
+        },content_available,type_available);
+        published_rasterize_content_available=content_available;
+        published_rasterize_type_available=type_available;
         (void)set_menu_command_state(global_menu_items, "close", "Close", available);
         (void)set_menu_command_state(global_menu_items, "close-all", "Close All", available);
         (void)set_menu_command_state(global_menu_items, "close-others", "Close Others", available && menu.documents.size() > 1);
@@ -3130,10 +3246,11 @@ struct State final : std::enable_shared_from_this<State>
             }
             // Native text services belong to the UI owner; workers receive only
             // detached bitmaps and never access the window's font environment.
-            auto caption_bitmaps=rasterize_sequence_captions(*sequence,std::uint64_t(frame),std::uint64_t(frame),
-                sequence_caption_policy ? &*sequence_caption_policy : nullptr,
-                sequence_render_policy->maximum_items,sequence_render_policy->maximum_total_pixels,
-                native_sequence_caption_text_backend());
+            const std::array<std::uint64_t,1> caption_frames{std::uint64_t(frame)};
+            auto caption_bitmaps=rasterize_sequence_frame_captions(document,state.sequence_id,caption_frames,
+                sequence_caption_policy ? &*sequence_caption_policy : nullptr,sequence_render_policy->maximum_items,
+                sequence_render_policy->maximum_matches,sequence_render_policy->maximum_media_bytes,
+                sequence_render_policy->maximum_total_pixels,native_sequence_caption_text_backend());
             if (!caption_bitmaps) {report_error(caption_bitmaps.error());return;}
             auto invalid_cache=std::make_shared<std::atomic_bool>(false);
             sequence_render_cancel=cancel;sequence_render_pending=true;sequence_running_frame=frame;sequence_running_revision=revision;
@@ -3695,13 +3812,15 @@ struct State final : std::enable_shared_from_this<State>
             auto plan=iiTimelineRender::plan(sequence_cache.index,wanted);
             std::vector<SequenceCaptionBitmap> caption_bitmaps;
             if (!plan.frames_to_render.empty()) {
-                const auto bounds=std::ranges::minmax(plan.frames_to_render);
-                const auto* source=findTimelineSequence(*document.sequenceProject,state.sequence_id);
-                if (!source || bounds.min<0) {report_error("The sequence caption render interval is invalid");return;}
-                auto prepared=rasterize_sequence_captions(*source,std::uint64_t(bounds.min),std::uint64_t(bounds.max),
-                    sequence_caption_policy ? &*sequence_caption_policy : nullptr,
-                    sequence_render_policy->maximum_items,sequence_render_policy->maximum_total_pixels,
-                    native_sequence_caption_text_backend());
+                std::vector<std::uint64_t> caption_frames;caption_frames.reserve(plan.frames_to_render.size());
+                for (const auto value:plan.frames_to_render) {
+                    if (value<0) {report_error("The sequence caption render interval is invalid");return;}
+                    caption_frames.push_back(std::uint64_t(value));
+                }
+                auto prepared=rasterize_sequence_frame_captions(document,state.sequence_id,caption_frames,
+                    sequence_caption_policy ? &*sequence_caption_policy : nullptr,sequence_render_policy->maximum_items,
+                    sequence_render_policy->maximum_matches,sequence_render_policy->maximum_media_bytes,
+                    sequence_render_policy->maximum_total_pixels,native_sequence_caption_text_backend());
                 if (!prepared) {report_error(prepared.error());return;}
                 caption_bitmaps=std::move(*prepared);
             }
@@ -4238,6 +4357,92 @@ struct State final : std::enable_shared_from_this<State>
     void refresh_script_menu() {
         if (main) refresh_document_menus(execute_document_workspace(document_workspace,{}).session);
     }
+    struct NoteImportTicket final {
+        std::filesystem::path recovery;
+        std::uint64_t revision=0,generation=0;
+        NoteImportCanvas canvas;
+        bool operator==(const NoteImportTicket &) const = default;
+    };
+    // Snapshot only geometry and revision. The picker and worker never retain
+    // mutable artwork; publication rechecks the exact owner-thread ticket.
+    std::optional<NoteImportTicket> note_import_ticket() {
+        if (!host || !main || placeholder || note_import_pending || script_pending || video_import_interacting() ||
+            pending_duplicate || session.state!=CanvasSession::State::idle || canvas.interaction_active() ||
+            canvas.crop_active() || canvas.polygon_active() || current_artwork().stroke_active() ||
+            current_artwork().recovery().empty() || (timeline_model && timeline_model->sequence.get().active)) return {};
+        const auto &art=current_artwork();
+        return NoteImportTicket{art.recovery(),art.revision(),art.history_generation(),note_import_canvas(art.document())};
+    }
+    void start_document_note_import(NoteImportTicket ticket,std::filesystem::path path) {
+        if (!host || !path.is_absolute()) {report_error("Choose an absolute note source path");return;}
+        try {
+            auto limits=ii::document::pdf::TextNoteLimits{};
+            const auto budget=current_artwork().history_budget();
+            limits.maximumInputBytes=std::min(limits.maximumInputBytes,budget);
+            limits.maximumTextBytes=std::min(limits.maximumTextBytes,budget);
+            limits.maximumNotes=std::min<std::size_t>(limits.maximumNotes,iiSharedCanvas::SerializationLimits{}.maximumDocumentNotes);
+            const auto weak=weak_from_this();const auto owner_closed=sequence_owner_closed;
+            const auto executor=host->executor();
+            auto outcome=std::make_shared<std::expected<std::vector<ImportedDocumentNote>,std::string>>(
+                std::unexpected(std::string("The note import did not complete")));
+            note_import_pending=true;refresh_script_menu();
+            std::thread([weak,owner_closed,executor,outcome,ticket=std::move(ticket),path=std::move(path),limits]() mutable {
+                try {
+                    const auto bytes=iiFileProvider::native::File::read(path,limits.maximumInputBytes);
+                    const auto data=std::span<const std::byte>(reinterpret_cast<const std::byte*>(bytes.data()),bytes.size());
+                    auto notes=ii::document::pdf::readTextNotes(data,limits);
+                    if (!notes) *outcome=std::unexpected(notes.error().message);
+                    else *outcome=plan_imported_document_notes(*notes,ticket.canvas,limits.maximumNotes);
+                } catch (const std::exception &error) {*outcome=std::unexpected(std::string(error.what()));}
+                  catch (...) {*outcome=std::unexpected(std::string("Cannot read the note source"));}
+                try {
+                    while (!owner_closed->load(std::memory_order_relaxed) && !weak.expired()) {
+                        auto submitted=executor.post([weak,outcome,ticket,maximum=limits.maximumNotes] {
+                            auto owner=weak.lock();if (!owner || owner->closed) return;
+                            owner->note_import_pending=false;
+                            const auto current=owner->note_import_ticket();
+                            if ((!owner->test && !owner->license.local_edits_allowed()) || !current || *current!=ticket)
+                                owner->status("The document changed; choose the note source again");
+                            else if (!*outcome) owner->report_error(outcome->error());
+                            else {
+                                const auto count=(**outcome).size();
+                                if (owner->current_artwork().append_document_notes(std::move(**outcome),ticket.revision,
+                                                                                  ticket.generation,maximum)) {
+                                    if (count && owner->main) {
+                                        owner->main->extras_visible.set(true);
+                                        owner->main->document_notes_visible.set(true);
+                                    }
+                                    owner->status(count ? "Notes imported" : "No text notes found");
+                                } else owner->report_error(owner->current_artwork().error());
+                            }
+                            owner->refresh_script_menu();
+                        });
+                        if (submitted) break;
+                        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                    }
+                } catch (...) {}
+            }).detach();
+            status("Importing notes");
+        } catch (const std::exception &error) {
+            note_import_pending=false;refresh_script_menu();report_error(error.what());
+        }
+    }
+    void request_document_note_import() {
+        const auto ticket=note_import_ticket();
+        if (!ticket) {status("Open a canvas and finish the current interaction before importing notes");return;}
+        ii::gui::FileDialogOptions options;options.mode=ii::gui::FileDialogMode::open;
+        options.title="Choose a PDF or FDF file";options.filters={{"PDF and FDF",{"pdf","fdf"}}};
+        const auto weak=weak_from_this();
+        good(host->choose_file(std::move(options),[weak,ticket=*ticket](auto chosen) {
+            auto owner=weak.lock();if (!owner || owner->closed) return;
+            if (!chosen) {owner->report_error(chosen.error().message);return;}
+            if (chosen->canceled || chosen->paths.empty()) return;
+            if (!owner->test && !owner->license.local_edits_allowed()) {owner->status("Sign in to verify your Congregation license");return;}
+            const auto current=owner->note_import_ticket();
+            if (!current || *current!=ticket) {owner->status("The document changed; choose the note source again");return;}
+            owner->start_document_note_import(ticket,native_path(chosen->paths.front()));
+        }));
+    }
     void run_chosen_script(ScriptTicket ticket,std::filesystem::path path) {
         if (!script_policy || !host || !path.is_absolute()) {report_error("The script path or policy is unavailable");return;}
         try {
@@ -4332,6 +4537,50 @@ struct State final : std::enable_shared_from_this<State>
         return ((source && findVideoAsset(document,source->assetId)) ||
                 (dynamic && dynamic->properties.frameRange && !dynamic->originalFrames.empty())) &&
             document.relations.locks.effective(document,current_artwork().selected())==LayerLock::None;
+    }
+
+    // The window owns its detached monitor snapshot. A profile change never
+    // changes document data and never falls back to a different display.
+    bool proof_rgb_available() const noexcept {
+        const auto& encoding=current_artwork().document().colorEncoding;
+        return !encoding || (encoding->model!=DocumentColorModel::Cmyk && encoding->model!=DocumentColorModel::Lab);
+    }
+    void reconcile_display_proof() {
+        if (!main || !main->proof_colors.get()) return;
+        const auto mode=main->proof_mode.get();
+        const bool incompatible=(proof_mode_requires_rgb_numbers(mode) && !proof_rgb_available()) ||
+            (mode==ProofMode::monitor_rgb && !monitor_profile);
+        const auto& current=canvas.proof_preview();
+        const bool profile_changed=mode==ProofMode::monitor_rgb && monitor_profile && current &&
+            (!current->monitor_profile || current->monitor_profile->bytes!=monitor_profile->bytes);
+        if (!incompatible && !profile_changed) return;
+        if (!current || canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() ||
+            canvas.quick_mask_active() || current_artwork().stroke_active()) return;
+        auto next=*current;
+        if (incompatible) next.proof_colors=false;
+        else next.monitor_profile=monitor_profile;
+        const auto applied=canvas.set_proof_preview((next.proof_colors || next.gamut_warning)
+            ? std::optional<ProofPreviewSettings>{std::move(next)} : std::nullopt);
+        if (!applied) return;
+        if (incompatible) {main->proof_colors.set(false);status("Proof colors disabled because the document or display changed");}
+    }
+    void refresh_display_profile() {
+        std::optional<iiColorManager::ProfileData> next;
+        if (host && proof_resources) {
+            const auto display=host->display_color_profile(proof_resources->policy.maximum_profile_bytes);
+            if (display && display->standard_srgb) next=proof_resources->settings.source_profile;
+            else if (display && !display->bytes.empty()) {
+                iiColorManager::ProfileData candidate{"window-display",display->bytes};
+                const auto info=iiColorManager::IccProfileParser{}.execute(candidate);
+                if (info && info->colorSpace=="RGB " && info->channels==3) next=std::move(candidate);
+            }
+        }
+        const bool changed=bool(next)!=bool(monitor_profile) ||
+            (next && monitor_profile && next->bytes!=monitor_profile->bytes);
+        if (!changed) return;
+        monitor_profile=std::move(next);
+        published_monitor_profile_available.reset();
+        if (main && !global_menu_items.empty()) refresh_layer_menus();
     }
 
     // Menu projection is intentionally cheap. Full source, profile, lock and
@@ -5387,6 +5636,9 @@ struct State final : std::enable_shared_from_this<State>
         global_menu_items = application_menu([owner](Action action) {
             if (auto state = owner.lock()) state->act(action);
         }, ii::gui::host_capabilities().backend);
+        configure_reverse_layers_menu(global_menu_items,[owner](Action action) {
+            if (auto state=owner.lock();state && !state->closed) state->act(action);
+        },false);
         configure_timeline_gap_menu(global_menu_items, [owner](Action action) {
             if (auto state = owner.lock(); state && !state->closed) state->act(action);
         }, false, false);
@@ -5614,9 +5866,32 @@ struct State final : std::enable_shared_from_this<State>
         }
     }
 #endif
+    // Reversing requires two selected sibling rows. This cheap projection
+    // grants a callback only; the SDK planner rechecks locks and clipping.
+    bool reverse_layers_available(const std::vector<std::string>& nodes)
+    {
+        if (!main || placeholder || mobile_storage_pending || canvas.interaction_active() || canvas.crop_active() ||
+            canvas.polygon_active() || canvas.quick_mask_active() || current_artwork().stroke_active() ||
+            current_artwork().layer_mask_selected() || current_artwork().group_mask_selected()) return false;
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        if (pending_document_effect || pending_save_replacement || pending_equalize) return false;
+#endif
+        const auto& document=current_artwork().document();const auto& tree=document.relations.groups;
+        std::unordered_set<std::string> scopes;
+        for (const auto& id:nodes) {
+            const auto* group=tree.find(id);
+            if (!group && !findLayer(document,id)) return false;
+            const auto scope=group ? std::string(group->parentId) : std::string(tree.groupOf(id));
+            if (!scopes.insert(scope).second) return true;
+        }
+        return false;
+    }
     void refresh_layer_menus()
     {
         if (!main || global_menu_items.empty()) return;
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        reconcile_display_proof();
+#endif
 #if CONGREGATION_LAYER_SLICE_API
         publish_guide_menu();
 #endif
@@ -5653,6 +5928,7 @@ struct State final : std::enable_shared_from_this<State>
                                                   || (!test && bool(host))
 #endif
                                                   , style_idle);
+        const bool reverse_available=reverse_layers_available(selected_nodes);
         const auto& document=current_artwork().document();
 #if CONGREGATION_LAYER_SLICE_API
         const auto slice_state=layer_slice_menu_state(document,selected,
@@ -5663,6 +5939,8 @@ struct State final : std::enable_shared_from_this<State>
 #if CONGREGATION_DESKTOP_DOCUMENTS
         const bool scan_available=scanned_photo_available();
         const bool proof_available=bool(proof_resources) && style_idle;
+        const bool rgb_proof_available=proof_rgb_available();
+        const bool monitor_proof_available=bool(monitor_profile);
         const auto color_state=color_mode_menu_state();
         const auto sequence_window=timeline_model->sequence.get();
         const bool gap_sequence_available = style_idle && (sequence_window.active
@@ -5722,6 +6000,7 @@ struct State final : std::enable_shared_from_this<State>
         const bool merge_available=false;
 #endif
         if (published_layer_link_state == state && published_layer_layout_state == layout &&
+            published_reverse_layers_available == reverse_available &&
             published_layer_group_state == grouping && published_layer_style_state == style &&
             published_combine_shapes_available == combine_available && published_merge_shape_available == merge_available &&
             published_blank_video_available == blank_video_available &&
@@ -5735,6 +6014,8 @@ struct State final : std::enable_shared_from_this<State>
 #if CONGREGATION_DESKTOP_DOCUMENTS
             && published_scanned_photo_available == scan_available
             && published_proof_available == proof_available
+            && published_proof_rgb_available == rgb_proof_available
+            && published_monitor_profile_available == monitor_proof_available
             && published_color_mode_menu == color_state
 #endif
 #if CONGREGATION_LAYER_SLICE_API
@@ -5768,7 +6049,8 @@ struct State final : std::enable_shared_from_this<State>
         },scan_available);
         configure_proof_preview_menu(global_menu_items,[weak](Action action) {
             if (auto owner=weak.lock();owner && !owner->closed) owner->act(action);
-        },{proof_available,main->proof_colors.get(),main->gamut_warning.get(),main->proof_mode.get()});
+        },{proof_available,main->proof_colors.get(),main->gamut_warning.get(),main->proof_mode.get(),
+           proof_resources && proof_resources->policy.legacy_mac_gamma>0,rgb_proof_available,monitor_proof_available});
         configure_color_mode_menu(global_menu_items,[weak](Action action) {
             if (auto owner=weak.lock();owner && !owner->closed) owner->act(action);
         },color_state);
@@ -5782,6 +6064,10 @@ struct State final : std::enable_shared_from_this<State>
         (void)set_menu_command_state(global_menu_items, "link-layers",
                                      state.unlink ? "Unlink Layers" : "Link Layers", state.enabled);
         (void)set_menu_command_state(global_menu_items, "select-linked-layers", "Select Linked Layers", state.selectable);
+        configure_reverse_layers_menu(global_menu_items,[weak](Action action) {
+            if (auto owner=weak.lock();owner && !owner->closed) owner->act(action);
+        },reverse_available);
+        published_reverse_layers_available=reverse_available;
         set_layer_layout_menu_state(global_menu_items, layout);
         (void)set_menu_command_state(global_menu_items, "group-layers", "Group Layers", grouping.group);
         (void)set_menu_command_state(global_menu_items, "ungroup-layers", "Ungroup Layers", grouping.ungroup);
@@ -5804,6 +6090,8 @@ struct State final : std::enable_shared_from_this<State>
 #if CONGREGATION_DESKTOP_DOCUMENTS
         published_scanned_photo_available = scan_available;
         published_proof_available = proof_available;
+        published_proof_rgb_available=rgb_proof_available;
+        published_monitor_profile_available=monitor_proof_available;
 #endif
 #if CONGREGATION_LAYER_SLICE_API
         published_layer_slice_state = slice_state;
@@ -5822,6 +6110,12 @@ struct State final : std::enable_shared_from_this<State>
         const bool rasterize_available = rasterize_shape_available();
         const bool video_available = rasterize_video_available();
         const bool vector_mask_available = rasterize_vector_mask_available();
+        const std::array<bool,4> content_available{
+            rasterize_content_available(LayerRasterizationMode::fill_content),
+            rasterize_content_available(LayerRasterizationMode::smart_object),
+            rasterize_content_available(LayerRasterizationMode::selected),
+            rasterize_content_available(LayerRasterizationMode::all)};
+        const bool type_available=rasterize_content_available(LayerRasterizationMode::type);
 #if CONGREGATION_DESKTOP_SEMANTIC
         const bool object_available=object_mask_available();
         const bool defringe=defringe_available();
@@ -5831,6 +6125,8 @@ struct State final : std::enable_shared_from_this<State>
             published_rasterize_shape_available == rasterize_available &&
             published_rasterize_video_available == video_available &&
             published_rasterize_vector_mask_available == vector_mask_available
+            && published_rasterize_content_available == content_available
+            && published_rasterize_type_available == type_available
 #if CONGREGATION_DESKTOP_SEMANTIC
             && published_object_mask_available == object_available && published_defringe_available == defringe
 #endif
@@ -5859,6 +6155,11 @@ struct State final : std::enable_shared_from_this<State>
             if (auto owner = weak.lock(); owner && !owner->closed) owner->act(action);
         }, vector_mask_available);
         published_rasterize_vector_mask_available = vector_mask_available;
+        configure_rasterize_content_menu(global_menu_items,[weak](Action action) {
+            if (auto owner=weak.lock();owner && !owner->closed) owner->act(action);
+        },content_available,type_available);
+        published_rasterize_content_available=content_available;
+        published_rasterize_type_available=type_available;
 #if CONGREGATION_DESKTOP_SEMANTIC
         configure_object_mask_menu(global_menu_items,[weak](Action action) {
             if (auto owner=weak.lock();owner && !owner->closed) owner->act(action);
@@ -5957,6 +6258,10 @@ struct State final : std::enable_shared_from_this<State>
             canvas.pixel_grid = backend.pixel_grid_visible.get();
 #if CONGREGATION_LAYER_SLICE_API
             canvas.target_path = backend.target_path_visible.get();
+            canvas.document_notes_visible = backend.document_notes_visible.get();
+            canvas.artboard_names_visible = backend.artboard_names_visible.get();
+            canvas.smart_guides_visible = backend.smart_guides_visible.get();
+            canvas.count_visible = backend.count_visible.get();
 #endif
 #if CONGREGATION_LAYER_SLICE_API
             canvas.slices = backend.slices_visible.get();
@@ -6148,6 +6453,38 @@ struct State final : std::enable_shared_from_this<State>
                 }
             });
 #if CONGREGATION_LAYER_SLICE_API
+            document_notes_visibility_subscription=backend.document_notes_visible.observe([owner](const bool& visible,std::uint64_t) {
+                if (auto state=owner.lock();state && !state->closed && state->main) {
+                    state->canvas.document_notes_visible=visible;state->canvas.render();state->prepare_global_menu();
+                    (void)set_menu_checked(state->global_menu_items,"view-show-notes",visible);
+                    state->main->global_menu.replace(state->global_menu_items);
+                    if (state->host) state->install_menu();
+                }
+            });
+            artboard_names_visibility_subscription=backend.artboard_names_visible.observe([owner](const bool& visible,std::uint64_t) {
+                if (auto state=owner.lock();state && !state->closed && state->main) {
+                    state->canvas.artboard_names_visible=visible;state->canvas.render();state->prepare_global_menu();
+                    (void)set_menu_checked(state->global_menu_items,"view-show-artboard-names",visible);
+                    state->main->global_menu.replace(state->global_menu_items);
+                    if (state->host) state->install_menu();
+                }
+            });
+            smart_guides_visibility_subscription=backend.smart_guides_visible.observe([owner](const bool& visible,std::uint64_t) {
+                if (auto state=owner.lock();state && !state->closed && state->main) {
+                    state->canvas.smart_guides_visible=visible;state->canvas.render();state->prepare_global_menu();
+                    (void)set_menu_checked(state->global_menu_items,"view-show-smart-guides",visible);
+                    state->main->global_menu.replace(state->global_menu_items);
+                    if (state->host) state->install_menu();
+                }
+            });
+            count_visibility_subscription=backend.count_visible.observe([owner](const bool& visible,std::uint64_t) {
+                if (auto state=owner.lock();state && !state->closed && state->main) {
+                    state->canvas.count_visible=visible;state->canvas.render();state->prepare_global_menu();
+                    (void)set_menu_checked(state->global_menu_items,"view-show-count",visible);
+                    state->main->global_menu.replace(state->global_menu_items);
+                    if (state->host) state->install_menu();
+                }
+            });
             target_path_visibility_subscription=backend.target_path_visible.observe([owner](const bool& visible,std::uint64_t) {
                 if (auto state=owner.lock();state && !state->closed && state->main) {
                     state->canvas.target_path=visible;state->canvas.render();state->prepare_global_menu();
@@ -6247,6 +6584,10 @@ struct State final : std::enable_shared_from_this<State>
             (void)set_menu_checked(global_menu_items, "view-show-pixel-grid", backend.pixel_grid_visible.get());
 #if CONGREGATION_LAYER_SLICE_API
             (void)set_menu_checked(global_menu_items, "view-show-target-path", backend.target_path_visible.get());
+            (void)set_menu_checked(global_menu_items, "view-show-notes", backend.document_notes_visible.get());
+            (void)set_menu_checked(global_menu_items, "view-show-artboard-names", backend.artboard_names_visible.get());
+            (void)set_menu_checked(global_menu_items, "view-show-smart-guides", backend.smart_guides_visible.get());
+            (void)set_menu_checked(global_menu_items, "view-show-count", backend.count_visible.get());
             (void)set_menu_checked(global_menu_items, "view-show-canvas-guides", backend.canvas_guides_visible.get());
             (void)set_menu_checked(global_menu_items, "view-show-artboard-guides", backend.artboard_guides_visible.get());
 #endif
@@ -6263,6 +6604,11 @@ struct State final : std::enable_shared_from_this<State>
 #endif
             (void)set_menu_checked(global_menu_items, "isolate-layers", backend.isolated_layer_filter.get());
             const auto nodes=current_artwork().selected_layer_nodes();
+            const bool reverse_available=reverse_layers_available(nodes);
+            configure_reverse_layers_menu(global_menu_items,[weak=weak_from_this()](Action action) {
+                if (auto owner=weak.lock();owner && !owner->closed) owner->act(action);
+            },reverse_available);
+            published_reverse_layers_available=reverse_available;
             std::vector<std::string> groups;
             for (const auto& id:nodes) if (current_artwork().document().relations.groups.find(id)) groups.push_back(id);
             backend.selected_group_ids.set(groups);
@@ -6300,8 +6646,11 @@ struct State final : std::enable_shared_from_this<State>
                 !pending_document_effect && !pending_save_replacement && !pending_equalize;
             configure_proof_preview_menu(global_menu_items,[menu_owner](Action action) {
                 if (auto state=menu_owner.lock();state && !state->closed) state->act(action);
-            },{proof_available,backend.proof_colors.get(),backend.gamut_warning.get(),backend.proof_mode.get()});
+            },{proof_available,backend.proof_colors.get(),backend.gamut_warning.get(),backend.proof_mode.get(),
+               proof_resources && proof_resources->policy.legacy_mac_gamma>0,proof_rgb_available(),bool(monitor_profile)});
             published_proof_available=proof_available;
+            published_proof_rgb_available=proof_rgb_available();
+            published_monitor_profile_available=bool(monitor_profile);
             const auto color_state=color_mode_menu_state();
             configure_color_mode_menu(global_menu_items,[menu_owner](Action action) {
                 if (auto state=menu_owner.lock();state && !state->closed) state->act(action);
@@ -7371,6 +7720,8 @@ struct State final : std::enable_shared_from_this<State>
         load_recent_documents();
         if (auto loaded=execute_measurement_scale(measurement_scales,{});!loaded)
             report_error("Cannot load measurement scales: "+loaded.error());
+        if (auto loaded=execute_measurement_data_points(measurement_data_points,{});!loaded)
+            report_error("Cannot load measurement data points: "+loaded.error());
         load_pixel_ratios();
         load_brush_presets();
         load_pattern_presets();
@@ -8231,8 +8582,8 @@ struct State final : std::enable_shared_from_this<State>
             return;
         }
 #if CONGREGATION_DESKTOP_DOCUMENTS
-        if (action==Action::proof_working_cmyk || action==Action::proof_protanopia ||
-            action==Action::proof_deuteranopia || action==Action::toggle_proof_colors ||
+        const auto requested_proof_mode=proof_mode_for_action(action);
+        if (requested_proof_mode || action==Action::toggle_proof_colors ||
             action==Action::toggle_gamut_warning)
         {
             if (!main || !proof_resources || placeholder || mobile_storage_pending || pending_document_effect ||
@@ -8241,19 +8592,27 @@ struct State final : std::enable_shared_from_this<State>
             }
             bool proof=main->proof_colors.get(),gamut=main->gamut_warning.get();
             auto mode=main->proof_mode.get();
-            if (action==Action::proof_working_cmyk || action==Action::proof_protanopia ||
-                action==Action::proof_deuteranopia) {
+            if (requested_proof_mode) {
+                if (*requested_proof_mode==ProofMode::legacy_mac_rgb && proof_resources->policy.legacy_mac_gamma<=0) {
+                    status("The legacy Macintosh RGB proof is unavailable");return;
+                }
                 proof=true;
-                mode=action==Action::proof_working_cmyk ? ProofMode::working_cmyk :
-                    action==Action::proof_protanopia ? ProofMode::protanopia : ProofMode::deuteranopia;
+                mode=*requested_proof_mode;
             }
             else if (action==Action::toggle_proof_colors) proof=!proof;
             else gamut=!gamut;
+            if (proof && proof_mode_requires_rgb_numbers(mode) && !proof_rgb_available()) {
+                status("This RGB proof is unavailable for CMYK or Lab documents");return;
+            }
+            if (proof && mode==ProofMode::monitor_rgb && !monitor_profile) {
+                status("The current display ICC profile is unavailable");return;
+            }
             std::optional<ProofPreviewSettings> next;
             if (proof || gamut) {
                 next=proof_resources->settings;
                 next->proof_colors=proof;next->gamut_warning=gamut;
                 next->mode=mode;
+                if (mode==ProofMode::monitor_rgb) next->monitor_profile=monitor_profile;
                 if (mode==ProofMode::protanopia) next->vision_matrix=proof_resources->policy.protanopia_matrix;
                 else if (mode==ProofMode::deuteranopia) next->vision_matrix=proof_resources->policy.deuteranopia_matrix;
             }
@@ -8264,13 +8623,13 @@ struct State final : std::enable_shared_from_this<State>
             const auto weak=weak_from_this();
             configure_proof_preview_menu(global_menu_items,[weak](Action selected) {
                 if (auto owner=weak.lock();owner && !owner->closed) owner->act(selected);
-            },{true,proof,gamut,mode});
+            },{true,proof,gamut,mode,proof_resources->policy.legacy_mac_gamma>0,proof_rgb_available(),bool(monitor_profile)});
             main->global_menu.replace(global_menu_items);
             if (host) install_menu();
             if (action==Action::toggle_gamut_warning) status(gamut ? "Gamut warning enabled" : "Gamut warning disabled");
             else {
                 const auto label=mode==ProofMode::working_cmyk ? proof_resources->policy.proof_label :
-                    mode==ProofMode::protanopia ? "Protanopia-type" : "Deuteranopia-type";
+                    std::string(proof_mode_label(mode));
                 status(proof ? "Proof colors enabled: "+label : "Proof colors disabled");
             }
             return;
@@ -8302,6 +8661,10 @@ struct State final : std::enable_shared_from_this<State>
             main->layer_edges_visible.set(visible);
             main->selection_edges_visible.set(visible);
             main->target_path_visible.set(visible);
+            main->document_notes_visible.set(visible);
+            main->artboard_names_visible.set(visible);
+            main->smart_guides_visible.set(visible);
+            main->count_visible.set(visible);
             main->grid_visible.set(visible);
             main->pixel_grid_visible.set(visible);
             main->slices_visible.set(visible);
@@ -8321,6 +8684,31 @@ struct State final : std::enable_shared_from_this<State>
             return;
         }
 #if CONGREGATION_LAYER_SLICE_API
+        if (action==Action::toggle_artboard_names || action==Action::toggle_smart_guides) {
+            if (main && !canvas.interaction_active()) {
+                auto& property=action==Action::toggle_artboard_names ? main->artboard_names_visible : main->smart_guides_visible;
+                const bool visible=!property.get();
+                if (visible) main->extras_visible.set(true);
+                property.set(visible);
+            }
+            return;
+        }
+        if (action==Action::toggle_count) {
+            if (main && !canvas.interaction_active()) {
+                const bool visible=!main->count_visible.get();
+                if (visible) main->extras_visible.set(true);
+                main->count_visible.set(visible);
+            }
+            return;
+        }
+        if (action==Action::toggle_document_notes) {
+            if (main && !canvas.interaction_active()) {
+                const bool visible=!main->document_notes_visible.get();
+                if (visible) main->extras_visible.set(true);
+                main->document_notes_visible.set(visible);
+            }
+            return;
+        }
         if (action==Action::toggle_canvas_guides || action==Action::toggle_artboard_guides) {
             if (main && !canvas.interaction_active()) {
                 auto& property=action==Action::toggle_canvas_guides ? main->canvas_guides_visible : main->artboard_guides_visible;
@@ -8720,6 +9108,8 @@ struct State final : std::enable_shared_from_this<State>
             split_scanned_photo_documents();break;
         case Action::script_browse:
             request_script();break;
+        case Action::import_document_notes:
+            request_document_note_import();break;
         case Action::scene_3d_import:
             request_scene_3d_import();break;
         case Action::scene_3d_postcard:
@@ -9562,6 +9952,23 @@ struct State final : std::enable_shared_from_this<State>
                 status("Finish the current canvas interaction before rasterizing shapes");
             else result(current_artwork().rasterize_selected_shapes(), "Shapes rasterized");
             break;
+        case Action::rasterize_fill_content:
+        case Action::rasterize_smart_object:
+        case Action::rasterize_layer:
+        case Action::rasterize_type:
+        case Action::rasterize_all_layers: {
+            if (canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() || current_artwork().stroke_active()) {
+                status("Finish the current canvas interaction before rasterizing layers");break;
+            }
+            const auto frame=timeline_model->frame();
+            if (frame<0) {status("The current frame is unavailable");break;}
+            const auto mode=action==Action::rasterize_fill_content ? LayerRasterizationMode::fill_content :
+                action==Action::rasterize_smart_object ? LayerRasterizationMode::smart_object :
+                action==Action::rasterize_type ? LayerRasterizationMode::type :
+                action==Action::rasterize_all_layers ? LayerRasterizationMode::all : LayerRasterizationMode::selected;
+            result(current_artwork().rasterize_layer_content(mode,static_cast<FrameIndex>(frame)),"Layer content rasterized");
+            break;
+        }
         case Action::rasterize_video:
             if (canvas.interaction_active() || canvas.crop_active() || canvas.polygon_active() || current_artwork().stroke_active())
                 status("Finish the current canvas interaction before rasterizing videos");
@@ -9693,11 +10100,13 @@ struct State final : std::enable_shared_from_this<State>
         case Action::layer_arrange_forward:
         case Action::layer_arrange_backward:
         case Action::layer_arrange_back:
+        case Action::layer_arrange_reverse:
         {
             if (current_artwork().stroke_active()) { status("Finish the current stroke before arranging layers"); break; }
             const auto direction = action == Action::layer_arrange_front ? LayerArrangement::Front :
                 action == Action::layer_arrange_forward ? LayerArrangement::Forward :
-                action == Action::layer_arrange_backward ? LayerArrangement::Backward : LayerArrangement::Back;
+                action == Action::layer_arrange_backward ? LayerArrangement::Backward :
+                action == Action::layer_arrange_reverse ? LayerArrangement::Reverse : LayerArrangement::Back;
             const auto revision = current_artwork().revision();
             const auto selected = current_artwork().selected_layer_nodes();
             auto plan = LayerArrangementPlanner{}(current_artwork().document(),selected,direction);
@@ -10816,8 +11225,12 @@ ii::core::Result<void> ii::runtime::configure_application(Application& app)
                                 {.opened =
                                      [weak]
                                  {
-                                     if (auto p = weak.lock())
+                                     if (auto p = weak.lock()) {
                                          p->start();
+#if CONGREGATION_DESKTOP_DOCUMENTS
+                                         p->refresh_display_profile();
+#endif
+                                     }
                                  },
                                  .resized = [weak](ii::gui::Size size) { if(auto p=weak.lock();p&&p->view) { if(auto root=p->view->widgets().find("root"))good(root->set_extent(size)); p->update_global_menu_size(size); p->present_error(true); } },
                                  .close_requested =
@@ -10887,6 +11300,14 @@ ii::core::Result<void> ii::runtime::configure_application(Application& app)
 #endif
                                      }
                                  }}));
+#if CONGREGATION_DESKTOP_DOCUMENTS
+    good(state->host->set_display_profile_handler([weak] {
+        if (auto owner=weak.lock();owner && !owner->closed) {
+            try {owner->refresh_display_profile();}
+            catch (const std::exception& error) {owner->report_error(error.what());}
+        }
+    }));
+#endif
     auto cleanup =
         app.attach({"native-state", [](Application&) -> core::Result<void> { return {}; },
                     [state]() -> core::Result<void>

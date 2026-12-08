@@ -200,7 +200,7 @@ prepare_color_mode_conversion(const Document& document,DocumentColorEncoding tar
             const auto stride=output.samples.alpha ? 4U : 3U;
             if (count>std::numeric_limits<std::size_t>::max()/stride || bytes.size()!=count*stride)
                 return std::unexpected("Invalid color preview returned by the color manager");
-            RasterAsset replacement;replacement.id=raster->id;
+            RasterAsset replacement;replacement.id=raster->id;replacement.textSource=raster->textSource;
             replacement.pixels.width=raster->pixels.width;replacement.pixels.height=raster->pixels.height;
             replacement.pixels.pixels.reserve(count);
             for (std::size_t i=0;i<count;++i) {

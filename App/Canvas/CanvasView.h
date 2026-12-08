@@ -5,6 +5,7 @@
 #include "QuickMask.h"
 #include "SnapLayerTargets.h"
 #include "SnapSolver.h"
+#include "SmartGuides.h"
 #include "ProofPreview.h"
 #if CONGREGATION_LAYER_SLICE_API
 #include "LayerSlicePlan.h"
@@ -194,6 +195,10 @@ class CanvasView final
     bool layer_edges = false, pixel_grid = false;
     // The current work path belongs to the document; visibility is per view.
     bool target_path = true;
+    // A non-printing annotation overlay; window-local and subordinate to Extras.
+    bool document_notes_visible = true;
+    // Non-printing labels and alignment hints are window-owned presentation.
+    bool artboard_names_visible = true, smart_guides_visible = true, count_visible = true;
     // Slice display is independent from the Extras master switch.
     bool slices = true;
 #if CONGREGATION_LAYER_SLICE_API
@@ -263,6 +268,9 @@ class CanvasView final
     // Snapshot caller-selected exclusions on the owner thread once per drag.
     // A failed bounded collection leaves no live target snapshot.
     [[nodiscard]] bool prepare_layer_snap(std::span<const std::string> excluded);
+    // Capture bounded geometry for transient hints. Failure omits hints and
+    // never cancels or changes the underlying editing gesture.
+    void prepare_smart_guides(std::span<const std::string> moving) noexcept;
     iiSharedCanvas::Point world(double x, double y) const;
     // The painter constructs an unreflected scene before its final reflection.
     iiSharedCanvas::Point unreflected_world(double x, double y) const;
@@ -325,6 +333,8 @@ class CanvasView final
     std::unique_ptr<CanvasPointerDrawing> pointer_graphics_;
     std::optional<ii::gui::ImageRun> presented_pointer_;
     std::optional<ii::gui::WidgetPoint> mouse_position_;
+    std::optional<std::string> hovered_note_id_;
+    std::uint64_t hovered_note_revision_ = 0;
     bool native_pointer_hidden_ = false;
     std::shared_ptr<int> frame_lifetime_ = std::make_shared<int>(0);
     Viewport viewport_;
@@ -409,6 +419,14 @@ class CanvasView final
         bool targets_ready = true;
     };
     std::optional<LayerSnapSnapshot> snap_layer_snapshot_;
+    struct SmartGuideSnapshot final {
+        SnapLayerTargets targets;
+        std::optional<LayerContentBounds> moving;
+        std::uint64_t revision = 0;
+        int frame = 0;
+    };
+    std::optional<SmartGuideSnapshot> smart_guide_snapshot_;
+    bool smart_guide_bypass_ = false;
 #if CONGREGATION_LAYER_SLICE_API
     // Cached owned geometry is valid only for one document and history
     // generation. A failed derivation is cached too, so repainting does not

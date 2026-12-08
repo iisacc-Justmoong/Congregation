@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -26,6 +27,11 @@ struct ProofPreviewSettings final {
     bool black_point_compensation;
     ProofMode mode=ProofMode::working_cmyk;
     std::array<double,9> vision_matrix{};
+    // Zero disables the legacy RGB simulation for older policy resources.
+    double legacy_mac_gamma=0;
+    // The current display profile is supplied by the window owner. No system
+    // display is searched by this value or the tile operation.
+    std::optional<iiColorManager::ProfileData> monitor_profile;
 };
 
 // Explicit, borrowed input and ICC profiles remain alive for the synchronous
@@ -45,6 +51,9 @@ struct ProofPreviewRequest final {
     bool black_point_compensation;
     ProofMode mode=ProofMode::working_cmyk;
     std::array<double,9> vision_matrix{};
+    double legacy_mac_gamma=0;
+    // Borrowed for this synchronous call. Required only for Monitor RGB.
+    const iiColorManager::ProfileData* monitor_profile=nullptr;
 };
 
 // Stateless tile operation. It returns detached display pixels and never edits

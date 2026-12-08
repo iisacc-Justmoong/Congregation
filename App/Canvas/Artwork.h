@@ -2,6 +2,7 @@
 #include "CanvasDefinition.h"
 #include "LayerFixedTransform.h"
 #include "LayerAlignment.h"
+#include "LayerRasterization.h"
 #include "Shapes.h"
 #include "Document/LayerCreation.h"
 #include "Document/DocumentChange.h"
@@ -27,6 +28,7 @@ namespace congregation::native
 struct LayerSliceBudgets;
 struct CapturedCustomShape;
 struct ColorModeConversionPlan;
+struct ImportedDocumentNote;
 std::filesystem::path native_path(std::string_view);
 std::string path_text(const std::filesystem::path&);
 // Explicit initial coverage for a new raster layer mask. The automatic
@@ -207,6 +209,9 @@ class Artwork final
     // Convert selected vector-mask geometry in one owner-thread history edit.
     // Invalid geometry, locks and budget failures preserve all document state.
     bool rasterize_selected_vector_masks();
+    // Replace the selected or document-wide supported content in one history
+    // transaction. Failed preparation leaves the document and redo intact.
+    bool rasterize_layer_content(LayerRasterizationMode,iiSharedCanvas::FrameIndex);
     // Import one local image or video at document coordinates and the current
     // timeline frame. Warnings describe successful imports with omitted data.
     bool import_media(const std::filesystem::path&, double x, double y,
@@ -227,7 +232,17 @@ class Artwork final
                                std::optional<std::string> target_artboard = std::nullopt);
     // Create a bitmap layer at a document position, optionally on a specific canvas.
     bool import_pixels(::RasterLayer, std::string name, double x, double y,
-                       std::optional<std::string> target_artboard = std::nullopt);
+                       std::optional<std::string> target_artboard = std::nullopt
+#if defined(IISHAREDCANVAS_TEXT_LAYER_API)
+                       ,std::optional<iiSharedCanvas::TextRasterSource> text_source = std::nullopt
+#endif
+                       );
+#if defined(IISHAREDCANVAS_TEXT_LAYER_API)
+    // Replace one selected text layer's source and detached preview in one
+    // undoable transaction. The caller renders fonts and supplies a revision;
+    // shared original assets remain owned by their other references.
+    bool replace_text_layer(::RasterLayer,iiSharedCanvas::TextRasterSource,std::uint64_t expected_revision);
+#endif
 #if CONGREGATION_LAYER_SLICE_API
     // Publish a complete detached color plan only against its captured source
     // revision. The session retains one undo entry and owns no ICC resources.
@@ -617,6 +632,15 @@ class Artwork final
     // layers, pixels and other document relationships. An empty set is a no-op.
     bool clear_layer_slices();
 #if CONGREGATION_LAYER_SLICE_API
+    // Append detached non-printing notes as one revision-checked undo entry.
+    // The owner assigns unique identities and bounds storage; stale state,
+    // active input or failed persistence leaves the complete document intact.
+    bool append_document_notes(std::vector<ImportedDocumentNote>,std::uint64_t expected_revision,
+                               std::uint64_t expected_generation,std::size_t maximum_notes);
+    // Replace detached document count groups in one revision-checked undo edit.
+    // The document owner serializes access; failed validation publishes nothing.
+    bool set_document_count_groups(std::vector<iiSharedCanvas::DocumentCountGroup>,
+                                   std::uint64_t expected_revision,std::uint64_t expected_generation);
     // Publish a fully planned guide collection as one revision-checked undo
     // transaction. The caller owns all identities and serializes access.
     bool set_document_guides(std::vector<iiSharedCanvas::DocumentGuide>,std::uint64_t expected_revision,

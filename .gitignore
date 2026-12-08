@@ -163,6 +163,12 @@ resources/
 /resources/fixtures/instance-objects/*
 !/resources/fixtures/instance-objects/two-cats-384.rgb
 !/resources/fixtures/instance-objects/provenance.json
+# Synthetic audio exercises a real timestamp discontinuity without an encoder
+# dependency during automated tests.
+!/resources/fixtures/sequence/
+/resources/fixtures/sequence/*
+!/resources/fixtures/sequence/timestamp-gap.mka
+!/resources/fixtures/sequence/provenance.json
 !/resources/figma/
 /resources/figma/*
 !/resources/figma/brush-study-*.png

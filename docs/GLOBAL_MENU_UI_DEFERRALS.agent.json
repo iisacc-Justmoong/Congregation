@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/GLOBAL_MENU_UI_DEFERRALS.md",
-    "sha256": "ca61f77ff44a27f86da7c7b2ffea8db24091feb1de034f799cc0bf3acd5c1eac",
-    "bytes": 28253,
-    "line_count": 187,
+    "sha256": "781d9bd0b4356b6c50ff4bf0c2cbcc19aa7d67262fc1289ef9df6baed4b83c3e",
+    "bytes": 30236,
+    "line_count": 195,
     "encoding": "utf-8",
     "language": "ko"
   },
@@ -118,12 +118,16 @@
       "raw": "`Open As…`의 파일·형식 선택은 상세 설정 화면으로 간주하지 않으며 데스크톱 메뉴에 구현했다. 형식별 별도 상세 가져오기 화면은 각각 판정한다.\n`Save a Copy…`의 저장 대상과 형식 선택은 이번 목표에 포함한다. `.iisc`와 지원되는 비네이티브 사본 형식도 구현했다.\n"
     },
     {
-      "id": "b000014",
       "kind": "list",
       "start_line": 15,
-      "end_line": 17,
-      "raw": "- [ ] `Place Linked…` — 파일 선택 후 크기·위치 변형 핸들과 적용·취소 조작.\n- [ ] `File Info…` — 메타데이터 열람·편집 화면.\n- [ ] `Print…` — 인쇄 미리보기와 출력 설정.\n",
+      "end_line": 18,
+      "raw": "- [ ] `Notes` 패널 — 메모 내용의 상세 편집과 목록·탐색 화면. 파일을 고르는 `File > Import > Notes…`와 기존 메모 표시 전환은 이번 목표에 포함한다. [Photoshop 메모](https://helpx.adobe.com/photoshop/desktop/save-and-export/metadata-content-credentials/work-with-notes-in-photoshop.html).\n- [ ] `Place Linked…` — 파일 선택 후 크기·위치 변형 핸들과 적용·취소 조작.\n- [ ] `File Info…` — 메타데이터 열람·편집 화면.\n- [ ] `Print…` — 인쇄 미리보기와 출력 설정.\n",
       "items": [
+        {
+          "marker": "-",
+          "text": "`Notes` 패널 — 메모 내용의 상세 편집과 목록·탐색 화면. 파일을 고르는 `File > Import > Notes…`와 기존 메모 표시 전환은 이번 목표에 포함한다. [Photoshop 메모](https://helpx.adobe.com/photoshop/desktop/save-and-export/metadata-content-credentials/work-with-notes-in-photoshop.html).",
+          "checked": false
+        },
         {
           "marker": "-",
           "text": "`Place Linked…` — 파일 선택 후 크기·위치 변형 핸들과 적용·취소 조작.",
@@ -139,34 +143,35 @@
           "text": "`Print…` — 인쇄 미리보기와 출력 설정.",
           "checked": false
         }
-      ]
+      ],
+      "id": "b000014"
     },
     {
       "id": "b000015",
       "kind": "blank",
-      "start_line": 18,
-      "end_line": 18,
+      "start_line": 19,
+      "end_line": 19,
       "raw": "\n"
     },
     {
       "id": "b000016",
       "kind": "paragraph",
-      "start_line": 19,
-      "end_line": 19,
+      "start_line": 20,
+      "end_line": 20,
       "raw": "`Print One Copy`는 기존 인쇄 설정을 사용해 즉시 출력하는 명령이므로 위 `Print…` 보류에 포함하지 않는다. `Open Recent`는 최근 항목을 선택하는 메뉴이므로 상세 설정 화면으로 간주하지 않는다.\n"
     },
     {
       "id": "b000017",
       "kind": "blank",
-      "start_line": 20,
-      "end_line": 20,
+      "start_line": 21,
+      "end_line": 21,
       "raw": "\n"
     },
     {
       "id": "b000018",
       "kind": "heading",
-      "start_line": 21,
-      "end_line": 21,
+      "start_line": 22,
+      "end_line": 22,
       "raw": "## Edit\n",
       "level": 2,
       "title": "Edit"
@@ -174,15 +179,15 @@
     {
       "id": "b000019",
       "kind": "blank",
-      "start_line": 22,
-      "end_line": 22,
+      "start_line": 23,
+      "end_line": 23,
       "raw": "\n"
     },
     {
       "id": "b000020",
       "kind": "list",
-      "start_line": 23,
-      "end_line": 31,
+      "start_line": 24,
+      "end_line": 32,
       "raw": "- [ ] `Fade…`, `Fill…`, `Stroke…` — 적용 옵션.\n- [ ] `Search` — 검색어 입력과 명령 결과 선택 화면.\n- [ ] `Check Spelling…`, `Find and Replace Text…` — 검사·검색·치환 화면.\n- [ ] `Content-Aware Fill…`, `Sky Replacement…` — 마스크·미리보기·결과 조정 작업 공간.\n- [ ] `Content-Aware Scale`, `Puppet Warp`, `Perspective Warp`, `Free Transform`, `Transform > Scale/Rotate/Skew/Distort/Perspective/Warp` — 핸들·메시와 적용·취소 조작.\n- [ ] `Auto-Align Layers…`, `Auto-Blend Layers…` — 정렬·합성 옵션.\n- [ ] `Presets > Preset Manager…` — 프리셋의 유형·목록·파일 관리 화면.\n- [ ] `Color Settings…`, `Assign Profile…`, `Convert to Profile…` — 색상 및 프로파일 선택.\n- [ ] `Keyboard Shortcuts…`, `Menus…`, `Toolbar…` — 명령 구성 화면.\n",
       "items": [
         {
@@ -235,29 +240,29 @@
     {
       "id": "b000021",
       "kind": "blank",
-      "start_line": 32,
-      "end_line": 32,
+      "start_line": 33,
+      "end_line": 33,
       "raw": "\n"
     },
     {
       "id": "b000022",
       "kind": "paragraph",
-      "start_line": 33,
-      "end_line": 33,
+      "start_line": 34,
+      "end_line": 34,
       "raw": "`Define Brush Preset…`, `Define Pattern…`, `Define Custom Shape…`는 단순 이름 입력이므로 보류하지 않는다. Photoshop의 [브러시 프리셋](https://helpx.adobe.com/au/photoshop/desktop/apply-painting-techniques/brushes-presets/create-brush-tip-image.html), [패턴 프리셋](https://helpx.adobe.com/photoshop/desktop/repair-retouch/clean-restore-images/define-an-image-as-a-preset-pattern.html), [사용자 도형](https://helpx.adobe.com/photoshop/desktop/draw-shapes-paths/create-shapes/draw-custom-shapes.html)을 기준으로 한다. `Transform`, `Paste Special`, `Purge`, `Presets`는 하위 명령마다 판정하며 메뉴 전체를 일괄 보류하지 않는다.\n"
     },
     {
       "id": "b000023",
       "kind": "blank",
-      "start_line": 34,
-      "end_line": 34,
+      "start_line": 35,
+      "end_line": 35,
       "raw": "\n"
     },
     {
       "id": "b000024",
       "kind": "heading",
-      "start_line": 35,
-      "end_line": 35,
+      "start_line": 36,
+      "end_line": 36,
       "raw": "## Select\n",
       "level": 2,
       "title": "Select"
@@ -265,22 +270,22 @@
     {
       "id": "b000025",
       "kind": "blank",
-      "start_line": 36,
-      "end_line": 36,
-      "raw": "\n"
-    },
-    {
-      "id": "b000026",
-      "kind": "blank",
       "start_line": 37,
       "end_line": 37,
       "raw": "\n"
     },
     {
+      "id": "b000026",
+      "kind": "blank",
+      "start_line": 38,
+      "end_line": 38,
+      "raw": "\n"
+    },
+    {
       "id": "b000027",
       "kind": "list",
-      "start_line": 38,
-      "end_line": 41,
+      "start_line": 39,
+      "end_line": 42,
       "raw": "- [ ] `Color Range…`, `Focus Area…` — 선택 범위와 미리보기 설정.\n- [ ] `Select and Mask…` — 선택·마스크 조정 작업 공간.\n- [ ] `Transform Selection` — 선택 경계의 변형 핸들과 적용·취소 조작.\n- [ ] `Load Selection…`, `Save Selection…` — 대상 문서·채널·결합 방법 선택.\n",
       "items": [
         {
@@ -308,29 +313,29 @@
     {
       "id": "b000028",
       "kind": "blank",
-      "start_line": 42,
-      "end_line": 42,
+      "start_line": 43,
+      "end_line": 43,
       "raw": "\n"
     },
     {
       "id": "b000029",
       "kind": "paragraph",
-      "start_line": 43,
-      "end_line": 43,
+      "start_line": 44,
+      "end_line": 44,
       "raw": "`Modify`는 하위 명령마다 판정한다. `All`, `Reselect`, `All Layers`, `Deselect Layers`, `Isolate Layers`, `Grow`, `Similar`, `Subject`, `Sky` 같은 즉시 선택 명령은 이 목록으로 제외하지 않는다. `Find Layers`는 레이어 패널의 이름 필터에 간단한 검색어를 입력하는 명령이므로 이번 범위에 남긴다. 레이어 이름 검색 경로는 구현되어 있으며 다른 검색 조건은 별도 범위이다. [Photoshop 릴리스 노트](https://helpx.adobe.com/photoshop/desktop/whats-new/photoshop-on-desktop-release-notes.html)는 이 명령의 이름 입력 필드를 명시한다.\n"
     },
     {
       "id": "b000030",
       "kind": "blank",
-      "start_line": 44,
-      "end_line": 44,
+      "start_line": 45,
+      "end_line": 45,
       "raw": "\n"
     },
     {
       "id": "b000031",
       "kind": "heading",
-      "start_line": 45,
-      "end_line": 45,
+      "start_line": 46,
+      "end_line": 46,
       "raw": "## View\n",
       "level": 2,
       "title": "View"
@@ -338,20 +343,29 @@
     {
       "id": "b000032",
       "kind": "blank",
-      "start_line": 46,
-      "end_line": 46,
+      "start_line": 47,
+      "end_line": 47,
       "raw": "\n"
     },
     {
-      "id": "b000033",
       "kind": "list",
-      "start_line": 47,
-      "end_line": 49,
-      "raw": "- [ ] `32-bit Preview Options…` — 미리보기 설정.\n- [ ] `Guides > New Guide…`, `Edit Selected Guides…` — 방향·위치·색상과 색상 선택 화면. [Adobe 안내선 편집](https://helpx.adobe.com/photoshop/desktop/use-grids-measurement-guides/alignment-grids-guides/edit-guides.html)\n- [ ] `Guides > New Guide Layout…` — 열·행·여백·간격과 미리보기 설정. [Adobe 안내선 레이아웃](https://helpx.adobe.com/ph_fil/photoshop/how-to/align-objects-guides.html)\n",
+      "start_line": 48,
+      "end_line": 52,
+      "raw": "- [ ] `32-bit Preview Options…` — 미리보기 설정.\n- [ ] `Show > Show Extra Options…` — 보조 표시 항목을 한 화면에서 선택하는 상세 설정.\n- [ ] `Show > 3D Secondary View` — 별도의 3D 보조 보기 창.\n- [ ] `Guides > New Guide…`, `Edit Selected Guides…` — 방향·위치·색상과 색상 선택 화면. [Adobe 안내선 편집](https://helpx.adobe.com/photoshop/desktop/use-grids-measurement-guides/alignment-grids-guides/edit-guides.html)\n- [ ] `Guides > New Guide Layout…` — 열·행·여백·간격과 미리보기 설정. [Adobe 안내선 레이아웃](https://helpx.adobe.com/ph_fil/photoshop/how-to/align-objects-guides.html)\n",
       "items": [
         {
           "marker": "-",
           "text": "`32-bit Preview Options…` — 미리보기 설정.",
+          "checked": false
+        },
+        {
+          "marker": "-",
+          "text": "`Show > Show Extra Options…` — 보조 표시 항목을 한 화면에서 선택하는 상세 설정.",
+          "checked": false
+        },
+        {
+          "marker": "-",
+          "text": "`Show > 3D Secondary View` — 별도의 3D 보조 보기 창.",
           "checked": false
         },
         {
@@ -364,34 +378,35 @@
           "text": "`Guides > New Guide Layout…` — 열·행·여백·간격과 미리보기 설정. [Adobe 안내선 레이아웃](https://helpx.adobe.com/ph_fil/photoshop/how-to/align-objects-guides.html)",
           "checked": false
         }
-      ]
+      ],
+      "id": "b000033"
     },
     {
       "id": "b000034",
       "kind": "blank",
-      "start_line": 50,
-      "end_line": 50,
+      "start_line": 53,
+      "end_line": 53,
       "raw": "\n"
     },
     {
       "id": "b000035",
       "kind": "paragraph",
-      "start_line": 51,
-      "end_line": 51,
+      "start_line": 54,
+      "end_line": 54,
       "raw": "`Proof Setup`, `Pixel Aspect Ratio`, `Show`, `Snap To`, `Guides`의 즉시 적용 가능한 항목은 계속 대상이다. 사용자 지정 비율의 이름·숫자 입력, 삭제할 비율의 단순 목록 선택, `Reset Pixel Aspect Ratios…`의 보존·교체 선택은 범위에 남긴다. 안내선 생성·편집에 필요한 상세 화면은 별도로 보류한다. [Adobe 비율 설정](https://helpx.adobe.com/photoshop/desktop/add-video-and-animation/create-animation-frames/create-images-for-videos.html)을 기준으로 한다. `100%`, `200%`, 화면 맞춤과 토글 명령도 계속 대상이다.\n"
     },
     {
       "id": "b000036",
       "kind": "blank",
-      "start_line": 52,
-      "end_line": 52,
+      "start_line": 55,
+      "end_line": 55,
       "raw": "\n"
     },
     {
       "id": "b000037",
       "kind": "heading",
-      "start_line": 53,
-      "end_line": 53,
+      "start_line": 56,
+      "end_line": 56,
       "raw": "## Layer\n",
       "level": 2,
       "title": "Layer"
@@ -399,15 +414,15 @@
     {
       "id": "b000038",
       "kind": "blank",
-      "start_line": 54,
-      "end_line": 54,
+      "start_line": 57,
+      "end_line": 57,
       "raw": "\n"
     },
     {
       "id": "b000039",
       "kind": "list",
-      "start_line": 55,
-      "end_line": 59,
+      "start_line": 58,
+      "end_line": 62,
       "raw": "- [ ] `Export As…` — 내보내기 형식과 미리보기 설정.\n- [ ] `Layer Content Options…` — 해당 레이어의 내용 설정.\n- [ ] `Lock Layers…` — 잠금 속성 선택.\n- [ ] `Layer Style`의 Blending Options 및 개별 효과 편집 — 다중 효과·값과 미리보기 설정. 스타일 복사·붙여넣기·지우기 같은 즉시 명령은 제외하지 않는다. [Adobe 레이어 스타일](https://helpx.adobe.com/photoshop/desktop/create-manage-layers/apply-layer-effects/work-with-layer-styles.html)\n- [ ] `New Fill Layer`, `New Adjustment Layer` 중 세부 색·그라디언트·보정 값을 조작하는 하위 명령 — 내용·보정 속성 화면. [Adobe 보정 레이어](https://helpx.adobe.com/photoshop/desktop/adjust-color/color-corrections/apply-color-adjustments-with-adjustments-panel.html)\n",
       "items": [
         {
@@ -440,29 +455,29 @@
     {
       "id": "b000040",
       "kind": "blank",
-      "start_line": 60,
-      "end_line": 60,
+      "start_line": 63,
+      "end_line": 63,
       "raw": "\n"
     },
     {
       "id": "b000041",
       "kind": "paragraph",
-      "start_line": 61,
-      "end_line": 61,
+      "start_line": 64,
+      "end_line": 64,
       "raw": "`Layer Style`, `New Fill Layer`, `New Adjustment Layer`는 상세 스타일이나 내용 설정을 여는 하위 명령을 보류한다. `Layer Mask`, `Vector Mask`, `Video Layers`, `Rasterize`, `Arrange`, `Combine Shapes`, `Align`, `Distribute`, `Matting`은 하위 항목별로 판정한다. 예를 들어 즉시 마스크를 추가하거나 레이어를 배치하는 명령은 일괄 제외하지 않는다. `Rename Layer…`의 단순 인라인 이름 편집과 `Quick Export as JPG`의 저장된 설정 사용 경로도 일괄 제외하지 않는다.\n"
     },
     {
       "id": "b000042",
       "kind": "blank",
-      "start_line": 62,
-      "end_line": 62,
+      "start_line": 65,
+      "end_line": 65,
       "raw": "\n"
     },
     {
       "id": "b000043",
       "kind": "heading",
-      "start_line": 63,
-      "end_line": 63,
+      "start_line": 66,
+      "end_line": 66,
       "raw": "## Image\n",
       "level": 2,
       "title": "Image"
@@ -470,17 +485,26 @@
     {
       "id": "b000044",
       "kind": "blank",
-      "start_line": 64,
-      "end_line": 64,
+      "start_line": 67,
+      "end_line": 67,
       "raw": "\n"
     },
     {
-      "id": "b000045",
       "kind": "list",
-      "start_line": 65,
-      "end_line": 71,
-      "raw": "- [ ] `Mode > Bitmap`, `Duotone`, `Indexed Color` — 변환 방식·잉크·팔레트 및 디더링 선택. 32비트에서 낮은 비트로의 변환은 HDR 토닝 화면이 필요하다.\n- [ ] Multichannel 채널 선택·편집 패널 — 별색·알파 채널의 가시성, 선택 및 독립 편집. 모드 전환과 원본 채널의 저장 자체는 별도 구현한다. [Adobe 채널 관리](https://helpx.adobe.com/photoshop/desktop/adjust-color/hdr-and-channel-manipulation/manage-channels-in-the-channels-panel.html)\n- [ ] `Image Size…`, `Canvas Size…`, `Trim…` — 크기·경계와 여러 옵션 설정.\n- [ ] `Apply Image…`, `Calculations…` — 대상과 합성 옵션.\n- [ ] `Apply Data Set…`, `Trap…` — 데이터 집합 또는 출력 옵션.\n- [ ] `Adjustments > Brightness/Contrast`, `Levels`, `Curves`, `Exposure`, `Vibrance`, `Hue/Saturation`, `Color Balance`, `Black & White`, `Photo Filter`, `Channel Mixer`, `Color Lookup` — 여러 값과 미리보기 설정.\n- [ ] `Adjustments > Posterize`, `Threshold`, `Gradient Map`, `Selective Color`, `Shadows/Highlights`, `HDR Toning`, `Match Color`, `Replace Color`, `Variations` — 결과의 매개변수 또는 미리보기 설정.\n",
+      "start_line": 68,
+      "end_line": 76,
+      "raw": "- [ ] `Image > Analysis > Count Tool` 및 카운트 그룹 편집 — 캔버스에서 마커를 배치하고 그룹·색상·크기를 조작하는 도구 화면. 기존 문서 마커의 `Show > Count` 전환과 에이전트 데이터 접근은 포함한다. [Adobe Count 도구](https://helpx.adobe.com/photoshop/desktop/draw-shapes-paths/create-shapes/count-objects-in-an-image.html).\n- [ ] `Image > Analysis > Ruler Tool` — 측정 끝점·각도와 도구 옵션을 대화식으로 조작하는 인터페이스. [Adobe Ruler 도구](https://helpx.adobe.com/photoshop/desktop/use-grids-measurement-guides/measure-scale/measure-and-position-with-the-ruler-tool.html).\n- [ ] `Mode > Bitmap`, `Duotone`, `Indexed Color` — 변환 방식·잉크·팔레트 및 디더링 선택. 32비트에서 낮은 비트로의 변환은 HDR 토닝 화면이 필요하다.\n- [ ] Multichannel 채널 선택·편집 패널 — 별색·알파 채널의 가시성, 선택 및 독립 편집. 모드 전환과 원본 채널의 저장 자체는 별도 구현한다. [Adobe 채널 관리](https://helpx.adobe.com/photoshop/desktop/adjust-color/hdr-and-channel-manipulation/manage-channels-in-the-channels-panel.html)\n- [ ] `Image Size…`, `Canvas Size…`, `Trim…` — 크기·경계와 여러 옵션 설정.\n- [ ] `Apply Image…`, `Calculations…` — 대상과 합성 옵션.\n- [ ] `Apply Data Set…`, `Trap…` — 데이터 집합 또는 출력 옵션.\n- [ ] `Adjustments > Brightness/Contrast`, `Levels`, `Curves`, `Exposure`, `Vibrance`, `Hue/Saturation`, `Color Balance`, `Black & White`, `Photo Filter`, `Channel Mixer`, `Color Lookup` — 여러 값과 미리보기 설정.\n- [ ] `Adjustments > Posterize`, `Threshold`, `Gradient Map`, `Selective Color`, `Shadows/Highlights`, `HDR Toning`, `Match Color`, `Replace Color`, `Variations` — 결과의 매개변수 또는 미리보기 설정.\n",
       "items": [
+        {
+          "marker": "-",
+          "text": "`Image > Analysis > Count Tool` 및 카운트 그룹 편집 — 캔버스에서 마커를 배치하고 그룹·색상·크기를 조작하는 도구 화면. 기존 문서 마커의 `Show > Count` 전환과 에이전트 데이터 접근은 포함한다. [Adobe Count 도구](https://helpx.adobe.com/photoshop/desktop/draw-shapes-paths/create-shapes/count-objects-in-an-image.html).",
+          "checked": false
+        },
+        {
+          "marker": "-",
+          "text": "`Image > Analysis > Ruler Tool` — 측정 끝점·각도와 도구 옵션을 대화식으로 조작하는 인터페이스. [Adobe Ruler 도구](https://helpx.adobe.com/photoshop/desktop/use-grids-measurement-guides/measure-scale/measure-and-position-with-the-ruler-tool.html).",
+          "checked": false
+        },
         {
           "marker": "-",
           "text": "`Mode > Bitmap`, `Duotone`, `Indexed Color` — 변환 방식·잉크·팔레트 및 디더링 선택. 32비트에서 낮은 비트로의 변환은 HDR 토닝 화면이 필요하다.",
@@ -516,34 +540,35 @@
           "text": "`Adjustments > Posterize`, `Threshold`, `Gradient Map`, `Selective Color`, `Shadows/Highlights`, `HDR Toning`, `Match Color`, `Replace Color`, `Variations` — 결과의 매개변수 또는 미리보기 설정.",
           "checked": false
         }
-      ]
+      ],
+      "id": "b000045"
     },
     {
       "id": "b000046",
       "kind": "blank",
-      "start_line": 72,
-      "end_line": 72,
+      "start_line": 77,
+      "end_line": 77,
       "raw": "\n"
     },
     {
       "id": "b000047",
       "kind": "paragraph",
-      "start_line": 73,
-      "end_line": 73,
+      "start_line": 78,
+      "end_line": 78,
       "raw": "`Duplicate…`는 이름과 단일 병합 여부만 지정하는 단순 입력이므로 이번 목표에 포함한다. 별도 미저장 문서를 만들며 원본의 내용과 이력을 보존하도록 구현했다. [Photoshop 이미지 복제](https://helpx.adobe.com/id_id/photoshop/using/creating-opening-importing-images.html)를 기준으로 한다. `Mode`, `Adjustments`, `Image Rotation`, `Variables`, `Analysis`는 하위 명령별로 판정한다. `Image Rotation > Arbitrary…`는 단순 각도와 회전 방향 입력이므로 이번 목표에 포함한다. 상세 조정이 필요한 보정은 별도로 판정한다. [Adobe 회전 계약](https://helpx.adobe.com/photoshop/desktop/crop-resize-transform/crop-straighten/rotate-or-flip-entire-images.html)을 기준으로 한다.\n"
     },
     {
       "id": "b000048",
       "kind": "blank",
-      "start_line": 74,
-      "end_line": 74,
+      "start_line": 79,
+      "end_line": 79,
       "raw": "\n"
     },
     {
       "id": "b000049",
       "kind": "heading",
-      "start_line": 75,
-      "end_line": 75,
+      "start_line": 80,
+      "end_line": 80,
       "raw": "## Sequence\n",
       "level": 2,
       "title": "Sequence"
@@ -551,29 +576,29 @@
     {
       "id": "b000050",
       "kind": "blank",
-      "start_line": 76,
-      "end_line": 76,
+      "start_line": 81,
+      "end_line": 81,
       "raw": "\n"
     },
     {
       "id": "b000051",
       "kind": "paragraph",
-      "start_line": 77,
-      "end_line": 77,
+      "start_line": 82,
+      "end_line": 82,
       "raw": "원본 목록의 `Sequence`는 Photoshop의 표준 메뉴가 아니므로 명령명과 일반적인 타임라인 편집 동작을 기준으로 잠정 분류한다. Photoshop에서 확인한 동작이라고 주장하지 않는다.\n"
     },
     {
       "id": "b000052",
       "kind": "blank",
-      "start_line": 78,
-      "end_line": 78,
+      "start_line": 83,
+      "end_line": 83,
       "raw": "\n"
     },
     {
       "id": "b000053",
       "kind": "list",
-      "start_line": 79,
-      "end_line": 82,
+      "start_line": 84,
+      "end_line": 87,
       "raw": "- [ ] `Sequence Settings…`, `Normalize Mix Track…` — 시퀀스·오디오 설정.\n- [ ] `Auto Reframe Sequence…`, `Transcribe Sequence…`, `Simplify Sequence…` — 대상과 처리 옵션.\n- [ ] `Add Tracks…`, `Delete Tracks…` — 트랙 수·유형·삭제 범위 선택.\n- [ ] `Match Frame`, `Reverse Match Frame`, `Trim Edit` — Premiere 원본 모니터 또는 트림 모드에서의 확인·조작이 필요하다. 단순 프레임 번호 조회만으로 메뉴를 완성한 것으로 표시하지 않는다. [Premiere 트림 모드](https://helpx.adobe.com/premiere/desktop/edit-projects/trim-clips/about-trim-mode.html)\n",
       "items": [
         {
@@ -601,29 +626,29 @@
     {
       "id": "b000054",
       "kind": "blank",
-      "start_line": 83,
-      "end_line": 83,
+      "start_line": 88,
+      "end_line": 88,
       "raw": "\n"
     },
     {
       "id": "b000055",
       "kind": "paragraph",
-      "start_line": 84,
-      "end_line": 84,
+      "start_line": 89,
+      "end_line": 89,
       "raw": "`Go to Gap`의 이전·다음 탐색은 시퀀스 전체 또는 선택 트랙을 대상으로 구현했다. `Captions`의 하위 항목은 명령별로 판정한다. 렌더, 프레임 이동, 즉시 편집, 배율 및 스냅 전환은 이름만으로 일괄 제외하지 않는다.\n"
     },
     {
       "id": "b000056",
       "kind": "blank",
-      "start_line": 85,
-      "end_line": 85,
+      "start_line": 90,
+      "end_line": 90,
       "raw": "\n"
     },
     {
       "id": "b000057",
       "kind": "heading",
-      "start_line": 86,
-      "end_line": 86,
+      "start_line": 91,
+      "end_line": 91,
       "raw": "## Filter\n",
       "level": 2,
       "title": "Filter"
@@ -631,15 +656,15 @@
     {
       "id": "b000058",
       "kind": "blank",
-      "start_line": 87,
-      "end_line": 87,
+      "start_line": 92,
+      "end_line": 92,
       "raw": "\n"
     },
     {
       "id": "b000059",
       "kind": "list",
-      "start_line": 88,
-      "end_line": 98,
+      "start_line": 93,
+      "end_line": 103,
       "raw": "- [ ] `Gaussian Blur` — 반경과 미리보기 설정.\n- [ ] `Generative filter` — 생성 지시와 결과 선택.\n- [ ] `Filter Gallery…`, `Adaptive Wide Angle…`, `Lens Correction…`, `Liquify…`, `Vanishing Point…`, `Sharpen > Smart Sharpen`, `Sharpen > Unsharp Mask`, `Noise > Reduce Noise`, `Render > Fibers…`, `Lens Flare…`, `Lighting Effects…` — 필터 설정 또는 전용 작업 공간. [Smart Sharpen](https://helpx.adobe.com/photoshop/desktop/effects-filters/smart-filters/sharpen-controls-with-smart-sharpen.html), [Unsharp Mask](https://helpx.adobe.com/nz/photoshop/desktop/effects-filters/smart-filters/sharpen-images-with-unsharp-mask.html), [Reduce Noise](https://helpx.adobe.com/photoshop/desktop/effects-filters/artistic-stylize-filters/reduce-image-noise-and-jpeg-artifacts.html)는 각각 여러 조절값을 제공한다.\n- [ ] `Noise > Add Noise`, `Dust & Scratches`, `Median` — 노이즈·반경·임계값 설정.\n- [ ] `Blur > Box Blur`, `Gaussian Blur`, `Lens Blur`, `Motion Blur`, `Radial Blur`, `Shape Blur`, `Smart Blur`, `Surface Blur` — 반경·방향·품질 등 상세 설정.\n- [ ] `Pixelate > Color Halftone`, `Crystallize`, `Mezzotint`, `Mosaic`, `Pointillize` — 셀·패턴 등의 상세 설정.\n- [ ] `Stylize > Diffuse`, `Emboss`, `Extrude`, `Oil Paint`, `Tiles`, `Trace Contour`, `Wind` — 효과 방식·각도·강도 등의 상세 설정.\n- [ ] `Video > De-Interlace` — 제거할 필드와 보간 방법 선택.\n- [ ] `Blur Gallery > Field Blur`, `Iris Blur`, `Tilt-Shift`, `Path Blur`, `Spin Blur` — 이미지 위 핀·핸들·경로와 미리보기 조작. [Adobe Blur Gallery](https://helpx.adobe.com/photoshop/desktop/effects-filters/blur-sharpen-filters/use-blur-gallery-depth-of-field-effects.html)\n- [ ] `Distort > Displace`, `Shear`, `Wave` — 변위 지도·곡선·파형·경계 처리 설정. [Adobe 왜곡 필터](https://helpx.adobe.com/photoshop/desktop/effects-filters/artistic-stylize-filters/apply-distortion-and-stylize-filters.html)\n- [ ] `Other > Custom`, `Maximum`, `Minimum`, `Offset` — 커널·반경과 형태·이동 및 경계 처리 설정. [Adobe 사용자 필터](https://helpx.adobe.com/photoshop/desktop/effects-filters/artistic-stylize-filters/create-a-custom-filter.html), [Adobe 기타 필터](https://helpx.adobe.com/in_hi/photoshop/using/filter-effects-reference.html)\n",
       "items": [
         {
@@ -702,29 +727,29 @@
     {
       "id": "b000060",
       "kind": "blank",
-      "start_line": 99,
-      "end_line": 99,
+      "start_line": 104,
+      "end_line": 104,
       "raw": "\n"
     },
     {
       "id": "b000061",
       "kind": "paragraph",
-      "start_line": 100,
-      "end_line": 100,
+      "start_line": 105,
+      "end_line": 105,
       "raw": "`3D`, `Noise`, `Render`, `Video`, `Sharpen`, `Stylize`, `Distort`, `Pixelate`, `Blur`, `Blur Gallery`, `Other`는 각 하위 필터의 상세 설정 필요 여부로 나눈다. 하위 메뉴가 비어 있다는 이유만으로 즉시 적용 가능한 명령을 제외하지 않는다. `Sharpen > Sharpen`, `Sharpen More`, `Sharpen Edges`는 즉시 적용 항목으로 범위에 남긴다. [Adobe 필터 설명](https://helpx.adobe.com/ro/photoshop/using/filter-effects-reference.html)은 `Sharpen Edges`가 양을 지정하지 않는다고 설명한다.\n"
     },
     {
       "id": "b000062",
       "kind": "blank",
-      "start_line": 101,
-      "end_line": 101,
+      "start_line": 106,
+      "end_line": 106,
       "raw": "\n"
     },
     {
       "id": "b000063",
       "kind": "heading",
-      "start_line": 102,
-      "end_line": 102,
+      "start_line": 107,
+      "end_line": 107,
       "raw": "## 3D\n",
       "level": 2,
       "title": "3D"
@@ -732,20 +757,24 @@
     {
       "id": "b000064",
       "kind": "blank",
-      "start_line": 103,
-      "end_line": 103,
+      "start_line": 108,
+      "end_line": 108,
       "raw": "\n"
     },
     {
-      "id": "b000065",
       "kind": "list",
-      "start_line": 104,
-      "end_line": 111,
-      "raw": "- [ ] `Spherical Panorama`의 파노라마 열기·생성과 편집 — 구면 시점 이동과 페인팅을 위한 전용 3D 뷰가 필요하다. [파노라마 편집](https://photoshoptrainingchannel.com/edit-360-spherical-panoramas-photoshop/)\n- [ ] `Create Painting Overlay`의 Wireframe·Shaded·Vertex Colors — 대상 텍스처 문서와 그 편집 화면이 필요하다. [텍스처 오버레이](https://cbseacademic.nic.in/web_material/Curriculum21/publication/secondary/415%20%20MEDIA%20%20X%20Texturing%20Artist.pdf#page=110)\n- [ ] `Sketch With Current Brush` — 브러시 설정을 실험하고 텍스처를 편집하는 화면이 필요하다. `Apply Cross Section to Scene`은 단면 설정·미리보기 화면이 선행되어야 하므로 기본 단면을 임의로 적용하지 않는다.\n- [ ] `Download Content…` — 내려받을 콘텐츠를 탐색·선택하는 화면이 필요하다.\n- [ ] `Export 3D Layer…` — 형식·치수·장면·텍스처 등 내보내기 속성 설정.\n- [ ] `Generate UVs…`, `Paint Falloff…`, `Simplify Mesh…` — 생성·페인팅·단순화 옵션.\n- [ ] `Render Document to File…` — 출력 대상과 렌더 설정.\n- [ ] `3D Print Settings…`, `3D Print…` — 출력 설정과 3D 인쇄 작업 화면.\n",
+      "start_line": 109,
+      "end_line": 117,
+      "raw": "- [ ] `Spherical Panorama`의 파노라마 열기·생성과 편집 — 구면 시점 이동과 페인팅을 위한 전용 3D 뷰가 필요하다. 별개의 `New Mesh from Layer > Mesh Preset > Spherical Panorama` 즉시 메시 생성은 구현 범위에 포함한다. [파노라마 편집](https://photoshoptrainingchannel.com/edit-360-spherical-panoramas-photoshop/)\n- [ ] `New Mesh from Layer > Volume…` — 볼륨 구성과 세부 설정을 제공하는 조작 화면이 필요하다.\n- [ ] `Create Painting Overlay`의 Wireframe·Shaded·Vertex Colors — 대상 텍스처 문서와 그 편집 화면이 필요하다. [텍스처 오버레이](https://cbseacademic.nic.in/web_material/Curriculum21/publication/secondary/415%20%20MEDIA%20%20X%20Texturing%20Artist.pdf#page=110)\n- [ ] `Sketch With Current Brush` — 브러시 설정을 실험하고 텍스처를 편집하는 화면이 필요하다. `Apply Cross Section to Scene`은 단면 설정·미리보기 화면이 선행되어야 하므로 기본 단면을 임의로 적용하지 않는다.\n- [ ] `Download Content…` — 내려받을 콘텐츠를 탐색·선택하는 화면이 필요하다.\n- [ ] `Export 3D Layer…` — 형식·치수·장면·텍스처 등 내보내기 속성 설정.\n- [ ] `Generate UVs…`, `Paint Falloff…`, `Simplify Mesh…` — 생성·페인팅·단순화 옵션.\n- [ ] `Render Document to File…` — 출력 대상과 렌더 설정.\n- [ ] `3D Print Settings…`, `3D Print…` — 출력 설정과 3D 인쇄 작업 화면.\n",
       "items": [
         {
           "marker": "-",
-          "text": "`Spherical Panorama`의 파노라마 열기·생성과 편집 — 구면 시점 이동과 페인팅을 위한 전용 3D 뷰가 필요하다. [파노라마 편집](https://photoshoptrainingchannel.com/edit-360-spherical-panoramas-photoshop/)",
+          "text": "`Spherical Panorama`의 파노라마 열기·생성과 편집 — 구면 시점 이동과 페인팅을 위한 전용 3D 뷰가 필요하다. 별개의 `New Mesh from Layer > Mesh Preset > Spherical Panorama` 즉시 메시 생성은 구현 범위에 포함한다. [파노라마 편집](https://photoshoptrainingchannel.com/edit-360-spherical-panoramas-photoshop/)",
+          "checked": false
+        },
+        {
+          "marker": "-",
+          "text": "`New Mesh from Layer > Volume…` — 볼륨 구성과 세부 설정을 제공하는 조작 화면이 필요하다.",
           "checked": false
         },
         {
@@ -783,34 +812,35 @@
           "text": "`3D Print Settings…`, `3D Print…` — 출력 설정과 3D 인쇄 작업 화면.",
           "checked": false
         }
-      ]
+      ],
+      "id": "b000065"
     },
     {
       "id": "b000066",
       "kind": "blank",
-      "start_line": 112,
-      "end_line": 112,
+      "start_line": 118,
+      "end_line": 118,
       "raw": "\n"
     },
     {
       "id": "b000067",
       "kind": "paragraph",
-      "start_line": 113,
-      "end_line": 113,
+      "start_line": 119,
+      "end_line": 119,
       "raw": "`New 3D Layer from File…`은 단순 파일 선택 후 3D 레이어를 가져오므로 이번 목표에 포함한다. [Adobe 예제](https://www.adobe.com/inspire-archive/september2011/articles/article4/index.html)를 기준으로 한다. `Export 3D Layer…`는 [과거 Photoshop 내보내기 속성](https://helpx.adobe.com/archive/en/photoshop/cc/2015/photoshop_reference.pdf#page=35)의 여러 세부 옵션 때문에 보류한다. `New Mesh from Layer`, `Paint System`, `Paint on Target Texture`는 하위 명령별로 판정한다. Adobe는 Photoshop의 기존 3D 기능을 제거했으므로 현재 버전만으로 과거 동작을 확인할 수 없는 항목은 과거 문서와 앱의 실제 계약을 별도로 확인한다.\n"
     },
     {
       "id": "b000068",
       "kind": "blank",
-      "start_line": 114,
-      "end_line": 114,
+      "start_line": 120,
+      "end_line": 120,
       "raw": "\n"
     },
     {
       "id": "b000069",
       "kind": "heading",
-      "start_line": 115,
-      "end_line": 115,
+      "start_line": 121,
+      "end_line": 121,
       "raw": "## 판단 근거\n",
       "level": 2,
       "title": "판단 근거"
@@ -818,15 +848,15 @@
     {
       "id": "b000070",
       "kind": "blank",
-      "start_line": 116,
-      "end_line": 116,
+      "start_line": 122,
+      "end_line": 122,
       "raw": "\n"
     },
     {
       "id": "b000071",
       "kind": "list",
-      "start_line": 117,
-      "end_line": 123,
+      "start_line": 123,
+      "end_line": 129,
       "raw": "- [Photoshop 인쇄](https://helpx.adobe.com/photoshop/desktop/print/print-images-from-photoshop.html): `Print…`의 설정 대화상자와 `Print One Copy`의 즉시 출력 구분.\n- [Photoshop 변형](https://helpx.adobe.com/photoshop/desktop/crop-resize-transform/resize-adjust-resolution/transform-images-shapes-and-paths.html): Free Transform의 핸들, 옵션 및 적용·취소.\n- [Photoshop Puppet Warp](https://helpx.adobe.com/ca/photoshop/desktop/effects-filters/artistic-stylize-filters/distort-specific-image-areas-with-puppet-warp.html): 메시·핀과 옵션을 사용하는 조작.\n- [선택 저장·불러오기](https://helpx.adobe.com/photoshop/desktop/create-masks/layer-masks/save-and-load-selections.html): 메뉴 명령에서 문서와 채널 등의 선택이 필요함.\n- [레이어 이름 편집](https://helpx.adobe.com/ph_fil/photoshop/using/layers.html): 레이어 패널에서의 단순 인라인 이름 편집.\n- [Quick Export](https://helpx.adobe.com/photoshop/desktop/save-and-export/export-files-to-different-formats/export-your-work-using-the-quick-export-as-option.html): 저장된 설정과 조건부 대상 선택.\n- [Photoshop의 기존 3D 기능](https://helpx.adobe.com/photoshop/kb/optional-file-format-plugins.html): 현재 제품에서 기존 3D 기능이 제거된 사실.\n",
       "items": [
         {
@@ -869,225 +899,225 @@
     {
       "id": "b000072",
       "kind": "blank",
-      "start_line": 124,
-      "end_line": 124,
-      "raw": "\n"
-    },
-    {
-      "id": "b000073",
-      "kind": "paragraph",
-      "start_line": 125,
-      "end_line": 125,
-      "raw": "`Render > Clouds`와 `Difference Clouds`는 상세 조작 화면 없이 적용하는 항목으로 [별도 계약](FILTER_RENDER_CLOUDS.md)에 따라 구현했다.\n"
-    },
-    {
-      "id": "b000074",
-      "kind": "blank",
-      "start_line": 126,
-      "end_line": 126,
-      "raw": "\n"
-    },
-    {
-      "id": "b000075",
-      "kind": "paragraph",
-      "start_line": 127,
-      "end_line": 127,
-      "raw": "`View > Snap`은 격자·문서 경계·다른 레이어·안내선·슬라이스의 지원되는 대상에 대한 끌기를 제공한다. All은 해당 대상들을 선택한다. [맞춤 계약](VIEW_SNAP.md)을 따른다.\n"
-    },
-    {
-      "id": "b000076",
-      "kind": "blank",
-      "start_line": 128,
-      "end_line": 128,
-      "raw": "\n"
-    },
-    {
-      "id": "b000077",
-      "kind": "paragraph",
-      "start_line": 129,
-      "end_line": 129,
-      "raw": "`Print One Copy`는 기본 프린터의 현재 설정으로 한 부를 제출하며 상세 인쇄 화면은 여전히 보류한다. 지원하지 않는 용지·페이지 설정과 실제 출력 검증 범위는 [인쇄 계약](FILE_PRINT_ONE_COPY.md)을 따른다.\n"
-    },
-    {
-      "id": "b000078",
-      "kind": "blank",
       "start_line": 130,
       "end_line": 130,
       "raw": "\n"
     },
     {
-      "id": "b000079",
+      "id": "b000073",
       "kind": "paragraph",
       "start_line": 131,
       "end_line": 131,
-      "raw": "`Define Brush Preset…`은 단순 이름 입력과 실제 사용자 브러시 저장·선택을 구현했다. `Define Pattern…`은 이름 입력과 실제 패턴 저장·적용을 구현했다. [패턴 계약](EDIT_DEFINE_PATTERN.md)을 따른다. `Define Custom Shape…`은 단순 이름 입력, 벡터 저장 및 적용을 구현했다. [사용자 도형 계약](EDIT_DEFINE_CUSTOM_SHAPE.md)을 따른다.\n"
+      "raw": "`Render > Clouds`와 `Difference Clouds`는 상세 조작 화면 없이 적용하는 항목으로 [별도 계약](FILTER_RENDER_CLOUDS.md)에 따라 구현했다.\n"
     },
     {
-      "id": "b000080",
+      "id": "b000074",
       "kind": "blank",
       "start_line": 132,
       "end_line": 132,
       "raw": "\n"
     },
     {
-      "id": "b000081",
+      "id": "b000075",
       "kind": "paragraph",
       "start_line": 133,
       "end_line": 133,
-      "raw": "`Edit > Purge > Undo`는 상세 설정 화면이 필요 없는 명령이다. 간단한 확인 후 공유 Undo·Redo 이력을 정리하며 [별도 계약](EDIT_PURGE_UNDO.md)을 따른다. 다른 Purge 하위 명령의 지원 여부는 별도로 확인한다.\n"
+      "raw": "`View > Snap`은 격자·문서 경계·다른 레이어·안내선·슬라이스의 지원되는 대상에 대한 끌기를 제공한다. All은 해당 대상들을 선택한다. [맞춤 계약](VIEW_SNAP.md)을 따른다.\n"
     },
     {
-      "id": "b000082",
+      "id": "b000076",
       "kind": "blank",
       "start_line": 134,
       "end_line": 134,
       "raw": "\n"
     },
     {
-      "id": "b000083",
+      "id": "b000077",
       "kind": "paragraph",
       "start_line": 135,
       "end_line": 135,
-      "raw": "`Select > Subject`와 `Select > Sky`는 제품에 포함된 로컬 모델로 현재 프레임의 선택을 계산한다. 입력 범위와 실패·취소 처리는 [선택 계약](SELECT_SUBJECT_SKY.md)을 따른다.\n"
+      "raw": "`Print One Copy`는 기본 프린터의 현재 설정으로 한 부를 제출하며 상세 인쇄 화면은 여전히 보류한다. 지원하지 않는 용지·페이지 설정과 실제 출력 검증 범위는 [인쇄 계약](FILE_PRINT_ONE_COPY.md)을 따른다.\n"
     },
     {
-      "id": "b000084",
+      "id": "b000078",
       "kind": "blank",
       "start_line": 136,
       "end_line": 136,
       "raw": "\n"
     },
     {
-      "id": "b000085",
+      "id": "b000079",
       "kind": "paragraph",
       "start_line": 137,
       "end_line": 137,
-      "raw": "연결한 Adobe 문서는 각 항목의 판정 근거이며, 버전별 조작 화면 차이는 해당 기능을 구현할 때 다시 확인한다.\n"
+      "raw": "`Define Brush Preset…`은 단순 이름 입력과 실제 사용자 브러시 저장·선택을 구현했다. `Define Pattern…`은 이름 입력과 실제 패턴 저장·적용을 구현했다. [패턴 계약](EDIT_DEFINE_PATTERN.md)을 따른다. `Define Custom Shape…`은 단순 이름 입력, 벡터 저장 및 적용을 구현했다. [사용자 도형 계약](EDIT_DEFINE_CUSTOM_SHAPE.md)을 따른다.\n"
     },
     {
-      "id": "b000086",
+      "id": "b000080",
       "kind": "blank",
       "start_line": 138,
       "end_line": 138,
       "raw": "\n"
     },
     {
-      "id": "b000087",
+      "id": "b000081",
       "kind": "paragraph",
       "start_line": 139,
       "end_line": 139,
-      "raw": "도형·영상·벡터 마스크 래스터화, 비디오 캐시·클립보드·전체 정리, 매트 제거, 객체별 마스크와 Defringe 및 Paste Special은 즉시 실행 명령으로 연결했다. 그룹 해제는 마스크를 안전하게 이전할 수 있는 경우 보존하며 다른 경우 명시적인 처리 또는 오류가 필요하다.\n"
+      "raw": "`Edit > Purge > Undo`는 상세 설정 화면이 필요 없는 명령이다. 간단한 확인 후 공유 Undo·Redo 이력을 정리하며 [별도 계약](EDIT_PURGE_UNDO.md)을 따른다. 다른 Purge 하위 명령의 지원 여부는 별도로 확인한다.\n"
     },
     {
-      "id": "b000088",
+      "id": "b000082",
       "kind": "blank",
       "start_line": 140,
       "end_line": 140,
       "raw": "\n"
     },
     {
-      "id": "b000089",
+      "id": "b000083",
       "kind": "paragraph",
       "start_line": 141,
       "end_line": 141,
-      "raw": "Equalize는 선택이 없으면 즉시 실행하며 선택이 있으면 선택 영역 또는 전체 이미지 적용만 묻는다. 상세 조작 화면 보류에 포함하지 않는다.\n"
+      "raw": "`Select > Subject`와 `Select > Sky`는 제품에 포함된 로컬 모델로 현재 프레임의 선택을 계산한다. 입력 범위와 실패·취소 처리는 [선택 계약](SELECT_SUBJECT_SKY.md)을 따른다.\n"
     },
     {
-      "id": "b000090",
+      "id": "b000084",
       "kind": "blank",
       "start_line": 142,
       "end_line": 142,
       "raw": "\n"
     },
     {
-      "id": "b000091",
+      "id": "b000085",
       "kind": "paragraph",
       "start_line": 143,
       "end_line": 143,
-      "raw": "Layer Style의 복사·붙여넣기·지우기는 레이어와 지원되는 그룹에 연결했다.\n"
+      "raw": "연결한 Adobe 문서는 각 항목의 판정 근거이며, 버전별 조작 화면 차이는 해당 기능을 구현할 때 다시 확인한다.\n"
     },
     {
-      "id": "b000092",
+      "id": "b000086",
       "kind": "blank",
       "start_line": 144,
       "end_line": 144,
       "raw": "\n"
     },
     {
-      "id": "b000093",
+      "id": "b000087",
       "kind": "paragraph",
       "start_line": 145,
       "end_line": 145,
-      "raw": "Combine Shapes의 불리언 명령과 실제 경로로 평탄화하는 Merge Shape Components는 지원되는 벡터 입력에 연결했다. 지원하지 않는 외형·관계는 오류로 반환한다.\n"
+      "raw": "도형·영상·벡터 마스크 래스터화, 비디오 캐시·클립보드·전체 정리, 매트 제거, 객체별 마스크와 Defringe 및 Paste Special은 즉시 실행 명령으로 연결했다. 그룹 해제는 마스크를 안전하게 이전할 수 있는 경우 보존하며 다른 경우 명시적인 처리 또는 오류가 필요하다.\n"
     },
     {
-      "id": "b000094",
+      "id": "b000088",
       "kind": "blank",
       "start_line": 146,
       "end_line": 146,
       "raw": "\n"
     },
     {
-      "id": "b000095",
+      "id": "b000089",
       "kind": "paragraph",
       "start_line": 147,
       "end_line": 147,
-      "raw": "Video Layers는 빈 레이어, 비트맵과 비디오의 프레임 편집·복원 및 비디오·이미지 시퀀스 가져오기를 연결했다. 지원 범위는 원본 형식과 프레임 예산에 따른다.\n"
+      "raw": "Equalize는 선택이 없으면 즉시 실행하며 선택이 있으면 선택 영역 또는 전체 이미지 적용만 묻는다. 상세 조작 화면 보류에 포함하지 않는다.\n"
     },
     {
-      "id": "b000096",
+      "id": "b000090",
       "kind": "blank",
       "start_line": 148,
       "end_line": 148,
       "raw": "\n"
     },
     {
-      "id": "b000097",
+      "id": "b000091",
       "kind": "paragraph",
       "start_line": 149,
       "end_line": 149,
-      "raw": "Sequence > Snap in Timeline은 재생 헤드와 같은 종류의 트랙에서 이동하는 선택 클립을 시간 경계에 맞춘다. 드래그는 기존 클립을 덮어쓰며 남은 구간의 원본 내용 시간축을 보존한다. [타임라인 맞춤 계약](SEQUENCE_TIMELINE_SNAP.md)을 따른다.\n"
+      "raw": "Layer Style의 복사·붙여넣기·지우기는 레이어와 지원되는 그룹에 연결했다.\n"
     },
     {
-      "id": "b000098",
+      "id": "b000092",
       "kind": "blank",
       "start_line": 150,
       "end_line": 150,
       "raw": "\n"
     },
     {
-      "id": "b000099",
+      "id": "b000093",
       "kind": "paragraph",
       "start_line": 151,
       "end_line": 151,
-      "raw": "Sequence > Go to Gap은 현재 타임라인의 시퀀스 전체 또는 선택 트랙에서 이전·다음 빈 구간을 탐색한다. [빈 구간 계약](SEQUENCE_GO_TO_GAP.md).\n"
+      "raw": "Combine Shapes의 불리언 명령과 실제 경로로 평탄화하는 Merge Shape Components는 지원되는 벡터 입력에 연결했다. 지원하지 않는 외형·관계는 오류로 반환한다.\n"
     },
     {
-      "id": "b000100",
+      "id": "b000094",
       "kind": "blank",
       "start_line": 152,
       "end_line": 152,
       "raw": "\n"
     },
     {
-      "id": "b000101",
+      "id": "b000095",
       "kind": "paragraph",
       "start_line": 153,
       "end_line": 153,
-      "raw": "타임라인 재생 범위는 24시간을 넘겨 확장했다. 표현 가능한 부호 있는 프레임 범위를 넘는 입력은 거부한다. [재생 범위](SEQUENCE_TIMELINE_RANGE.md).\n"
+      "raw": "Video Layers는 빈 레이어, 비트맵과 비디오의 프레임 편집·복원 및 비디오·이미지 시퀀스 가져오기를 연결했다. 지원 범위는 원본 형식과 프레임 예산에 따른다.\n"
     },
     {
-      "id": "b000102",
+      "id": "b000096",
       "kind": "blank",
       "start_line": 154,
       "end_line": 154,
       "raw": "\n"
     },
     {
-      "id": "b000103",
-      "kind": "heading",
+      "id": "b000097",
+      "kind": "paragraph",
       "start_line": 155,
       "end_line": 155,
+      "raw": "Sequence > Snap in Timeline은 재생 헤드와 같은 종류의 트랙에서 이동하는 선택 클립을 시간 경계에 맞춘다. 드래그는 기존 클립을 덮어쓰며 남은 구간의 원본 내용 시간축을 보존한다. [타임라인 맞춤 계약](SEQUENCE_TIMELINE_SNAP.md)을 따른다.\n"
+    },
+    {
+      "id": "b000098",
+      "kind": "blank",
+      "start_line": 156,
+      "end_line": 156,
+      "raw": "\n"
+    },
+    {
+      "id": "b000099",
+      "kind": "paragraph",
+      "start_line": 157,
+      "end_line": 157,
+      "raw": "Sequence > Go to Gap은 현재 타임라인의 시퀀스 전체 또는 선택 트랙에서 이전·다음 빈 구간을 탐색한다. [빈 구간 계약](SEQUENCE_GO_TO_GAP.md).\n"
+    },
+    {
+      "id": "b000100",
+      "kind": "blank",
+      "start_line": 158,
+      "end_line": 158,
+      "raw": "\n"
+    },
+    {
+      "id": "b000101",
+      "kind": "paragraph",
+      "start_line": 159,
+      "end_line": 159,
+      "raw": "타임라인 재생 범위는 24시간을 넘겨 확장했다. 표현 가능한 부호 있는 프레임 범위를 넘는 입력은 거부한다. [재생 범위](SEQUENCE_TIMELINE_RANGE.md).\n"
+    },
+    {
+      "id": "b000102",
+      "kind": "blank",
+      "start_line": 160,
+      "end_line": 160,
+      "raw": "\n"
+    },
+    {
+      "id": "b000103",
+      "kind": "heading",
+      "start_line": 161,
+      "end_line": 161,
       "raw": "## 하위 항목 추가 판정\n",
       "level": 2,
       "title": "하위 항목 추가 판정"
@@ -1095,15 +1125,15 @@
     {
       "id": "b000104",
       "kind": "blank",
-      "start_line": 156,
-      "end_line": 156,
+      "start_line": 162,
+      "end_line": 162,
       "raw": "\n"
     },
     {
       "id": "b000105",
       "kind": "list",
-      "start_line": 157,
-      "end_line": 159,
+      "start_line": 163,
+      "end_line": 165,
       "raw": "- [ ] `Image > Variables > Define`, `Data Sets`, `Import` — 레이어별 변수, 데이터 집합과 가져오기 방법을 구성하는 화면. [Adobe 데이터 기반 그래픽](https://helpx.adobe.com/photoshop/desktop/automate-tasks/data-driven-graphics/create-data-driven-graphics.html), [데이터 가져오기](https://helpx.adobe.com/photoshop/desktop/automate-tasks/data-driven-graphics/import-variable-data-sets-from-external-files.html).\n- [ ] `Filter > Distort > Diffuse Glow`, `Glass`, `Ocean Ripple`, `Pinch`, `Ripple`, `Spherize`, `Twirl`, `ZigZag` — 필터 갤러리 또는 효과의 값·방식과 미리보기 설정. [Adobe 필터 설명](https://helpx.adobe.com/my_ms/photoshop/using/filter-effects-reference.html).\n- [ ] `Filter > Other > High Pass` — 반경과 미리보기 설정. [Adobe 필터 설명](https://helpx.adobe.com/photoshop/desktop/effects-filters/blur-sharpen-filters/filter-effects-reference.html).\n",
       "items": [
         {
@@ -1126,15 +1156,15 @@
     {
       "id": "b000106",
       "kind": "blank",
-      "start_line": 160,
-      "end_line": 160,
+      "start_line": 166,
+      "end_line": 166,
       "raw": "\n"
     },
     {
       "id": "b000107",
       "kind": "list",
-      "start_line": 161,
-      "end_line": 161,
+      "start_line": 167,
+      "end_line": 167,
       "raw": "- [ ] `Filter > Distort > Polar Coordinates` — 방향 선택과 확대 가능한 결과 미리보기. [Photoshop 대화상자 예시](https://www.gct.com.au/SampleFiles/PScc/PScc_ch37.pdf#page=3), [Adobe 필터 설명](https://helpx.adobe.com/ro/photoshop/using/filter-effects-reference.html).\n",
       "items": [
         {
@@ -1147,15 +1177,15 @@
     {
       "id": "b000108",
       "kind": "blank",
-      "start_line": 162,
-      "end_line": 162,
+      "start_line": 168,
+      "end_line": 168,
       "raw": "\n"
     },
     {
       "id": "b000109",
       "kind": "list",
-      "start_line": 163,
-      "end_line": 165,
+      "start_line": 169,
+      "end_line": 171,
       "raw": "- [ ] `File > Automate > Batch`, `Contact Sheet II`, `Photomerge` — 원본·대상·처리 방법과 배치 설정. [일괄 처리](https://helpx.adobe.com/photoshop/desktop/automate-tasks/process-a-batch-of-files/batch-and-droplet-processing-options.html), [컨택트 시트](https://helpx.adobe.com/photoshop/desktop/app-integrations/create-a-contact-sheet.html), [Photomerge](https://helpx.adobe.com/photoshop/desktop/repair-retouch/clean-restore-images/create-panoramic-images-with-photomerge.html).\n- [ ] `File > Scripts > Statistics` — 원본 이미지, 통계 방식과 정렬 설정. [Adobe 이미지 스택](https://helpx.adobe.com/photoshop/desktop/create-manage-layers/create-layer-compositions/create-and-process-image-stacks.html).\n- [ ] `Image > Analysis > Set Measurement Scale > Custom`, `Select Data Points > Custom`, `Place Scale Marker`, `Record Measurements` — 측정 비율·데이터 항목·표시 방법 설정과 기록 결과를 열람·정렬·내보내는 측정 로그 패널. [측정 로그](https://helpx.adobe.com/uk/photoshop/desktop/use-grids-measurement-guides/measure-scale/manage-measurement-logs.html). [측정 비율](https://helpx.adobe.com/photoshop/desktop/use-grids-measurement-guides/measure-scale/manage-measurement-scales.html), [데이터 항목](https://helpx.adobe.com/photoshop/desktop/draw-shapes-paths/create-shapes/count-objects-in-an-image.html), [축척 표시](https://helpx.adobe.com/photoshop/desktop/use-grids-measurement-guides/measure-scale/manage-scale-markers.html).\n",
       "items": [
         {
@@ -1178,29 +1208,29 @@
     {
       "id": "b000110",
       "kind": "blank",
-      "start_line": 166,
-      "end_line": 166,
+      "start_line": 172,
+      "end_line": 172,
       "raw": "\n"
     },
     {
-      "id": "b000111",
       "kind": "paragraph",
-      "start_line": 167,
-      "end_line": 167,
-      "raw": "`File > Automate > Crop and Straighten Photos`는 추가 설정 없이 자동으로 분리·보정하므로 구현 대상이며 메뉴·문서 생성·Python·MCP 경로에 연결했다. macOS 자동 검사와 Windows·Linux 교차 빌드가 완료되었고 운영체제별 실제 메뉴 조작은 검증하지 않았다. 측정 비율의 기존 프리셋 선택은 별도 상세 화면 없이 선택하므로 구현 대상으로 남긴다. `Record Measurements`는 상세 로그 패널을 표시하므로 보류한다. [Adobe 사진 자동 분리](https://helpx.adobe.com/photoshop/desktop/crop-resize-transform/resize-adjust-resolution/crop-and-straighten-images.html), [측정 기록](https://helpx.adobe.com/uk/photoshop/desktop/use-grids-measurement-guides/measure-scale/measurement-log-for-measurements.html).\n"
+      "start_line": 173,
+      "end_line": 173,
+      "raw": "`File > Automate > Crop and Straighten Photos`는 추가 설정 없이 자동으로 분리·보정하므로 구현 대상이며 메뉴·문서 생성·Python·MCP 경로에 연결했다. macOS 자동 검사와 Windows·Linux 교차 빌드가 완료되었고 운영체제별 실제 메뉴 조작은 검증하지 않았다. 측정 비율과 데이터 항목의 기존 프리셋 선택은 별도 상세 화면 없이 선택하므로 구현 대상이다. 데이터 항목의 Custom 편집 화면은 보류한다. [Adobe 데이터 항목 프리셋](https://helpx.adobe.com/photoshop/desktop/use-grids-measurement-guides/measure-scale/create-edit-and-delete-data-point-presets.html). `Record Measurements`는 상세 로그 패널을 표시하므로 보류한다. [Adobe 사진 자동 분리](https://helpx.adobe.com/photoshop/desktop/crop-resize-transform/resize-adjust-resolution/crop-and-straighten-images.html), [측정 기록](https://helpx.adobe.com/uk/photoshop/desktop/use-grids-measurement-guides/measure-scale/measurement-log-for-measurements.html).\n",
+      "id": "b000111"
     },
     {
       "id": "b000112",
       "kind": "blank",
-      "start_line": 168,
-      "end_line": 168,
+      "start_line": 174,
+      "end_line": 174,
       "raw": "\n"
     },
     {
       "id": "b000113",
       "kind": "list",
-      "start_line": 169,
-      "end_line": 169,
+      "start_line": 175,
+      "end_line": 175,
       "raw": "- [ ] `View > Proof Setup > Custom…` — 출력 프로파일, 렌더링 의도, 검정점·용지·잉크 시뮬레이션을 선택하는 상세 화면. [Adobe 교정 옵션](https://helpx.adobe.com/lu_en/photoshop/using/proofing-colors.html).\n",
       "items": [
         {
@@ -1213,15 +1243,15 @@
     {
       "id": "b000114",
       "kind": "blank",
-      "start_line": 170,
-      "end_line": 170,
+      "start_line": 176,
+      "end_line": 176,
       "raw": "\n"
     },
     {
       "id": "b000115",
       "kind": "list",
-      "start_line": 171,
-      "end_line": 171,
+      "start_line": 177,
+      "end_line": 177,
       "raw": "- [ ] `File > Scripts > Image Processor`, `Layer Comps to Files`, `Layer Comps to PDF`, `Export Layers to Files`, `Script Events Manager`, `Load Files into Stack` — 소스·출력 형식·정렬과 이벤트 규칙을 구성하는 화면. [Adobe 스크립트 화면](https://helpx.adobe.com/vn_en/photoshop/using/ScriptUI.html), [이벤트 설정](https://helpx.adobe.com/photoshop/desktop/automate-tasks/automation-settings-and-presets/automate-photoshop-with-scripts.html), [스택 옵션](https://cdn.edex.adobe.com/v3/uploads/resourceFile/2014/84f0efd1-6102-11e2-9a53-12313b016471.3c7466ac-96e3-4b14-878d-8413800b7988.pdf#page=2).\n",
       "items": [
         {
@@ -1234,15 +1264,36 @@
     {
       "id": "b000116",
       "kind": "blank",
-      "start_line": 172,
-      "end_line": 172,
+      "start_line": 178,
+      "end_line": 178,
       "raw": "\n"
     },
     {
-      "id": "b000117",
       "kind": "list",
-      "start_line": 173,
-      "end_line": 173,
+      "start_line": 179,
+      "end_line": 179,
+      "raw": "- [ ] `File > Import > Variable Data Sets…` — 가져올 데이터 집합 파일과 변수 대응·가져오기 방법을 선택하는 화면. [Adobe 변수 데이터 가져오기](https://helpx.adobe.com/photoshop/desktop/automate-tasks/data-driven-graphics/import-variable-data-sets-from-external-files.html).\n",
+      "items": [
+        {
+          "marker": "-",
+          "text": "`File > Import > Variable Data Sets…` — 가져올 데이터 집합 파일과 변수 대응·가져오기 방법을 선택하는 화면. [Adobe 변수 데이터 가져오기](https://helpx.adobe.com/photoshop/desktop/automate-tasks/data-driven-graphics/import-variable-data-sets-from-external-files.html).",
+          "checked": false
+        }
+      ],
+      "id": "b000117"
+    },
+    {
+      "id": "b000118",
+      "kind": "blank",
+      "start_line": 180,
+      "end_line": 180,
+      "raw": "\n"
+    },
+    {
+      "id": "b000119",
+      "kind": "list",
+      "start_line": 181,
+      "end_line": 181,
       "raw": "- [ ] `File > Import > Video Frames to Layers` — 영상 범위·프레임 간격과 애니메이션 옵션을 선택하는 화면. [Adobe 동영상 가져오기](https://helpx.adobe.com/in_hi/photoshop/how-to/make-animated-gif.html).\n",
       "items": [
         {
@@ -1253,17 +1304,17 @@
       ]
     },
     {
-      "id": "b000118",
+      "id": "b000120",
       "kind": "blank",
-      "start_line": 174,
-      "end_line": 174,
+      "start_line": 182,
+      "end_line": 182,
       "raw": "\n"
     },
     {
-      "id": "b000119",
+      "id": "b000121",
       "kind": "list",
-      "start_line": 175,
-      "end_line": 175,
+      "start_line": 183,
+      "end_line": 183,
       "raw": "- [ ] `Filter > 3D > Generate Bump Map`, `Generate Normal Map` — 높이·세부값과 3D 미리보기 조작. [Adobe Photoshop 2015 참조](https://helpx.adobe.com/archive/en/photoshop/cc/2015/photoshop_reference.pdf#page=38).\n",
       "items": [
         {
@@ -1274,17 +1325,17 @@
       ]
     },
     {
-      "id": "b000120",
+      "id": "b000122",
       "kind": "blank",
-      "start_line": 176,
-      "end_line": 176,
+      "start_line": 184,
+      "end_line": 184,
       "raw": "\n"
     },
     {
-      "id": "b000121",
+      "id": "b000123",
       "kind": "list",
-      "start_line": 177,
-      "end_line": 177,
+      "start_line": 185,
+      "end_line": 185,
       "raw": "- [ ] `Sequence > Captions > Add New Caption Track`, `Edit Caption Text` — 자막 형식·스타일을 고르는 트랙 생성 화면과 문구 편집 패널. Photoshop에 대응 메뉴가 없어 [Premiere 자막 트랙 생성](https://film-media.dartmouth.edu/sites/department_film.prod/files/department_film/wysiwyg/using_captions_in_premiere_pro_2023.pdf#page=1)과 [Premiere 자막 작업 공간](https://helpx.adobe.com/premiere/desktop/add-text-images/insert-captions/create-captions.html)을 참고한다.\n",
       "items": [
         {
@@ -1295,31 +1346,31 @@
       ]
     },
     {
-      "id": "b000122",
-      "kind": "blank",
-      "start_line": 178,
-      "end_line": 178,
-      "raw": "\n"
-    },
-    {
-      "id": "b000123",
-      "kind": "paragraph",
-      "start_line": 179,
-      "end_line": 179,
-      "raw": "`Add Caption at Playhead`와 `Split Caption`은 현재 위치에서 바로 수행하므로 구현 대상이다. Premiere의 [자막 추가 동작](https://community.adobe.com/questions-729/add-a-new-caption-to-timeline-between-two-other-captions-it-grabs-the-next-caption-instead-1414532)과 [자막 분할 동작](https://community.adobe.com/feature-requests-730/split-caption-at-text-under-playhead-1326669)을 참고한다.\n"
-    },
-    {
       "id": "b000124",
       "kind": "blank",
-      "start_line": 180,
-      "end_line": 180,
+      "start_line": 186,
+      "end_line": 186,
       "raw": "\n"
     },
     {
       "id": "b000125",
+      "kind": "paragraph",
+      "start_line": 187,
+      "end_line": 187,
+      "raw": "`Add Caption at Playhead`와 `Split Caption`은 현재 위치에서 바로 수행하므로 구현 대상이다. Premiere의 [자막 추가 동작](https://community.adobe.com/questions-729/add-a-new-caption-to-timeline-between-two-other-captions-it-grabs-the-next-caption-instead-1414532)과 [자막 분할 동작](https://community.adobe.com/feature-requests-730/split-caption-at-text-under-playhead-1326669)을 참고한다.\n"
+    },
+    {
+      "id": "b000126",
+      "kind": "blank",
+      "start_line": 188,
+      "end_line": 188,
+      "raw": "\n"
+    },
+    {
+      "id": "b000127",
       "kind": "list",
-      "start_line": 181,
-      "end_line": 181,
+      "start_line": 189,
+      "end_line": 189,
       "raw": "- [ ] `Edit > Presets > Export/Import Presets` — 프리셋 목록을 선택해 가져오거나 내보내는 상세 화면. [Adobe 프리셋 이전·가져오기](https://helpx.adobe.com/photoshop/desktop/get-started/settings-and-preferences/migrate-presets-actions-and-settings.html).\n",
       "items": [
         {
@@ -1330,17 +1381,17 @@
       ]
     },
     {
-      "id": "b000126",
+      "id": "b000128",
       "kind": "blank",
-      "start_line": 182,
-      "end_line": 182,
+      "start_line": 190,
+      "end_line": 190,
       "raw": "\n"
     },
     {
-      "id": "b000127",
+      "id": "b000129",
       "kind": "list",
-      "start_line": 183,
-      "end_line": 183,
+      "start_line": 191,
+      "end_line": 191,
       "raw": "- [ ] `File > Automate > Conditional Mode Change`, `Fit Image`, `PDF Presentation`, `Create Droplet`, `Merge To HDR Pro` — 처리 조건·크기·입출력·액션 또는 미리보기를 지정하는 화면. [Adobe 자동화 화면](https://helpx.adobe.com/vn_en/photoshop/using/ScriptUI.html), [PDF 프레젠테이션](https://helpx.adobe.com/photoshop/desktop/app-integrations/create-a-pdf-presentation.html), [드롭릿](https://helpx.adobe.com/uk/photoshop/desktop/automate-tasks/process-a-batch-of-files/create-a-droplet-from-an-action.html), [HDR 병합](https://helpx.adobe.com/photoshop/desktop/adjust-color/hdr-and-channel-manipulation/merge-photos-into-an-hdr-image.html).\n",
       "items": [
         {
@@ -1351,17 +1402,17 @@
       ]
     },
     {
-      "id": "b000128",
+      "id": "b000130",
       "kind": "blank",
-      "start_line": 184,
-      "end_line": 184,
+      "start_line": 192,
+      "end_line": 192,
       "raw": "\n"
     },
     {
-      "id": "b000129",
+      "id": "b000131",
       "kind": "list",
-      "start_line": 185,
-      "end_line": 185,
+      "start_line": 193,
+      "end_line": 193,
       "raw": "- [ ] `File > Import > WIA Support` — 장치 선택과 가져오기·이름·메타데이터 옵션을 지정하는 화면. [Adobe 카메라 가져오기](https://helpx.adobe.com/photoshop/desktop/create-open-import-images/import-files/import-images-from-a-digital-camera.html).\n",
       "items": [
         {
@@ -1372,16 +1423,16 @@
       ]
     },
     {
-      "id": "b000130",
+      "id": "b000132",
       "kind": "blank",
-      "start_line": 186,
-      "end_line": 186,
+      "start_line": 194,
+      "end_line": 194,
       "raw": "\n"
     },
     {
       "kind": "list",
-      "start_line": 187,
-      "end_line": 187,
+      "start_line": 195,
+      "end_line": 195,
       "raw": "- [ ] 그룹 또는 레이어 벡터 마스크의 경로점·곡선 상세 편집 작업 공간 — 독립 조작 인터페이스가 필요하므로 이번 목표에서 구현하지 않는다. 현재 작업 경로를 마스크로 복사하는 즉시 명령은 지원 범위에 남긴다. [Adobe 벡터 마스크](https://helpx.adobe.com/photoshop/desktop/create-masks/layer-masks/mask-layers-with-vector-masks.html).\n",
       "items": [
         {
@@ -1390,7 +1441,7 @@
           "checked": false
         }
       ],
-      "id": "b000131"
+      "id": "b000133"
     }
   ],
   "outline": [
@@ -1416,7 +1467,7 @@
       "level": 2,
       "title": "Edit",
       "anchor": "edit",
-      "start_line": 21
+      "start_line": 22
     },
     {
       "block_id": "b000024",
@@ -1424,7 +1475,7 @@
       "level": 2,
       "title": "Select",
       "anchor": "select",
-      "start_line": 35
+      "start_line": 36
     },
     {
       "block_id": "b000031",
@@ -1432,7 +1483,7 @@
       "level": 2,
       "title": "View",
       "anchor": "view",
-      "start_line": 45
+      "start_line": 46
     },
     {
       "block_id": "b000037",
@@ -1440,7 +1491,7 @@
       "level": 2,
       "title": "Layer",
       "anchor": "layer",
-      "start_line": 53
+      "start_line": 56
     },
     {
       "block_id": "b000043",
@@ -1448,7 +1499,7 @@
       "level": 2,
       "title": "Image",
       "anchor": "image",
-      "start_line": 63
+      "start_line": 66
     },
     {
       "block_id": "b000049",
@@ -1456,7 +1507,7 @@
       "level": 2,
       "title": "Sequence",
       "anchor": "sequence",
-      "start_line": 75
+      "start_line": 80
     },
     {
       "block_id": "b000057",
@@ -1464,7 +1515,7 @@
       "level": 2,
       "title": "Filter",
       "anchor": "filter",
-      "start_line": 86
+      "start_line": 91
     },
     {
       "block_id": "b000063",
@@ -1472,7 +1523,7 @@
       "level": 2,
       "title": "3D",
       "anchor": "3d",
-      "start_line": 102
+      "start_line": 107
     },
     {
       "block_id": "b000069",
@@ -1480,7 +1531,7 @@
       "level": 2,
       "title": "판단 근거",
       "anchor": "판단-근거",
-      "start_line": 115
+      "start_line": 121
     },
     {
       "block_id": "b000103",
@@ -1488,7 +1539,7 @@
       "level": 2,
       "title": "하위 항목 추가 판정",
       "anchor": "하위-항목-추가-판정",
-      "start_line": 155
+      "start_line": 161
     }
   ],
   "indexes": {
@@ -1523,119 +1574,119 @@
       },
       {
         "block_id": "b000016",
-        "line": 19,
+        "line": 20,
         "text": "`Print One Copy`는 기존 인쇄 설정을 사용해 즉시 출력하는 명령이므로 위 `Print…` 보류에 포함하지 않는다. `Open Recent`는 최근 항목을 선택하는 메뉴이므로 상세 설정 화면으로 간주하지 않는다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000022",
-        "line": 33,
+        "line": 34,
         "text": "`Define Brush Preset…`, `Define Pattern…`, `Define Custom Shape…`는 단순 이름 입력이므로 보류하지 않는다. Photoshop의 [브러시 프리셋](https://helpx.adobe.com/au/photoshop/desktop/apply-painting-techniques/brushes-presets/create-brush-tip-image.html), [패턴 프리셋](https://helpx.adobe.com/photoshop/desktop/repair-retouch/clean-restore-images/define-an-image-as-a-preset-pattern.html), [사용자 도형](https://helpx.adobe.com/photoshop/desktop/draw-shapes-paths/create-shapes/draw-custom-shapes.html)을 기준으로 한다. `Transform`, `Paste Special`, `Purge`, `Presets`는 하위 명령마다 판정하며 메뉴 전체를 일괄 보류하지 않는다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000029",
-        "line": 43,
+        "line": 44,
         "text": "`Modify`는 하위 명령마다 판정한다. `All`, `Reselect`, `All Layers`, `Deselect Layers`, `Isolate Layers`, `Grow`, `Similar`, `Subject`, `Sky` 같은 즉시 선택 명령은 이 목록으로 제외하지 않는다. `Find Layers`는 레이어 패널의 이름 필터에 간단한 검색어를 입력하는 명령이므로 이번 범위에 남긴다. 레이어 이름 검색 경로는 구현되어 있으며 다른 검색 조건은 별도 범위이다. [Photoshop 릴리스 노트](https://helpx.adobe.com/photoshop/desktop/whats-new/photoshop-on-desktop-release-notes.html)는 이 명령의 이름 입력 필드를 명시한다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000035",
-        "line": 51,
+        "line": 54,
         "text": "`Proof Setup`, `Pixel Aspect Ratio`, `Show`, `Snap To`, `Guides`의 즉시 적용 가능한 항목은 계속 대상이다. 사용자 지정 비율의 이름·숫자 입력, 삭제할 비율의 단순 목록 선택, `Reset Pixel Aspect Ratios…`의 보존·교체 선택은 범위에 남긴다. 안내선 생성·편집에 필요한 상세 화면은 별도로 보류한다. [Adobe 비율 설정](https://helpx.adobe.com/photoshop/desktop/add-video-and-animation/create-animation-frames/create-images-for-videos.html)을 기준으로 한다. `100%`, `200%`, 화면 맞춤과 토글 명령도 계속 대상이다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000039",
-        "line": 58,
+        "line": 61,
         "text": "- [ ] `Layer Style`의 Blending Options 및 개별 효과 편집 — 다중 효과·값과 미리보기 설정. 스타일 복사·붙여넣기·지우기 같은 즉시 명령은 제외하지 않는다. [Adobe 레이어 스타일](https://helpx.adobe.com/photoshop/desktop/create-manage-layers/apply-layer-effects/work-with-layer-styles.html)",
         "basis": "lexical_match",
         "context": "list"
       },
       {
         "block_id": "b000041",
-        "line": 61,
+        "line": 64,
         "text": "`Layer Style`, `New Fill Layer`, `New Adjustment Layer`는 상세 스타일이나 내용 설정을 여는 하위 명령을 보류한다. `Layer Mask`, `Vector Mask`, `Video Layers`, `Rasterize`, `Arrange`, `Combine Shapes`, `Align`, `Distribute`, `Matting`은 하위 항목별로 판정한다. 예를 들어 즉시 마스크를 추가하거나 레이어를 배치하는 명령은 일괄 제외하지 않는다. `Rename Layer…`의 단순 인라인 이름 편집과 `Quick Export as JPG`의 저장된 설정 사용 경로도 일괄 제외하지 않는다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000047",
-        "line": 73,
+        "line": 78,
         "text": "`Duplicate…`는 이름과 단일 병합 여부만 지정하는 단순 입력이므로 이번 목표에 포함한다. 별도 미저장 문서를 만들며 원본의 내용과 이력을 보존하도록 구현했다. [Photoshop 이미지 복제](https://helpx.adobe.com/id_id/photoshop/using/creating-opening-importing-images.html)를 기준으로 한다. `Mode`, `Adjustments`, `Image Rotation`, `Variables`, `Analysis`는 하위 명령별로 판정한다. `Image Rotation > Arbitrary…`는 단순 각도와 회전 방향 입력이므로 이번 목표에 포함한다. 상세 조정이 필요한 보정은 별도로 판정한다. [Adobe 회전 계약](https://helpx.adobe.com/photoshop/desktop/crop-resize-transform/crop-straighten/rotate-or-flip-entire-images.html)을 기준으로 한다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000051",
-        "line": 77,
+        "line": 82,
         "text": "원본 목록의 `Sequence`는 Photoshop의 표준 메뉴가 아니므로 명령명과 일반적인 타임라인 편집 동작을 기준으로 잠정 분류한다. Photoshop에서 확인한 동작이라고 주장하지 않는다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000053",
-        "line": 82,
+        "line": 87,
         "text": "- [ ] `Match Frame`, `Reverse Match Frame`, `Trim Edit` — Premiere 원본 모니터 또는 트림 모드에서의 확인·조작이 필요하다. 단순 프레임 번호 조회만으로 메뉴를 완성한 것으로 표시하지 않는다. [Premiere 트림 모드](https://helpx.adobe.com/premiere/desktop/edit-projects/trim-clips/about-trim-mode.html)",
         "basis": "lexical_match",
         "context": "list"
       },
       {
         "block_id": "b000055",
-        "line": 84,
+        "line": 89,
         "text": "`Go to Gap`의 이전·다음 탐색은 시퀀스 전체 또는 선택 트랙을 대상으로 구현했다. `Captions`의 하위 항목은 명령별로 판정한다. 렌더, 프레임 이동, 즉시 편집, 배율 및 스냅 전환은 이름만으로 일괄 제외하지 않는다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000061",
-        "line": 100,
+        "line": 105,
         "text": "`3D`, `Noise`, `Render`, `Video`, `Sharpen`, `Stylize`, `Distort`, `Pixelate`, `Blur`, `Blur Gallery`, `Other`는 각 하위 필터의 상세 설정 필요 여부로 나눈다. 하위 메뉴가 비어 있다는 이유만으로 즉시 적용 가능한 명령을 제외하지 않는다. `Sharpen > Sharpen`, `Sharpen More`, `Sharpen Edges`는 즉시 적용 항목으로 범위에 남긴다. [Adobe 필터 설명](https://helpx.adobe.com/ro/photoshop/using/filter-effects-reference.html)은 `Sharpen Edges`가 양을 지정하지 않는다고 설명한다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000065",
-        "line": 106,
+        "line": 112,
         "text": "- [ ] `Sketch With Current Brush` — 브러시 설정을 실험하고 텍스처를 편집하는 화면이 필요하다. `Apply Cross Section to Scene`은 단면 설정·미리보기 화면이 선행되어야 하므로 기본 단면을 임의로 적용하지 않는다.",
         "basis": "lexical_match",
         "context": "list"
       },
       {
         "block_id": "b000087",
-        "line": 139,
+        "line": 145,
         "text": "도형·영상·벡터 마스크 래스터화, 비디오 캐시·클립보드·전체 정리, 매트 제거, 객체별 마스크와 Defringe 및 Paste Special은 즉시 실행 명령으로 연결했다. 그룹 해제는 마스크를 안전하게 이전할 수 있는 경우 보존하며 다른 경우 명시적인 처리 또는 오류가 필요하다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000089",
-        "line": 141,
+        "line": 147,
         "text": "Equalize는 선택이 없으면 즉시 실행하며 선택이 있으면 선택 영역 또는 전체 이미지 적용만 묻는다. 상세 조작 화면 보류에 포함하지 않는다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000097",
-        "line": 149,
+        "line": 155,
         "text": "Sequence > Snap in Timeline은 재생 헤드와 같은 종류의 트랙에서 이동하는 선택 클립을 시간 경계에 맞춘다. 드래그는 기존 클립을 덮어쓰며 남은 구간의 원본 내용 시간축을 보존한다. [타임라인 맞춤 계약](SEQUENCE_TIMELINE_SNAP.md)을 따른다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000101",
-        "line": 153,
+        "line": 159,
         "text": "타임라인 재생 범위는 24시간을 넘겨 확장했다. 표현 가능한 부호 있는 프레임 범위를 넘는 입력은 거부한다. [재생 범위](SEQUENCE_TIMELINE_RANGE.md).",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
-        "block_id": "b000131",
-        "line": 187,
+        "block_id": "b000133",
+        "line": 195,
         "text": "- [ ] 그룹 또는 레이어 벡터 마스크의 경로점·곡선 상세 편집 작업 공간 — 독립 조작 인터페이스가 필요하므로 이번 목표에서 구현하지 않는다. 현재 작업 경로를 마스크로 복사하는 즉시 명령은 지원 범위에 남긴다. [Adobe 벡터 마스크](https://helpx.adobe.com/photoshop/desktop/create-masks/layer-masks/mask-layers-with-vector-masks.html).",
         "basis": "lexical_match",
         "context": "list"
@@ -1651,529 +1702,564 @@
         "line": 9
       },
       {
+        "block_id": "b000014",
+        "label": "Photoshop 메모",
+        "target": "https://helpx.adobe.com/photoshop/desktop/save-and-export/metadata-content-credentials/work-with-notes-in-photoshop.html",
+        "kind": "external",
+        "line": 15
+      },
+      {
         "block_id": "b000022",
         "label": "브러시 프리셋",
         "target": "https://helpx.adobe.com/au/photoshop/desktop/apply-painting-techniques/brushes-presets/create-brush-tip-image.html",
         "kind": "external",
-        "line": 33
+        "line": 34
       },
       {
         "block_id": "b000022",
         "label": "패턴 프리셋",
         "target": "https://helpx.adobe.com/photoshop/desktop/repair-retouch/clean-restore-images/define-an-image-as-a-preset-pattern.html",
         "kind": "external",
-        "line": 33
+        "line": 34
       },
       {
         "block_id": "b000022",
         "label": "사용자 도형",
         "target": "https://helpx.adobe.com/photoshop/desktop/draw-shapes-paths/create-shapes/draw-custom-shapes.html",
         "kind": "external",
-        "line": 33
+        "line": 34
       },
       {
         "block_id": "b000029",
         "label": "Photoshop 릴리스 노트",
         "target": "https://helpx.adobe.com/photoshop/desktop/whats-new/photoshop-on-desktop-release-notes.html",
         "kind": "external",
-        "line": 43
+        "line": 44
       },
       {
         "block_id": "b000033",
         "label": "Adobe 안내선 편집",
         "target": "https://helpx.adobe.com/photoshop/desktop/use-grids-measurement-guides/alignment-grids-guides/edit-guides.html",
         "kind": "external",
-        "line": 48
+        "line": 51
       },
       {
         "block_id": "b000033",
         "label": "Adobe 안내선 레이아웃",
         "target": "https://helpx.adobe.com/ph_fil/photoshop/how-to/align-objects-guides.html",
         "kind": "external",
-        "line": 49
+        "line": 52
       },
       {
         "block_id": "b000035",
         "label": "Adobe 비율 설정",
         "target": "https://helpx.adobe.com/photoshop/desktop/add-video-and-animation/create-animation-frames/create-images-for-videos.html",
         "kind": "external",
-        "line": 51
+        "line": 54
       },
       {
         "block_id": "b000039",
         "label": "Adobe 레이어 스타일",
         "target": "https://helpx.adobe.com/photoshop/desktop/create-manage-layers/apply-layer-effects/work-with-layer-styles.html",
         "kind": "external",
-        "line": 58
+        "line": 61
       },
       {
         "block_id": "b000039",
         "label": "Adobe 보정 레이어",
         "target": "https://helpx.adobe.com/photoshop/desktop/adjust-color/color-corrections/apply-color-adjustments-with-adjustments-panel.html",
         "kind": "external",
-        "line": 59
+        "line": 62
+      },
+      {
+        "block_id": "b000045",
+        "label": "Adobe Count 도구",
+        "target": "https://helpx.adobe.com/photoshop/desktop/draw-shapes-paths/create-shapes/count-objects-in-an-image.html",
+        "kind": "external",
+        "line": 68
+      },
+      {
+        "block_id": "b000045",
+        "label": "Adobe Ruler 도구",
+        "target": "https://helpx.adobe.com/photoshop/desktop/use-grids-measurement-guides/measure-scale/measure-and-position-with-the-ruler-tool.html",
+        "kind": "external",
+        "line": 69
       },
       {
         "block_id": "b000045",
         "label": "Adobe 채널 관리",
         "target": "https://helpx.adobe.com/photoshop/desktop/adjust-color/hdr-and-channel-manipulation/manage-channels-in-the-channels-panel.html",
         "kind": "external",
-        "line": 66
+        "line": 71
       },
       {
         "block_id": "b000047",
         "label": "Photoshop 이미지 복제",
         "target": "https://helpx.adobe.com/id_id/photoshop/using/creating-opening-importing-images.html",
         "kind": "external",
-        "line": 73
+        "line": 78
       },
       {
         "block_id": "b000047",
         "label": "Adobe 회전 계약",
         "target": "https://helpx.adobe.com/photoshop/desktop/crop-resize-transform/crop-straighten/rotate-or-flip-entire-images.html",
         "kind": "external",
-        "line": 73
+        "line": 78
       },
       {
         "block_id": "b000053",
         "label": "Premiere 트림 모드",
         "target": "https://helpx.adobe.com/premiere/desktop/edit-projects/trim-clips/about-trim-mode.html",
         "kind": "external",
-        "line": 82
+        "line": 87
       },
       {
         "block_id": "b000059",
         "label": "Smart Sharpen",
         "target": "https://helpx.adobe.com/photoshop/desktop/effects-filters/smart-filters/sharpen-controls-with-smart-sharpen.html",
         "kind": "external",
-        "line": 90
+        "line": 95
       },
       {
         "block_id": "b000059",
         "label": "Unsharp Mask",
         "target": "https://helpx.adobe.com/nz/photoshop/desktop/effects-filters/smart-filters/sharpen-images-with-unsharp-mask.html",
         "kind": "external",
-        "line": 90
+        "line": 95
       },
       {
         "block_id": "b000059",
         "label": "Reduce Noise",
         "target": "https://helpx.adobe.com/photoshop/desktop/effects-filters/artistic-stylize-filters/reduce-image-noise-and-jpeg-artifacts.html",
         "kind": "external",
-        "line": 90
+        "line": 95
       },
       {
         "block_id": "b000059",
         "label": "Adobe Blur Gallery",
         "target": "https://helpx.adobe.com/photoshop/desktop/effects-filters/blur-sharpen-filters/use-blur-gallery-depth-of-field-effects.html",
         "kind": "external",
-        "line": 96
+        "line": 101
       },
       {
         "block_id": "b000059",
         "label": "Adobe 왜곡 필터",
         "target": "https://helpx.adobe.com/photoshop/desktop/effects-filters/artistic-stylize-filters/apply-distortion-and-stylize-filters.html",
         "kind": "external",
-        "line": 97
+        "line": 102
       },
       {
         "block_id": "b000059",
         "label": "Adobe 사용자 필터",
         "target": "https://helpx.adobe.com/photoshop/desktop/effects-filters/artistic-stylize-filters/create-a-custom-filter.html",
         "kind": "external",
-        "line": 98
+        "line": 103
       },
       {
         "block_id": "b000059",
         "label": "Adobe 기타 필터",
         "target": "https://helpx.adobe.com/in_hi/photoshop/using/filter-effects-reference.html",
         "kind": "external",
-        "line": 98
+        "line": 103
       },
       {
         "block_id": "b000061",
         "label": "Adobe 필터 설명",
         "target": "https://helpx.adobe.com/ro/photoshop/using/filter-effects-reference.html",
         "kind": "external",
-        "line": 100
+        "line": 105
       },
       {
         "block_id": "b000065",
         "label": "파노라마 편집",
         "target": "https://photoshoptrainingchannel.com/edit-360-spherical-panoramas-photoshop/",
         "kind": "external",
-        "line": 104
+        "line": 109
       },
       {
         "block_id": "b000065",
         "label": "텍스처 오버레이",
         "target": "https://cbseacademic.nic.in/web_material/Curriculum21/publication/secondary/415%20%20MEDIA%20%20X%20Texturing%20Artist.pdf#page=110",
         "kind": "external",
-        "line": 105
+        "line": 111
       },
       {
         "block_id": "b000067",
         "label": "Adobe 예제",
         "target": "https://www.adobe.com/inspire-archive/september2011/articles/article4/index.html",
         "kind": "external",
-        "line": 113
+        "line": 119
       },
       {
         "block_id": "b000067",
         "label": "과거 Photoshop 내보내기 속성",
         "target": "https://helpx.adobe.com/archive/en/photoshop/cc/2015/photoshop_reference.pdf#page=35",
         "kind": "external",
-        "line": 113
+        "line": 119
       },
       {
         "block_id": "b000071",
         "label": "Photoshop 인쇄",
         "target": "https://helpx.adobe.com/photoshop/desktop/print/print-images-from-photoshop.html",
         "kind": "external",
-        "line": 117
+        "line": 123
       },
       {
         "block_id": "b000071",
         "label": "Photoshop 변형",
         "target": "https://helpx.adobe.com/photoshop/desktop/crop-resize-transform/resize-adjust-resolution/transform-images-shapes-and-paths.html",
         "kind": "external",
-        "line": 118
+        "line": 124
       },
       {
         "block_id": "b000071",
         "label": "Photoshop Puppet Warp",
         "target": "https://helpx.adobe.com/ca/photoshop/desktop/effects-filters/artistic-stylize-filters/distort-specific-image-areas-with-puppet-warp.html",
         "kind": "external",
-        "line": 119
+        "line": 125
       },
       {
         "block_id": "b000071",
         "label": "선택 저장·불러오기",
         "target": "https://helpx.adobe.com/photoshop/desktop/create-masks/layer-masks/save-and-load-selections.html",
         "kind": "external",
-        "line": 120
+        "line": 126
       },
       {
         "block_id": "b000071",
         "label": "레이어 이름 편집",
         "target": "https://helpx.adobe.com/ph_fil/photoshop/using/layers.html",
         "kind": "external",
-        "line": 121
+        "line": 127
       },
       {
         "block_id": "b000071",
         "label": "Quick Export",
         "target": "https://helpx.adobe.com/photoshop/desktop/save-and-export/export-files-to-different-formats/export-your-work-using-the-quick-export-as-option.html",
         "kind": "external",
-        "line": 122
+        "line": 128
       },
       {
         "block_id": "b000071",
         "label": "Photoshop의 기존 3D 기능",
         "target": "https://helpx.adobe.com/photoshop/kb/optional-file-format-plugins.html",
         "kind": "external",
-        "line": 123
+        "line": 129
       },
       {
         "block_id": "b000073",
         "label": "별도 계약",
         "target": "FILTER_RENDER_CLOUDS.md",
         "kind": "relative",
-        "line": 125
+        "line": 131
       },
       {
         "block_id": "b000075",
         "label": "맞춤 계약",
         "target": "VIEW_SNAP.md",
         "kind": "relative",
-        "line": 127
+        "line": 133
       },
       {
         "block_id": "b000077",
         "label": "인쇄 계약",
         "target": "FILE_PRINT_ONE_COPY.md",
         "kind": "relative",
-        "line": 129
+        "line": 135
       },
       {
         "block_id": "b000079",
         "label": "패턴 계약",
         "target": "EDIT_DEFINE_PATTERN.md",
         "kind": "relative",
-        "line": 131
+        "line": 137
       },
       {
         "block_id": "b000079",
         "label": "사용자 도형 계약",
         "target": "EDIT_DEFINE_CUSTOM_SHAPE.md",
         "kind": "relative",
-        "line": 131
+        "line": 137
       },
       {
         "block_id": "b000081",
         "label": "별도 계약",
         "target": "EDIT_PURGE_UNDO.md",
         "kind": "relative",
-        "line": 133
+        "line": 139
       },
       {
         "block_id": "b000083",
         "label": "선택 계약",
         "target": "SELECT_SUBJECT_SKY.md",
         "kind": "relative",
-        "line": 135
+        "line": 141
       },
       {
         "block_id": "b000097",
         "label": "타임라인 맞춤 계약",
         "target": "SEQUENCE_TIMELINE_SNAP.md",
         "kind": "relative",
-        "line": 149
+        "line": 155
       },
       {
         "block_id": "b000099",
         "label": "빈 구간 계약",
         "target": "SEQUENCE_GO_TO_GAP.md",
         "kind": "relative",
-        "line": 151
+        "line": 157
       },
       {
         "block_id": "b000101",
         "label": "재생 범위",
         "target": "SEQUENCE_TIMELINE_RANGE.md",
         "kind": "relative",
-        "line": 153
+        "line": 159
       },
       {
         "block_id": "b000105",
         "label": "Adobe 데이터 기반 그래픽",
         "target": "https://helpx.adobe.com/photoshop/desktop/automate-tasks/data-driven-graphics/create-data-driven-graphics.html",
         "kind": "external",
-        "line": 157
+        "line": 163
       },
       {
         "block_id": "b000105",
         "label": "데이터 가져오기",
         "target": "https://helpx.adobe.com/photoshop/desktop/automate-tasks/data-driven-graphics/import-variable-data-sets-from-external-files.html",
         "kind": "external",
-        "line": 157
+        "line": 163
       },
       {
         "block_id": "b000105",
         "label": "Adobe 필터 설명",
         "target": "https://helpx.adobe.com/my_ms/photoshop/using/filter-effects-reference.html",
         "kind": "external",
-        "line": 158
+        "line": 164
       },
       {
         "block_id": "b000105",
         "label": "Adobe 필터 설명",
         "target": "https://helpx.adobe.com/photoshop/desktop/effects-filters/blur-sharpen-filters/filter-effects-reference.html",
         "kind": "external",
-        "line": 159
+        "line": 165
       },
       {
         "block_id": "b000107",
         "label": "Photoshop 대화상자 예시",
         "target": "https://www.gct.com.au/SampleFiles/PScc/PScc_ch37.pdf#page=3",
         "kind": "external",
-        "line": 161
+        "line": 167
       },
       {
         "block_id": "b000107",
         "label": "Adobe 필터 설명",
         "target": "https://helpx.adobe.com/ro/photoshop/using/filter-effects-reference.html",
         "kind": "external",
-        "line": 161
+        "line": 167
       },
       {
         "block_id": "b000109",
         "label": "일괄 처리",
         "target": "https://helpx.adobe.com/photoshop/desktop/automate-tasks/process-a-batch-of-files/batch-and-droplet-processing-options.html",
         "kind": "external",
-        "line": 163
+        "line": 169
       },
       {
         "block_id": "b000109",
         "label": "컨택트 시트",
         "target": "https://helpx.adobe.com/photoshop/desktop/app-integrations/create-a-contact-sheet.html",
         "kind": "external",
-        "line": 163
+        "line": 169
       },
       {
         "block_id": "b000109",
         "label": "Photomerge",
         "target": "https://helpx.adobe.com/photoshop/desktop/repair-retouch/clean-restore-images/create-panoramic-images-with-photomerge.html",
         "kind": "external",
-        "line": 163
+        "line": 169
       },
       {
         "block_id": "b000109",
         "label": "Adobe 이미지 스택",
         "target": "https://helpx.adobe.com/photoshop/desktop/create-manage-layers/create-layer-compositions/create-and-process-image-stacks.html",
         "kind": "external",
-        "line": 164
+        "line": 170
       },
       {
         "block_id": "b000109",
         "label": "측정 로그",
         "target": "https://helpx.adobe.com/uk/photoshop/desktop/use-grids-measurement-guides/measure-scale/manage-measurement-logs.html",
         "kind": "external",
-        "line": 165
+        "line": 171
       },
       {
         "block_id": "b000109",
         "label": "측정 비율",
         "target": "https://helpx.adobe.com/photoshop/desktop/use-grids-measurement-guides/measure-scale/manage-measurement-scales.html",
         "kind": "external",
-        "line": 165
+        "line": 171
       },
       {
         "block_id": "b000109",
         "label": "데이터 항목",
         "target": "https://helpx.adobe.com/photoshop/desktop/draw-shapes-paths/create-shapes/count-objects-in-an-image.html",
         "kind": "external",
-        "line": 165
+        "line": 171
       },
       {
         "block_id": "b000109",
         "label": "축척 표시",
         "target": "https://helpx.adobe.com/photoshop/desktop/use-grids-measurement-guides/measure-scale/manage-scale-markers.html",
         "kind": "external",
-        "line": 165
+        "line": 171
+      },
+      {
+        "block_id": "b000111",
+        "label": "Adobe 데이터 항목 프리셋",
+        "target": "https://helpx.adobe.com/photoshop/desktop/use-grids-measurement-guides/measure-scale/create-edit-and-delete-data-point-presets.html",
+        "kind": "external",
+        "line": 173
       },
       {
         "block_id": "b000111",
         "label": "Adobe 사진 자동 분리",
         "target": "https://helpx.adobe.com/photoshop/desktop/crop-resize-transform/resize-adjust-resolution/crop-and-straighten-images.html",
         "kind": "external",
-        "line": 167
+        "line": 173
       },
       {
         "block_id": "b000111",
         "label": "측정 기록",
         "target": "https://helpx.adobe.com/uk/photoshop/desktop/use-grids-measurement-guides/measure-scale/measurement-log-for-measurements.html",
         "kind": "external",
-        "line": 167
+        "line": 173
       },
       {
         "block_id": "b000113",
         "label": "Adobe 교정 옵션",
         "target": "https://helpx.adobe.com/lu_en/photoshop/using/proofing-colors.html",
         "kind": "external",
-        "line": 169
+        "line": 175
       },
       {
         "block_id": "b000115",
         "label": "Adobe 스크립트 화면",
         "target": "https://helpx.adobe.com/vn_en/photoshop/using/ScriptUI.html",
         "kind": "external",
-        "line": 171
+        "line": 177
       },
       {
         "block_id": "b000115",
         "label": "이벤트 설정",
         "target": "https://helpx.adobe.com/photoshop/desktop/automate-tasks/automation-settings-and-presets/automate-photoshop-with-scripts.html",
         "kind": "external",
-        "line": 171
+        "line": 177
       },
       {
         "block_id": "b000115",
         "label": "스택 옵션",
         "target": "https://cdn.edex.adobe.com/v3/uploads/resourceFile/2014/84f0efd1-6102-11e2-9a53-12313b016471.3c7466ac-96e3-4b14-878d-8413800b7988.pdf#page=2",
         "kind": "external",
-        "line": 171
+        "line": 177
       },
       {
         "block_id": "b000117",
-        "label": "Adobe 동영상 가져오기",
-        "target": "https://helpx.adobe.com/in_hi/photoshop/how-to/make-animated-gif.html",
+        "label": "Adobe 변수 데이터 가져오기",
+        "target": "https://helpx.adobe.com/photoshop/desktop/automate-tasks/data-driven-graphics/import-variable-data-sets-from-external-files.html",
         "kind": "external",
-        "line": 173
+        "line": 179
       },
       {
         "block_id": "b000119",
-        "label": "Adobe Photoshop 2015 참조",
-        "target": "https://helpx.adobe.com/archive/en/photoshop/cc/2015/photoshop_reference.pdf#page=38",
-        "kind": "external",
-        "line": 175
-      },
-      {
-        "block_id": "b000121",
-        "label": "Premiere 자막 트랙 생성",
-        "target": "https://film-media.dartmouth.edu/sites/department_film.prod/files/department_film/wysiwyg/using_captions_in_premiere_pro_2023.pdf#page=1",
-        "kind": "external",
-        "line": 177
-      },
-      {
-        "block_id": "b000121",
-        "label": "Premiere 자막 작업 공간",
-        "target": "https://helpx.adobe.com/premiere/desktop/add-text-images/insert-captions/create-captions.html",
-        "kind": "external",
-        "line": 177
-      },
-      {
-        "block_id": "b000123",
-        "label": "자막 추가 동작",
-        "target": "https://community.adobe.com/questions-729/add-a-new-caption-to-timeline-between-two-other-captions-it-grabs-the-next-caption-instead-1414532",
-        "kind": "external",
-        "line": 179
-      },
-      {
-        "block_id": "b000123",
-        "label": "자막 분할 동작",
-        "target": "https://community.adobe.com/feature-requests-730/split-caption-at-text-under-playhead-1326669",
-        "kind": "external",
-        "line": 179
-      },
-      {
-        "block_id": "b000125",
-        "label": "Adobe 프리셋 이전·가져오기",
-        "target": "https://helpx.adobe.com/photoshop/desktop/get-started/settings-and-preferences/migrate-presets-actions-and-settings.html",
+        "label": "Adobe 동영상 가져오기",
+        "target": "https://helpx.adobe.com/in_hi/photoshop/how-to/make-animated-gif.html",
         "kind": "external",
         "line": 181
       },
       {
-        "block_id": "b000127",
-        "label": "Adobe 자동화 화면",
-        "target": "https://helpx.adobe.com/vn_en/photoshop/using/ScriptUI.html",
+        "block_id": "b000121",
+        "label": "Adobe Photoshop 2015 참조",
+        "target": "https://helpx.adobe.com/archive/en/photoshop/cc/2015/photoshop_reference.pdf#page=38",
         "kind": "external",
         "line": 183
       },
       {
-        "block_id": "b000127",
-        "label": "PDF 프레젠테이션",
-        "target": "https://helpx.adobe.com/photoshop/desktop/app-integrations/create-a-pdf-presentation.html",
-        "kind": "external",
-        "line": 183
-      },
-      {
-        "block_id": "b000127",
-        "label": "드롭릿",
-        "target": "https://helpx.adobe.com/uk/photoshop/desktop/automate-tasks/process-a-batch-of-files/create-a-droplet-from-an-action.html",
-        "kind": "external",
-        "line": 183
-      },
-      {
-        "block_id": "b000127",
-        "label": "HDR 병합",
-        "target": "https://helpx.adobe.com/photoshop/desktop/adjust-color/hdr-and-channel-manipulation/merge-photos-into-an-hdr-image.html",
-        "kind": "external",
-        "line": 183
-      },
-      {
-        "block_id": "b000129",
-        "label": "Adobe 카메라 가져오기",
-        "target": "https://helpx.adobe.com/photoshop/desktop/create-open-import-images/import-files/import-images-from-a-digital-camera.html",
+        "block_id": "b000123",
+        "label": "Premiere 자막 트랙 생성",
+        "target": "https://film-media.dartmouth.edu/sites/department_film.prod/files/department_film/wysiwyg/using_captions_in_premiere_pro_2023.pdf#page=1",
         "kind": "external",
         "line": 185
       },
       {
+        "block_id": "b000123",
+        "label": "Premiere 자막 작업 공간",
+        "target": "https://helpx.adobe.com/premiere/desktop/add-text-images/insert-captions/create-captions.html",
+        "kind": "external",
+        "line": 185
+      },
+      {
+        "block_id": "b000125",
+        "label": "자막 추가 동작",
+        "target": "https://community.adobe.com/questions-729/add-a-new-caption-to-timeline-between-two-other-captions-it-grabs-the-next-caption-instead-1414532",
+        "kind": "external",
+        "line": 187
+      },
+      {
+        "block_id": "b000125",
+        "label": "자막 분할 동작",
+        "target": "https://community.adobe.com/feature-requests-730/split-caption-at-text-under-playhead-1326669",
+        "kind": "external",
+        "line": 187
+      },
+      {
+        "block_id": "b000127",
+        "label": "Adobe 프리셋 이전·가져오기",
+        "target": "https://helpx.adobe.com/photoshop/desktop/get-started/settings-and-preferences/migrate-presets-actions-and-settings.html",
+        "kind": "external",
+        "line": 189
+      },
+      {
+        "block_id": "b000129",
+        "label": "Adobe 자동화 화면",
+        "target": "https://helpx.adobe.com/vn_en/photoshop/using/ScriptUI.html",
+        "kind": "external",
+        "line": 191
+      },
+      {
+        "block_id": "b000129",
+        "label": "PDF 프레젠테이션",
+        "target": "https://helpx.adobe.com/photoshop/desktop/app-integrations/create-a-pdf-presentation.html",
+        "kind": "external",
+        "line": 191
+      },
+      {
+        "block_id": "b000129",
+        "label": "드롭릿",
+        "target": "https://helpx.adobe.com/uk/photoshop/desktop/automate-tasks/process-a-batch-of-files/create-a-droplet-from-an-action.html",
+        "kind": "external",
+        "line": 191
+      },
+      {
+        "block_id": "b000129",
+        "label": "HDR 병합",
+        "target": "https://helpx.adobe.com/photoshop/desktop/adjust-color/hdr-and-channel-manipulation/merge-photos-into-an-hdr-image.html",
+        "kind": "external",
+        "line": 191
+      },
+      {
         "block_id": "b000131",
+        "label": "Adobe 카메라 가져오기",
+        "target": "https://helpx.adobe.com/photoshop/desktop/create-open-import-images/import-files/import-images-from-a-digital-camera.html",
+        "kind": "external",
+        "line": 193
+      },
+      {
+        "block_id": "b000133",
         "label": "Adobe 벡터 마스크",
         "target": "https://helpx.adobe.com/photoshop/desktop/create-masks/layer-masks/mask-layers-with-vector-masks.html",
         "kind": "external",
-        "line": 187
+        "line": 195
       }
     ],
     "tables": []

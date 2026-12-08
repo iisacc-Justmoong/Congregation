@@ -12,6 +12,7 @@
 
 `Open As…`의 파일·형식 선택은 상세 설정 화면으로 간주하지 않으며 데스크톱 메뉴에 구현했다. 형식별 별도 상세 가져오기 화면은 각각 판정한다.
 `Save a Copy…`의 저장 대상과 형식 선택은 이번 목표에 포함한다. `.iisc`와 지원되는 비네이티브 사본 형식도 구현했다.
+- [ ] `Notes` 패널 — 메모 내용의 상세 편집과 목록·탐색 화면. 파일을 고르는 `File > Import > Notes…`와 기존 메모 표시 전환은 이번 목표에 포함한다. [Photoshop 메모](https://helpx.adobe.com/photoshop/desktop/save-and-export/metadata-content-credentials/work-with-notes-in-photoshop.html).
 - [ ] `Place Linked…` — 파일 선택 후 크기·위치 변형 핸들과 적용·취소 조작.
 - [ ] `File Info…` — 메타데이터 열람·편집 화면.
 - [ ] `Print…` — 인쇄 미리보기와 출력 설정.
@@ -45,6 +46,8 @@
 ## View
 
 - [ ] `32-bit Preview Options…` — 미리보기 설정.
+- [ ] `Show > Show Extra Options…` — 보조 표시 항목을 한 화면에서 선택하는 상세 설정.
+- [ ] `Show > 3D Secondary View` — 별도의 3D 보조 보기 창.
 - [ ] `Guides > New Guide…`, `Edit Selected Guides…` — 방향·위치·색상과 색상 선택 화면. [Adobe 안내선 편집](https://helpx.adobe.com/photoshop/desktop/use-grids-measurement-guides/alignment-grids-guides/edit-guides.html)
 - [ ] `Guides > New Guide Layout…` — 열·행·여백·간격과 미리보기 설정. [Adobe 안내선 레이아웃](https://helpx.adobe.com/ph_fil/photoshop/how-to/align-objects-guides.html)
 
@@ -62,6 +65,8 @@
 
 ## Image
 
+- [ ] `Image > Analysis > Count Tool` 및 카운트 그룹 편집 — 캔버스에서 마커를 배치하고 그룹·색상·크기를 조작하는 도구 화면. 기존 문서 마커의 `Show > Count` 전환과 에이전트 데이터 접근은 포함한다. [Adobe Count 도구](https://helpx.adobe.com/photoshop/desktop/draw-shapes-paths/create-shapes/count-objects-in-an-image.html).
+- [ ] `Image > Analysis > Ruler Tool` — 측정 끝점·각도와 도구 옵션을 대화식으로 조작하는 인터페이스. [Adobe Ruler 도구](https://helpx.adobe.com/photoshop/desktop/use-grids-measurement-guides/measure-scale/measure-and-position-with-the-ruler-tool.html).
 - [ ] `Mode > Bitmap`, `Duotone`, `Indexed Color` — 변환 방식·잉크·팔레트 및 디더링 선택. 32비트에서 낮은 비트로의 변환은 HDR 토닝 화면이 필요하다.
 - [ ] Multichannel 채널 선택·편집 패널 — 별색·알파 채널의 가시성, 선택 및 독립 편집. 모드 전환과 원본 채널의 저장 자체는 별도 구현한다. [Adobe 채널 관리](https://helpx.adobe.com/photoshop/desktop/adjust-color/hdr-and-channel-manipulation/manage-channels-in-the-channels-panel.html)
 - [ ] `Image Size…`, `Canvas Size…`, `Trim…` — 크기·경계와 여러 옵션 설정.
@@ -101,7 +106,8 @@
 
 ## 3D
 
-- [ ] `Spherical Panorama`의 파노라마 열기·생성과 편집 — 구면 시점 이동과 페인팅을 위한 전용 3D 뷰가 필요하다. [파노라마 편집](https://photoshoptrainingchannel.com/edit-360-spherical-panoramas-photoshop/)
+- [ ] `Spherical Panorama`의 파노라마 열기·생성과 편집 — 구면 시점 이동과 페인팅을 위한 전용 3D 뷰가 필요하다. 별개의 `New Mesh from Layer > Mesh Preset > Spherical Panorama` 즉시 메시 생성은 구현 범위에 포함한다. [파노라마 편집](https://photoshoptrainingchannel.com/edit-360-spherical-panoramas-photoshop/)
+- [ ] `New Mesh from Layer > Volume…` — 볼륨 구성과 세부 설정을 제공하는 조작 화면이 필요하다.
 - [ ] `Create Painting Overlay`의 Wireframe·Shaded·Vertex Colors — 대상 텍스처 문서와 그 편집 화면이 필요하다. [텍스처 오버레이](https://cbseacademic.nic.in/web_material/Curriculum21/publication/secondary/415%20%20MEDIA%20%20X%20Texturing%20Artist.pdf#page=110)
 - [ ] `Sketch With Current Brush` — 브러시 설정을 실험하고 텍스처를 편집하는 화면이 필요하다. `Apply Cross Section to Scene`은 단면 설정·미리보기 화면이 선행되어야 하므로 기본 단면을 임의로 적용하지 않는다.
 - [ ] `Download Content…` — 내려받을 콘텐츠를 탐색·선택하는 화면이 필요하다.
@@ -164,11 +170,13 @@ Sequence > Go to Gap은 현재 타임라인의 시퀀스 전체 또는 선택 �
 - [ ] `File > Scripts > Statistics` — 원본 이미지, 통계 방식과 정렬 설정. [Adobe 이미지 스택](https://helpx.adobe.com/photoshop/desktop/create-manage-layers/create-layer-compositions/create-and-process-image-stacks.html).
 - [ ] `Image > Analysis > Set Measurement Scale > Custom`, `Select Data Points > Custom`, `Place Scale Marker`, `Record Measurements` — 측정 비율·데이터 항목·표시 방법 설정과 기록 결과를 열람·정렬·내보내는 측정 로그 패널. [측정 로그](https://helpx.adobe.com/uk/photoshop/desktop/use-grids-measurement-guides/measure-scale/manage-measurement-logs.html). [측정 비율](https://helpx.adobe.com/photoshop/desktop/use-grids-measurement-guides/measure-scale/manage-measurement-scales.html), [데이터 항목](https://helpx.adobe.com/photoshop/desktop/draw-shapes-paths/create-shapes/count-objects-in-an-image.html), [축척 표시](https://helpx.adobe.com/photoshop/desktop/use-grids-measurement-guides/measure-scale/manage-scale-markers.html).
 
-`File > Automate > Crop and Straighten Photos`는 추가 설정 없이 자동으로 분리·보정하므로 구현 대상이며 메뉴·문서 생성·Python·MCP 경로에 연결했다. macOS 자동 검사와 Windows·Linux 교차 빌드가 완료되었고 운영체제별 실제 메뉴 조작은 검증하지 않았다. 측정 비율의 기존 프리셋 선택은 별도 상세 화면 없이 선택하므로 구현 대상으로 남긴다. `Record Measurements`는 상세 로그 패널을 표시하므로 보류한다. [Adobe 사진 자동 분리](https://helpx.adobe.com/photoshop/desktop/crop-resize-transform/resize-adjust-resolution/crop-and-straighten-images.html), [측정 기록](https://helpx.adobe.com/uk/photoshop/desktop/use-grids-measurement-guides/measure-scale/measurement-log-for-measurements.html).
+`File > Automate > Crop and Straighten Photos`는 추가 설정 없이 자동으로 분리·보정하므로 구현 대상이며 메뉴·문서 생성·Python·MCP 경로에 연결했다. macOS 자동 검사와 Windows·Linux 교차 빌드가 완료되었고 운영체제별 실제 메뉴 조작은 검증하지 않았다. 측정 비율과 데이터 항목의 기존 프리셋 선택은 별도 상세 화면 없이 선택하므로 구현 대상이다. 데이터 항목의 Custom 편집 화면은 보류한다. [Adobe 데이터 항목 프리셋](https://helpx.adobe.com/photoshop/desktop/use-grids-measurement-guides/measure-scale/create-edit-and-delete-data-point-presets.html). `Record Measurements`는 상세 로그 패널을 표시하므로 보류한다. [Adobe 사진 자동 분리](https://helpx.adobe.com/photoshop/desktop/crop-resize-transform/resize-adjust-resolution/crop-and-straighten-images.html), [측정 기록](https://helpx.adobe.com/uk/photoshop/desktop/use-grids-measurement-guides/measure-scale/measurement-log-for-measurements.html).
 
 - [ ] `View > Proof Setup > Custom…` — 출력 프로파일, 렌더링 의도, 검정점·용지·잉크 시뮬레이션을 선택하는 상세 화면. [Adobe 교정 옵션](https://helpx.adobe.com/lu_en/photoshop/using/proofing-colors.html).
 
 - [ ] `File > Scripts > Image Processor`, `Layer Comps to Files`, `Layer Comps to PDF`, `Export Layers to Files`, `Script Events Manager`, `Load Files into Stack` — 소스·출력 형식·정렬과 이벤트 규칙을 구성하는 화면. [Adobe 스크립트 화면](https://helpx.adobe.com/vn_en/photoshop/using/ScriptUI.html), [이벤트 설정](https://helpx.adobe.com/photoshop/desktop/automate-tasks/automation-settings-and-presets/automate-photoshop-with-scripts.html), [스택 옵션](https://cdn.edex.adobe.com/v3/uploads/resourceFile/2014/84f0efd1-6102-11e2-9a53-12313b016471.3c7466ac-96e3-4b14-878d-8413800b7988.pdf#page=2).
+
+- [ ] `File > Import > Variable Data Sets…` — 가져올 데이터 집합 파일과 변수 대응·가져오기 방법을 선택하는 화면. [Adobe 변수 데이터 가져오기](https://helpx.adobe.com/photoshop/desktop/automate-tasks/data-driven-graphics/import-variable-data-sets-from-external-files.html).
 
 - [ ] `File > Import > Video Frames to Layers` — 영상 범위·프레임 간격과 애니메이션 옵션을 선택하는 화면. [Adobe 동영상 가져오기](https://helpx.adobe.com/in_hi/photoshop/how-to/make-animated-gif.html).
 

@@ -107,12 +107,21 @@ std::expected<std::vector<Scene3DMeshPreset>,std::string> parse_scene_3d_mesh_pr
                     if ((a.radius==b.radius && a.height==b.height) || (a.radius==0 && b.radius==0))
                         return std::unexpected("Degenerate preset profile segment");
                 }
-            } else if (*kind=="sphere" || *kind=="torus") {
-                preset.kind=*kind=="sphere" ? Scene3DMeshKind::sphere : Scene3DMeshKind::torus;
+            } else if (*kind=="sphere" || *kind=="panorama" || *kind=="torus") {
+                preset.kind=*kind=="sphere" ? Scene3DMeshKind::sphere :
+                    *kind=="panorama" ? Scene3DMeshKind::panorama : Scene3DMeshKind::torus;
                 const auto radius=real(entry,"radius");const auto subdivisions=integer(entry,"profile_segments");
                 if (!radius || *radius<=0 || !subdivisions || *subdivisions<3 || *subdivisions>4096)
                     return std::unexpected("Invalid curved mesh preset");
                 preset.radius=*radius;preset.profile_segments=*subdivisions;
+                if (preset.kind==Scene3DMeshKind::panorama) {
+                    const auto field=entry.find("look_direction");
+                    const auto direction=field ? triple(field->get()) : std::nullopt;
+                    const auto length=direction ? std::hypot((*direction)[0],(*direction)[1],(*direction)[2]) : 0.;
+                    if (!direction || !std::isfinite(length) || length<=0)
+                        return std::unexpected("Invalid panorama camera direction");
+                    preset.panorama_direction=*direction;
+                }
                 if (preset.kind==Scene3DMeshKind::torus) {
                     const auto tube=real(entry,"tube_radius");
                     if (!tube || *tube<=0 || *tube>=*radius) return std::unexpected("Invalid torus tube radius");
@@ -137,14 +146,15 @@ std::expected<ii::visual::geometry::Mesh,std::string> generate_scene_3d_mesh(
     } else if (preset.kind==Scene3DMeshKind::box) generated=textured_box(preset.half_size,preset.cross_layout,limits);
     else {
         auto profile=preset.profile;
-        if (preset.kind==Scene3DMeshKind::sphere || preset.kind==Scene3DMeshKind::torus) {
+        if (preset.kind==Scene3DMeshKind::sphere || preset.kind==Scene3DMeshKind::panorama ||
+            preset.kind==Scene3DMeshKind::torus) {
             if (preset.profile_segments<3 || preset.profile_segments>4096 || !std::isfinite(preset.radius) || preset.radius<=0 ||
                 (preset.kind==Scene3DMeshKind::torus && (!std::isfinite(preset.tube_radius) || preset.tube_radius<=0 || preset.tube_radius>=preset.radius)))
                 return std::unexpected("Invalid curved mesh preset");
             profile.clear();profile.reserve(std::size_t(preset.profile_segments)+1);
             for (std::uint32_t i=0;i<=preset.profile_segments;++i) {
                 const auto u=double(i)/preset.profile_segments;
-                if (preset.kind==Scene3DMeshKind::sphere) {
+                if (preset.kind==Scene3DMeshKind::sphere || preset.kind==Scene3DMeshKind::panorama) {
                     const auto angle=std::numbers::pi*(u-.5);
                     profile.push_back({(i==0 || i==preset.profile_segments) ? 0. : preset.radius*std::cos(angle),
                                        preset.radius*std::sin(angle),1-u});
@@ -158,6 +168,13 @@ std::expected<ii::visual::geometry::Mesh,std::string> generate_scene_3d_mesh(
         generated=surface_of_revolution(profile,preset.radial_segments,limits);
     }
     if (!generated) return std::unexpected(generated.error().message);
+    if (preset.kind==Scene3DMeshKind::panorama) {
+        // The equirectangular texture is viewed from inside: reverse both the
+        // face winding and the smooth normals without changing UV orientation.
+        for (auto& normal:generated->normals) for (auto& coordinate:normal) coordinate=-coordinate;
+        for (std::size_t i=0;i+2<generated->indices.size();i+=3)
+            std::swap(generated->indices[i+1],generated->indices[i+2]);
+    }
     generated->name=preset.title;return std::move(*generated);
 } catch (const std::bad_alloc&) {return std::unexpected("Insufficient memory to generate the mesh preset");}
   catch (const std::exception& error) {return std::unexpected(error.what());}

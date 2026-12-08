@@ -1,0 +1,9 @@
+{
+  "description": "Synthetic mono 1 kHz PCM sine in Matroska with an internal 20 ms timestamp gap",
+  "source": "generated locally with FFmpeg lavfi; no third-party audio recording",
+  "sample_rate_hz": 8000,
+  "packet_pts_ms": [0, 10, 40, 50, 60, 70],
+  "packet_samples": 80,
+  "command": "ffmpeg -f lavfi -i 'sine=frequency=1000:sample_rate=8000:duration=0.08' -af \"asetnsamples=n=80:p=0,aselect='not(between(n,2,3))'\" -ac 1 -c:a pcm_s16le -map_metadata -1 -f matroska timestamp-gap.mka",
+  "sha256": "41e110bf69e36216b1bc19fd57dacc9b238568fdb7bbb662647d8b1e37d57879"
+}

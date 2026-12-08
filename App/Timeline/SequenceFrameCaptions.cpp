@@ -72,7 +72,7 @@ select_sequence_frame_captions(const iiSharedCanvas::TimelineSequence& sequence,
                     track->properties.effectTimeMap || track->properties.blendMode!="normal" ||
                     !std::isfinite(track->properties.opacity) || track->properties.opacity<0 || track->properties.opacity>1)
                     return std::unexpected("The active caption uses unsupported source, effects, or blending");
-                result.push_back({track->properties.id,clip,track->properties.opacity});
+                result.push_back({track->properties.id,clip,track->properties.opacity,sequence.id});
             }
         }
         return result;

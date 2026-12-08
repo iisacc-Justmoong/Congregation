@@ -445,7 +445,28 @@ enum class Action
     migrate_presets,
     // A generated caption is inserted at the current sequence playhead.
     sequence_add_caption,
-    sequence_split_caption
+    sequence_split_caption,
+    // Import an explicitly chosen note source and toggle its view overlay.
+    import_document_notes,
+    toggle_document_notes,
+    toggle_artboard_names,
+    toggle_smart_guides,
+    toggle_count,
+    // Append native command identities; existing platform IDs stay stable.
+    rasterize_fill_content,
+    rasterize_smart_object,
+    rasterize_layer,
+    rasterize_all_layers,
+    layer_arrange_reverse,
+    proof_cyan_plate,
+    proof_magenta_plate,
+    proof_yellow_plate,
+    proof_black_plate,
+    proof_cmy_plates,
+    proof_legacy_mac_rgb,
+    proof_internet_srgb,
+    proof_monitor_rgb,
+    rasterize_type
 };
 class EditorBackend
 {
@@ -606,6 +627,10 @@ class EditorBackend
     ii::core::Observable<bool> layer_edges_visible{false}, pixel_grid_visible{false};
     // Target path visibility is view-only and remains subordinate to Extras.
     ii::core::Observable<bool> target_path_visible{true};
+    // Non-printing notes belong to the document; visibility belongs to a view.
+    ii::core::Observable<bool> document_notes_visible{true};
+    // Per-window non-printing labels and transient alignment hints.
+    ii::core::Observable<bool> artboard_names_visible{true}, smart_guides_visible{true}, count_visible{true};
     // Slice overlay visibility belongs to this window, not the document.
     ii::core::Observable<bool> slices_visible{true};
     // Visibility and interaction locks belong to this window; coordinates

@@ -5,8 +5,8 @@ congregation_require_repository_build("${CMAKE_SOURCE_DIR}" "${CMAKE_BINARY_DIR}
 if(APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS" AND NOT CMAKE_OSX_DEPLOYMENT_TARGET)
     set(CMAKE_OSX_DEPLOYMENT_TARGET 12.0 CACHE STRING "Minimum macOS version")
 endif()
-project(Congregation VERSION 0.1.1 LANGUAGES C CXX)
-set(CONGREGATION_BUNDLE_VERSION 3)
+project(Congregation VERSION 0.2.0 LANGUAGES C CXX)
+set(CONGREGATION_BUNDLE_VERSION 4)
 if(MSVC)
     add_compile_options(/utf-8 /permissive-)
 endif()
@@ -74,6 +74,10 @@ set(CONGREGATION_SHARED_CANVAS_PREFIX "" CACHE PATH "Optional staged iiSharedCan
 if(CONGREGATION_SHARED_CANVAS_PREFIX)
     set(iiSharedCanvasNative_DIR "${CONGREGATION_SHARED_CANVAS_PREFIX}/lib/cmake/iiSharedCanvasNative" CACHE PATH "Native canvas package" FORCE)
 endif()
+set(CONGREGATION_GENERAL_DOCUMENT_PREFIX "" CACHE PATH "Optional staged PDF object package")
+if(CONGREGATION_GENERAL_DOCUMENT_PREFIX)
+    set(iiGeneralDocument_DIR "${CONGREGATION_GENERAL_DOCUMENT_PREFIX}/lib/cmake/iiGeneralDocument" CACHE PATH "PDF object package" FORCE)
+endif()
 set(CONGREGATION_FILE_PROVIDER_PREFIX "" CACHE PATH "Optional staged iiFileProvider packages")
 if(CONGREGATION_FILE_PROVIDER_PREFIX)
     foreach(_package iiFileProviderNative iiFileProviderCoreIO iiFileProviderCompatibility)
@@ -89,6 +93,7 @@ option(CONGREGATION_TEST_INDEPENDENT_MAIN "Build the headless independent LVUI M
 option(CONGREGATION_TEST_INDEPENDENT_WORKSPACE "Build the headless independent LVUI workspace test" OFF)
 option(CONGREGATION_TEST_INDEPENDENT_SETUP "Build the headless independent LVUI new-canvas test" OFF)
 option(CONGREGATION_TEST_INDEPENDENT_ASSETS "Build the inactive independent asset-library view test" OFF)
+option(CONGREGATION_TEST_DOCUMENT_NOTES_VIEW "Build the headless document-note view test" OFF)
 find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
 find_package(iiSDKCore 0.18 CONFIG REQUIRED COMPONENTS Runtime)
 # The desktop layer-name filter uses the reusable Unicode service. Mobile kits
@@ -150,7 +155,13 @@ find_package(iiBrushTools 0.1.2 CONFIG REQUIRED)
 # Desktop slice relations and source-video edits require the versioned history contract.
 # Mobile kits keep their existing 0.35 contract until those kits are upgraded.
 if(CMAKE_SYSTEM_NAME MATCHES "^(Darwin|Windows|Linux)$")
-    find_package(iiSharedCanvasNative 0.50.0 CONFIG REQUIRED)
+    find_package(iiSharedCanvasNative 0.53.0 CONFIG REQUIRED)
+    find_package(iiGeneralDocument 0.5.0 CONFIG REQUIRED COMPONENTS Pdf)
+    get_filename_component(_congregation_pdf_notices "${iiGeneralDocument_DIR}/../../../share/licenses" ABSOLUTE)
+    if(NOT EXISTS "${_congregation_pdf_notices}/iiGeneralDocument/LICENSE" OR
+       NOT EXISTS "${_congregation_pdf_notices}/iiGeneralDocument/pdf")
+        message(FATAL_ERROR "iiGeneralDocument PDF license notices are missing")
+    endif()
 else()
     find_package(iiSharedCanvasNative 0.35.43 CONFIG REQUIRED)
 endif()
@@ -240,7 +251,7 @@ find_package(LibXml2 REQUIRED)
 add_subdirectory(App AppDomain)
 # Desktop Revert uses F12; mobile retains its independently staged baseline.
 if(CMAKE_SYSTEM_NAME MATCHES "^(Darwin|Windows|Linux)$")
-    find_package(iiGUI 0.6.3 CONFIG REQUIRED)
+    find_package(iiGUI 0.6.4 CONFIG REQUIRED)
 else()
     find_package(iiGUI 0.5.0 CONFIG REQUIRED)
 endif()
@@ -374,6 +385,7 @@ target_compile_features(CongregationTimelineSnap PUBLIC cxx_std_23)
 target_include_directories(CongregationTimelineSnap PUBLIC App)
 target_link_libraries(CongregationTimelineSnap PUBLIC iiSharedCanvas::Native)
 add_library(CongregationArtwork STATIC App/Document/SelectedContent.cpp App/Canvas/QuickMask.cpp App/Canvas/Artwork.cpp App/Canvas/ArtworkPattern.cpp App/Canvas/PatternTiling.cpp App/Canvas/PatternTiling.h App/Canvas/ArtworkPerspective.cpp App/Canvas/ArtworkSelectionPixels.cpp App/Canvas/ArtworkAutoAdjust.cpp App/Canvas/SelectionColorExpansion.cpp App/Canvas/SelectionColorExpansion.h App/Canvas/SelectionCropBounds.cpp App/Canvas/SelectionCropBounds.h App/Canvas/SelectionAffineTransform.cpp App/Canvas/SelectionAffineTransform.h App/Canvas/LayerCssExport.cpp App/Canvas/LayerCssExport.h App/Canvas/LayerSvgExport.cpp App/Canvas/LayerSvgExport.h App/Canvas/Artwork.h App/Storage/SocietyFiles.cpp App/Canvas/Shapes.cpp App/Document/LegacyCanvas.cpp)
+target_sources(CongregationArtwork PRIVATE App/Canvas/TextRasterization.cpp App/Canvas/TextRasterization.h App/Canvas/ArtworkText.cpp)
 target_sources(CongregationArtwork PRIVATE App/Canvas/ProofPreview.cpp App/Canvas/ProofPreview.h)
 target_sources(CongregationArtwork PRIVATE App/Canvas/VideoCachePolicy.cpp App/Canvas/VideoCachePolicy.h
     App/Canvas/VideoRasterization.cpp App/Canvas/VideoRasterization.h App/Canvas/ArtworkRasterizeVideo.cpp
@@ -383,6 +395,7 @@ target_sources(CongregationArtwork PRIVATE App/Canvas/VideoCachePolicy.cpp App/C
 target_sources(CongregationArtwork PRIVATE
     App/Canvas/CustomShapeCapture.cpp App/Canvas/CustomShapeCapture.h App/Canvas/ArtworkCustomShape.cpp
     App/Canvas/ShapeRasterization.cpp App/Canvas/ShapeRasterization.h App/Canvas/ArtworkRasterizeShapes.cpp
+    App/Canvas/LayerRasterization.cpp App/Canvas/LayerRasterization.h App/Canvas/ArtworkRasterizeLayers.cpp
     App/Canvas/SnapSolver.cpp App/Canvas/SnapSolver.h App/Canvas/SnapSettings.cpp App/Canvas/SnapSettings.h
     App/Canvas/SnapLayerTargets.cpp App/Canvas/SnapLayerTargets.h
     App/Canvas/SampledBrush.cpp App/Canvas/SampledBrush.h App/Canvas/EmbeddedRenderBudget.h
@@ -401,6 +414,8 @@ if(CMAKE_SYSTEM_NAME MATCHES "^(Darwin|Windows|Linux)$" AND NOT ANDROID)
     # Consumers compiling the shared menu projection need the same SDK gate.
     target_compile_definitions(CongregationArtwork PUBLIC CONGREGATION_VIDEO_SOURCE_FRAME_API=1)
     target_compile_definitions(CongregationArtwork PUBLIC CONGREGATION_LAYER_SLICE_API=1)
+    target_sources(CongregationArtwork PRIVATE App/Canvas/NoteImport.cpp App/Canvas/NoteImport.h App/Canvas/ArtworkNotes.cpp)
+    target_link_libraries(CongregationArtwork PUBLIC iiGeneralDocument::Pdf)
     target_sources(CongregationArtwork PRIVATE App/Canvas/LayerSlicePlan.cpp App/Canvas/LayerSlicePlan.h
         App/Canvas/ColorModeConversion.cpp App/Canvas/ColorModeConversion.h App/Canvas/ArtworkColorMode.cpp
         App/Canvas/MultichannelConversion.cpp App/Canvas/NativeLayerMerge.cpp
@@ -414,10 +429,11 @@ if(CMAKE_SYSTEM_NAME MATCHES "^(Darwin|Windows|Linux)$" AND NOT ANDROID)
         App/Canvas/GuidePlan.cpp App/Canvas/GuidePlan.h App/Canvas/ArtworkGuides.cpp
         App/Canvas/ArtworkSequence.cpp App/Timeline/SequenceCommands.cpp App/Timeline/SequenceCommands.h
         App/Timeline/SequenceMove.cpp App/Timeline/SequenceMove.h
-        App/Timeline/SequenceFramePlan.cpp App/Timeline/SequenceFramePlan.h
+        App/Timeline/SequenceFramePlan.cpp App/Timeline/SequenceFramePlan.h App/Timeline/SequenceEffectTime.h
         App/Timeline/SequenceFrameCaptions.cpp App/Timeline/SequenceFrameCaptions.h
         App/Timeline/SequenceFrameDecode.cpp App/Timeline/SequenceFrameDecode.h
-        App/Timeline/SequenceFrameComposite.cpp App/Timeline/SequenceFrameComposite.h)
+        App/Timeline/SequenceFrameComposite.cpp App/Timeline/SequenceFrameComposite.h
+        App/Timeline/SequenceOpticalFlow.cpp App/Timeline/SequenceOpticalFlow.h)
 endif()
 if(CONGREGATION_VIDEO_IMPORT)
     target_sources(CongregationArtwork PRIVATE App/Canvas/VideoDecoder.cpp App/Canvas/VideoDecoder.h)
@@ -537,7 +553,9 @@ if(CMAKE_SYSTEM_NAME MATCHES "^(Darwin|Windows|Linux)$" AND NOT ANDROID)
     add_library(CongregationPixelRatio STATIC App/Application/PixelRatioCatalog.cpp App/Application/PixelRatioCatalog.h
         App/Application/PixelRatioBuiltins.h App/Application/PixelRatioStore.cpp App/Application/PixelRatioStore.h
         App/Application/PixelRatioSession.cpp App/Application/PixelRatioSession.h
-        App/Application/MeasurementScaleCatalog.cpp App/Application/MeasurementScaleCatalog.h)
+        App/Application/MeasurementScaleCatalog.cpp App/Application/MeasurementScaleCatalog.h
+        App/Application/MeasurementDataPoints.cpp App/Application/MeasurementDataPoints.h
+        App/Application/MeasurementDataPointMenu.h)
     target_include_directories(CongregationPixelRatio PUBLIC App)
     target_compile_features(CongregationPixelRatio PUBLIC cxx_std_23)
     target_link_libraries(CongregationPixelRatio PUBLIC iiFileProvider::Native iiFileProvider::CoreIO
@@ -758,6 +776,7 @@ if(CONGREGATION_BUILD_GUI)
         congregation_bundle_sdk_arguments(_congregation_graphic_bundle_args iiGraphicAdjust::iiGraphicAdjust)
         congregation_bundle_sdk_arguments(_congregation_text_bundle_args iiTextServices::iiTextServices)
         congregation_bundle_sdk_arguments(_congregation_document_bundle_args iiDocumentSession::iiDocumentSession)
+        congregation_bundle_sdk_arguments(_congregation_pdf_bundle_args iiGeneralDocument::Pdf)
         set(_congregation_assimp_bundle_args)
         if(TARGET assimp::assimp)
             congregation_bundle_sdk_arguments(_congregation_assimp_bundle_args assimp::assimp)
@@ -797,11 +816,11 @@ if(CONGREGATION_BUILD_GUI)
         endif()
         set(_congregation_video_bundle_args)
         if(CONGREGATION_VIDEO_IMPORT)
-            # Follow the selected codec package, including its private shared
-            # dependencies, when closing the macOS bundle's dependency graph.
-            foreach(_directory IN LISTS VisualFFmpeg_LIBRARY_DIRS)
-                list(APPEND _congregation_video_bundle_args --library-dir "${_directory}")
-            endforeach()
+            # Preserve the exact libraries selected for linking, even when
+            # pkg-config's reported search directories contain stale copies.
+            include(cmake/NativeVideoBundle.cmake)
+            congregation_video_bundle_arguments(_congregation_video_bundle_args PkgConfig::VisualFFmpeg
+                ${VisualFFmpeg_LIBRARY_DIRS})
         endif()
         set_target_properties(Congregation PROPERTIES MACOSX_BUNDLE_INFO_PLIST "${CMAKE_SOURCE_DIR}/cmake/NativeInfo.plist.in" BUILD_RPATH "@executable_path/../Frameworks;${CONGREGATION_SDK_PREFIX}/lib")
         set_target_properties(Congregation PROPERTIES
@@ -816,6 +835,7 @@ if(CONGREGATION_BUILD_GUI)
         add_custom_command(TARGET Congregation POST_BUILD COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/cmake/package_native_macos.py" --bundle "$<TARGET_BUNDLE_DIR:Congregation>" --prefix "${CONGREGATION_SDK_PREFIX}"
             --license-dir "${_congregation_graphic_notices}"
             --license-dir "${_lvui_icon_notices}"
+            --license-dir "${_congregation_pdf_notices}"
             --license-dir "${CMAKE_SOURCE_DIR}/resources/licenses"
             --library "$<TARGET_FILE:iiPaintEngine::iiPaintEngine>"
             --library "$<TARGET_FILE:iiColorManager::iiColorManager>"
@@ -829,7 +849,7 @@ if(CONGREGATION_BUILD_GUI)
             ${_congregation_account_bundle_args} ${_congregation_update_bundle_args} ${_congregation_registry_bundle_args}
             ${_congregation_graphic_bundle_args} ${_congregation_json_bundle_args} ${_congregation_network_bundle_args}
             ${_congregation_vulkan_bundle_args} ${_congregation_video_bundle_args}
-            ${_congregation_text_bundle_args} ${_congregation_document_bundle_args} ${_congregation_icu_bundle_args}
+            ${_congregation_text_bundle_args} ${_congregation_document_bundle_args} ${_congregation_pdf_bundle_args} ${_congregation_icu_bundle_args}
             ${_congregation_lcms_bundle_args} ${_congregation_assimp_bundle_args} VERBATIM)
         add_custom_target(CongregationInstaller
             COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/packaging/macos/create_installer.py" --xcode
@@ -1080,7 +1100,7 @@ if(BUILD_TESTING)
         "${CMAKE_SOURCE_DIR}/tests/test_ipados_static_canvas.py")
     add_test(NAME Congregation.native_dependency_guard COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_SOURCE_DIR}/tests/test_native_dependency_guard.py")
-    if(CONGREGATION_TEST_INDEPENDENT_PREFERENCES OR CONGREGATION_TEST_INDEPENDENT_TOOL_PANEL OR CONGREGATION_TEST_INDEPENDENT_COLOR OR CONGREGATION_TEST_INDEPENDENT_MAIN OR CONGREGATION_TEST_INDEPENDENT_WORKSPACE OR CONGREGATION_TEST_INDEPENDENT_SETUP OR CONGREGATION_TEST_INDEPENDENT_ASSETS)
+    if(CONGREGATION_TEST_INDEPENDENT_PREFERENCES OR CONGREGATION_TEST_INDEPENDENT_TOOL_PANEL OR CONGREGATION_TEST_INDEPENDENT_COLOR OR CONGREGATION_TEST_INDEPENDENT_MAIN OR CONGREGATION_TEST_INDEPENDENT_WORKSPACE OR CONGREGATION_TEST_INDEPENDENT_SETUP OR CONGREGATION_TEST_INDEPENDENT_ASSETS OR CONGREGATION_TEST_DOCUMENT_NOTES_VIEW)
         if(NOT TARGET LVUI::Native)
             message(FATAL_ERROR "Independent UI tests require an LVUI package with the Native component")
         endif()
@@ -1275,6 +1295,8 @@ if(BUILD_TESTING)
         "${CMAKE_SOURCE_DIR}/tests/test_ipados_builder.py")
     add_test(NAME Congregation.native_package_directories COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_SOURCE_DIR}/tests/test_native_package_dirs.py")
+    add_test(NAME Congregation.native_video_bundle_selection COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_SOURCE_DIR}/tests/test_video_bundle_selection.py")
     add_test(NAME Congregation.standard_canvas_builder_manifest COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_SOURCE_DIR}/tests/SharedCanvasBuilderManifest.py" "${CMAKE_SOURCE_DIR}/iiSDKBuilder.json")
     # Keep test data in the canonical resources tree, even when the build has a link.
@@ -1292,6 +1314,66 @@ if(BUILD_TESTING)
     target_compile_features(tests_canvas_snap_integration PRIVATE cxx_std_23)
     target_link_libraries(tests_canvas_snap_integration PRIVATE CongregationArtwork CongregationStyle iiGUI::iiGUI)
     add_test(NAME Congregation.canvas_snap_integration COMMAND tests_canvas_snap_integration "${_congregation_test_path}")
+    add_executable(tests_canvas_snap_artboard tests/CanvasSnapArtboard.cpp
+        App/Canvas/CanvasView.cpp App/Canvas/CanvasMirror.cpp App/Shared/EditorLayout.cpp)
+    target_include_directories(tests_canvas_snap_artboard PRIVATE App)
+    target_compile_features(tests_canvas_snap_artboard PRIVATE cxx_std_23)
+    target_link_libraries(tests_canvas_snap_artboard PRIVATE CongregationArtwork CongregationStyle iiGUI::iiGUI iiFileProvider::Native)
+    add_test(NAME Congregation.canvas_snap_artboard COMMAND tests_canvas_snap_artboard "${_congregation_test_path}")
+    add_test(NAME Congregation.canvas_snap_artboard_agent_python COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_SOURCE_DIR}/tests/CanvasSnapArtboardAgent.py" "$<TARGET_FILE:tests_mask_agent>"
+        "$<TARGET_FILE:tests_canvas_snap_artboard>" "${_congregation_test_path}"
+        "${CMAKE_SOURCE_DIR}/App/Agent/congregation_mask.py")
+    if(CMAKE_SYSTEM_NAME MATCHES "^(Darwin|Windows|Linux)$" AND NOT ANDROID)
+        add_executable(tests_document_notes_import tests/DocumentNotesImport.cpp)
+        target_include_directories(tests_document_notes_import PRIVATE App)
+        target_compile_features(tests_document_notes_import PRIVATE cxx_std_23)
+        target_link_libraries(tests_document_notes_import PRIVATE CongregationArtwork CongregationStyle CongregationCommandRoutes
+            CongregationToolSettings iiGUI::iiGUI LVUI::Native iiFileProvider::Native)
+        add_test(NAME Congregation.document_notes_import COMMAND tests_document_notes_import "${_congregation_test_path}")
+        add_test(NAME Congregation.document_notes_import_agent_python COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_SOURCE_DIR}/tests/DocumentNotesImportAgent.py" "$<TARGET_FILE:tests_mask_agent>"
+            "$<TARGET_FILE:tests_document_notes_import>" "${_congregation_test_path}"
+            "${CMAKE_SOURCE_DIR}/App/Agent/congregation_mask.py")
+        add_executable(tests_view_extras_menu tests/ViewExtras.cpp)
+        target_include_directories(tests_view_extras_menu PRIVATE App)
+        target_compile_features(tests_view_extras_menu PRIVATE cxx_std_23)
+        target_link_libraries(tests_view_extras_menu PRIVATE CongregationArtwork CongregationStyle CongregationCommandRoutes
+            CongregationToolSettings iiGUI::iiGUI LVUI::Native iiFileProvider::Native)
+        add_test(NAME Congregation.view_extras_menu COMMAND tests_view_extras_menu)
+        add_test(NAME Congregation.view_extras_agent_python COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_SOURCE_DIR}/tests/ViewExtrasAgent.py" "$<TARGET_FILE:tests_mask_agent>"
+            "$<TARGET_FILE:tests_document_notes_import>" "${_congregation_test_path}"
+            "${CMAKE_SOURCE_DIR}/App/Agent/congregation_mask.py")
+        add_executable(tests_measurement_data_points tests/MeasurementDataPoints.cpp
+            App/Application/PixelRatioMenu.cpp App/Application/DocumentMenu.cpp)
+        target_include_directories(tests_measurement_data_points PRIVATE App)
+        target_compile_features(tests_measurement_data_points PRIVATE cxx_std_23)
+        target_link_libraries(tests_measurement_data_points PRIVATE CongregationPixelRatio CongregationCommandRoutes
+            CongregationToolSettings iiGUI::iiGUI LVUI::Native iiFileProvider::Native)
+        add_test(NAME Congregation.measurement_data_points COMMAND tests_measurement_data_points "${_congregation_test_path}")
+        add_test(NAME Congregation.measurement_data_points_agent_python COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_SOURCE_DIR}/tests/MeasurementDataPointsAgent.py" "$<TARGET_FILE:tests_mask_agent>"
+            "${_congregation_test_path}" "${CMAKE_SOURCE_DIR}/App/Agent/congregation_mask.py")
+        if(CONGREGATION_TEST_DOCUMENT_NOTES_VIEW)
+            add_executable(tests_view_extras tests/ViewExtras.cpp
+                App/Canvas/CanvasView.cpp App/Canvas/CanvasMirror.cpp App/Shared/EditorLayout.cpp)
+            target_include_directories(tests_view_extras PRIVATE App "${CONGREGATION_INDEPENDENT_TEST_HEADERS}")
+            target_compile_definitions(tests_view_extras PRIVATE CONGREGATION_EXTRAS_VIEW_TEST=1)
+            target_compile_features(tests_view_extras PRIVATE cxx_std_23)
+            target_link_libraries(tests_view_extras PRIVATE CongregationArtwork CongregationStyle
+                CongregationCommandRoutes CongregationToolSettings iiGUI::iiGUI LVUI::Native iiFileProvider::Native)
+            add_test(NAME Congregation.view_extras COMMAND tests_view_extras "${_congregation_test_path}")
+            add_executable(tests_document_notes_view tests/DocumentNotesImport.cpp
+                App/Canvas/CanvasView.cpp App/Canvas/CanvasMirror.cpp App/Shared/EditorLayout.cpp)
+            target_include_directories(tests_document_notes_view PRIVATE App "${CONGREGATION_INDEPENDENT_TEST_HEADERS}")
+            target_compile_definitions(tests_document_notes_view PRIVATE CONGREGATION_NOTE_VIEW_TEST=1)
+            target_compile_features(tests_document_notes_view PRIVATE cxx_std_23)
+            target_link_libraries(tests_document_notes_view PRIVATE CongregationArtwork CongregationStyle
+                CongregationCommandRoutes CongregationToolSettings iiGUI::iiGUI LVUI::Native iiFileProvider::Native)
+            add_test(NAME Congregation.document_notes_view COMMAND tests_document_notes_view "${_congregation_test_path}")
+        endif()
+    endif()
     if(TARGET CongregationTimelineGap)
         add_executable(tests_canvas_slice_snap tests/CanvasSliceSnapIntegration.cpp
             App/Canvas/CanvasView.cpp App/Canvas/CanvasMirror.cpp App/Shared/EditorLayout.cpp)
@@ -1813,6 +1895,9 @@ if(BUILD_TESTING)
     add_executable(tests_shape_rasterization_menu tests/ShapeRasterizationMenu.cpp)
     target_link_libraries(tests_shape_rasterization_menu PRIVATE CongregationCommandRoutes CongregationToolSettings iiGUI::iiGUI LVUI::Native)
     add_test(NAME Congregation.shape_rasterization_menu COMMAND tests_shape_rasterization_menu)
+    add_executable(tests_layer_rasterization_menu tests/LayerRasterizationMenu.cpp)
+    target_link_libraries(tests_layer_rasterization_menu PRIVATE CongregationCommandRoutes CongregationToolSettings iiGUI::iiGUI LVUI::Native)
+    add_test(NAME Congregation.layer_rasterization_menu COMMAND tests_layer_rasterization_menu)
     add_executable(tests_canvas_snap_menu tests/CanvasSnapMenu.cpp)
     target_link_libraries(tests_canvas_snap_menu PRIVATE CongregationCommandRoutes CongregationToolSettings iiGUI::iiGUI LVUI::Native)
     add_test(NAME Congregation.canvas_snap_menu COMMAND tests_canvas_snap_menu)
@@ -2005,11 +2090,45 @@ if(BUILD_TESTING)
         target_link_libraries(tests_scene_3d_jobs PRIVATE CongregationScene3D)
         add_test(NAME Congregation.scene_3d_jobs COMMAND tests_scene_3d_jobs
             "${CMAKE_SOURCE_DIR}/resources/scene-3d-policy.json")
+        add_executable(tests_scene_3d_panorama tests/Scene3DPanorama.cpp)
+        target_include_directories(tests_scene_3d_panorama PRIVATE App)
+        target_compile_features(tests_scene_3d_panorama PRIVATE cxx_std_23)
+        target_link_libraries(tests_scene_3d_panorama PRIVATE CongregationScene3D)
+        add_test(NAME Congregation.scene_3d_panorama COMMAND tests_scene_3d_panorama
+            "${CMAKE_SOURCE_DIR}/resources/scene-3d-policy.json" "${CMAKE_SOURCE_DIR}/resources/scene-3d-mesh-presets.json")
         add_executable(tests_sequence_composite tests/SequenceComposite.cpp)
         target_include_directories(tests_sequence_composite PRIVATE App)
         target_compile_features(tests_sequence_composite PRIVATE cxx_std_23)
         target_link_libraries(tests_sequence_composite PRIVATE CongregationArtwork)
         add_test(NAME Congregation.sequence_composite COMMAND tests_sequence_composite)
+        add_executable(tests_sequence_nested_video tests/SequenceNestedVideo.cpp)
+        target_include_directories(tests_sequence_nested_video PRIVATE App)
+        target_compile_features(tests_sequence_nested_video PRIVATE cxx_std_23)
+        if(WIN32)
+            target_compile_definitions(tests_sequence_nested_video PRIVATE NOGDI)
+        endif()
+        target_link_libraries(tests_sequence_nested_video PRIVATE CongregationSequenceRender iiFileProvider::Native)
+        add_test(NAME Congregation.sequence_nested_video COMMAND tests_sequence_nested_video
+            "${CMAKE_SOURCE_DIR}/resources/sequence-render-policy.json")
+        add_test(NAME Congregation.sequence_nested_video_agent_python COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_SOURCE_DIR}/tests/SequenceNestedVideoAgent.py" "$<TARGET_FILE:tests_mask_agent>"
+            "$<TARGET_FILE:tests_sequence_nested_video>" "${_congregation_test_path}"
+            "${CMAKE_SOURCE_DIR}/App/Agent/congregation_mask.py" "${CMAKE_SOURCE_DIR}/resources")
+        set_tests_properties(Congregation.sequence_nested_video Congregation.sequence_nested_video_agent_python PROPERTIES TIMEOUT 600)
+        add_executable(tests_sequence_optical_flow tests/SequenceOpticalFlow.cpp)
+        target_include_directories(tests_sequence_optical_flow PRIVATE App)
+        target_compile_features(tests_sequence_optical_flow PRIVATE cxx_std_23)
+        if(WIN32)
+            target_compile_definitions(tests_sequence_optical_flow PRIVATE NOGDI)
+        endif()
+        target_link_libraries(tests_sequence_optical_flow PRIVATE CongregationSequenceRender iiFileProvider::Native)
+        add_test(NAME Congregation.sequence_optical_flow COMMAND tests_sequence_optical_flow
+            "${CMAKE_SOURCE_DIR}/resources/sequence-render-policy.json")
+        add_test(NAME Congregation.sequence_optical_flow_agent_python COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_SOURCE_DIR}/tests/SequenceOpticalFlowAgent.py" "$<TARGET_FILE:tests_mask_agent>"
+            "$<TARGET_FILE:tests_sequence_optical_flow>" "${_congregation_test_path}"
+            "${CMAKE_SOURCE_DIR}/App/Agent/congregation_mask.py" "${CMAKE_SOURCE_DIR}/resources")
+        set_tests_properties(Congregation.sequence_optical_flow Congregation.sequence_optical_flow_agent_python PROPERTIES TIMEOUT 600)
         add_executable(tests_sequence_effects_render tests/SequenceEffectsRender.cpp)
         target_include_directories(tests_sequence_effects_render PRIVATE App)
         target_compile_features(tests_sequence_effects_render PRIVATE cxx_std_23)
@@ -2024,7 +2143,31 @@ if(BUILD_TESTING)
             "$<TARGET_FILE:tests_sequence_effects_render>" "${_congregation_test_path}"
             "${CMAKE_SOURCE_DIR}/App/Agent/congregation_mask.py" "${CMAKE_SOURCE_DIR}/resources")
         set_tests_properties(Congregation.sequence_effects_render_agent_python PROPERTIES TIMEOUT 600)
+        add_executable(tests_sequence_timed_effects tests/SequenceTimedEffects.cpp)
+        target_include_directories(tests_sequence_timed_effects PRIVATE App)
+        target_compile_features(tests_sequence_timed_effects PRIVATE cxx_std_23)
+        if(WIN32)
+            target_compile_definitions(tests_sequence_timed_effects PRIVATE NOGDI)
+        endif()
+        target_link_libraries(tests_sequence_timed_effects PRIVATE CongregationSequenceRender iiFileProvider::Native)
+        add_test(NAME Congregation.sequence_timed_effects COMMAND tests_sequence_timed_effects
+            "${CMAKE_SOURCE_DIR}/resources/sequence-render-policy.json")
+        add_test(NAME Congregation.sequence_timed_effects_agent_python COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_SOURCE_DIR}/tests/SequenceTimedEffectsAgent.py" "$<TARGET_FILE:tests_mask_agent>"
+            "$<TARGET_FILE:tests_sequence_timed_effects>" "${_congregation_test_path}"
+            "${CMAKE_SOURCE_DIR}/App/Agent/congregation_mask.py" "${CMAKE_SOURCE_DIR}/resources")
+        set_tests_properties(Congregation.sequence_timed_effects Congregation.sequence_timed_effects_agent_python PROPERTIES TIMEOUT 600)
         if(CONGREGATION_VIDEO_IMPORT)
+            add_executable(tests_sequence_render_boundaries tests/SequenceRenderBoundaries.cpp)
+            target_include_directories(tests_sequence_render_boundaries PRIVATE App)
+            target_compile_features(tests_sequence_render_boundaries PRIVATE cxx_std_23)
+            if(WIN32)
+                target_compile_definitions(tests_sequence_render_boundaries PRIVATE NOGDI)
+            endif()
+            target_link_libraries(tests_sequence_render_boundaries PRIVATE CongregationSequenceRender iiFileProvider::Native)
+            add_test(NAME Congregation.sequence_render_boundaries COMMAND tests_sequence_render_boundaries
+                "${CMAKE_SOURCE_DIR}/resources/sequence-render-policy.json"
+                "${CMAKE_SOURCE_DIR}/resources/fixtures/sequence/timestamp-gap.mka")
             add_executable(tests_sequence_nested_audio tests/SequenceNestedAudio.cpp)
             target_include_directories(tests_sequence_nested_audio PRIVATE App)
             target_compile_features(tests_sequence_nested_audio PRIVATE cxx_std_23)
@@ -2358,6 +2501,37 @@ if(BUILD_TESTING)
     target_compile_features(tests_shape_rasterization PRIVATE cxx_std_23)
     target_link_libraries(tests_shape_rasterization PRIVATE CongregationArtwork)
     add_test(NAME Congregation.shape_rasterization COMMAND tests_shape_rasterization)
+    add_executable(tests_layer_rasterization_integration tests/LayerRasterizationIntegration.cpp)
+    target_include_directories(tests_layer_rasterization_integration PRIVATE App)
+    target_compile_features(tests_layer_rasterization_integration PRIVATE cxx_std_23)
+    target_link_libraries(tests_layer_rasterization_integration PRIVATE CongregationArtwork iiFileProvider::Native)
+    add_test(NAME Congregation.layer_rasterization_integration COMMAND tests_layer_rasterization_integration "${_congregation_test_path}")
+    if(CMAKE_SYSTEM_NAME MATCHES "^(Darwin|Windows|Linux)$" AND NOT ANDROID)
+        add_executable(tests_text_layer_integration tests/TextLayerIntegration.cpp)
+        target_include_directories(tests_text_layer_integration PRIVATE App)
+        target_compile_features(tests_text_layer_integration PRIVATE cxx_std_23)
+        target_link_libraries(tests_text_layer_integration PRIVATE CongregationArtwork CongregationCommandRoutes
+            CongregationToolSettings iiGUI::iiGUI LVUI::Native iiFileProvider::Native)
+        add_test(NAME Congregation.text_layer_integration COMMAND tests_text_layer_integration "${_congregation_test_path}")
+        add_executable(tests_proof_presets tests/ProofPresets.cpp)
+        target_compile_features(tests_proof_presets PRIVATE cxx_std_23)
+        target_link_libraries(tests_proof_presets PRIVATE CongregationProofResources CongregationCommandRoutes
+            CongregationToolSettings iiGUI::iiGUI LVUI::Native)
+        add_test(NAME Congregation.proof_presets COMMAND tests_proof_presets "${CMAKE_SOURCE_DIR}/resources")
+        add_test(NAME Congregation.text_layer_agent_python COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_SOURCE_DIR}/tests/TextLayerAgent.py" "$<TARGET_FILE:tests_mask_agent>"
+            "${_congregation_test_path}" "${CMAKE_SOURCE_DIR}/App/Agent/congregation_mask.py")
+        set_tests_properties(Congregation.text_layer_agent_python PROPERTIES TIMEOUT 600)
+        add_test(NAME Congregation.proof_presets_agent_python COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_SOURCE_DIR}/tests/ProofPresetsAgent.py" "$<TARGET_FILE:tests_mask_agent>"
+            "${_congregation_test_path}" "${CMAKE_SOURCE_DIR}/App/Agent/congregation_mask.py" "${CMAKE_SOURCE_DIR}/resources")
+        set_tests_properties(Congregation.proof_presets_agent_python PROPERTIES TIMEOUT 600)
+        add_test(NAME Congregation.layer_rasterization_agent_python COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_SOURCE_DIR}/tests/LayerRasterizationAgent.py" "$<TARGET_FILE:tests_mask_agent>"
+            "$<TARGET_FILE:tests_layer_rasterization_integration>" "${_congregation_test_path}"
+            "${CMAKE_SOURCE_DIR}/App/Agent/congregation_mask.py" "${CMAKE_SOURCE_DIR}/resources")
+        set_tests_properties(Congregation.layer_rasterization_agent_python PROPERTIES TIMEOUT 600)
+    endif()
     add_executable(tests_shape_rasterization_artwork tests/ShapeRasterizationArtwork.cpp)
     target_include_directories(tests_shape_rasterization_artwork PRIVATE App)
     target_compile_features(tests_shape_rasterization_artwork PRIVATE cxx_std_23)
@@ -3080,7 +3254,7 @@ if(BUILD_TESTING)
             endforeach()
         endif()
     endif()
-    if(APPLE AND TEST Congregation.sequence_move_view AND TARGET iiGUI::iiGUI)
+    if(APPLE AND TARGET iiGUI::iiGUI)
         # The headless consumer needs the explicitly selected test-enabled
         # iiGUI before any production copy in its transitive rpaths.
         get_target_property(_sequence_test_gui iiGUI::iiGUI IMPORTED_LOCATION_RELEASE)
@@ -3089,8 +3263,12 @@ if(BUILD_TESTING)
         endif()
         if(_sequence_test_gui AND _sequence_test_gui MATCHES "\\.dylib$")
             get_filename_component(_sequence_test_gui_dir "${_sequence_test_gui}" DIRECTORY)
-            set_property(TEST Congregation.sequence_move_view APPEND PROPERTY ENVIRONMENT_MODIFICATION
-                "DYLD_LIBRARY_PATH=path_list_prepend:${_sequence_test_gui_dir}")
+            foreach(_headless_gui_test IN ITEMS Congregation.sequence_move_view Congregation.document_notes_view Congregation.view_extras)
+                if(TEST "${_headless_gui_test}")
+                    set_property(TEST "${_headless_gui_test}" APPEND PROPERTY ENVIRONMENT_MODIFICATION
+                        "DYLD_LIBRARY_PATH=path_list_prepend:${_sequence_test_gui_dir}")
+                endif()
+            endforeach()
         endif()
     endif()
 endif()

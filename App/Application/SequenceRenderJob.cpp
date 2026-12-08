@@ -17,6 +17,7 @@ std::expected<RasterLayer,std::string> render_sequence_frame(const SequenceRende
         p.maximum_video_frames,p.maximum_video_decoded_bytes,p.maximum_video_packets,request.cancelled});
     if (!decoded) return std::unexpected(decoded.error());
     return composite_sequence_frame({*plan,*decoded,p.track_order,p.crop_units,p.skew_units,
-        p.maximum_output_pixels,p.maximum_total_pixels,p.maximum_items,request.cancelled,request.caption_bitmaps});
+        p.maximum_output_pixels,p.maximum_total_pixels,p.maximum_items,request.cancelled,request.caption_bitmaps,
+        p.optical_flow});
 }
 } // namespace congregation::native

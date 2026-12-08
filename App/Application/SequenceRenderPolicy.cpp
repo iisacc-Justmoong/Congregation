@@ -5,6 +5,7 @@
 #include <limits>
 #include <new>
 #include <optional>
+#include <utility>
 #include <variant>
 
 namespace congregation::native {
@@ -23,7 +24,8 @@ std::expected<SequenceRenderPolicy,std::string_view> parse_sequence_render_polic
         auto parsed=ii::json::parse(bytes,{.input_bytes=max_input,.output_bytes=max_input});
         if (!parsed) return std::unexpected("Invalid sequence render policy JSON");
         const auto object=parsed->get<Value::Object>();
-        if (!object || object->get().size()!=25) return std::unexpected("Unsupported sequence render policy schema");
+        if (!object || (object->get().size()!=25 && object->get().size()!=29))
+            return std::unexpected("Unsupported sequence render policy schema");
         const auto version=parsed->find("version"),order=parsed->find("track_order"),crop=parsed->find("crop_units"),
             skew=parsed->find("skew_units"),items=parsed->find("maximum_items"),matches=parsed->find("maximum_matches"),
             media=parsed->find("maximum_media_bytes"),input=parsed->find("maximum_input_bytes"),
@@ -35,7 +37,9 @@ std::expected<SequenceRenderPolicy,std::string_view> parse_sequence_render_polic
             audio_frames=parsed->find("maximum_audio_frames"),audio_bytes=parsed->find("maximum_audio_decoded_bytes"),
             audio_values=parsed->find("maximum_audio_mix_values"),audio_work=parsed->find("maximum_audio_work"),
             audio_packets=parsed->find("maximum_audio_packets"),audio_buffer=parsed->find("audio_playback_buffer_frames"),
-            audio_queued=parsed->find("audio_playback_queued_frames");
+            audio_queued=parsed->find("audio_playback_queued_frames"),
+            flow_search=parsed->find("optical_flow_search_radius"),flow_patch=parsed->find("optical_flow_patch_radius"),
+            flow_strip=parsed->find("optical_flow_strip_rows"),flow_work=parsed->find("optical_flow_maximum_comparisons");
         if (!version || !order || !crop || !skew || !items || !matches || !media || !input || !frame || !total ||
             !output || !video_frames || !video_bytes || !packets || !batch_frames || !cache_bytes || !video_transition || !audio_transition ||
             !audio_frames || !audio_bytes || !audio_values || !audio_work || !audio_packets || !audio_buffer || !audio_queued || whole(version->get())!=1)
@@ -75,6 +79,20 @@ std::expected<SequenceRenderPolicy,std::string_view> parse_sequence_render_polic
             (crop_mode->get()!="pixels" && crop_mode->get()!="percent") ||
             (skew_mode->get()!="factor" && skew_mode->get()!="degrees"))
             return std::unexpected("Unsupported sequence render units or track order");
+        std::optional<SequenceOpticalFlowPolicy> optical_flow;
+        const auto flow_fields=std::size_t(bool(flow_search))+std::size_t(bool(flow_patch))+
+                               std::size_t(bool(flow_strip))+std::size_t(bool(flow_work));
+        if ((flow_fields!=0 && flow_fields!=4) || object->get().size()!=25+flow_fields)
+            return std::unexpected("Incomplete sequence optical-flow policy");
+        if (flow_fields) {
+            const auto search=whole(flow_search->get()),patch=whole(flow_patch->get()),
+                strip=whole(flow_strip->get()),work=whole(flow_work->get());
+            if (!search || !patch || !strip || !work || *search>64 || *patch>16 || !*strip ||
+                *strip>std::numeric_limits<std::uint32_t>::max() || !*work)
+                return std::unexpected("Invalid sequence optical-flow policy");
+            optical_flow=SequenceOpticalFlowPolicy{std::uint32_t(*search),std::uint32_t(*patch),
+                                                   std::uint32_t(*strip),*work};
+        }
         return SequenceRenderPolicy{ordering->get()=="first_is_bottom" ? SequenceTrackOrder::first_is_bottom : SequenceTrackOrder::first_is_top,
             crop_mode->get()=="pixels" ? SequenceCropUnits::pixels : SequenceCropUnits::percent,
             skew_mode->get()=="factor" ? SequenceSkewUnits::factor : SequenceSkewUnits::degrees,
@@ -82,7 +100,7 @@ std::expected<SequenceRenderPolicy,std::string_view> parse_sequence_render_polic
             std::size_t(*ntotal),std::size_t(*noutput),std::size_t(*nvframes),std::size_t(*nvbytes),std::size_t(*npackets),
             std::size_t(*nbatch),*ncache,std::uint32_t(*nvideo_transition),std::uint32_t(*naudio_transition),
             std::size_t(*naframes),std::size_t(*nabytes),std::size_t(*navalues),std::size_t(*nawork),std::size_t(*napackets),
-            std::uint32_t(*nabuffer),std::uint32_t(*naqueued)};
+            std::uint32_t(*nabuffer),std::uint32_t(*naqueued),std::move(optical_flow)};
     } catch (const std::bad_alloc&) {
         return std::unexpected("Insufficient memory to parse sequence render policy");
     } catch (...) {

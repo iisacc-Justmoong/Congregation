@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <optional>
 #include <string_view>
 
 namespace congregation::native {
@@ -20,6 +21,7 @@ struct SequenceRenderPolicy final {
     std::size_t maximum_audio_frames,maximum_audio_decoded_bytes,maximum_audio_mix_values,
         maximum_audio_work,maximum_audio_packets;
     std::uint32_t audio_playback_buffer_frames,audio_playback_queued_frames;
+    std::optional<SequenceOpticalFlowPolicy> optical_flow;
 };
 // Parse only borrowed JSON bytes and return an owned, fully validated policy.
 // Calls have no external effects and can run concurrently on immutable input.

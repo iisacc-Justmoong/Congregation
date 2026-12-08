@@ -83,9 +83,16 @@ collect_snap_layer_targets(const SnapLayerTargetRequest& request) {
                 (appearance.maskStackEnabled && !appearance.maskStack.empty()) ||
                 appearance.clippedToBelow || appearance.blendIf)
                 return std::unexpected("Cannot measure masked or clipped snap target content");
-            const auto bounds = measure_snap_layer_content(document, layer, request.frame, remaining);
+            const auto bounds = properties.artboardId && request.artboard_bounds
+                ? request.artboard_bounds(document,layer,request.frame,remaining)
+                : measure_snap_layer_content(document,layer,request.frame,remaining);
             if (!bounds) return std::unexpected(bounds.error());
-            if (!bounds->any || appearance.fillOpacity == 0) continue;
+            if (properties.artboardId && request.artboard_bounds && bounds->any &&
+                (!std::isfinite(bounds->left) || !std::isfinite(bounds->top) ||
+                 !std::isfinite(bounds->right) || !std::isfinite(bounds->bottom) ||
+                 bounds->right<=bounds->left || bounds->bottom<=bounds->top))
+                return std::unexpected("The rendered artboard snap bounds are invalid");
+            if (!bounds->any || (!properties.artboardId && appearance.fillOpacity == 0)) continue;
             targets.x.push_back(bounds->left);
             targets.x.push_back(bounds->right);
             targets.y.push_back(bounds->top);

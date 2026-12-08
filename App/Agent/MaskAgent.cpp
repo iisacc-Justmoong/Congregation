@@ -8,6 +8,7 @@
 #include "Canvas/PhysicalZoom.h"
 #include "Canvas/PeriodicCanvas.h"
 #include "Canvas/SnapLayerTargets.h"
+#include "Canvas/LayerContentBounds.h"
 #include "Canvas/SnapSolver.h"
 #include "Canvas/SnapSettings.h"
 #if CONGREGATION_LAYER_SLICE_API
@@ -39,6 +40,7 @@
 #endif
 #if CONGREGATION_DESKTOP_DOCUMENTS
 #include "Application/DocumentWorkspace.h"
+#include "Canvas/NoteImport.h"
 #include "Application/ProofPreviewResources.h"
 #include "Application/ColorModeResources.h"
 #include "Application/SequenceRenderCache.h"
@@ -56,6 +58,7 @@
 #include "Timeline/SequenceFrameComposite.h"
 #include "Application/PixelRatioSession.h"
 #include "Application/MeasurementScaleCatalog.h"
+#include "Application/MeasurementDataPoints.h"
 #include "Application/BrushPresetSession.h"
 #include "Application/BrushPresetRuntime.h"
 #include "Application/PatternPresetSession.h"
@@ -243,6 +246,20 @@ std::int64_t signed_integer(const Value& value,std::string_view key) {
 }
 
 #if CONGREGATION_DESKTOP_DOCUMENTS
+// Optical-flow matching is opt-in for independent frame requests. The caller
+// supplies all search and work limits; the returned policy owns no authority.
+std::optional<SequenceOpticalFlowPolicy> optical_flow_from_request(const Value& params) {
+    const auto* value=member(params,"optical_flow");
+    if (!value) return std::nullopt;
+    const auto object=value->get<Value::Object>();
+    if (!object || object->get().size()!=4) throw std::invalid_argument("Invalid optical-flow policy");
+    const auto search=unsigned_integer(*value,"search_radius"),patch=unsigned_integer(*value,"patch_radius"),
+        rows=unsigned_integer(*value,"strip_rows"),work=unsigned_integer(*value,"maximum_comparisons");
+    if (search>64 || patch>16 || !rows || rows>std::numeric_limits<std::uint32_t>::max() || !work)
+        throw std::invalid_argument("Invalid optical-flow policy");
+    return SequenceOpticalFlowPolicy{std::uint32_t(search),std::uint32_t(patch),std::uint32_t(rows),work};
+}
+
 // Parse caller-owned caption rasters without consulting a GUI font environment.
 // The JSON request owns its bytes only until this synchronous conversion ends;
 // each result owns a detached immutable image. Bounds and aggregate pixels are
@@ -259,12 +276,14 @@ std::vector<SequenceCaptionBitmap> caption_bitmaps_from_request(const Value& par
     if (list && (!array || array->get().size()>maximum_items))
         throw std::invalid_argument("Invalid caption bitmap list or item budget");
     std::vector<SequenceCaptionBitmap> result;
-    std::set<std::pair<std::string,std::string>> identities;
+    std::set<std::tuple<std::string,std::string,std::string>> identities;
     auto append=[&](const Value& value,bool old_format) {
         const auto key=[&](std::string_view suffix) {return old_format ? "caption_"+std::string(suffix) : std::string(suffix);};
         if (!old_format) {
             const auto object=value.get<Value::Object>();
-            if (!object || object->get().size()!=7) throw std::invalid_argument("Invalid caption bitmap object");
+            if (!object || (object->get().size()!=7 &&
+                !(object->get().size()==8 && member(value,"sequence_id"))))
+                throw std::invalid_argument("Invalid caption bitmap object");
         }
         const auto x=unsigned_integer(value,key("x")),y=unsigned_integer(value,key("y")),
             width=unsigned_integer(value,key("width")),height=unsigned_integer(value,key("height"));
@@ -275,8 +294,9 @@ std::vector<SequenceCaptionBitmap> caption_bitmaps_from_request(const Value& par
             !values || values->get().size()!=width*height)
             throw std::invalid_argument("Invalid caption bitmap dimensions or pixel budget");
         auto track=text(value,key("track_id")),clip=text(value,key("clip_id"));
+        auto sequence=!old_format && member(value,"sequence_id") ? text(value,"sequence_id") : std::string{};
         if (track.find('\0')!=std::string::npos || clip.find('\0')!=std::string::npos ||
-            !identities.emplace(track,clip).second)
+            sequence.find('\0')!=std::string::npos || !identities.emplace(sequence,track,clip).second)
             throw std::invalid_argument("Invalid or duplicate caption bitmap identity");
         RasterLayer image{std::int32_t(width),std::int32_t(height),{}};
         image.pixels.reserve(std::size_t(width*height));
@@ -290,7 +310,7 @@ std::vector<SequenceCaptionBitmap> caption_bitmaps_from_request(const Value& par
         }
         maximum_pixels-=std::size_t(width*height);
         result.push_back({std::move(track),std::move(clip),std::int32_t(x),std::int32_t(y),
-                          std::make_shared<const RasterLayer>(std::move(image))});
+                          std::make_shared<const RasterLayer>(std::move(image)),std::move(sequence)});
     };
     if (legacy) append(params,true);
     else if (list) for (const auto& value:array->get()) append(value,false);
@@ -305,14 +325,15 @@ std::string caption_bitmap_digest(std::span<const SequenceCaptionBitmap> values)
     std::vector<const SequenceCaptionBitmap*> ordered;ordered.reserve(values.size());
     for (const auto& value:values) ordered.push_back(&value);
     std::ranges::sort(ordered,[](const auto* a,const auto* b) {
-        return std::tie(a->track_id,a->clip_id)<std::tie(b->track_id,b->clip_id);
+        return std::tie(a->sequence_id,a->track_id,a->clip_id)<std::tie(b->sequence_id,b->track_id,b->clip_id);
     });
     std::string bytes;
     const auto integer=[&](std::uint64_t value) {for (unsigned n=0;n<8;++n) bytes.push_back(char((value>>(n*8))&255));};
     const auto field=[&](std::string_view value) {integer(value.size());bytes.append(value);};
     integer(ordered.size());
     for (const auto* value:ordered) {
-        field(value->track_id);field(value->clip_id);integer(std::uint64_t(value->x));integer(std::uint64_t(value->y));
+        field(value->sequence_id);field(value->track_id);field(value->clip_id);
+        integer(std::uint64_t(value->x));integer(std::uint64_t(value->y));
         integer(std::uint64_t(value->pixels->width));integer(std::uint64_t(value->pixels->height));
         for (auto pixel:value->pixels->pixels) integer(pixel);
     }
@@ -439,6 +460,22 @@ Value measurement_scale_catalog_value(const MeasurementScaleSession& state) {
             {"logical_unit",Value(entry.scale.logicalUnit)}});
     return Value(Object{{"entries",Value(std::move(entries))},{"generation",Value(state.generation)}});
 }
+// Return detached preferences; null selected_points means the default of all
+// points, while an empty array is an explicitly empty selection.
+Value measurement_data_point_catalog_value(const MeasurementDataPointSession& state) {
+    const auto point_values=[](const std::vector<std::string>& points) {
+        Value::Array result; result.reserve(points.size());
+        for (const auto& point:points) result.emplace_back(point);
+        return Value(std::move(result));
+    };
+    Value::Array entries; entries.reserve(state.entries.size());
+    for (const auto& entry:state.entries)
+        entries.emplace_back(Object{{"id",Value(entry.id)},{"name",Value(entry.name)},
+                                    {"points",point_values(entry.points)}});
+    return Value(Object{{"entries",Value(std::move(entries))},{"generation",Value(state.generation)},
+        {"selected_points",state.selected_points ? point_values(*state.selected_points) : Value(nullptr)},
+        {"selected_preset",state.selected_preset ? Value(*state.selected_preset) : Value(nullptr)}});
+}
 #endif
 #if CONGREGATION_LAYER_SLICE_API
 Value measurement_scale_value(const std::optional<iiSharedCanvas::DocumentMeasurementScale>& authored) {
@@ -478,6 +515,7 @@ struct MaskAgentSession::Impl final {
         , workspace(temporary.path()), fallback(std::make_unique<Artwork>(temporary.path())), artwork(fallback.get()),
           pixel_ratios{temporary.path() / "pixel-ratios.json", default_pixel_ratio_catalog()},
           measurement_scales{temporary.path() / "measurement-scales.json"},
+          measurement_data_points{temporary.path() / "measurement-data-points.json"},
           brush_presets{temporary.path() / "brush-presets.json"},
           pattern_presets{temporary.path() / "pattern-presets.json"},
           shape_presets{temporary.path() / "shape-presets.json"}
@@ -488,6 +526,8 @@ struct MaskAgentSession::Impl final {
         if (auto loaded = execute_pixel_ratio_session(pixel_ratios, {}); !loaded)
             throw std::runtime_error(loaded.error());
         if (auto loaded = execute_measurement_scale(measurement_scales, {}); !loaded)
+            throw std::runtime_error(loaded.error());
+        if (auto loaded = execute_measurement_data_points(measurement_data_points, {}); !loaded)
             throw std::runtime_error(loaded.error());
         if (auto loaded = execute_brush_preset_session(brush_presets, {}); !loaded)
             throw std::runtime_error(loaded.error());
@@ -594,6 +634,10 @@ struct MaskAgentSession::Impl final {
                             {"has_copied_layer_style", Value(copied_layer_style.has_value())},
                             {"selection_edges_visible", Value(selection_edges_visible)},
                             {"target_path_visible", Value(target_path_visible)},
+                            {"document_notes_visible", Value(document_notes_visible)},
+                            {"artboard_names_visible", Value(artboard_names_visible)},
+                            {"smart_guides_visible", Value(smart_guides_visible)},
+                            {"count_visible", Value(count_visible)},
                             {"extras_visible", Value(extras_visible)},
                             {"layer_edges_visible", Value(layer_edges_visible)},
                             {"grid_visible", Value(grid_visible)},
@@ -670,6 +714,7 @@ struct MaskAgentSession::Impl final {
     // reads or changes settings owned by an already open application window.
     PixelRatioSessionState pixel_ratios;
     MeasurementScaleSession measurement_scales;
+    MeasurementDataPointSession measurement_data_points;
     BrushPresetSessionState brush_presets;
     PatternPresetSessionState pattern_presets;
     CustomShapePresetSessionState shape_presets;
@@ -689,6 +734,7 @@ struct MaskAgentSession::Impl final {
     // session has no authority over any open native window or its renderer.
     bool selection_edges_visible = true;
     bool target_path_visible = true;
+    bool document_notes_visible=true, artboard_names_visible=true, smart_guides_visible=true, count_visible=true;
     // Detached presentation preferences are owned by this session. They do
     // not grant access to, or change, a native window's overlay settings.
     bool extras_visible=true, layer_edges_visible=false, grid_visible=false, pixel_grid_visible=false;
@@ -1260,15 +1306,23 @@ Value MaskAgentSession::invoke(const Value& request) {
                 total_pixels>size_limit || output_pixels>size_limit || video_frames>size_limit ||
                 video_bytes>size_limit || video_packets>size_limit)
                 return failure("Invalid sequence rendering or agent response budget");
+            const auto optical_flow=optical_flow_from_request(params);
             auto plan=plan_sequence_frame({artwork.document(),sequence,frame,std::size_t(items),std::size_t(matches),media});
             if (!plan) return failure(plan.error());
             const auto caption_bitmaps=caption_bitmaps_from_request(params,std::size_t(items),
                 std::min<std::size_t>(std::size_t(total_pixels),ii::json::Limits{}.items),true);
             for (const auto& bitmap:caption_bitmaps) {
-                const auto match=std::ranges::find_if(plan->captions,[&](const auto& caption) {
+                const auto wanted=bitmap.sequence_id.empty() ? sequence : bitmap.sequence_id;
+                const auto contains=[&](const auto& captions) {
+                    return std::ranges::any_of(captions,[&](const auto& caption) {
                     return caption.track_id==bitmap.track_id && caption.clip.properties.id==bitmap.clip_id;
+                    });
+                };
+                const bool match=(wanted==sequence && contains(plan->captions)) ||
+                    std::ranges::any_of(plan->nested_frames,[&](const auto& child) {
+                        return child.sequence_id==wanted && contains(child.captions);
                 });
-                if (match==plan->captions.end()) return failure("The supplied caption bitmap does not match an active caption");
+                if (!match) return failure("The supplied caption bitmap does not match an active caption");
             }
             auto decoded=decode_sequence_frames({*plan,std::size_t(input),std::size_t(frame_pixels),std::size_t(total_pixels),
                                                  std::size_t(video_frames),std::size_t(video_bytes),std::size_t(video_packets)});
@@ -1283,7 +1337,7 @@ Value MaskAgentSession::invoke(const Value& request) {
                 SequenceTrackOrder::first_is_bottom : SequenceTrackOrder::first_is_top,
                 crop_units=="pixels" ? SequenceCropUnits::pixels : SequenceCropUnits::percent,
                 skew_units=="factor" ? SequenceSkewUnits::factor : SequenceSkewUnits::degrees,std::size_t(output_pixels),
-                std::size_t(total_pixels),std::size_t(items),{},caption_bitmaps});
+                std::size_t(total_pixels),std::size_t(items),{},caption_bitmaps,optical_flow});
             if (!pixels) return failure(pixels.error());
             Value::Array output;output.reserve(pixels->pixels.size());
             for (const auto pixel:pixels->pixels) output.emplace_back(std::uint64_t(pixel));
@@ -1374,20 +1428,43 @@ Value MaskAgentSession::invoke(const Value& request) {
                 sources.emplace_back(std::move(item));
             }
             Value::Array captions;
-            for (const auto& caption:plan->captions) {
+            std::set<std::tuple<std::string,std::string,std::string>> caption_ids;
+            const auto append_caption=[&](const std::string& sequence_id,const SequenceFrameCaption& caption) {
+                if (!caption_ids.emplace(sequence_id,caption.track_id,caption.clip.properties.id).second) return;
+                const auto extent=std::ranges::find(plan->sequences,sequence_id,&SequenceFrameSequence::id);
+                if (extent==plan->sequences.end()) throw std::invalid_argument("The caption sequence is unavailable");
                 const auto& style=caption.clip.style;
-                captions.emplace_back(Object{{"track_id",Value(caption.track_id)},{"clip_id",Value(caption.clip.properties.id)},
+                captions.emplace_back(Object{{"sequence_id",Value(sequence_id)},
+                    {"sequence_width",Value(std::uint64_t(extent->extent.width))},
+                    {"sequence_height",Value(std::uint64_t(extent->extent.height))},
+                    {"track_id",Value(caption.track_id)},{"clip_id",Value(caption.clip.properties.id)},
                     {"text",Value(caption.clip.text)},{"track_opacity",Value(caption.track_opacity)},
                     {"font_family",Value(style.fontFamily)},{"font_size",Value(style.fontSize)},
                     {"fill",Value(Value::Array{Value(style.fill.red),Value(style.fill.green),Value(style.fill.blue),Value(style.fill.alpha)})},
                     {"bold",Value(style.bold)},{"italic",Value(style.italic)},{"underline",Value(style.underline)},
                     {"horizontal_alignment",Value(style.horizontalAlignment)},{"vertical_alignment",Value(style.verticalAlignment)},
                     {"writing_direction",Value(style.writingDirection)}});
+            };
+            for (const auto& caption:plan->captions) append_caption(plan->sequence_id,caption);
+            Value::Array nested_frames;
+            for (const auto& child:plan->nested_frames) {
+                for (const auto& caption:child.captions) append_caption(child.sequence_id,caption);
+                Value::Array path;
+                for (const auto& stage:child.path) {
+                    Object part{{"sequence_id",Value(stage.sequence_id)},{"track_id",Value(stage.track_id)},
+                                {"clip_id",Value(stage.clip.properties.id)}};
+                    if (stage.transition) part.emplace("transition_id",Value(stage.transition->id));
+                    if (stage.child_interpolation) part.emplace("upper_frame",Value(stage.child_interpolation->upper));
+                    path.emplace_back(std::move(part));
+                }
+                nested_frames.emplace_back(Object{{"sequence_id",Value(child.sequence_id)},
+                    {"frame",Value(child.frame)},{"clip_path",Value(std::move(path))}});
             }
             return Value(Object{{"ok",Value(true)},{"result",Value(Object{
                 {"sequence_id",Value(plan->sequence_id)},{"frame",Value(plan->frame)},
                 {"width",Value(std::uint64_t(plan->extent.width))},{"height",Value(std::uint64_t(plan->extent.height))},
                 {"sources",Value(std::move(sources))},{"captions",Value(std::move(captions))},
+                {"nested_frames",Value(std::move(nested_frames))},
                 {"revision",Value(artwork.revision())}})}});
         }
         if (method=="sequence_gap_neighbor" || method=="sequence_snap_position" || method=="sequence_move_clips") {
@@ -1812,11 +1889,22 @@ Value MaskAgentSession::invoke(const Value& request) {
             settings.proof_colors=boolean(params,"proof_colors");
             settings.gamut_warning=boolean(params,"gamut_warning");
             const auto proof_type=member(params,"proof_type") ? text(params,"proof_type") : "working_cmyk";
-            if (proof_type=="protanopia") {
-                settings.mode=ProofMode::protanopia;settings.vision_matrix=resources->policy.protanopia_matrix;
-            } else if (proof_type=="deuteranopia") {
-                settings.mode=ProofMode::deuteranopia;settings.vision_matrix=resources->policy.deuteranopia_matrix;
-            } else if (proof_type!="working_cmyk") return failure("Unsupported proof type");
+            const auto mode=proof_mode_from_name(proof_type);
+            if (!mode || (*mode==ProofMode::legacy_mac_rgb && settings.legacy_mac_gamma<=0)) return failure("Unsupported proof type");
+            if (proof_mode_requires_rgb_numbers(*mode) && document.colorEncoding &&
+                (document.colorEncoding->model==iiSharedCanvas::DocumentColorModel::Cmyk ||
+                 document.colorEncoding->model==iiSharedCanvas::DocumentColorModel::Lab))
+                return failure("This RGB proof is unavailable for CMYK or Lab documents");
+            if (*mode==ProofMode::monitor_rgb && settings.proof_colors) {
+                if (!member(params,"monitor_profile_path")) return failure("Monitor RGB requires a caller-supplied ICC profile");
+                const auto path=native_path(text(params,"monitor_profile_path"));
+                if (!path.is_absolute()) return failure("The monitor profile path must be absolute");
+                const auto bytes=iiFileProvider::native::File::read(path,settings.maximum_profile_bytes);
+                settings.monitor_profile=iiColorManager::ProfileData{"caller-monitor-profile",{bytes.begin(),bytes.end()}};
+            }
+            settings.mode=*mode;
+            if (*mode==ProofMode::protanopia) settings.vision_matrix=resources->policy.protanopia_matrix;
+            else if (*mode==ProofMode::deuteranopia) settings.vision_matrix=resources->policy.deuteranopia_matrix;
             auto rendered=iiSharedCanvas::renderFrame(document,static_cast<iiSharedCanvas::FrameIndex>(frame));
             if (!rendered.ok() || rendered.origin!=iiSharedCanvas::canvasOrigin(document) ||
                 rendered.pixels.width!=document.extent.width || rendered.pixels.height!=document.extent.height ||
@@ -1826,7 +1914,8 @@ Value MaskAgentSession::invoke(const Value& request) {
                 rendered.pixels.pixels,settings.source_profile,settings.display_profile,settings.proof_profile,
                 settings.proof_colors,settings.gamut_warning,settings.warning_argb,settings.warning_opacity,
                 settings.maximum_pixels,settings.maximum_profile_bytes,settings.display_intent,settings.proof_intent,
-                settings.black_point_compensation,settings.mode,settings.vision_matrix});
+                settings.black_point_compensation,settings.mode,settings.vision_matrix,settings.legacy_mac_gamma,
+                settings.monitor_profile ? &*settings.monitor_profile : nullptr});
             if (!preview) return failure(preview.error());
             Value::Array pixels;pixels.reserve(preview->size());
             for (const auto pixel:*preview) pixels.emplace_back(std::uint64_t(pixel));
@@ -1834,7 +1923,9 @@ Value MaskAgentSession::invoke(const Value& request) {
                 {"width",Value(std::uint64_t(document.extent.width))},
                 {"height",Value(std::uint64_t(document.extent.height))},
                 {"pixels_argb",Value(std::move(pixels))},{"proof_type",Value(proof_type)},
-                {"proof_profile",Value(proof_type=="working_cmyk" ? resources->policy.proof_label : proof_type)},
+                {"proof_profile",Value((*mode==ProofMode::working_cmyk || *mode==ProofMode::cyan_plate ||
+                    *mode==ProofMode::magenta_plate || *mode==ProofMode::yellow_plate || *mode==ProofMode::black_plate ||
+                    *mode==ProofMode::cmy_plates) ? resources->policy.proof_label : proof_type)},
                 {"revision",Value(artwork.revision())}})}});
         }
 #endif
@@ -1973,6 +2064,31 @@ Value MaskAgentSession::invoke(const Value& request) {
                 if (!updated) return failure(updated.error());
             }
             return Value(Object{{"ok",Value(true)},{"result",pixel_ratio_value(impl_->pixel_ratios)}});
+        }
+        if (method=="measurement_data_point_catalog" || method=="define_measurement_data_point_preset" ||
+            method=="delete_measurement_data_point_preset" || method=="select_measurement_data_point_preset" ||
+            method=="select_all_measurement_data_points") {
+            if (method!="measurement_data_point_catalog") {
+                MeasurementDataPointRequest operation;
+                operation.expected_generation=member(params,"expected_generation") ?
+                    unsigned_integer(params,"expected_generation") : impl_->measurement_data_points.generation;
+                if (method=="select_all_measurement_data_points")
+                    operation.operation=MeasurementDataPointOperation::select_all;
+                else {
+                    operation.preset.id=text(params,"id");
+                    if (method=="define_measurement_data_point_preset") {
+                        operation.operation=MeasurementDataPointOperation::define;
+                        operation.preset.name=text(params,"name");
+                        operation.preset.points=sequence_ids(params,"points");
+                    } else if (method=="delete_measurement_data_point_preset")
+                        operation.operation=MeasurementDataPointOperation::erase;
+                    else operation.operation=MeasurementDataPointOperation::select;
+                }
+                if (const auto updated=execute_measurement_data_points(impl_->measurement_data_points,operation);!updated)
+                    return failure(updated.error());
+            }
+            return Value(Object{{"ok",Value(true)},
+                {"result",measurement_data_point_catalog_value(impl_->measurement_data_points)}});
         }
         if (method=="measurement_scale_catalog" || method=="define_measurement_scale" ||
             method=="delete_measurement_scale") {
@@ -2124,6 +2240,94 @@ Value MaskAgentSession::invoke(const Value& request) {
         const PixelSelectionIdentity selection_before{art.selection_mask_handle(), art.tiled_selection_handle()};
         if (method != "open" && method != "state" && art.recovery().empty())
             return failure("Open a document before editing");
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        if (method=="document_notes") {
+            Value::Array notes;notes.reserve(art.document().notes.size());
+            for (const auto &note:art.document().notes)
+                notes.emplace_back(Object{{"id",Value(note.id)},{"text",Value(note.text)},{"author",Value(note.author)},
+                    {"x",Value(note.x)},{"y",Value(note.y)},
+                    {"color_argb",note.iconArgb ? Value(std::uint64_t(*note.iconArgb)) : Value(nullptr)}});
+            return Value(Object{{"ok",Value(true)},{"result",Value(Object{{"notes",Value(std::move(notes))},
+                {"revision",Value(art.revision())},{"history_generation",Value(art.history_generation())}})}});
+        }
+        if (method=="count_groups") {
+            Value::Array groups;groups.reserve(art.document().countGroups.size());
+            for (const auto &group:art.document().countGroups) {
+                Value::Array markers;markers.reserve(group.markers.size());
+                for (const auto &marker:group.markers)
+                    markers.emplace_back(Object{{"id",Value(marker.id)},{"x",Value(marker.x)},{"y",Value(marker.y)}});
+                groups.emplace_back(Object{{"id",Value(group.id)},{"name",Value(group.name)},
+                    {"color_argb",Value(std::uint64_t(group.colorArgb))},{"marker_size",Value(std::uint64_t(group.markerSize))},
+                    {"label_size",Value(std::uint64_t(group.labelSize))},{"visible",Value(group.visible)},
+                    {"markers",Value(std::move(markers))}});
+            }
+            return Value(Object{{"ok",Value(true)},{"result",Value(Object{{"groups",Value(std::move(groups))},
+                {"revision",Value(art.revision())},{"history_generation",Value(art.history_generation())}})}});
+        }
+        if (method=="set_count_groups") {
+            const auto revision=art.revision(),generation=art.history_generation();
+            if ((member(params,"expected_revision") && unsigned_integer(params,"expected_revision")!=revision) ||
+                (member(params,"expected_generation") && unsigned_integer(params,"expected_generation")!=generation))
+                return failure("The document or history changed; request the count edit again");
+            const auto *field=member(params,"groups");
+            const auto input=field ? field->get<Value::Array>() : std::unexpected(ii::json::ValueError{});
+            const iiSharedCanvas::SerializationLimits limits;
+            if (!input || input->get().size()>limits.maximumDocumentCountGroups) return failure("Invalid count groups");
+            std::vector<iiSharedCanvas::DocumentCountGroup> groups;groups.reserve(input->get().size());std::size_t total=0;
+            for (const auto &entry:input->get()) {
+                const auto color=unsigned_integer(entry,"color_argb"),marker_size=unsigned_integer(entry,"marker_size"),
+                           label_size=unsigned_integer(entry,"label_size");
+                if (color<0xff000000ULL || color>0xffffffffULL || marker_size<1 || marker_size>10 || label_size<8 || label_size>72)
+                    return failure("Invalid count presentation");
+                const auto *marker_field=member(entry,"markers");
+                const auto markers=marker_field ? marker_field->get<Value::Array>() : std::unexpected(ii::json::ValueError{});
+                if (!markers || markers->get().size()>limits.maximumDocumentCountMarkers-total)
+                    return failure("Invalid count marker collection");
+                total+=markers->get().size();
+                iiSharedCanvas::DocumentCountGroup group{text(entry,"id"),text(entry,"name"),std::uint32_t(color),
+                    std::uint8_t(marker_size),std::uint8_t(label_size),boolean(entry,"visible"),{}};
+                group.markers.reserve(markers->get().size());
+                for (const auto &marker:markers->get())
+                    group.markers.push_back({text(marker,"id"),number(marker,"x"),number(marker,"y")});
+                groups.push_back(std::move(group));
+            }
+            if (!art.set_document_count_groups(std::move(groups),revision,generation)) return failure(art.error());
+            return Value(Object{{"ok",Value(true)},{"result",impl_->state()}});
+        }
+        if (method=="import_document_notes") {
+            const auto revision=art.revision(),generation=art.history_generation();
+            if ((member(params,"expected_revision") && unsigned_integer(params,"expected_revision")!=revision) ||
+                (member(params,"expected_generation") && unsigned_integer(params,"expected_generation")!=generation))
+                return failure("The document or history changed; request the note import again");
+            if (art.stroke_active()) return failure("Finish the current interaction before importing notes");
+            const auto path=native_path(text(params,"path"));
+            if (!path.is_absolute()) return failure("The note source path must be absolute");
+            auto limits=ii::document::pdf::TextNoteLimits{};
+            limits.maximumInputBytes=std::min(limits.maximumInputBytes,art.history_budget());
+            limits.maximumTextBytes=std::min(limits.maximumTextBytes,art.history_budget());
+            limits.maximumNotes=std::min<std::size_t>(limits.maximumNotes,iiSharedCanvas::SerializationLimits{}.maximumDocumentNotes);
+            if (member(params,"maximum_input_bytes")) {
+                const auto requested=unsigned_integer(params,"maximum_input_bytes");
+                if (!requested || requested>limits.maximumInputBytes) return failure("Invalid note input budget");
+                limits.maximumInputBytes=std::size_t(requested);
+            }
+            if (member(params,"maximum_notes")) {
+                const auto requested=unsigned_integer(params,"maximum_notes");
+                if (!requested || requested>limits.maximumNotes) return failure("Invalid note count budget");
+                limits.maximumNotes=std::size_t(requested);
+            }
+            const auto bytes=iiFileProvider::native::File::read(path,limits.maximumInputBytes);
+            const auto input=std::span<const std::byte>(reinterpret_cast<const std::byte*>(bytes.data()),bytes.size());
+            auto source=ii::document::pdf::readTextNotes(input,limits);
+            if (!source) return failure(source.error().message);
+            auto plan=plan_imported_document_notes(*source,note_import_canvas(art.document()),limits.maximumNotes);
+            if (!plan) return failure(plan.error());
+            const auto count=plan->size();
+            if (!art.append_document_notes(std::move(*plan),revision,generation,limits.maximumNotes)) return failure(art.error());
+            return Value(Object{{"ok",Value(true)},{"result",Value(Object{{"imported",Value(std::uint64_t(count))},
+                {"state",impl_->state()}})}});
+        }
+#endif
         // Operations below which consume the flattened layer selection must
         // not silently reinterpret a mixed logical group/layer selection.
         // Explicit-ID, document-wide, view, selection and link methods remain
@@ -2248,6 +2452,69 @@ Value MaskAgentSession::invoke(const Value& request) {
                 return failure("The document revision is stale");
             if (!art.rasterize_selected_shapes()) return failure(art.error());
             return Value(Object{{"ok", Value(true)}, {"result", impl_->state()}});
+        }
+#if defined(IISHAREDCANVAS_TEXT_LAYER_API) && CONGREGATION_LAYER_SLICE_API
+        if (method=="text_layer_info") {
+            const auto* layer=findLayer(art.document(),art.selected());
+            const auto* source=layer ? staticLayerSource(*layer) : nullptr;
+            const auto* raster=source ? findRasterAsset(art.document(),source->assetId) : nullptr;
+            if (!raster || !raster->textSource) return failure("Select a text layer first");
+            const auto& text=*raster->textSource;
+            return Value(Object{{"ok",Value(true)},{"result",Value(Object{
+                {"layer_id",Value(art.selected())},{"asset_id",Value(raster->id)},
+                {"text",Value(text.text)},{"font_family",Value(text.fontFamily)},
+                {"font_size",Value(text.fontSize)},{"color_argb",Value(std::uint64_t(text.argb))},
+                {"width",Value(std::uint64_t(raster->pixels.width))},{"height",Value(std::uint64_t(raster->pixels.height))},
+                {"revision",Value(art.revision())}})}});
+        }
+        if (method=="text_layer") {
+            if (member(params,"expected_revision") && unsigned_integer(params,"expected_revision")!=art.revision())
+                return failure("The document revision is stale");
+            const auto action=text(params,"action");
+            if (action!="create" && action!="replace") return failure("Unknown text layer action");
+            const auto width=unsigned_integer(params,"width"),height=unsigned_integer(params,"height");
+            const auto maximum=unsigned_integer(params,"maximum_pixels"),color=unsigned_integer(params,"color_argb");
+            if (!width || !height || width>std::numeric_limits<int>::max() || height>std::numeric_limits<int>::max() ||
+                !maximum || maximum>art.history_budget()/sizeof(std::uint32_t) || color>std::numeric_limits<std::uint32_t>::max())
+                return failure("The text preview exceeds its caller or history budget");
+            const auto* entry=member(params,"pixels_argb");
+            const auto values=entry ? entry->get<Value::Array>() : std::unexpected(ii::json::ValueError{});
+            if (!values || width*height>maximum || values->get().size()!=width*height)
+                return failure("The caller must supply a complete bounded text preview");
+            RasterLayer pixels{static_cast<int>(width),static_cast<int>(height),{}};
+            pixels.pixels.reserve(values->get().size());
+            for (const auto& item:values->get()) {
+                std::uint64_t pixel=std::numeric_limits<std::uint64_t>::max();
+                if (auto value=item.get<std::uint64_t>()) pixel=value->get();
+                else if (auto value=item.get<std::int64_t>();value && value->get()>=0) pixel=std::uint64_t(value->get());
+                if (pixel>std::numeric_limits<std::uint32_t>::max()) return failure("Invalid text preview pixel");
+                pixels.pixels.push_back(static_cast<std::uint32_t>(pixel));
+            }
+            iiSharedCanvas::TextRasterSource source{text(params,"text"),text(params,"font_family"),number(params,"font_size"),
+                                    static_cast<std::uint32_t>(color)};
+            const auto revision=art.revision();
+            const auto label="Text: "+source.text;
+            const bool result=action=="create"
+                ? art.import_pixels(std::move(pixels),label,number(params,"x"),number(params,"y"),std::nullopt,std::move(source))
+                : art.replace_text_layer(std::move(pixels),std::move(source),revision);
+            if (!result) return failure(art.error());
+            return Value(Object{{"ok",Value(true)},{"result",impl_->state()}});
+        }
+#endif
+        if (method=="rasterize_layer_content") {
+            if (member(params,"expected_revision") && unsigned_integer(params,"expected_revision")!=art.revision())
+                return failure("The document revision is stale");
+            const auto frame=unsigned_integer(params,"frame");
+            if (frame>std::numeric_limits<iiSharedCanvas::FrameIndex>::max()) return failure("The frame exceeds the document index range");
+            const auto kind=text(params,"mode");
+            if (kind!="selected" && kind!="all" && kind!="fill_content" && kind!="smart_object" && kind!="type")
+                return failure("Unknown layer rasterization mode");
+            const auto mode=kind=="all" ? LayerRasterizationMode::all :
+                kind=="fill_content" ? LayerRasterizationMode::fill_content :
+                kind=="smart_object" ? LayerRasterizationMode::smart_object :
+                kind=="type" ? LayerRasterizationMode::type : LayerRasterizationMode::selected;
+            if (!art.rasterize_layer_content(mode,static_cast<iiSharedCanvas::FrameIndex>(frame))) return failure(art.error());
+            return Value(Object{{"ok",Value(true)},{"result",impl_->state()}});
         }
 #if CONGREGATION_DESKTOP_DOCUMENTS
         if (method == "define_shape_preset" || method == "apply_shape_preset") {
@@ -2533,7 +2800,7 @@ Value MaskAgentSession::invoke(const Value& request) {
                 const auto frame = unsigned_integer(params, "frame");
                 if (frame > std::numeric_limits<iiSharedCanvas::FrameIndex>::max()) return failure("Invalid snap frame");
                 auto targets = collect_snap_layer_targets({art.document(), static_cast<iiSharedCanvas::FrameIndex>(frame),
-                                                           excluded, 64ULL * 1024 * 1024, 4096});
+                                                           excluded, 64ULL * 1024 * 1024, 4096,measure_artboard_snap_content});
                 if (!targets) return failure(targets.error());
                 target_x.insert(target_x.end(), targets->x.begin(), targets->x.end());
                 target_y.insert(target_y.end(), targets->y.begin(), targets->y.end());
@@ -2588,6 +2855,10 @@ Value MaskAgentSession::invoke(const Value& request) {
                 name=="layer_edges" ? &impl_->layer_edges_visible :
                 name=="selection_edges" ? &impl_->selection_edges_visible :
                 name=="target_path" ? &impl_->target_path_visible :
+                name=="notes" ? &impl_->document_notes_visible :
+                name=="artboard_names" ? &impl_->artboard_names_visible :
+                name=="smart_guides" ? &impl_->smart_guides_visible :
+                name=="count" ? &impl_->count_visible :
                 name=="grid" ? &impl_->grid_visible : name=="pixel_grid" ? &impl_->pixel_grid_visible :
                 name=="guides" ? &impl_->guides_visible : name=="canvas_guides" ? &impl_->canvas_guides_visible :
                 name=="artboard_guides" ? &impl_->artboard_guides_visible :
@@ -2601,7 +2872,8 @@ Value MaskAgentSession::invoke(const Value& request) {
         } else if (method == "set_all_extras") {
             const bool visible=boolean(params,"visible");
             impl_->extras_visible=impl_->layer_edges_visible=impl_->selection_edges_visible=
-                impl_->target_path_visible=impl_->grid_visible=impl_->pixel_grid_visible=
+                impl_->target_path_visible=impl_->document_notes_visible=impl_->artboard_names_visible=
+                impl_->smart_guides_visible=impl_->count_visible=impl_->grid_visible=impl_->pixel_grid_visible=
                 impl_->guides_visible=impl_->canvas_guides_visible=impl_->artboard_guides_visible=
                 impl_->slices_visible=visible;
         } else if (method == "set_layer_isolation") {
@@ -3089,6 +3361,7 @@ Value MaskAgentSession::invoke(const Value& request) {
             else if (direction == "forward") action = LayerArrangement::Forward;
             else if (direction == "backward") action = LayerArrangement::Backward;
             else if (direction == "back") action = LayerArrangement::Back;
+            else if (direction == "reverse") action = LayerArrangement::Reverse;
             else return failure("Unknown layer arrangement direction");
             if (art.stroke_active()) return failure("Finish the current stroke before arranging layers");
             const auto revision = art.revision();

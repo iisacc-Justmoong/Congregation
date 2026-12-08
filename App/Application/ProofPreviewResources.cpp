@@ -34,6 +34,7 @@ load_proof_preview_resources(const std::filesystem::path& directory) {
         ProofPreviewSettings settings{srgb,srgb,std::move(proof),false,false,policy->warning_argb,
             policy->warning_opacity,policy->maximum_tile_pixels,policy->maximum_profile_bytes,
             policy->display_intent,policy->proof_intent,policy->black_point_compensation};
+        settings.legacy_mac_gamma=policy->legacy_mac_gamma;
         // Verify that both transforms can be constructed before exposing a
         // selectable menu item, without reading any document or display state.
         const std::array<std::uint32_t,1> sample{0xffff0000U};
@@ -47,6 +48,16 @@ load_proof_preview_resources(const std::filesystem::path& directory) {
                 settings.proof_profile,true,false,settings.warning_argb,settings.warning_opacity,settings.maximum_pixels,
                 settings.maximum_profile_bytes,settings.display_intent,settings.proof_intent,settings.black_point_compensation,
                 choice.first,choice.second});
+            if (!checked) return std::unexpected(checked.error());
+        }
+        for (const auto mode:std::array{ProofMode::cyan_plate,ProofMode::magenta_plate,ProofMode::yellow_plate,
+                                        ProofMode::black_plate,ProofMode::cmy_plates,ProofMode::legacy_mac_rgb,
+                                        ProofMode::internet_srgb}) {
+            if (mode==ProofMode::legacy_mac_rgb && settings.legacy_mac_gamma==0) continue;
+            checked=ProofPreview{}.execute({1,1,sample,settings.source_profile,settings.display_profile,
+                settings.proof_profile,true,false,settings.warning_argb,settings.warning_opacity,settings.maximum_pixels,
+                settings.maximum_profile_bytes,settings.display_intent,settings.proof_intent,settings.black_point_compensation,
+                mode,{},settings.legacy_mac_gamma});
             if (!checked) return std::unexpected(checked.error());
         }
         return ProofPreviewResources{std::move(*policy),std::move(settings)};

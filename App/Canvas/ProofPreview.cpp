@@ -14,6 +14,21 @@ namespace {
 std::uint8_t channel(double value) {
     return static_cast<std::uint8_t>(std::lround(std::clamp(value,0.,1.)*255.));
 }
+// Explicit ink selection is evaluated after the ICC RGB-to-CMYK separation;
+// zeroed inks represent plates absent from the proof, not deleted source data.
+std::optional<unsigned> plate_mask(ProofMode mode) noexcept {
+    switch (mode) {
+    case ProofMode::cyan_plate:return 1;
+    case ProofMode::magenta_plate:return 2;
+    case ProofMode::yellow_plate:return 4;
+    case ProofMode::black_plate:return 8;
+    case ProofMode::cmy_plates:return 7;
+    default:return {};
+    }
+}
+double encode_srgb(double linear) noexcept {
+    return linear<=0.0031308 ? 12.92*linear : 1.055*std::pow(linear,1./2.4)-0.055;
+}
 }
 
 std::expected<std::vector<std::uint32_t>,std::string> ProofPreview::execute(const ProofPreviewRequest& input) const {
@@ -22,7 +37,7 @@ std::expected<std::vector<std::uint32_t>,std::string> ProofPreview::execute(cons
         input.pixels.size()!=std::size_t(input.width)*input.height ||
         input.pixels.size()>std::numeric_limits<std::size_t>::max()/3 ||
         !std::isfinite(input.warning_opacity) || input.warning_opacity<0 || input.warning_opacity>1 ||
-        (input.warning_argb>>24)!=255)
+        (input.warning_argb>>24)!=255 || (input.proof_colors && proof_mode_label(input.mode).empty()))
         return std::unexpected("Invalid proof tile, warning color or work budget");
     try {
         std::vector<std::uint32_t> result(input.pixels.begin(),input.pixels.end());
@@ -31,6 +46,10 @@ std::expected<std::vector<std::uint32_t>,std::string> ProofPreview::execute(cons
             if (profile->id.empty() || profile->bytes.empty() || !input.maximum_profile_bytes ||
                 profile->bytes.size()>input.maximum_profile_bytes)
                 return std::unexpected("Proof ICC profile is missing or exceeds its budget");
+        if (input.proof_colors && input.mode==ProofMode::monitor_rgb &&
+            (!input.monitor_profile || input.monitor_profile->id.empty() || input.monitor_profile->bytes.empty() ||
+             input.monitor_profile->bytes.size()>input.maximum_profile_bytes))
+            return std::unexpected("The current display ICC profile is unavailable");
         iiColorManager::ColorImage image;
         image.width=input.width;image.height=input.height;image.mode=iiColorManager::DocumentColorMode::Rgb;image.channels=3;
         image.samples.resize(input.pixels.size()*3);image.alpha.resize(input.pixels.size());
@@ -50,19 +69,41 @@ std::expected<std::vector<std::uint32_t>,std::string> ProofPreview::execute(cons
                 iiColorManager::ColorManagementError{"Unsupported proof mode"});
             if (input.proof_colors && input.mode==ProofMode::working_cmyk)
                 proof=iiColorManager::SoftProofTransform{}.execute(request);
-            else if (input.mode==ProofMode::working_cmyk || input.mode==ProofMode::protanopia ||
-                    input.mode==ProofMode::deuteranopia) {
-                auto displayed=input.source_profile.bytes==input.display_profile.bytes
-                    ? iiColorManager::ColorResult<iiColorManager::ColorImage>{request.image}
-                    : iiColorManager::IccColorTransform{}.execute({request.image,input.source_profile,input.display_profile,
+            else if (input.proof_colors && plate_mask(input.mode)) {
+                auto separated=iiColorManager::IccColorTransform{}.execute({request.image,input.source_profile,input.proof_profile,
+                    iiColorManager::DocumentColorMode::Cmyk,input.proof_intent,input.black_point_compensation});
+                if (!separated) return std::unexpected(separated.error().message);
+                if (separated->channels!=4 || separated->samples.size()!=input.pixels.size()*4)
+                    return std::unexpected("Proof separation returned invalid CMYK storage");
+                const auto mask=*plate_mask(input.mode);
+                for (std::size_t i=0;i<input.pixels.size();++i) for (unsigned ink=0;ink<4;++ink)
+                    if (!(mask&(1U<<ink))) separated->samples[i*4+ink]=0;
+                proof=iiColorManager::IccColorTransform{}.execute({std::move(*separated),input.proof_profile,input.display_profile,
+                    iiColorManager::DocumentColorMode::Rgb,input.display_intent,input.black_point_compensation});
+            } else {
+                auto source=request.image;
+                if (input.proof_colors && input.mode==ProofMode::legacy_mac_rgb) {
+                    if (!std::isfinite(input.legacy_mac_gamma) || input.legacy_mac_gamma<=0 || input.legacy_mac_gamma>10)
+                        return std::unexpected("The legacy Macintosh RGB gamma is unavailable");
+                    // The backend consumes encoded sRGB. Reinterpret source
+                    // numbers through the explicit legacy gamma, then encode
+                    // the resulting light in the backend's sRGB space.
+                    for (auto& value:source.samples) value=encode_srgb(std::pow(value,input.legacy_mac_gamma));
+                }
+                auto displayed=input.proof_colors && input.mode==ProofMode::monitor_rgb
+                    ? iiColorManager::IccColorTransform{}.execute({std::move(source),*input.monitor_profile,input.display_profile,
+                        iiColorManager::DocumentColorMode::Rgb,input.display_intent,input.black_point_compensation})
+                    : input.source_profile.bytes==input.display_profile.bytes
+                    ? iiColorManager::ColorResult<iiColorManager::ColorImage>{std::move(source)}
+                    : iiColorManager::IccColorTransform{}.execute({std::move(source),input.source_profile,input.display_profile,
                         iiColorManager::DocumentColorMode::Rgb,input.display_intent,input.black_point_compensation});
                 if (!displayed) return std::unexpected(displayed.error().message);
 #if CONGREGATION_LAYER_SLICE_API
-                proof=input.proof_colors && input.mode!=ProofMode::working_cmyk
+                proof=input.proof_colors && (input.mode==ProofMode::protanopia || input.mode==ProofMode::deuteranopia)
                     ? iiColorManager::ColorVisionTransform{}.execute({*displayed,input.vision_matrix,input.maximum_pixels})
                     : std::move(displayed);
 #else
-                if (input.proof_colors && input.mode!=ProofMode::working_cmyk)
+                if (input.proof_colors && (input.mode==ProofMode::protanopia || input.mode==ProofMode::deuteranopia))
                     return std::unexpected("Color-vision proofing is unavailable in this SDK kit");
                 proof=std::move(displayed);
 #endif

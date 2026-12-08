@@ -521,16 +521,40 @@ bool Artwork::prepare_event(DocumentChange& change, std::shared_ptr<const std::v
         return fail("Rasterize the 3D layer before editing its preview pixels");
     for (const auto& pixels:impact->pixels) if (!check_scene_preview(pixels.asset))
         return fail("Rasterize the 3D layer before editing its preview pixels");
+#if defined(IISHAREDCANVAS_TEXT_LAYER_API)
+    const auto check_text_preview=[&](const std::string& id) {
+        const auto* old=findRasterAsset(before,id);const auto* next=findRasterAsset(draft_,id);
+        if (!old || !old->textSource || scene_transaction) return true;
+        if (!next) return !findAsset(draft_,id);
+        if (!next->textSource) return false;
+        const bool same=old->textSource==next->textSource || *old->textSource==*next->textSource;
+        return same && old->pixels.width==next->pixels.width && old->pixels.height==next->pixels.height &&
+            old->pixels.pixels==next->pixels.pixels;
+    };
+    for (const auto& id:impact->assets) if (!check_text_preview(id))
+        return fail("Rasterize the text layer before editing its preview pixels");
+    for (const auto& pixels:impact->pixels) if (!check_text_preview(pixels.asset))
+        return fail("Rasterize the text layer before editing its preview pixels");
+#endif
     if (!scene_transaction) for (const auto& old_layer:before.layers) {
         const auto* old_source=staticLayerSource(old_layer);
         const auto* old_raster=old_source ? findRasterAsset(before,old_source->assetId) : nullptr;
-        if (!old_raster || !old_raster->scene3D) continue;
+        if (!old_raster) continue;
+#if defined(IISHAREDCANVAS_TEXT_LAYER_API)
+        if (!old_raster->scene3D && !old_raster->textSource) continue;
+#else
+        if (!old_raster->scene3D) continue;
+#endif
         const auto* next_layer=findLayer(draft_,layerProperties(old_layer).id);
         if (!next_layer) continue; // Explicit layer deletion or flattening.
         const auto* next_source=staticLayerSource(*next_layer);
         const auto* next_raster=next_source ? findRasterAsset(draft_,next_source->assetId) : nullptr;
-        if (!next_raster || !next_raster->scene3D)
+        if (old_raster->scene3D && (!next_raster || !next_raster->scene3D))
             return fail("Rasterize the 3D layer before replacing its source");
+#if defined(IISHAREDCANVAS_TEXT_LAYER_API)
+        if (old_raster->textSource && (!next_raster || !next_raster->textSource))
+            return fail("Rasterize the text layer before replacing its source");
+#endif
     }
 #endif
 #if defined(IISHAREDCANVAS_NATIVE_COLOR_API)
@@ -1963,7 +1987,13 @@ bool Artwork::duplicate_layer()
 #endif
 #endif
 #endif
+#if defined(IISHAREDCANVAS_TEXT_LAYER_API)
+                        auto result=value.textSource
+                            ? editor.insertTextRasterAsset(std::move(value.id),std::move(value.pixels),*value.textSource)
+                            : editor.insertRasterAsset(std::move(value.id),std::move(value.pixels));
+#else
                         auto result=editor.insertRasterAsset(std::move(value.id),std::move(value.pixels));
+#endif
 #if CONGREGATION_LAYER_SLICE_API
                         if (result.ok() && (scene
 #if defined(IISHAREDCANVAS_NATIVE_COLOR_API)
@@ -2754,8 +2784,15 @@ bool Artwork::transform(LayerTransform command)
     return transform(next);
 }
 bool Artwork::import_pixels(RasterLayer pixels, std::string name, double x, double y,
-                            std::optional<std::string> target_artboard)
+                            std::optional<std::string> target_artboard
+#if defined(IISHAREDCANVAS_TEXT_LAYER_API)
+                            ,std::optional<TextRasterSource> text_source
+#endif
+                            )
 {
+#if defined(IISHAREDCANVAS_TEXT_LAYER_API) && !CONGREGATION_LAYER_SLICE_API
+    if (text_source) return fail("Editable text sources are unavailable in this SDK kit");
+#endif
     const auto asset = uuid(), key = uuid();
     const auto* board = target_artboard ? findArtboard(draft_, *target_artboard) : layer_artboard(draft_, selected_);
     if (target_artboard && !board) return fail("The destination canvas is unavailable");
@@ -2770,7 +2807,12 @@ bool Artwork::import_pixels(RasterLayer pixels, std::string name, double x, doub
     return edit(
         [&](DocumentEditor& e)
         {
-            if (!e.insertRasterAsset(asset, std::move(pixels)).ok())
+            const auto inserted=
+#if defined(IISHAREDCANVAS_TEXT_LAYER_API)
+                text_source ? e.insertTextRasterAsset(asset,std::move(pixels),std::move(*text_source)) :
+#endif
+                e.insertRasterAsset(asset, std::move(pixels));
+            if (!inserted.ok())
                 return false;
 #if CONGREGATION_LAYER_SLICE_API && defined(IISHAREDCANVAS_NATIVE_COLOR_API)
             if (nativeColor) {
@@ -4137,6 +4179,9 @@ bool Artwork::begin_input(StrokePoint sample, BitmapBrush brush, FrameIndex fram
         const auto* source=resolveAssetAt(draft_,*selected,frame);
         const auto* raster=source ? std::get_if<RasterAsset>(source) : nullptr;
         if (raster && raster->scene3D) return fail("Rasterize the 3D layer before painting its preview");
+#if defined(IISHAREDCANVAS_TEXT_LAYER_API)
+        if (raster && raster->textSource) return fail("Rasterize the text layer before painting its preview");
+#endif
     }
 #endif
     // Keep the exact displayed transform stable for every point in the stroke.

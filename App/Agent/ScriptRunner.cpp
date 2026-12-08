@@ -77,7 +77,7 @@ bool allowed(std::string_view name) {
         "paste_layer_style","clear_layer_style","rename_layer","arrange_layer","layout_layers",
         "link_layers","group_layers","ungroup_layers","ungroup_selected_groups","set_layer_nodes_visible","combine_shapes","merge_shape_components",
         "merge_down","merge_layers","merge_visible","flatten_image","crop_to_selection","reveal_all",
-        "orient_canvas","rotate_canvas","transform_layers","translate_layers","rasterize_shape",
+        "orient_canvas","rotate_canvas","transform_layers","translate_layers","rasterize_shape","rasterize_layer_content","text_layer","text_layer_info",
         "new_blank_video_layer","edit_video_frame","restore_video_frames","rasterize_video",
         "delete_empty_layers","flatten_layer_appearance","guides","new_layer_based_slice","clear_layer_slices",
         "layer_slice_layout","layer_css","layer_svg","measure_pixels","measurement_scale",

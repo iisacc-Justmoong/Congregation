@@ -246,14 +246,20 @@ std::expected<void,std::string> adopt_sequence_batch(SequenceRenderCache& cache,
 // This is a deterministic capability policy, not a measured playback rate.
 bool software_sequence_frame_requires_preview(const SequenceFramePlan& frame) {
     using namespace iiSharedCanvas;
-    if (!frame.captions.empty() || frame.sources.size()>1) return true;
-    const auto active=[](const auto& effects) {
-        return std::ranges::any_of(effects,[](const auto& effect){return effect.enabled && !effect.bypass;});
+    if (!frame.captions.empty() || !frame.nested_frames.empty() || frame.sources.size()>1) return true;
+    const auto active=[](const auto& effects,const auto& times,bool track) {
+        return std::ranges::any_of(effects,[&](const auto& effect) {
+            const auto selected=sequence_effect_active(effect,times,track);
+            // Invalid or incomplete timing is conservatively sent to the
+            // compositor, which returns the relevant error to the owner.
+            return !selected || *selected;
+        });
     };
     for (const auto& source:frame.sources) {
         if (source.transition || !source.match.interpolationPath.empty() || source.path.size()>1) return true;
         for (const auto& stage:source.path)
-            if (active(stage.track.effects) || active(stage.clip.properties.effects) ||
+            if (active(stage.track.effects,stage.effect_times,true) ||
+                active(stage.clip.properties.effects,stage.effect_times,false) ||
                 stage.track.opacity!=1 || stage.track.blendMode!="normal" ||
                 stage.clip.transform!=TimelineTransform{} || stage.clip.crop!=TimelineCrop{}) return true;
     }

@@ -94,4 +94,50 @@ namespace congregation::native {
         return {{},"Insufficient memory to calculate layer bounds"};
     }
 }
+
+// Resolve artboard-owned content through the SDK's single-layer renderer,
+// which applies the board transform and actual clipping before alpha scanning.
+// The owner explicitly supplies the finite shared work budget and keeps the
+// document immutable. Group compositing that can change coverage is rejected
+// because a single isolated layer cannot reproduce it. Returned bounds are
+// raster-pixel edges, matching the rendered board rather than an unclipped
+// source rectangle; no document, history or external resource is modified.
+[[nodiscard]] inline std::expected<LayerContentBounds,std::string> measure_artboard_snap_content(
+    const iiSharedCanvas::Document& document,const iiSharedCanvas::Layer& layer,
+    iiSharedCanvas::FrameIndex frame,std::uint64_t& remaining_pixels)
+{
+    using namespace iiSharedCanvas;
+    const auto& properties=layerProperties(layer);
+    if (findLayer(document,properties.id)!=&layer)
+        return std::unexpected("The snap layer is not owned by the document");
+    if (!properties.artboardId) return std::unexpected("The snap layer has no artboard");
+    const auto* board=findArtboard(document,*properties.artboardId);
+    if (!board || board->region.extent.width<=0 || board->region.extent.height<=0)
+        return std::unexpected("The snap layer artboard is invalid");
+    if (!board->visible) return LayerContentBounds{};
+    auto group=document.relations.groups.groupOf(properties.id);std::size_t depth=0;
+    while (!group.empty()) {
+        const auto* item=document.relations.groups.find(group);
+        if (!item || ++depth>document.relations.groups.groups().size())
+            return std::unexpected("Invalid layer group hierarchy");
+        if (!item->visible) return LayerContentBounds{};
+        if ((item->mask && item->mask->enabled) ||
+#if defined(IISHAREDCANVAS_GROUP_VECTOR_MASK_API)
+            (item->vectorMask && item->vectorMask->enabled) ||
+#endif
+            item->appearance!=LayerGroupAppearance{})
+            return std::unexpected("Artboard snap bounds require group-aware composition");
+        group=item->parentId;
+    }
+    const auto count=std::uint64_t(board->region.extent.width)*std::uint64_t(board->region.extent.height);
+    if (!count || count>remaining_pixels || count>std::numeric_limits<std::size_t>::max())
+        return std::unexpected("Artboard snap bounds exceed the pixel budget");
+    remaining_pixels-=count;
+    const auto measured=selected_layer_content_bounds(document,properties.id,frame,board->region,std::size_t(count));
+    if (!measured.ok()) return std::unexpected(measured.error);
+    if (!measured.bounds) return LayerContentBounds{};
+    const auto region=*measured.bounds;
+    return LayerContentBounds{true,double(region.origin.x),double(region.origin.y),
+        double(region.origin.x)+region.extent.width,double(region.origin.y)+region.extent.height};
+}
 } // namespace congregation::native

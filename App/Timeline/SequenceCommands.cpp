@@ -399,7 +399,12 @@ std::expected<SequenceProjection,std::string> project_sequence(const SequencePro
                                   sequence->startTicks,sequence->durationTicks,sequence->workArea,{}};
         result.tracks.reserve(sequence->tracks.size());
         const auto frame=[&](std::int64_t tick) {
-            const long double offset=static_cast<long double>(tick)-static_cast<long double>(sequence->startTicks);
+            // Subtract integer ticks before conversion: on platforms where
+            // long double has double precision, converting two large absolute
+            // timestamps first can erase a small, valid clip duration.
+            if (tick<sequence->startTicks) return std::numeric_limits<double>::quiet_NaN();
+            const auto difference=std::uint64_t(tick)-std::uint64_t(sequence->startTicks);
+            const long double offset=static_cast<long double>(difference);
             return static_cast<double>(offset*sequence->timeBase.numerator*sequence->editingFrameRate.numerator /
                 (static_cast<long double>(sequence->timeBase.denominator)*sequence->editingFrameRate.denominator));
         };

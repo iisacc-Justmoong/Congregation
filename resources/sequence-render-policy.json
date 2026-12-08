@@ -8,7 +8,7 @@
   "maximum_media_bytes": 536870912,
   "maximum_input_bytes": 536870912,
   "maximum_frame_pixels": 16777216,
-  "maximum_total_pixels": 67108864,
+  "maximum_total_pixels": 134217728,
   "maximum_output_pixels": 16777216,
   "maximum_video_frames": 4096,
   "maximum_video_decoded_bytes": 536870912,
@@ -23,5 +23,9 @@
   "audio_playback_buffer_frames": 256,
   "audio_playback_queued_frames": 1024,
   "default_video_transition_frames": 30,
-  "default_audio_transition_milliseconds": 1000
+  "default_audio_transition_milliseconds": 1000,
+  "optical_flow_search_radius": 4,
+  "optical_flow_patch_radius": 2,
+  "optical_flow_strip_rows": 8,
+  "optical_flow_maximum_comparisons": 180000000000
 }

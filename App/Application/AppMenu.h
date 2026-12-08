@@ -8,6 +8,7 @@
 #include "ColorModeMenu.h"
 #include <iiGUI>
 #include <algorithm>
+#include <array>
 #include <functional>
 #include <iterator>
 #include <optional>
@@ -227,12 +228,37 @@ inline void configure_scanned_photo_menu(std::span<ii::gui::AppMenuItem> menu,
     }
 }
 
+// Stable mode/action mapping is shared by the menu and its owner; names are
+// static labels and the table retains no document or profile state.
+struct ProofModeMenuOption final {std::string_view id,title;ui::Action action;ProofMode mode;};
+[[nodiscard]] constexpr auto proof_mode_menu_options() noexcept {
+    using A=ui::Action;using M=ProofMode;
+    return std::array{
+        ProofModeMenuOption{"view-proof-working-cmyk","Working CMYK",A::proof_working_cmyk,M::working_cmyk},
+        ProofModeMenuOption{"view-proof-cyan-plate","Working Cyan Plate",A::proof_cyan_plate,M::cyan_plate},
+        ProofModeMenuOption{"view-proof-magenta-plate","Working Magenta Plate",A::proof_magenta_plate,M::magenta_plate},
+        ProofModeMenuOption{"view-proof-yellow-plate","Working Yellow Plate",A::proof_yellow_plate,M::yellow_plate},
+        ProofModeMenuOption{"view-proof-black-plate","Working Black Plate",A::proof_black_plate,M::black_plate},
+        ProofModeMenuOption{"view-proof-cmy-plates","Working CMY Plates",A::proof_cmy_plates,M::cmy_plates},
+        ProofModeMenuOption{"view-proof-legacy-mac-rgb","Legacy Macintosh RGB (Gamma 1.8)",A::proof_legacy_mac_rgb,M::legacy_mac_rgb},
+        ProofModeMenuOption{"view-proof-internet-srgb","Internet Standard RGB (sRGB)",A::proof_internet_srgb,M::internet_srgb},
+        ProofModeMenuOption{"view-proof-monitor-rgb","Monitor RGB",A::proof_monitor_rgb,M::monitor_rgb},
+        ProofModeMenuOption{"view-proof-protanopia","Protanopia-type",A::proof_protanopia,M::protanopia},
+        ProofModeMenuOption{"view-proof-deuteranopia","Deuteranopia-type",A::proof_deuteranopia,M::deuteranopia}};
+}
+[[nodiscard]] constexpr std::optional<ProofMode> proof_mode_for_action(ui::Action action) noexcept {
+    for (const auto& option:proof_mode_menu_options()) if (option.action==action) return option.mode;
+    return {};
+}
+
 // The owner supplies availability and window-local state. A revoked snapshot
 // retains no callback or access to ICC files. Custom settings remain disabled
 // until their separate detailed interface is implemented.
 struct ProofPreviewMenuState final {
     bool available=false,proof_colors=false,gamut_warning=false;
     ProofMode mode=ProofMode::working_cmyk;
+    bool legacy_available=false;
+    bool rgb_available=true,monitor_available=false;
 };
 inline void configure_proof_preview_menu(std::span<ii::gui::AppMenuItem> menu,
     const std::function<void(ui::Action)>& dispatch,ProofPreviewMenuState state)
@@ -242,7 +268,9 @@ inline void configure_proof_preview_menu(std::span<ii::gui::AppMenuItem> menu,
             const auto placeholder=std::ranges::find(item.children,"view-proof-setup-unavailable",&ii::gui::AppMenuItem::id);
             if (placeholder!=item.children.end()) {
                 item.children.erase(placeholder);
-                item.children.push_back({.id="view-proof-working-cmyk",.title="Working CMYK",.enabled=false});
+                for (const auto& option:proof_mode_menu_options())
+                    if (option.mode!=ProofMode::protanopia && option.mode!=ProofMode::deuteranopia)
+                        item.children.push_back({.id=std::string(option.id),.title=std::string(option.title),.enabled=false});
                 item.children.push_back({.id="view-proof-color-blindness",.title="Color Blindness",.enabled=false,
                     .children={{.id="view-proof-protanopia",.title="Protanopia-type",.enabled=false},
                                {.id="view-proof-deuteranopia",.title="Deuteranopia-type",.enabled=false}}});
@@ -255,17 +283,20 @@ inline void configure_proof_preview_menu(std::span<ii::gui::AppMenuItem> menu,
             configure_proof_preview_menu(item.children,dispatch,state);
             continue;
         }
-        const auto action=item.id=="view-proof-working-cmyk" ? std::optional{ui::Action::proof_working_cmyk} :
-            item.id=="view-proof-protanopia" ? std::optional{ui::Action::proof_protanopia} :
-            item.id=="view-proof-deuteranopia" ? std::optional{ui::Action::proof_deuteranopia} :
-            item.id=="view-proof-colors" ? std::optional{ui::Action::toggle_proof_colors} :
-            item.id=="view-gamut-warning" ? std::optional{ui::Action::toggle_gamut_warning} : std::nullopt;
+        std::optional<ui::Action> action;
+        for (const auto& option:proof_mode_menu_options()) if (option.id==item.id) {action=option.action;break;}
+        if (!action && item.id=="view-proof-colors") action=ui::Action::toggle_proof_colors;
+        if (!action && item.id=="view-gamut-warning") action=ui::Action::toggle_gamut_warning;
         if (!action || item.separator) continue;
-        item.enabled=state.available && bool(dispatch);
-        item.checked=*action==ui::Action::proof_working_cmyk ? state.mode==ProofMode::working_cmyk :
-                     *action==ui::Action::proof_protanopia ? state.mode==ProofMode::protanopia :
-                     *action==ui::Action::proof_deuteranopia ? state.mode==ProofMode::deuteranopia :
-                     *action==ui::Action::toggle_proof_colors ? state.proof_colors : state.gamut_warning;
+        const auto mode=proof_mode_for_action(*action);
+        item.enabled=state.available && bool(dispatch) && (!mode ||
+            ((!proof_mode_requires_rgb_numbers(*mode) || state.rgb_available) &&
+             (*mode!=ProofMode::legacy_mac_rgb || state.legacy_available) &&
+             (*mode!=ProofMode::monitor_rgb || state.monitor_available)));
+        if (*action==ui::Action::toggle_proof_colors && !state.proof_colors &&
+            ((proof_mode_requires_rgb_numbers(state.mode) && !state.rgb_available) ||
+             (state.mode==ProofMode::monitor_rgb && !state.monitor_available))) item.enabled=false;
+        item.checked=mode ? state.mode==*mode : *action==ui::Action::toggle_proof_colors ? state.proof_colors : state.gamut_warning;
         item.triggered=item.enabled ? std::function<void()>{[dispatch,value=*action]{dispatch(value);}} : std::function<void()>{};
     }
 }
@@ -772,6 +803,28 @@ inline void configure_rasterize_vector_mask_menu(std::span<ii::gui::AppMenuItem>
                                                 const std::function<void(ui::Action)>& dispatch, bool available) {
     configure_rasterize_item(menu, dispatch, "rasterize-vector-mask", "Vector Mask", ui::Action::rasterize_vector_mask, available);
 }
+// Each content command has its own selection-dependent grant.
+inline void configure_rasterize_content_menu(std::span<ii::gui::AppMenuItem> menu,
+    const std::function<void(ui::Action)>& dispatch,const std::array<bool,4>& available,bool type_available=false) {
+    configure_rasterize_item(menu,dispatch,"rasterize-type","Type",ui::Action::rasterize_type,type_available);
+    configure_rasterize_item(menu,dispatch,"rasterize-fill-content","Fill Content",ui::Action::rasterize_fill_content,available[0]);
+    configure_rasterize_item(menu,dispatch,"rasterize-smart-object","Smart Object",ui::Action::rasterize_smart_object,available[1]);
+    configure_rasterize_item(menu,dispatch,"rasterize-layer","Layer",ui::Action::rasterize_layer,available[2]);
+    configure_rasterize_item(menu,dispatch,"rasterize-all-layers","All Layers",ui::Action::rasterize_all_layers,available[3]);
+}
+
+// Only an eligible owner supplies authority to reorder the selected rows.
+// Reprojection removes the callback when the selection can no longer reverse.
+inline void configure_reverse_layers_menu(std::span<ii::gui::AppMenuItem> menu,
+    const std::function<void(ui::Action)>& dispatch,bool available) {
+    for (auto& item:menu) {
+        if (item.id=="layer-arrange-reverse" && !item.separator) {
+            item.enabled=available && bool(dispatch);
+            item.triggered=item.enabled ? std::function<void()>{[dispatch]{dispatch(ui::Action::layer_arrange_reverse);}}
+                                        : std::function<void()>{};
+        } else if (!item.children.empty()) configure_reverse_layers_menu(item.children,dispatch,available);
+    }
+}
 
 // A window grants only detached dispatch capabilities; the handler
 // revalidates document identity and selection before publishing any result.
@@ -874,6 +927,11 @@ inline void set_pixel_aspect_menu_checked(std::span<ii::gui::AppMenuItem> menu,
            action == Action::scene_3d_render || action == Action::scene_3d_rasterize || action == Action::scene_3d_make_work_path || action == Action::scene_3d_select_paintable || action == Action::scene_3d_split_extrusion || action == Action::scene_3d_unify ||
            action == Action::crop_and_straighten_photos || action == Action::new_layer_based_slice || action == Action::clear_slices ||
            action == Action::toggle_slices || action == Action::toggle_slice_lock || action == Action::snap_to_slices || action == Action::toggle_target_path ||
+           action == Action::import_document_notes || action == Action::toggle_document_notes ||
+           action == Action::toggle_artboard_names || action == Action::toggle_smart_guides || action == Action::toggle_count ||
+           action == Action::rasterize_fill_content || action == Action::rasterize_smart_object ||
+           action == Action::rasterize_layer || action == Action::rasterize_all_layers || action == Action::rasterize_type || action == Action::layer_arrange_reverse ||
+           proof_mode_for_action(action).has_value() ||
            action == Action::toggle_timeline_snap || action == Action::timeline_gap_next_sequence || action == Action::timeline_gap_previous_sequence ||
            action == Action::timeline_gap_next_track || action == Action::timeline_gap_previous_track ||
            action == Action::sequence_merge_captions || action == Action::sequence_next_caption ||
@@ -939,6 +997,7 @@ inline void set_pixel_aspect_menu_checked(std::span<ii::gui::AppMenuItem> menu,
     case Action::copy_layer_style_command: case Action::paste_layer_style_command:
     case Action::clear_layer_style_command: case Action::copy_layer_css: case Action::copy_layer_svg:
     case Action::rename_layer_command: case Action::rasterize_shape: case Action::rasterize_video:
+    case Action::rasterize_fill_content: case Action::rasterize_smart_object: case Action::rasterize_layer: case Action::rasterize_type:
     case Action::rasterize_vector_mask: case Action::new_layer_based_slice:
     case Action::create_layer_mask: case Action::layer_mask_reveal_all: case Action::layer_mask_hide_all:
     case Action::layer_mask_reveal_selection: case Action::layer_mask_hide_selection:
@@ -996,6 +1055,10 @@ inline void set_pixel_aspect_menu_checked(std::span<ii::gui::AppMenuItem> menu,
     case Action::isolate_layers:
     case Action::toggle_selection_edges:
     case Action::toggle_target_path:
+    case Action::toggle_document_notes:
+    case Action::toggle_artboard_names:
+    case Action::toggle_smart_guides:
+    case Action::toggle_count:
     case Action::toggle_layer_edges:
     case Action::toggle_pixel_grid:
     case Action::toggle_canvas_guides:
@@ -1005,6 +1068,14 @@ inline void set_pixel_aspect_menu_checked(std::span<ii::gui::AppMenuItem> menu,
     case Action::view_flip_horizontal:
     case Action::toggle_pattern_preview:
     case Action::proof_working_cmyk:
+    case Action::proof_cyan_plate:
+    case Action::proof_magenta_plate:
+    case Action::proof_yellow_plate:
+    case Action::proof_black_plate:
+    case Action::proof_cmy_plates:
+    case Action::proof_legacy_mac_rgb:
+    case Action::proof_internet_srgb:
+    case Action::proof_monitor_rgb:
     case Action::toggle_proof_colors:
     case Action::toggle_gamut_warning:
     case Action::toggle_pixel_aspect_correction:
@@ -1096,6 +1167,16 @@ inline std::vector<ii::gui::AppMenuItem> application_menu(std::function<void(ui:
     auto target_path = item("view-show-target-path", "Target Path", Action::toggle_target_path);
     target_path.checked = true;
     target_path.enabled = desktop;
+    auto document_notes=item("view-show-notes", "Notes", Action::toggle_document_notes);
+    document_notes.checked=true;document_notes.enabled=desktop;
+    auto count=item("view-show-count", "Count", Action::toggle_count);
+    count.checked=true;count.enabled=desktop;
+    auto artboard_names=item("view-show-artboard-names", "Artboard Names", Action::toggle_artboard_names);
+    artboard_names.checked=true;artboard_names.enabled=desktop;
+    auto smart_guides=item("view-show-smart-guides", "Smart Guides", Action::toggle_smart_guides);
+    // Snap owns the existing Shift+Command/Ctrl+semicolon binding. Leaving
+    // Smart Guides accessible through its menu avoids an ambiguous shortcut.
+    smart_guides.checked=true;smart_guides.enabled=desktop;
     auto extras = item("view-extras", "Extras", Action::toggle_extras);
     extras.shortcut = AppShortcut{.key="h", .control=true, .meta=false};
     extras.checked = true;
@@ -1154,6 +1235,8 @@ inline std::vector<ii::gui::AppMenuItem> application_menu(std::function<void(ui:
     flatten_effects.enabled=flatten_masks.enabled=false;
     auto browse_script=item("script-browse", "Browse…", Action::script_browse);
     browse_script.enabled=false;
+    auto import_notes=item("import-notes", "Notes…", Action::import_document_notes);
+    import_notes.enabled=false;
     std::vector<ii::gui::AppMenuItem> menus{
         {.id="file", .title="File", .children={
             item("new", "New document…", Action::new_document, "n"),
@@ -1194,7 +1277,12 @@ inline std::vector<ii::gui::AppMenuItem> application_menu(std::function<void(ui:
                 pending_command("script-statistics", "Statistics…"),
                 std::move(browse_script),
             }},
-            pending_submenu("import", "Import"),
+            {.id="import", .title="Import", .children={
+                std::move(import_notes),
+                pending_command("import-variable-data", "Variable Data Sets…"),
+                pending_command("import-video-frames", "Video Frames to Layers…"),
+                pending_command("import-wia", "WIA Support…"),
+            }},
             separator,
             pending_command("file-info", "File Info…", AppShortcut{.key="i", .alt=true, .shift=true}),
             separator,
@@ -1348,11 +1436,15 @@ inline std::vector<ii::gui::AppMenuItem> application_menu(std::function<void(ui:
                 item("view-show-layer-edges", "Layer Edges", Action::toggle_layer_edges),
                 selection_edges,
                 std::move(target_path),
+                std::move(document_notes),
+                std::move(count),
                 item("view-show-grid", "Grid", Action::toggle_grid, "'"),
                 item("view-show-pixel-grid", "Pixel Grid", Action::toggle_pixel_grid),
                 pending_command("view-show-guides", "Guides", AppShortcut{.key=";"}),
                 [&] { auto choice=item("view-show-canvas-guides", "Canvas Guides", Action::toggle_canvas_guides); choice.checked=true; choice.enabled=desktop; return choice; }(),
                 [&] { auto choice=item("view-show-artboard-guides", "Artboard Guides", Action::toggle_artboard_guides); choice.checked=true; choice.enabled=desktop; return choice; }(),
+                std::move(artboard_names),
+                std::move(smart_guides),
                 pending_command("view-show-slices", "Slices"),
                 separator,
                 item("view-show-all", "All", Action::show_all_extras),
@@ -1446,6 +1538,7 @@ inline std::vector<ii::gui::AppMenuItem> application_menu(std::function<void(ui:
                 item("layer-arrange-forward", "Bring Forward", Action::layer_arrange_forward, "]"),
                 item("layer-arrange-backward", "Send Backward", Action::layer_arrange_backward, "["),
                 item("layer-arrange-back", "Send to Back", Action::layer_arrange_back, "[", true),
+                item("layer-arrange-reverse", "Reverse", Action::layer_arrange_reverse),
             }},
             pending_submenu("combine-shapes", "Combine Shapes"),
             separator,
@@ -1500,7 +1593,9 @@ inline std::vector<ii::gui::AppMenuItem> application_menu(std::function<void(ui:
                     std::move(measurement_default),
                     pending_command("image-measurement-custom", "Custom…"),
                 }},
-                pending_submenu("image-analysis-data-points", "Select Data Points"),
+                {.id="image-analysis-data-points", .title="Select Data Points", .children={
+                    pending_command("image-analysis-data-points-custom", "Custom…"),
+                }},
                 pending_command("image-analysis-record", "Record Measurements"),
                 pending_command("image-analysis-place-marker", "Place Scale Marker…"),
             }},

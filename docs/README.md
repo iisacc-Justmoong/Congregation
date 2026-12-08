@@ -141,6 +141,8 @@ Sequence > Go to Gap의 캔버스 타임라인 탐색: [빈 구간 계약](SEQUE
 
 Sequence > Render Effects in Work Area와 전체 구간 렌더: [효과 렌더 계약](SEQUENCE_RENDER_EFFECTS.md), [효과 렌더 JSON](SEQUENCE_RENDER_EFFECTS.agent.json).
 
+Sequence > Render Audio와 중첩 시퀀스 재생: [오디오 렌더 계약](SEQUENCE_RENDER_AUDIO.md), [오디오 렌더 JSON](SEQUENCE_RENDER_AUDIO.agent.json).
+
 긴 타임라인의 프레임 범위와 맞춤: [재생 범위 계약](SEQUENCE_TIMELINE_RANGE.md), [재생 범위 JSON](SEQUENCE_TIMELINE_RANGE.agent.json).
 
 레이어 기반 슬라이스와 보기 명령: [기능 계약](LAYER_BASED_SLICES.md), [계약 JSON](LAYER_BASED_SLICES.agent.json).

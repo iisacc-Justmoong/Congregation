@@ -2,9 +2,23 @@
 
 현재 네이티브 실행 소스와 `build/Congregation.app`을 사용한다. 이전 `dist/`의 Qt 앱은
 패키징 입력으로 사용하지 않는다. 결과는 `build/Congregation.pkg`이며 설치 경로는
-`/Applications/Congregation.app`이다. 현재 소스의 제품 버전은 0.1.1, 번들 빌드 번호는
-3이다. Xcode의 Release 구성도 같은 정식 `build/Congregation.app`에 출력하므로,
+`/Applications/Congregation.app`이다. 현재 소스의 제품 버전은 0.2.0, 번들 빌드 번호는
+4이다. Xcode의 Release 구성도 같은 정식 `build/Congregation.app`에 출력하므로,
 설치기가 이전 구성의 앱을 실수로 선택하지 않는다.
+
+2026-12-07 macOS arm64용 0.2.0 / 빌드 4 설치기를 Developer ID로 서명하고 Apple
+공증·티켓 검증·Gatekeeper 설치 평가를 통과했다. 결과는
+`build/iiSDKBuilder-release-0.2.0/artifacts/Congregation.pkg`이며 141,459,694바이트,
+SHA-256은 `cc6eae963d6c6e7c21100a8553cf0aa77e758dab3666b5e1ab7a950da16f5415`이다.
+동일한 파일을 공개·비공개 아카이브에 업로드했고 공개 HTTPS에서 전체 크기와 해시를
+대조했다. 이 설치기는 신규 설치 채널의 산출물이며, 기존 1.0.2 업데이트 카탈로그에서
+0.2.0으로의 증분 업데이트를 제공한다는 의미는 아니다.
+
+같은 날 0.2.0 카탈로그를 포함한 Society 빌드에서 신규 설치를 요청하고 macOS 관리자
+인증을 거쳐 이 기기의 `/Applications/Congregation.app`에 설치했다. Society는 완료 후
+Installed와 Open을 표시했다. 설치된 번들의 식별자·버전·빌드 번호와 패키지 영수증의
+0.2.0을 확인했고, 번들 서명 및 Gatekeeper 실행 평가가 통과했다. Congregation 앱의
+직접 실행은 이 확인에 포함하지 않는다.
 
 2026-10-30 생성한 1.0.1 / 빌드 2 패키지는 Developer ID 서명, Apple 공증과
 Gatekeeper 설치 평가를 통과했다. `build/installer/verification.json`에 SHA-256과

@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -28,4 +29,14 @@ rasterize_sequence_captions(const iiSharedCanvas::TimelineSequence&,std::uint64_
                             std::uint64_t last_frame,const SequenceCaptionPolicy*,
                             std::size_t maximum_items,std::size_t maximum_pixels,
                             const SequenceCaptionTextBackend&);
+
+// Discover captions at the actual output frames of every reachable nested
+// sequence, then rasterize each distinct cue in its own sequence extent. The
+// input frames and document are borrowed only during this synchronous call;
+// callers run it on the UI owner and pass the detached results to workers.
+[[nodiscard]] std::expected<std::vector<SequenceCaptionBitmap>,std::string>
+rasterize_sequence_frame_captions(const iiSharedCanvas::Document&,const std::string& sequence_id,
+    std::span<const std::uint64_t> frames,const SequenceCaptionPolicy*,std::size_t maximum_items,
+    std::size_t maximum_matches,std::uint64_t maximum_media_bytes,std::size_t maximum_pixels,
+    const SequenceCaptionTextBackend&);
 } // namespace congregation::native

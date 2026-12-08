@@ -97,10 +97,12 @@ void nested_contract(const SequenceRenderPolicy& policy) {
 
     auto& root=document.sequenceProject->sequences[0];
     auto& clip=std::get<TimelineAudioTrack>(root.tracks[0]).clips[0];
+    const auto middle=render(document,"middle",{0,80},policy);
+    require(middle.samples.size()==320,"The intermediate sequence sample grid is incorrect");
     clip.properties.playbackRate={-1,1};
     const auto reverse=render(document,"root",{0,80},policy);
     for (std::size_t frame=0;frame<80;++frame) for (std::size_t channel=0;channel<2;++channel)
-        close(reverse.samples[frame*2+channel],direct.samples[(79-frame)*2+channel],"Nested reverse playback is incorrect");
+        close(reverse.samples[frame*2+channel],middle.samples[(159-frame*2)*2+channel],"Nested reverse playback is incorrect");
 
     clip.properties.playbackRate={2,1};clip.properties.preservePitch=false;
     clip.properties.timelineRange={0,40};root.durationTicks=40;root.workArea=TimelineTickRange{0,40};

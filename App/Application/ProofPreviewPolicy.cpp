@@ -61,7 +61,8 @@ std::expected<ProofPreviewPolicy,std::string_view> parse_proof_preview_policy(st
         auto parsed=ii::json::parse(bytes,{.input_bytes=max_input,.output_bytes=max_input});
         if (!parsed) return std::unexpected("Invalid proof policy JSON");
         const auto object=parsed->get<Value::Object>();
-        if (!object || object->get().size()!=14) return std::unexpected("Unsupported proof policy schema");
+        if (!object || (object->get().size()!=14 && object->get().size()!=15))
+            return std::unexpected("Unsupported proof policy schema");
         const auto version=parsed->find("version"),source=parsed->find("source_profile"),
             display=parsed->find("display_profile"),proof=parsed->find("proof_profile"),
             label=parsed->find("proof_label"),color=parsed->find("warning_argb"),
@@ -79,17 +80,20 @@ std::expected<ProofPreviewPolicy,std::string_view> parse_proof_preview_policy(st
         const auto c=whole(color->get()),px=whole(pixels->get()),pb=whole(profile_bytes->get());
         const auto o=number(opacity->get());
         const auto protan=matrix(protanopia->get()),deutan=matrix(deuteranopia->get());
+        const auto gamma_field=parsed->find("legacy_mac_gamma");
+        const auto gamma=gamma_field ? number(gamma_field->get()) : std::optional<double>{};
         if (!s || !d || !p || !l || !di || !pi || !black || !c || !o || !px || !pb ||
             !basename(s->get()) || !basename(d->get()) || !basename(p->get()) || l->get().empty() || l->get().size()>255 ||
             !std::ranges::all_of(l->get(),[](unsigned char ch){return ch>=32 && ch!=127;}) ||
             *c>std::numeric_limits<std::uint32_t>::max() || (*c>>24)!=255 || !std::isfinite(*o) || *o<0 || *o>1 ||
             !protan || !deutan || !*px || *px>max_tile_pixels || !*pb || *pb>max_profile_bytes ||
-            *px>std::numeric_limits<std::size_t>::max() || *pb>std::numeric_limits<std::size_t>::max())
+            *px>std::numeric_limits<std::size_t>::max() || *pb>std::numeric_limits<std::size_t>::max() ||
+            (object->get().size()==15 && (!gamma || !std::isfinite(*gamma) || *gamma<=0 || *gamma>10)))
             return std::unexpected("Invalid proof policy values or work limits");
         const auto display_mode=intent(di->get()),proof_mode=intent(pi->get());
         if (!display_mode || !proof_mode) return std::unexpected("Unsupported proof rendering intent");
         return ProofPreviewPolicy{s->get(),d->get(),p->get(),l->get(),std::uint32_t(*c),*o,
-            std::size_t(*px),std::size_t(*pb),*display_mode,*proof_mode,black->get(),*protan,*deutan};
+            std::size_t(*px),std::size_t(*pb),*display_mode,*proof_mode,black->get(),*protan,*deutan,gamma.value_or(0.)};
     } catch (const std::bad_alloc&) {
         return std::unexpected("Insufficient memory to parse proof policy");
     } catch (...) {

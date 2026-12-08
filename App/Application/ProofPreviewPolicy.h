@@ -19,6 +19,8 @@ struct ProofPreviewPolicy final {
     bool black_point_compensation;
     // Published Machado 2009 severity-1 matrices; both act in linear sRGB.
     std::array<double,9> protanopia_matrix,deuteranopia_matrix;
+    // Optional for old policies; zero means the legacy RGB mode is unavailable.
+    double legacy_mac_gamma=0;
 };
 
 // Parse only the provided bytes and return an owned policy, without accessing

@@ -1,5 +1,6 @@
 #pragma once
 #include <iiSharedCanvas>
+#include "SequenceEffectTime.h"
 #include "SequenceFrameCaptions.h"
 #include <cstddef>
 #include <cstdint>
@@ -10,21 +11,26 @@
 #include <vector>
 
 namespace congregation::native {
-// One stage of an exact nested clip path. All values are detached snapshots;
-// the renderer must honor track, clip, effect and transition semantics.
-struct SequenceFrameStage final {
-    std::string sequence_id,track_id;
-    iiSharedCanvas::TimelineTrackProperties track;
-    iiSharedCanvas::TimelineVideoClip clip;
-    std::vector<iiSharedCanvas::TimelineTransition> transitions;
-};
-// A root-track dissolve contribution. Phase is shared by both endpoints;
+// One track's dissolve contribution. Phase is shared by both endpoints;
 // `incoming` identifies the second endpoint and an absent endpoint is clear.
 struct SequenceFrameTransition final {
     std::string id;
     double phase=0;
     bool incoming=false;
     friend bool operator==(const SequenceFrameTransition&,const SequenceFrameTransition&)=default;
+};
+// One stage of an exact nested clip path. Each stage owns its track and clip
+// snapshot, its transition contribution and, when applicable, the sampling
+// branch of the child frame. No stage borrows from the document.
+struct SequenceFrameStage final {
+    std::string sequence_id,track_id;
+    iiSharedCanvas::TimelineTrackProperties track;
+    iiSharedCanvas::TimelineVideoClip clip;
+    std::vector<iiSharedCanvas::TimelineTransition> transitions;
+    std::optional<SequenceFrameTransition> transition;
+    std::optional<iiSharedCanvas::TimelineFrameInterpolation> child_interpolation;
+    // Present on planner-created paths; legacy hand-built static plans may omit it.
+    std::optional<SequenceEffectTimes> effect_times;
 };
 // Media remains immutable and shared with the caller's document. The returned
 // shared owner keeps bytes alive; it conveys no filesystem or mutation rights.
@@ -43,6 +49,15 @@ struct SequenceFrameSequence final {
     iiSharedCanvas::TimelineExtent extent;
     std::vector<std::string> track_order;
 };
+// A nested sequence output exists even when it has no media sources. Its path
+// identifies the exact parent clip and interpolation branch; captions belong
+// to this child frame and must be composited before its parent clip effects.
+struct SequenceFrameVisit final {
+    std::string sequence_id;
+    std::uint64_t frame=0;
+    std::vector<SequenceFrameStage> path;
+    std::vector<SequenceFrameCaption> captions;
+};
 struct SequenceFramePlan final {
     std::string sequence_id;
     std::uint64_t frame=0;
@@ -50,6 +65,7 @@ struct SequenceFramePlan final {
     std::vector<SequenceFrameSequence> sequences;
     std::vector<SequenceFrameSource> sources;
     std::vector<SequenceFrameCaption> captions;
+    std::vector<SequenceFrameVisit> nested_frames;
 };
 struct SequenceFrameRequest final {
     const iiSharedCanvas::Document& document;

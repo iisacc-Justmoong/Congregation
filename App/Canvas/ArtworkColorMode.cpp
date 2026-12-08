@@ -23,7 +23,7 @@ bool Artwork::apply_color_mode_plan(ColorModeConversionPlan plan)
         }
         return edit([&](iiSharedCanvas::DocumentEditor& editor) {
             return editor.replaceColorRasters(std::move(plan.encoding),std::move(plan.rasters),plan.sourceRevision).ok();
-        },{DocumentChangeKind::structure});
+        },{DocumentChangeKind::structure},true);
     } catch (const std::bad_alloc&) {
         restore_draft(); (void)bind();
         return fail("Insufficient memory to publish the color conversion");

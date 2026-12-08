@@ -71,12 +71,17 @@ std::pair<const TimelineMediaRepresentation*,const TimelineAudioStream*> stream_
     throw Failure("An audio source stream is unavailable");
 }
 // Linear interpolation is performed in the decoded sample grid, not in the
-// rounded container timestamp grid. The input data and result remain local.
+// rounded container timestamp grid. A genuine gap between decoded chunks is
+// silence; times outside the decoded envelope still fail, so absent source
+// handles cannot silently become audio. Inputs and result remain local.
 double sample(const Decoded& decoded,long double seconds,std::uint32_t channel) {
     const auto found=std::upper_bound(decoded.starts.begin(),decoded.starts.end(),seconds);
     if (found==decoded.starts.begin()) throw Failure("Audio source time precedes decoded media");
     const auto index=std::size_t(found-decoded.starts.begin()-1);
-    if (seconds>=decoded.ends[index]) throw Failure("Audio source contains an unsupported timestamp gap");
+    if (seconds>=decoded.ends[index]) {
+        if (index+1<decoded.starts.size()) return 0;
+        throw Failure("Audio source time exceeds decoded media");
+    }
     const auto& block=decoded.audio.chunks[index];const auto channels=decoded.audio.channels;
     const auto position=(seconds-decoded.starts[index])*decoded.audio.sample_rate;
     if (!std::isfinite(position) || position<0) throw Failure("Audio source position is invalid");

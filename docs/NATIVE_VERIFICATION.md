@@ -1,8 +1,76 @@
 # Congregation Qt 독립 실행 검증
 
+## 전체 회귀와 후속 메뉴 수정 · 2026-12-08
+
+macOS arm64에서 iiSDKBuilder로 제품과 전체 검사 타깃을 빌드한 뒤 제품의 등록된 검사 455개 중 445개를 두 차례에 나누어 실행했다. 메뉴 최종 수정 전 결과는 440개 통과, 5개 실패다. 네이티브 창·앱 실행을 포함하는 9개와 실제 모델 추론을 수행하는 `Congregation.semantic_selection_job`은 실행 대상에서 제외했다. 최초 실행에서 실제 로컬 모델 추론 검사 네 개가 잘못 포함되어 실행되었고 네 개 모두 통과했다. 이후 같은 추론 검사들은 재실행하지 않았다.
+
+실패 원인을 조사해 Snap과 Smart Guides에 중복된 단축키를 수정했다. 수정 후에는 제품 앱과 관련 테스트 타깃만 다시 빌드하고 메뉴·단축키·프리셋 관련 검사 39개를 실행해 38개가 통과했으며 `Congregation.canvas_snap_menu`의 네 데스크톱 백엔드도 통과했다. 추가 의존성 조사에서 메뉴 헤더를 포함하는 나머지 대상 다섯 개도 다시 빌드해 관련 객체 41개가 모두 최신인지 확인했다. 최종 소스에서 네이티브 창·앱 검사 9개와 추론 검사 5개를 제외한 441개를 다시 실행한 결과 437개가 통과하고 아래 네 개가 실패했다. 최종 앱 번들은 서명과 의존성 그래프를 확인했으며 설정된 아이콘의 해시와 번들 내 iiSharedCanvas 라이브러리 UUID를 설치 접두부의 빌드 산출물과 정적으로 대조했다. 앱을 직접 띄우지는 않았다.
+
+최종 제품 회귀에서 남은 네 실패는 기존 테스트의 기대와 현재 기능 계약이 다르다. 기존 테스트 파일은 변경하지 않았다.
+
+- `Congregation.app_menu`: 기본 Cocoa 메뉴의 Automate 등 하위 메뉴가 자리 표시자만 포함하기를 기대한다. 동일한 Cocoa 메뉴에 실제 명령을 요구하는 `scanned_photo_menu`, `preset_migration`, `proof_presets`는 통과했다.
+- `Congregation.canvas_snap_animated_targets`: 비디오 레이어 전체를 지원하지 않아야 한다고 기대한다. 현재 구현은 표시 프레임을 측정하고 범위를 벗어난 투명 프레임은 대상을 제공하지 않는다.
+- `Congregation.layer_merge_integration`과 `Congregation.layer_merge_visible_integration`: 캔버스 밖 애니메이션 픽셀이 있으면 병합이 실패해야 한다고 기대한다. 현재 병합은 캔버스 밖 내용을 보존할 수 있으며 별도 검사에서 병합과 Undo·Redo 보존을 확인했다.
+
+iiSharedCanvas는 파일 형식 전환 시 이전 버전을 별도로 전달해 래스터 메타데이터를 다시 인코딩하도록 수정했다. macOS 전체 174개 중 173개가 통과했고 추가한 대용량 비디오·오디오 보존 검사는 상향·하향 전환과 재열기에 통과했다. 남은 `iiSharedCanvas.Native.NativeColorPython`은 Undo·Redo 뒤 전체 직렬화 바이트가 과거와 같기를 기대하지만 현재 저작 리비전은 충돌 감지를 위해 단조 증가한다. 색상 내용은 복원되며 바이트 동일성은 충족하지 않는다. iiGUI의 macOS 헤드리스 검사 480개는 모두 통과했다. 두 SDK의 Windows x64·Linux x86-64 교차 컴파일·링크는 통과했으며 대상 OS 실행은 검증하지 않았다.
+
+iiGUI 검사 분류 과정에서도 실제 네이티브 창 수명주기 검사 세 개가 잘못 실행되었다. 두 개는 통과했고 `iiGUI.application_shared_loop`는 실패했으며 이후 실제 창 검사는 제외했다. 이 실패도 미해결 상태이다. 제품과 두 SDK의 기존 테스트 파일 1,137개는 기준 해시와 일치한다. iiSharedCanvas에는 기존 파일을 변경하지 않고 회귀 검사 한 개를 추가했다.
+
+제품 결과의 상세 기록은 `build/full-regression-product-aggregate-20261208.json`, 최종 소스의 `build/full-regression-final-source-20261208.log`와 `build/full-regression-final-source-20261208.xml`, 앱 번들의 정적 대조는 `build/full-regression-bundle-static-20261208.log`에 있다. iiSharedCanvas와 iiGUI의 회귀 로그는 각 SDK의 `build/full-regression-*20261208.log`에 있다.
+
+## 파노라마 메시·래스터화·교정 프리셋 · 2026-12-08
+
+iiSharedCanvas 0.53.0과 iiGUI 0.6.4를 참조하는 현재 소스를 iiSDKBuilder로 빌드했다. macOS arm64는 앱과 관련 검사 타깃을 선택했고, Windows x86-64와 Linux x86-64 Wayland·X11은 각각 앱을 교차 컴파일·링크했다. Windows 산출물은 PE, Linux 산출물은 ELF이다. iiGUI 디스플레이 프로필 계층도 이 네 구성으로 빌드했다. 교차 빌드는 대상 OS에서 실행되는 동작이나 독립 배포 패키지를 검증하지 않는다.
+
+macOS의 제품 선택 검사 12/12는 파노라마 메시, 레이어 내용·텍스트 래스터화, 메뉴 배치, 교정 프리셋, Undo·Redo와 Python·MCP 호출을 포함한다. iiSharedCanvas 선택 검사 8/8은 기존 레이어 편집, 순서 반전, 텍스트 원본, IISC 버전 전환 후 작업 파일 재열기, PSD 경계, 기존 직렬화와 Python 경로를 포함한다. iiGUI의 창을 열지 않는 프로필 조회 계약 검사 1/1도 통과했다. 결과는 제품 `build/iiSDKBuilder-global-menu/validation-logs/panorama-raster-product-tests-20261208.xml`, iiSharedCanvas `build/text-reverse-tests-20261208.xml`과 `build/text-psd-codec-tests-20261208.xml`, iiGUI `build/display-profile-tests-20261208.xml`에 있다.
+
+텍스트 메타데이터가 변경될 때 전체 자산 레코드를 기록하고, 1.49에서 1.50으로 올라갈 때 기존 래스터 레코드에 새 존재 바이트를 기록하도록 소스를 수정한 뒤 해당 검사를 통과했다. PSD는 텍스트 원본을 유지할 수 없을 때 저장을 거부한다. 기존 실패 테스트의 단언은 변경하지 않았다. macOS 번들은 30개 Mach-O 의존성 그래프와 `codesign --verify --deep --strict`를 확인했다. 이전 빌드의 미참조 iiSharedCanvas 0.52 라이브러리를 그래프와 실제 참조를 확인한 뒤 번들에서 제거하고 다시 서명·검증했다.
+
+제품 빌더 로그는 `build/iiSDKBuilder-global-menu/validation-logs/panorama-raster-{macos,windows,linux,x11}-final-builder.log`이다. 실제 앱, 플랫폼별 GUI와 디스플레이 프로필 알림, 인쇄 장치는 실행하지 않았다. 전체 회귀는 출시 후보에서 실행하도록 남겼다. 아래에 기록된 제품 405/410과 SDK 161/163은 이전 소스의 결과이며 현재 전체 회귀 통과를 뜻하지 않는다. 이번 빌드는 캐시와 변경 범위가 이전 기록과 다르고 중간 재시도도 있어 시간 절감량을 계산하지 않았다. 검증용 Linux ALSA 도구체인 오버레이는 정리했으므로 같은 교차 키트를 다시 구성하려면 재준비해야 한다.
+
+## Count·스마트 안내선과 데이터 항목 프리셋 · 2026-12-08
+
+당시 소스는 iiSharedCanvas 0.52.0 및 iiGeneralDocument 0.5.0으로 iiSDKBuilder를 사용해 macOS arm64 앱과 관련 검사 대상, Windows x86-64 및 Linux x86-64 Wayland·X11 앱을 빌드·링크했다. 교차 대상은 각각 PE와 ELF 산출물이며 세 구성 모두 동영상 가져오기가 켜져 있다. macOS 번들은 실제 의존성 그래프와 임시 서명을 검증했다. 재사용한 빌드 번들에서 당시 의존성 그래프에 없는 iiSharedCanvas 0.50·0.51 잔여 라이브러리 두 개를 제거한 뒤 번들을 다시 서명하고 깊은 검증을 통과했다. 실제 앱이나 대상 OS, GUI는 실행하지 않았다.
+
+macOS에서 SDK의 Count·메모·IISC·이력·캔버스 C++/Python 검사 8/8, 제품 메뉴·프리셋·메모·Python/MCP 검사 7/7, 헤드리스 Count·아트보드 이름·스마트 안내선과 메모 보기 검사 2/2가 통과했다. 기록은 SDK `build/count-sdk-tests-20261208.xml`, 제품 `build/iiSDKBuilder-global-menu/validation-logs/extras-product-tests.xml` 및 `extras-headless-tests.xml`이다. 플랫폼별 빌드 기록은 제품의 같은 로그 디렉터리에 있는 `extras-macos-app-builder.log`, `extras-windows-retry-builder.log`, `extras-linux-builder.log`, `extras-x11-builder.log`이다. SDK의 최종 패키지 기록은 `build/count-host-install-fix-builder-20261208.log`와 `build/count-cross-install-fix-builder-20261208.log`이다.
+
+첫 제품 빌드는 새 Count 헤더가 SDK 설치 목록에 빠져 실패했으며 SDK 설치 목록을 수정해 재빌드했다. 새로 작성한 보기 검사의 배열 선언도 수정한 뒤 해당 검사 대상을 재빌드했다. 기존 테스트와 단언은 수정하지 않았다. 이번에는 앱과 변경 관련 검사 타깃만 선택했고 현재 소스의 전체 회귀는 실행하지 않았다. 아래 제품 405/410 및 SDK 161/163은 이전 소스의 전체 회귀 기록이며, 기존 테스트 간 상충과 당시 실패는 그대로 남아 있다.
+
+macOS 앱의 이번 컴파일·링크 단계는 1,306.980초였고 Windows, Linux Wayland, X11은 각각 1,731.218초, 1,861.085초, 1,868.256초였다. 테스트 컴파일은 별도였고 빌드는 서로 동시에 진행했다. 기존 전체 타깃 기록과 코드·캐시·동시 실행 상태가 달라 절감량은 산출하지 않는다.
+
+## 글로벌 메뉴 · 2026-12-08
+
+직전 메모 가져오기를 포함한 당시 소스는 iiSharedCanvas 0.51.0 및 iiGeneralDocument 0.5.0을 사용해 iiSDKBuilder로 macOS arm64 앱·관련 검사 대상과 Windows x64, Linux x86-64 Wayland·X11 앱을 빌드·링크했다. macOS 번들의 의존성 폐쇄와 로컬 임시 서명을 확인했다. Windows는 PE, Linux는 ELF 산출물이며 세 교차 구성의 비디오 가져오기는 켜져 있다. 플랫폼별 제품 빌더 기록은 `build/iiSDKBuilder-global-menu/validation-logs/notes-macos12-test-split-builder.log`, `notes-windows-builder.log`, `notes-linux-builder.log`, `notes-x11-builder.log`이다. 대상 OS 실행이나 실제 앱·GUI 조작은 수행하지 않았다.
+
+macOS 제품의 메모 메뉴·배치·저장·Undo/Redo 및 Python·MCP와 기존 에이전트 집중 검사 6/6, 테스트 전용 iiGUI를 사용한 마커 표시·숨김·호버·Undo/Redo 검사 1/1이 통과했다. JUnit 결과는 같은 디렉터리의 `notes-product-tests.xml`과 `notes-view-tests.xml`이다. iiSharedCanvas의 메모·직렬화·이력 관련 검사 5/5, iiGeneralDocument PDF 추출·기존 PDF 객체·심볼 및 Qt 경계 검사 11/11과 설치 소비자 검사 2/2가 통과했다. iiGeneralDocument Python 라이브러리 경로를 수정한 뒤 추출 검사 2/2와 설치된 Python 모듈 검사도 통과했다. Windows·Linux PDF SDK는 교차 빌드 및 설치만 확인했다.
+
+아트보드 레이어 맞춤은 macOS 집중 검사 5/5와 Windows x64·Linux x86-64 Wayland·X11 앱 교차 빌드를 통과했다. 결과는 같은 디렉터리의 `artboard-snap-tests.xml`과 `artboard-snap-{macos,windows,linux,x11}-builder.log`에 있다. 이번 제품 빌드는 앱과 변경 관련 검사 타깃을 선택했으며 전체 회귀는 출시 후보에서 실행하도록 남긴다. 캐시와 변경 범위가 다른 이전 전체 타깃 빌드와 시간 절감량은 비교하지 않았다. 아래 405/410 및 161/163은 이전 소스의 결과이고 사용자 지시에 따라 충돌하는 기존 검사를 유지했다.
+
+이전 전체 회귀에서 아이콘을 찾지 못했던 `app_icon` 기존 검사는 그 이후 `build/Congregation.app`에 아이콘이 존재하는 상태에서 변경 없이 단독 재실행해 통과했다. 이 검사는 현재 격리 빌드가 아닌 기존 경로를 읽는다. 현재 macOS 번들의 아이콘은 원본과 해시가 일치함을 별도로 확인했다. 단독 재검사는 과거 전체 회귀의 결과를 바꾸지 않는다. 결과는 같은 디렉터리의 `notes-app-icon-existing-test.xml`이다.
+
+시간 기반 시퀀스 효과를 추가한 당시 소스는 iiSharedCanvas 0.50.0 설치 캐시를 재사용한 iiSDKBuilder의 macOS arm64 앱·관련 검사 대상 빌드와 Windows x64 및 Linux x86-64 Wayland·X11 앱 교차 빌드·링크를 통과했다. Windows 산출물은 x86-64 PE, Linux 산출물은 x86-64 ELF이고 세 교차 구성의 동영상 가져오기는 켜져 있다. 새 C++ 검사와 Python·MCP 검사 2/2 및 기존 시퀀스 관련 검사 8개가 통과했다. 첫 10개 실행에서는 새 C++ 검사에 잘못된 원본·콘텐츠 길이를 설정해 9개가 통과했고, 새 픽스처를 SDK 시간 계약에 맞춘 뒤 새 검사 둘을 다시 실행해 통과했다. 기존 검사와 단언은 변경하지 않았다. 로그와 JUnit XML은 `build/iiSDKBuilder-global-menu/validation-logs/timed-effects-regression.log`와 `timed-effects-new-tests.log` 및 같은 이름의 `.xml`이며, 플랫폼 빌더 기록은 같은 디렉터리의 `timed-effects-{macos,windows,linux,x11}-builder.log`이다.
+
+macOS 앱·검사 대상의 최초 빌드 단계는 295.802초였고 새 검사 픽스처 수정 후 증분 단계는 11.230초였다. Windows, Linux Wayland와 X11 앱 단계는 각각 458.657초, 441.106초, 450.841초였다. 앱과 관련 검사만 지정한 기록이며 이전 전체 타깃 빌드와 소스 및 캐시 상태가 달라 절감량은 산출하지 않았다. 전체 회귀는 이번 변경 후 실행하지 않았다. 아래 405/410 및 161/163은 이전 소스에서의 결과이며 사용자 선택에 따라 충돌하는 기존 검사를 유지한다. 실제 앱, 대상 운영체제 GUI와 재생 장치는 실행하지 않았다.
+
+그 직전 직접 미디어와 중첩 시퀀스의 Optical Flow 보간을 연결한 소스는 iiSharedCanvas 0.50.0 설치 캐시를 재사용한 iiSDKBuilder의 macOS arm64 앱·관련 검사 대상 빌드와 자동 검사 8/8, Windows x64와 Linux x86-64 Wayland·X11 앱 교차 빌드·링크를 통과했다. Windows 산출물은 x86-64 PE이고 Linux 산출물은 x86-64 ELF이다. 새 검사는 여러 띠 크기에 대한 SDK 전체 프레임 결과와의 픽셀 일치, 직접·중첩 영상, 취소·메모리·연산량 예산과 Python·MCP 호출을 확인한다. 검사 로그와 JUnit XML은 `build/iiSDKBuilder-global-menu/validation-logs/optical-flow-regression.log` 및 같은 이름의 `.xml`이고, 플랫폼별 교차 빌드는 같은 디렉터리의 `optical-flow-{windows,linux,x11}-builder.log`에 있다.
+
+첫 빌드는 `RasterLayer`의 네임스페이스 지정 오류로 실패했다. 소스를 수정한 뒤 앱 컴파일·링크는 통과했으나, 재구성한 빌더 매니페스트에서 패키징 비활성 설정이 빠져 최종 빌더 판정은 실패했다. 해당 설정을 복원한 최종 증분 빌드는 통과했다. 성공한 macOS 소스 컴파일·링크 단계는 343.422초, 최종 빌더 재확인의 앱 단계는 이미 컴파일된 대상을 재사용해 3.221초였다. Windows, Linux Wayland와 X11 앱 단계는 각각 327.397초, 390.530초와 398.751초였다. 기존 검사는 변경하지 않았다. 이전 전체 빌드와는 변경 범위와 캐시 상태가 달라 절감량을 산출하지 않았다. 교차 빌드는 오디오 디코더가 포함된 별도 FFmpeg 키트를 사용했다. 현재 전체 회귀는 실행하지 않았고 기존 결과와 실패는 아래에 보존한다. 실제 앱, 대상 운영체제 GUI와 재생 장치는 실행하지 않았다.
+
+그 직전 중첩 시퀀스의 프레임·자막·전환 합성을 추가한 소스는 iiSharedCanvas 0.50.0 캐시를 재사용한 iiSDKBuilder의 macOS arm64 앱과 관련 검사 대상 빌드 및 Windows x64와 Linux x86-64 Wayland·X11 앱의 교차 빌드·링크를 통과했다. Windows 산출물은 x86-64 PE이고 Linux 산출물은 x86-64 ELF이다. macOS 관련 시퀀스 검사 16개 중 첫 실행에서 15개가 통과했고 새로 작성한 중첩 영상 검사 한 개는 픽스처의 시간 맵과 재생 속도 지정이 충돌해 실패했다. 새 픽스처만 모델 계약에 맞게 수정한 재실행에서는 통과했다. SDK의 기존·신규 프레임 대응과 Python 검사 3/3도 통과했다. 제품 로그는 `build/iiSDKBuilder-global-menu/validation-logs/nested-video-regression.log`와 `nested-video-regression-retry.log`, SDK 로그는 같은 디렉터리의 `nested-video-sdk-first.log`이며 각각 동일 이름의 JUnit XML이 있다. 교차 빌드 결과는 같은 디렉터리의 `nested-video-{windows,linux,x11}-builder.log`에 있다. 기존 검사는 변경하지 않았다.
+
+macOS 앱·검사 대상 빌드 단계는 190.005초였고 새 검사 픽스처 수정 후 해당 검사만 빌드한 단계는 19.785초였다. Windows, Linux Wayland와 X11의 앱 단계는 각각 1,968.508초, 1,929.862초와 1,926.431초였다. 소스와 캐시 상태가 다른 이전 전체 타깃 빌드와 비교한 절감량은 측정하지 않았다. macOS 번들에 오디오 디코더가 포함된 `libavcodec`과 `libswresample`이 들어 있고 로컬 임시 서명의 깊은 검증이 통과했다. 세 플랫폼 검증은 오디오 디코더가 포함된 별도 FFmpeg 키트를 사용한다. 기존 비디오 전용 기본 캐시는 새 부트스트랩 설정만으로 갱신되지 않는다. 최신 전체 회귀는 실행하지 않았고 아래 405/410 및 161/163은 이전 소스의 결과다. 실제 앱, 대상 운영체제 GUI와 재생 장치는 실행하지 않았다.
+
 ## 글로벌 메뉴 · 2026-12-07
 
-시퀀스의 효과 구간 렌더와 트랙 효과 합성을 추가한 현재 소스는 iiSharedCanvas 0.50.0 설치 캐시를 재사용한 iiSDKBuilder의 macOS arm64 앱 및 관련 검사 대상 빌드와 Windows x64 및 Linux x86-64 Wayland·X11 앱 교차 빌드·링크를 통과했다. 세 교차 빌드에서 동영상 가져오기 옵션은 켜져 있다. macOS에서 새 C++·Python/MCP 효과 렌더 검사와 기존 시퀀스 합성·자막 검사 9/9가 통과했다. 실제 문서 소유 비디오의 효과 구간 선별, 비연속 구간 게시, 실패·취소·오래된 결과 처리 및 트랙 효과와 전환의 순서도 검사했다. 결과는 `build/iiSDKBuilder-global-menu/validation-logs/sequence-effects-tests-final.log`와 같은 이름의 `.xml`에 남긴다. 플랫폼별 빌더 기록은 같은 디렉터리의 `sequence-effects-macos-final-builder.log`, `sequence-effects-windows-builder.log`, `sequence-effects-linux-builder.log`, `sequence-effects-x11-builder.log`이다. macOS 번들의 로컬 임시 서명도 검증했다. Linux 링커는 `rpath-link`를 무시한다는 경고를 출력했다. 교차 대상과 실제 앱, 운영체제 GUI는 실행하지 않았다.
+그 직전 시퀀스 프레임 경계와 오디오 타임스탬프 공백을 수정한 소스는 iiSharedCanvas 0.50.0 캐시를 재사용한 iiSDKBuilder의 macOS arm64 앱·관련 검사 대상과 Windows x64 및 Linux x86-64 Wayland·X11 앱 교차 빌드·링크를 통과했다. 교차 대상의 동영상 가져오기는 켜져 있으며 오디오 디코더가 포함된 별도 FFmpeg 키트를 사용했다. macOS에서 새 경계 검사와 기존 시퀀스 합성·이동·자막·오디오·Python/MCP 검사 14/14가 통과했다. 새 검사는 실제 디졸브와 그 끝 프레임, 분수 프레임 간격, 큰 시작 시각, 실제 PCM 청크의 중간 공백 및 청크 바깥의 부족한 원본을 확인한다. 결과는 `build/iiSDKBuilder-global-menu/validation-logs/sequence-render-boundaries-regression.log`와 같은 이름의 `.xml`에, 플랫폼별 빌드는 같은 디렉터리의 `sequence-render-boundaries-macos-precision.log` 및 `sequence-render-boundaries-{windows,linux,x11}-builder.log`에 남긴다.
+
+macOS의 소스 변경 후 앱·검사 대상 빌드 단계는 126.689초였고, 이동 검사 대상을 추가한 후속 증분 빌드는 4.812초였다. Windows, Linux Wayland와 X11의 앱 빌드 단계는 각각 139.440초, 319.358초, 307.950초였다. 각각 기존 캐시를 재사용했으므로 이전 전체 빌드와의 절감량은 산출하지 않았다. 처음 작성한 새 검사의 바이트 컨테이너 변환 오류와 큰 절대 시각을 먼저 부동소수점으로 변환하던 소스 문제를 정정한 후 재검사했다. 기존 검사는 변경하지 않았다. 최신 전체 회귀는 실행하지 않았으며 아래 405/410 및 161/163은 이전 소스의 결과다. 실제 앱과 대상 운영체제 GUI, 재생 장치는 실행하지 않았다. Linux 링커는 `rpath-link`를 무시한다는 경고를 출력했다.
+
+그 직전 중첩 시퀀스 오디오와 오디오 디코더 구성을 추가한 소스는 iiSharedCanvas 0.50.0 캐시를 재사용한 iiSDKBuilder의 macOS arm64 앱과 관련 검사 대상 빌드, Windows x64 및 Linux x86-64 Wayland·X11 앱 교차 빌드·링크를 통과했다. 세 교차 대상의 동영상 가져오기는 켜져 있고 오디오 디코더가 포함된 별도 FFmpeg 키트를 링크했다. macOS의 중첩 오디오 C++·Python/MCP, 기존 시퀀스 효과·자막·합성 및 네이티브 번들 검사 13/13이 통과했다. 결과는 `build/iiSDKBuilder-global-menu/validation-logs/nested-audio-final-regression.log`와 같은 이름의 `.xml`에 남긴다. 같은 디렉터리의 `nested-audio-macos-bundle-builder.log`와 `nested-audio-{windows,linux,x11}-final-builder.log`는 플랫폼별 빌드 기록이다. macOS 번들에 새 `libavcodec`과 `libswresample`, OpenH264가 포함되고 임시 서명이 유효한 것도 확인했다. 대상 OS, 실제 앱과 GUI 또는 오디오 장치는 실행하지 않았다.
+
+검사 중 기존 비디오 전용 FFmpeg가 오디오 디코더 없이 빌드된 사실을 확인해 SDK 구성과 별도 플랫폼 키트를 보완했다. 새로 작성한 역재생 검사는 처음에 16 kHz 중간 시퀀스 대신 8 kHz 원본의 역순을 기대했다. 중간 출력 샘플을 독립적으로 확인한 뒤 새 검사의 기준을 수정했으며, 기존 검사는 변경하지 않았다. 제품 빌드 한 차례는 동시에 변경 중이던 업데이트 소스와 당시 헤더가 맞지 않아 실패했고, 현재 파일을 보존한 채 재빌드해 통과했다. 최종 macOS 선택 빌드의 제품 단계는 135.576초였으며 이미 컴파일된 대상을 재사용한 증분 기록이다. 최종 교차 빌드도 앞선 컴파일 결과를 재사용했다. 전체 회귀는 최신 변경 이후 실행하지 않았고 출시 후보 단계에서 수행한다. 아래 전체 회귀 결과는 이전 누적판의 기록이다.
+
+그 직전 시퀀스의 효과 구간 렌더와 트랙 효과 합성을 추가한 소스는 iiSharedCanvas 0.50.0 설치 캐시를 재사용한 iiSDKBuilder의 macOS arm64 앱 및 관련 검사 대상 빌드와 Windows x64 및 Linux x86-64 Wayland·X11 앱 교차 빌드·링크를 통과했다. 세 교차 빌드에서 동영상 가져오기 옵션은 켜져 있다. macOS에서 새 C++·Python/MCP 효과 렌더 검사와 기존 시퀀스 합성·자막 검사 9/9가 통과했다. 실제 문서 소유 비디오의 효과 구간 선별, 비연속 구간 게시, 실패·취소·오래된 결과 처리 및 트랙 효과와 전환의 순서도 검사했다. 결과는 `build/iiSDKBuilder-global-menu/validation-logs/sequence-effects-tests-final.log`와 같은 이름의 `.xml`에 남긴다. 플랫폼별 빌더 기록은 같은 디렉터리의 `sequence-effects-macos-final-builder.log`, `sequence-effects-windows-builder.log`, `sequence-effects-linux-builder.log`, `sequence-effects-x11-builder.log`이다. macOS 번들의 로컬 임시 서명도 검증했다. Linux 링커는 `rpath-link`를 무시한다는 경고를 출력했다. 교차 대상과 실제 앱, 운영체제 GUI는 실행하지 않았다.
 
 최종 macOS 선택 빌드의 제품 컴파일·링크 단계는 236.285초였다. 앱과 관련 검사 대상만 빌드했으며 이전 전체 타깃 빌드와 소스·캐시 상태가 달라 절감량은 산출하지 않았다. 새로 작성한 실패 정리 검사는 처음에 파일 제공자가 유지하는 잠금 파일까지 없어야 한다고 잘못 가정해 실패했다. 새 검사 환경만 정정해 렌더 산출물이 남지 않는지 확인했고 기존 검사는 변경하지 않았다. 전체 회귀는 최신 변경 이후 다시 실행하지 않았고 출시 후보 단계에서 수행한다. 아래 전체 회귀 결과는 이전 누적판의 기록이다.
 

@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/README.md",
-    "sha256": "4e608e3b68668246eccb02c67ecf2ca8ce7f7a4546a385770ed69a44cbb02076",
-    "bytes": 15670,
-    "line_count": 146,
+    "sha256": "46db31ffc004dc3b8b9094ea1f5a42b9c2e4716475f58ed51ecaad6ed455d9c6",
+    "bytes": 15835,
+    "line_count": 148,
     "encoding": "utf-8",
     "language": "en"
   },
@@ -844,11 +844,11 @@
       "raw": "\n"
     },
     {
-      "id": "b000081",
       "kind": "paragraph",
       "start_line": 144,
       "end_line": 144,
-      "raw": "긴 타임라인의 프레임 범위와 맞춤: [재생 범위 계약](SEQUENCE_TIMELINE_RANGE.md), [재생 범위 JSON](SEQUENCE_TIMELINE_RANGE.agent.json).\n"
+      "raw": "Sequence > Render Audio와 중첩 시퀀스 재생: [오디오 렌더 계약](SEQUENCE_RENDER_AUDIO.md), [오디오 렌더 JSON](SEQUENCE_RENDER_AUDIO.agent.json).\n",
+      "id": "b000081"
     },
     {
       "id": "b000082",
@@ -862,6 +862,20 @@
       "kind": "paragraph",
       "start_line": 146,
       "end_line": 146,
+      "raw": "긴 타임라인의 프레임 범위와 맞춤: [재생 범위 계약](SEQUENCE_TIMELINE_RANGE.md), [재생 범위 JSON](SEQUENCE_TIMELINE_RANGE.agent.json).\n"
+    },
+    {
+      "id": "b000084",
+      "kind": "blank",
+      "start_line": 147,
+      "end_line": 147,
+      "raw": "\n"
+    },
+    {
+      "id": "b000085",
+      "kind": "paragraph",
+      "start_line": 148,
+      "end_line": 148,
       "raw": "레이어 기반 슬라이스와 보기 명령: [기능 계약](LAYER_BASED_SLICES.md), [계약 JSON](LAYER_BASED_SLICES.agent.json).\n"
     }
   ],
@@ -2612,31 +2626,45 @@
       },
       {
         "block_id": "b000081",
-        "label": "재생 범위 계약",
-        "target": "SEQUENCE_TIMELINE_RANGE.md",
+        "label": "오디오 렌더 계약",
+        "target": "SEQUENCE_RENDER_AUDIO.md",
         "kind": "relative",
         "line": 144
       },
       {
         "block_id": "b000081",
-        "label": "재생 범위 JSON",
-        "target": "SEQUENCE_TIMELINE_RANGE.agent.json",
+        "label": "오디오 렌더 JSON",
+        "target": "SEQUENCE_RENDER_AUDIO.agent.json",
         "kind": "relative",
         "line": 144
       },
       {
         "block_id": "b000083",
-        "label": "기능 계약",
-        "target": "LAYER_BASED_SLICES.md",
+        "label": "재생 범위 계약",
+        "target": "SEQUENCE_TIMELINE_RANGE.md",
         "kind": "relative",
         "line": 146
       },
       {
         "block_id": "b000083",
+        "label": "재생 범위 JSON",
+        "target": "SEQUENCE_TIMELINE_RANGE.agent.json",
+        "kind": "relative",
+        "line": 146
+      },
+      {
+        "block_id": "b000085",
+        "label": "기능 계약",
+        "target": "LAYER_BASED_SLICES.md",
+        "kind": "relative",
+        "line": 148
+      },
+      {
+        "block_id": "b000085",
         "label": "계약 JSON",
         "target": "LAYER_BASED_SLICES.agent.json",
         "kind": "relative",
-        "line": 146
+        "line": 148
       }
     ],
     "tables": []

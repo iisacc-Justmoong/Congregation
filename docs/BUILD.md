@@ -42,7 +42,12 @@ Figma 색상과 이식된 원본 아이콘은 LVUI 설치본에서 제공한다.
 ./build.sh local
 ```
 
-기본 호출 `./build.sh`도 같은 로컬 네이티브 빌드와 전체 검사를 수행한다. 빌드 결과는 `build/Congregation.app` 하나이다. 현재 소스의 제품 버전은 0.1.1, 번들 빌드 번호는 3이다. 빌드 위치는 저장소의 `build/`로 제한한다.
+기본 호출 `./build.sh`도 같은 로컬 네이티브 빌드와 전체 검사를 수행한다. 빌드 결과는 `build/Congregation.app` 하나이다. 현재 소스의 제품 버전은 0.2.0, 번들 빌드 번호는 4이다. 빌드 위치는 저장소의 `build/`로 제한한다.
+
+2026-12-07 macOS arm64 Release는 iiSDKBuilder에서 호환 SDK 경로를 명시하여 빌드했다.
+번들 버전, 설치기 계약, 네이티브 패키지 디렉터리와 비디오 번들 선택 검사 및 엔진·서비스
+CTest가 통과했다. 이 결과는 작업 디렉터리의 기존 미커밋 변경을 포함한다. 공증된 설치
+패키지와 공개 경로의 검증은 [MACOS_INSTALLER.md](MACOS_INSTALLER.md)에 기록한다.
 
 `tests/release_version.json`은 이번 제품 릴리스의 버전과 번들 빌드 번호를 기록한다.
 `Congregation.bundle_version`은 CMake의 버전과 실제 앱의 Info.plist가 모두 이 계약과
