@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/Changelog.md",
-    "sha256": "7b57c99a7dd6851a3e924a0a30a524bf125fcc71f2377b93c8e0a277f355adce",
-    "bytes": 39945,
-    "line_count": 283,
+    "sha256": "f60cdf5ff3e2f03497ac0a67777f464e77bd8f9307c8ddd13c9aeb2073fe0970",
+    "bytes": 40372,
+    "line_count": 290,
     "encoding": "utf-8",
     "language": "ko"
   },
@@ -152,11 +152,11 @@
       "raw": "\n"
     },
     {
-      "id": "b000013",
       "kind": "paragraph",
       "start_line": 19,
       "end_line": 19,
-      "raw": "아래 버전과 날짜는 이름 변경 전에 축적된 개발 기록이며, Congregation의 현재 릴리스 버전은 위의 `1.0.0`이다.\n"
+      "raw": "아래 버전과 날짜는 이름 변경 전에 축적된 개발 기록이다. 위의 `1.0.0`은 당시 공개된 릴리스 이력이며, 현재 기본 브랜치 소스의 CMake 버전은 `0.2.0`, macOS 번들 빌드 번호는 `4`이다. 설치·배포본의 버전은 해당 패키지와 릴리스 기록에서 별도로 확인한다.\n",
+      "id": "b000013"
     },
     {
       "id": "b000014",
@@ -2068,6 +2068,64 @@
           "checked": null
         }
       ]
+    },
+    {
+      "id": "b000166",
+      "kind": "blank",
+      "start_line": 284,
+      "end_line": 284,
+      "raw": "\n"
+    },
+    {
+      "kind": "thematic_break",
+      "start_line": 285,
+      "end_line": 285,
+      "raw": "---\n",
+      "id": "b000167"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 286,
+      "end_line": 286,
+      "raw": "수정: Codex (GPT-6) · 2026-12-09 22:41 KST · 현재 소스 버전과 1.0.0 릴리스 이력 구분\n",
+      "id": "b000168"
+    },
+    {
+      "id": "b000169",
+      "kind": "blank",
+      "start_line": 287,
+      "end_line": 287,
+      "raw": "\n"
+    },
+    {
+      "kind": "heading",
+      "start_line": 288,
+      "end_line": 288,
+      "raw": "## 작성·변경 기록\n",
+      "level": 2,
+      "title": "작성·변경 기록",
+      "id": "b000170"
+    },
+    {
+      "id": "b000171",
+      "kind": "blank",
+      "start_line": 289,
+      "end_line": 289,
+      "raw": "\n"
+    },
+    {
+      "kind": "list",
+      "start_line": 290,
+      "end_line": 290,
+      "raw": "- 변경: Codex | 2026-12-09T22:41:44+09:00 | 현재 소스 버전과 1.0.0 릴리스 이력 구분\n",
+      "items": [
+        {
+          "marker": "-",
+          "text": "변경: Codex | 2026-12-09T22:41:44+09:00 | 현재 소스 버전과 1.0.0 릴리스 이력 구분",
+          "checked": null
+        }
+      ],
+      "id": "b000172"
     }
   ],
   "outline": [
@@ -2380,7 +2438,7 @@
       "parent_id": "b000129",
       "level": 3,
       "title": "현재 작업트리 수정본",
-      "anchor": "현재-작업트리-수정본",
+      "anchor": "현재-작업트리-수정본-1",
       "start_line": 216
     },
     {
@@ -2428,7 +2486,7 @@
       "parent_id": "b000135",
       "level": 3,
       "title": "현재 작업트리 수정본",
-      "anchor": "현재-작업트리-수정본-1",
+      "anchor": "현재-작업트리-수정본-1-1",
       "start_line": 264
     },
     {
@@ -2438,6 +2496,14 @@
       "title": "검증 관점",
       "anchor": "검증-관점",
       "start_line": 276
+    },
+    {
+      "block_id": "b000170",
+      "parent_id": "b000003",
+      "level": 2,
+      "title": "작성·변경 기록",
+      "anchor": "작성변경-기록",
+      "start_line": 288
     }
   ],
   "indexes": {
@@ -2460,6 +2526,20 @@
         "block_id": "b000033",
         "line": 45,
         "text": "- 새 래스터 레이어의 QML 표면이 생성된 뒤 직렬화되도록 참여자 명령 결과 발행을 다음 이벤트 루프에 모은다. 참여자는 첫 권위 상태 복원이 성공할 때까지 명령을 보내지 않고 연결 해제·복원 실패 시 즉시 준비 상태를 지운다. 호스트 자신의 로컬 편집만 기존 350ms 디바운스를 사용하며, 참여자는 호스트 상태를 항상 복원하고 원격 세션을 자기 Recent canvas로 저장하지 않는다.",
+        "basis": "lexical_match",
+        "context": "list"
+      },
+      {
+        "block_id": "b000033",
+        "line": 46,
+        "text": "- TCP 루프백 테스트는 명령 전달만으로 호스트 revision이나 스냅샷이 바뀌지 않고 호스트 발행 뒤에만 참여자 상태가 갱신됨을 증명한다. 실제 QML 캔버스 테스트는 참여자 채우기와 스트로크가 로컬 문서를 바꾸지 않고 호스트 적용 경로만 변경함을 검증한다.",
+        "basis": "lexical_match",
+        "context": "list"
+      },
+      {
+        "block_id": "b000037",
+        "line": 50,
+        "text": "- Profile의 `Allow inviting other users`를 켠 Congregation만 Members의 `+` 대상 메뉴에 익명 주소로 나타난다. 평상시 presence beacon에는 프로필 대신 초대 가능 여부 Boolean만 추가하며, 초대자가 특정 대상을 선택해야 현재 캔버스 공유가 시작되고 대상 지정 초대가 전송된다.",
         "basis": "lexical_match",
         "context": "list"
       },
@@ -2520,6 +2600,13 @@
         "context": "list"
       },
       {
+        "block_id": "b000101",
+        "line": 159,
+        "text": "- 캔버스 텍스트, 레이어 이름, 툴바 다이얼로그가 입력을 받는 동안에는 임시 카메라 모드를 시작하지 않아 공백 입력을 보존한다.",
+        "basis": "lexical_match",
+        "context": "list"
+      },
+      {
         "block_id": "b000105",
         "line": 165,
         "text": "- 초기 창은 표시 전에 LVRS가 산출한 숨은 창의 종횡비를 측정하고 가로 1,280 논리 픽셀에 맞춰 세로를 자동 계산한다. 화면에 들어가지 않을 때만 같은 비율로 축소하며 표시 후에는 크기를 강제하지 않는다.",
@@ -2541,6 +2628,20 @@
         "context": "list"
       },
       {
+        "block_id": "b000115",
+        "line": 183,
+        "text": "- 2026년 12월 31일까지 Windows x64 MSI를 명시적인 미서명 상태로 직접 판매하는 임시 정책을 적용했다. 공개 미서명 빌드도 전체 테스트·대응 소스·법적 고지·MSI 데이터베이스·SHA-256 검증을 통과해야 하며 2027년부터는 빌드가 자동 거부된다.",
+        "basis": "lexical_match",
+        "context": "list"
+      },
+      {
+        "block_id": "b000127",
+        "line": 199,
+        "text": "- Store 공개 패키지는 기존과 같이 깨끗한 Release 빌드와 전체 테스트, manifest·라이선스·corresponding-source 검증을 모두 통과해야 생성된다.",
+        "basis": "lexical_match",
+        "context": "list"
+      },
+      {
         "block_id": "b000161",
         "line": 270,
         "text": "- Transporter Active 목록에 이전 아이콘이 보이는 경우를 패키지 payload 문제와 분리했다. 현재 `dist/Congregation-appstore.pkg`는 `Appicon.icns`를 포함하고 legacy `icon.icns`는 포함하지 않으므로, 목록 썸네일은 App Store Connect 레코드/캐시 아이콘으로 별도 확인해야 한다.",
@@ -2553,7 +2654,7 @@
     "tables": []
   },
   "provenance": {
-    "generator": "workspace-docs",
+    "generator": "codex-document-projection",
     "version": "1.0.0",
     "profile": "lossless-blocks-v1",
     "derived": true
