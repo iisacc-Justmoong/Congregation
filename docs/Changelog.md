@@ -16,7 +16,7 @@
 
 ## 이전 프로젝트에서 이어받은 개발 이력
 
-아래 버전과 날짜는 이름 변경 전에 축적된 개발 기록이며, Congregation의 현재 릴리스 버전은 위의 `1.0.0`이다.
+아래 버전과 날짜는 이름 변경 전에 축적된 개발 기록이다. 위의 `1.0.0`은 당시 공개된 릴리스 이력이며, 현재 기본 브랜치 소스의 CMake 버전은 `0.2.0`, macOS 번들 빌드 번호는 `4`이다. 설치·배포본의 버전은 해당 패키지와 릴리스 기록에서 별도로 확인한다.
 
 ## 2026-08-25
 
@@ -281,3 +281,10 @@
 - `dist/Congregation-appstore.pkg` payload의 `Appicon.icns`는 canonical `resources/Appicon.icns`와 일치하며, `CFBundleIconFile`도 `Appicon.icns`로 해석된다.
 - `dist/Congregation.pkg`는 unsigned 상태이므로 `spctl -a -vv -t install dist/Congregation.pkg`는 `no usable signature`로 거부된다. 신뢰 배포용 패키지는 Developer ID Installer 서명과 notarization이 필요하다.
 - Windows 스크립트는 macOS 호스트에서 직접 실행 검증할 수 없으므로, `tests_windowsbuildworkflowcontract`가 PowerShell 실행 계약, CMake Windows install/ZIP CPack 설정, 문서화된 Windows 실행 명령을 텍스트 계약으로 고정한다.
+
+---
+수정: Codex (GPT-6) · 2026-12-09 22:41 KST · 현재 소스 버전과 1.0.0 릴리스 이력 구분
+
+## 작성·변경 기록
+
+- 변경: Codex | 2026-12-09T22:41:44+09:00 | 현재 소스 버전과 1.0.0 릴리스 이력 구분

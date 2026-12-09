@@ -1,4 +1,4 @@
-# Congregation 0.1.1
+# Congregation 0.2.0
 
 Congregation is a local canvas editor built with the native iiSDK platform. Its application lifecycle and asynchronous services use iiSDKCore; its views use LVUI-owned native widgets hosted by iiGUI. The active application does not link LVRS, Qt, QML, a browser engine, or a WebView.
 
@@ -65,7 +65,7 @@ Navigation and selection do not change document revisions. Each finished stroke 
 
 `App/` groups application objects and their declarative LVUI views by domain, including `Canvas`, `Document`, `Tools`, `Timeline`, `Account`, and `Agent`. Shared contracts live in `App/Shared`; see [the domain map](docs/APP_DOMAINS.md). `tests/` contains executable contracts. `src/App` is preserved migration reference material and is excluded from every active build and runtime resource set.
 
-The current source declares version 0.1.1 and bundle build 3. A successful local build does not establish Windows/Linux runtime compatibility, physical-tablet validation, execution on an older macOS machine, or production account/update-server behavior.
+The current source declares version 0.2.0 and macOS bundle build 4. This describes the source on this branch; the separately recorded [1.0.0 release](https://github.com/iisacc-Justmoong/Congregation/releases/tag/v1.0.0) is an earlier release record, and an installed package must be identified by its own version metadata. A successful local build does not establish Windows/Linux runtime compatibility, physical-tablet validation, execution on an older macOS machine, or production account/update-server behavior.
 
 <!-- workspace-docs:readme:start -->
 ## Documentation entry points
@@ -75,3 +75,10 @@ The current source declares version 0.1.1 and bundle build 3. A successful local
 - Human documentation: [documentation index](docs/README.md).
 - Structured agent documentation: [agent index](docs/agent-index.json).
 <!-- workspace-docs:readme:end -->
+
+---
+수정: Codex (GPT-6) · 2026-12-09 22:41 KST · 현재 소스 버전과 기존 릴리스 이력 구분
+
+## 작성·변경 기록
+
+- 변경: Codex | 2026-12-09T22:41:44+09:00 | 현재 소스 버전과 기존 릴리스 이력 구분
