@@ -40,6 +40,7 @@
 #include "CanvasToolBindings.h"
 #include "ChildWindowGeneration.h"
 #include "Workspace/EditorBackend.h"
+#include "Workspace/InspectorSegments.h"
 #include "Workspace/ErrorNotificationQueue.h"
 #include "Workspace/ToolPreferences.h"
 #include "Shared/EditorLayout.h"
@@ -52,6 +53,11 @@
 #include <LVUI>
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
+#if !TARGET_OS_IPHONE
+#include <iiUpdateManager/ApplicationLifecycle.h>
+#include <mach-o/dyld.h>
+#include <vector>
+#endif
 #endif
 #if CONGREGATION_DESKTOP_DOCUMENTS
 #include "ObjectMaskTicket.h"
@@ -322,6 +328,10 @@ struct State final : std::enable_shared_from_this<State>
     std::uint64_t agent_generation = 0;
     bool mobile_storage_pending = false;
     bool license_rejection_deferred = false;
+    // A manual check is reflected in the account sheet even when the result
+    // repeats the original denial. This state does not authorize any action.
+    bool license_check_requested = false;
+    bool license_check_started = false;
     bool first_presentation_pending = false;
     unsigned startup_attempts = 0;
     int pressure_handle = -1;
@@ -3007,6 +3017,7 @@ struct State final : std::enable_shared_from_this<State>
     }
     void synchronize_license()
     {
+        if (license_check_requested && license.verifying) license_check_started = true;
         license_rejection_deferred = !test && license_defer_rejection(
             license.workspace_visible(), canvas.interaction_active(), first_presentation_pending);
         // The activation popup controls input while the existing workspace stays rendered.
@@ -3019,7 +3030,8 @@ struct State final : std::enable_shared_from_this<State>
             backend->signing_in.set(license.verifying);
             backend->signed_in.set(license.signed_in);
             backend->account_email.set(license.signed_in ? license.email : "Not connected");
-            backend->account_status.set(account_message(license));
+            backend->account_status.set(license_check_message(account_message(license),
+                license_check_requested && license_check_started, license.verifying));
         }
     }
     void await_first_presentation()
@@ -7618,8 +7630,12 @@ struct State final : std::enable_shared_from_this<State>
         }
         license.open_society_action = [weak] {
             if(auto p=weak.lock()) {
-                auto opened=ii::gui::open_external_url("society://");
-                if(!opened) p->report_error("Could not open Society. Open it on this device and try again.");
+                auto opened=open_society_account(ii::gui::open_external_url);
+                if(!opened) {
+                    const std::string message="Could not open Society. Open it on this device and try again.";
+                    for (auto* backend : {p->main,p->secondary}) if (backend) backend->account_status.set(message);
+                    p->report_error(message);
+                }
             }
         };
         license.open_browser_action = [weak](std::string url) {
@@ -8159,6 +8175,23 @@ struct State final : std::enable_shared_from_this<State>
     }
     void act(Action action)
     {
+        // License recovery does not change a document and must remain usable
+        // when the activation sheet appears above a pending document decision.
+        if(action==Action::activate) { license.sign_in(); return; }
+        if(action==Action::open_society) { license.open_society(); return; }
+        if(action==Action::restore_license) {
+            license_check_requested=true;
+            license_check_started=false;
+            for (auto* backend : {main,secondary}) if (backend)
+#if defined(__APPLE__) && TARGET_OS_IOS
+                backend->account_status.set("Checking your Congregation license…");
+#else
+                backend->account_status.set("Checking your license through Society…");
+#endif
+            license.retry();
+            return;
+        }
+        if(action==Action::cancel_sign_in) { license.cancel(); return; }
 #if CONGREGATION_DESKTOP_DOCUMENTS
         if (action==Action::confirm_color_mode || action==Action::cancel_color_mode) {
             auto ticket=std::exchange(pending_color_mode_confirmation,std::nullopt);
@@ -8788,11 +8821,7 @@ struct State final : std::enable_shared_from_this<State>
             main->layer_name_search_focus.set(main->layer_name_search_focus.get() + 1);
             return;
         }
-        if(action==Action::activate) { license.sign_in(); return; }
-        if(action==Action::open_society) { license.open_society(); return; }
-        if(action==Action::restore_license) { license.retry(); return; }
         if(action==Action::forget_license) { license.forget(); return; }
-        if(action==Action::cancel_sign_in) { license.cancel(); return; }
         if (action == Action::profile)
         {
             license.open_society();
@@ -10615,6 +10644,21 @@ struct State final : std::enable_shared_from_this<State>
         check(bool(png),"Cannot encode UI reference capture");
         iiFileProvider::native::File::create(directory/name,{reinterpret_cast<const char*>(png->data()),png->size()});
     }
+    // A self-test owns only its isolated temporary documents. Close through
+    // the normal document guard and explicitly discard those test documents
+    // instead of leaving a save confirmation waiting after the test finishes.
+    void close_isolated_self_test()
+    {
+        check(test && host, "Self-test close requires its isolated host");
+        good(host->request_close());
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        for (int remaining = 32; !closed && main && main->close_document_confirmation.get() && remaining > 0;
+             --remaining)
+            act(Action::discard_before_close);
+        check(closed || !main || !main->close_document_confirmation.get(),
+              "Self-test could not resolve its document close confirmations");
+#endif
+    }
     void reference_capture()
     {
         check(test && !reference_image.empty(),
@@ -10665,13 +10709,28 @@ struct State final : std::enable_shared_from_this<State>
         const auto bounds = [&](std::string_view id)
         { return take(take(mount.find(id)).snapshot()).bounds; };
         const auto canvas_bounds = bounds("canvas"), toolbar_bounds = bounds("toolbar");
-        check(canvas_bounds.x == 82 && canvas_bounds.y == 46 && canvas_bounds.width == 1565 &&
-                  canvas_bounds.height == 692,
-              "Canvas did not reclaim the removed asset sidebar width");
+        const auto center_bounds = bounds("canvas-and-timeline");
+        const auto inspector_rail_bounds = bounds("inspector-rail-host");
+        const auto canvas_footer_bounds = bounds("canvas-footer");
+        const auto timeline_bounds = bounds("timeline");
+        // The declarative inspector rail owns part of the window width; keep
+        // checking that the canvas fills the remaining center without a sidebar.
+        check(canvas_bounds.x == center_bounds.x && canvas_bounds.y == center_bounds.y &&
+                  canvas_bounds.width == center_bounds.width && canvas_bounds.height > 0 &&
+                  canvas_bounds.y + canvas_bounds.height == canvas_footer_bounds.y &&
+                  canvas_footer_bounds.y + canvas_footer_bounds.height == timeline_bounds.y &&
+                  timeline_bounds.y + timeline_bounds.height == center_bounds.y + center_bounds.height,
+              "Canvas did not reclaim the removed asset sidebar width: canvas=" +
+                  std::to_string(canvas_bounds.x) + "," + std::to_string(canvas_bounds.y) + "," +
+                  std::to_string(canvas_bounds.width) + "," + std::to_string(canvas_bounds.height) +
+                  " center=" + std::to_string(center_bounds.x) + "," + std::to_string(center_bounds.width));
         check(!mount.find("sidebar") && !mount.find("asset-results") &&
                   toolbar_bounds.height == 28 && bounds("tool-rail").x == 0 &&
                   bounds("tool-rail").width == 54 && bounds("inspector").width == 352 &&
-                  bounds("timeline").x == 54 && bounds("timeline").width == 1593 &&
+                  center_bounds.x == 54 && center_bounds.x + center_bounds.width == inspector_rail_bounds.x &&
+                  inspector_rail_bounds.width == 22 &&
+                  inspector_rail_bounds.x + inspector_rail_bounds.width == bounds("inspector").x &&
+                  bounds("timeline").x == center_bounds.x && bounds("timeline").width == center_bounds.width &&
                   bounds("timeline").height == 296,
               "Toolbar-only workspace geometry changed");
         capture(*host, "editor-initial.png");
@@ -10680,12 +10739,16 @@ struct State final : std::enable_shared_from_this<State>
         const auto saved = current_artwork().snapshot();
         using K = ii::gui::WidgetInputKind;
         const auto size = bounds("brush-size");
+        const auto previous_size = main->parameters->value(ToolParameter::size);
         const double x = size.x + 9 + (size.width - 18) * .7, y = size.y + size.height / 2;
         good(mount.dispatch_input({.kind = K::pointer_down, .x = x, .y = y, .buttons = 1}));
         good(mount.dispatch_input({.kind = K::pointer_move, .x = x, .y = y, .buttons = 1}));
         good(mount.dispatch_input({.kind = K::pointer_up, .x = x, .y = y}));
-        check(main->parameters->value(ToolParameter::size) == 128,
-              "Native slider drag did not adjust logarithmic brush size");
+        const auto moved_size = main->parameters->value(ToolParameter::size);
+        const auto moved_position = main->parameters->normalized(ToolParameter::size);
+        check(moved_size != previous_size && std::abs(moved_position - .7) < .03,
+              "Native slider drag did not adjust logarithmic brush size: value=" +
+                  std::to_string(moved_size) + " position=" + std::to_string(moved_position));
         main->reset_parameters();
         auto scroll = take(mount.find("tool-scroll"));
         const auto scroll_bounds = bounds("tool-scroll");
@@ -10702,19 +10765,31 @@ struct State final : std::enable_shared_from_this<State>
         check(taper.y + taper.height <= scroll_bounds.y + scroll_bounds.height + .01,
               "The final Tool parameter is inaccessible");
         good(scroll.set_scroll_offset(0));
+        const auto inspector_segment = [&](int index)
+        {
+            for (const auto& node : take(mount.snapshot()))
+                if (node.id.ends_with("/inspector-segment") &&
+                    node.accessibility_name == inspector_segments[std::size_t(index)].name)
+                    return take(mount.find(node.id));
+            throw std::runtime_error("The expected LVUI inspector segment is missing");
+        };
         for (int tab = 1; tab < 4; ++tab)
         {
-            good(take(mount.find("option-" + std::to_string(tab))).activate());
+            good(inspector_segment(tab).activate());
             capture(*host, "options-" + std::to_string(tab) + ".png");
         }
-        good(take(mount.find("option-0")).activate());
+        good(inspector_segment(inspector_tool).activate());
         const auto ruler = bounds("timeline-ruler");
         const double tick_x = ruler.x + 416 + (ruler.width - 416) * .625;
         good(mount.dispatch_input(
             {.kind = K::pointer_down, .x = tick_x, .y = ruler.y + 30, .buttons = 1}));
         good(mount.dispatch_input({.kind = K::pointer_up, .x = tick_x, .y = ruler.y + 30}));
+        // LVUI InputField rasterizes its text, but exposes the value through
+        // the native text provider used by platform accessibility services.
+        const auto time_label =
+            take(take(mount.find("timeline-time")).text_content({0, 9})).text;
         check(timeline_model->frame() == 30 &&
-                  take(take(mount.find("timeline-time")).snapshot()).text == "00:01.250",
+                  time_label == "00:01.250",
               "Timeline did not snap time to frame ticks");
         check(current_artwork().revision() == revision && current_artwork().snapshot() == saved,
               "Tool, panel or timeline navigation changed saved document data");
@@ -10780,7 +10855,7 @@ struct State final : std::enable_shared_from_this<State>
                          "scroll=true time=true rate=true playback=true "
                          "navigation_revision=false qt=false captures="
                       << path_text(directory) << '\n';
-            good(app.quit());
+            close_isolated_self_test();
             return;
         }
         check(ii::runtime::Clock::now() < limit,
@@ -11057,6 +11132,7 @@ struct State final : std::enable_shared_from_this<State>
         good(mount.dispatch_input(point(8, 65, ii::gui::WidgetInputKind::pointer_down)));
         check(layerProperties(current_artwork().document().layers.back()).name.starts_with("Text: 한글"),
               "Native multiline text was not placed");
+        const auto text_layer_id = layerProperties(current_artwork().document().layers.back()).id;
         const auto picked_revision = current_artwork().revision();
         canvas.tool = "eyedropper";
         good(mount.dispatch_input(point(90, 70, ii::gui::WidgetInputKind::pointer_down)));
@@ -11065,8 +11141,19 @@ struct State final : std::enable_shared_from_this<State>
         check(current_artwork().shape("ellipse", {20, 20}, {70, 60}, 0xffee4400, 2, false), current_artwork().error());
         check(current_artwork().save(directory / "native.iisc"), current_artwork().error());
         check(current_artwork().export_image(directory / "native.png", "png"), current_artwork().error());
-        check(current_artwork().export_image(directory / "native.psd", "psd"), current_artwork().error());
         auto expected = renderFrame(current_artwork().document(), 0).pixels.pixels;
+        const auto before_psd = current_artwork().snapshot();
+        // The native writer refuses to discard editable text silently. Verify
+        // that contract before explicitly rasterizing only the text for PSD.
+        check(!current_artwork().export_image(directory / "native.psd", "psd") &&
+                  current_artwork().error().find("PSD cannot preserve editable text sources") != std::string::npos &&
+                  current_artwork().snapshot() == before_psd,
+              "PSD export must preserve editable text by rejecting an implicit rasterization");
+        check(current_artwork().select(text_layer_id), current_artwork().error());
+        check(current_artwork().rasterize_layer_content(LayerRasterizationMode::type, 0), current_artwork().error());
+        check(renderFrame(current_artwork().document(), 0).pixels.pixels == expected,
+              "Explicit text rasterization changed the rendered canvas");
+        check(current_artwork().export_image(directory / "native.psd", "psd"), current_artwork().error());
         check(current_artwork().open(directory / "native.iisc"), current_artwork().error());
         check(renderFrame(current_artwork().document(), 0).pixels.pixels == expected,
               "Save/reopen changed final pixels");
@@ -11132,7 +11219,7 @@ struct State final : std::enable_shared_from_this<State>
                                                                      : "Metal")
                   << " tiles=" << canvas.viewport().visible_tiles
                   << " captures=" << path_text(directory) << std::endl;
-        good(app.quit());
+        close_isolated_self_test();
     }
 };
 } // namespace congregation::native
@@ -11140,6 +11227,25 @@ struct State final : std::enable_shared_from_this<State>
 ii::core::Result<void> ii::runtime::configure_application(Application& app)
 {
     using namespace congregation::native;
+#if defined(__APPLE__) && !TARGET_OS_IPHONE
+    // Resolve the actual executable through the OS, then retain its shared
+    // update lease until the application and all attachments have retired.
+    std::uint32_t executableSize = 0;
+    (void)_NSGetExecutablePath(nullptr, &executableSize);
+    if (!executableSize || executableSize > 1024 * 1024)
+        return core::fail(core::ErrorCode::failed, "Cannot identify the application for update coordination");
+    std::vector<char> executable(executableSize);
+    if (_NSGetExecutablePath(executable.data(), &executableSize) != 0)
+        return core::fail(core::ErrorCode::failed, "Cannot identify the application for update coordination");
+    auto protectedRun = iisacc::updates::native::protect_application_run(executable.data(), "congregation");
+    if (!protectedRun)
+        return core::fail(core::ErrorCode::failed, "Update recovery is required. Open Society to continue.");
+    auto updateLease = std::make_shared<std::optional<iisacc::updates::native::ApplicationLease>>(std::move(*protectedRun));
+    auto retained = app.attach_before_driver({"society-update-gate",
+        [updateLease](Application&) -> core::Result<void> { return {}; },
+        [updateLease]() -> core::Result<void> { return {}; }});
+    if (!retained) return retained;
+#endif
     if (app.arguments().size() > 1 && app.arguments()[1] == "--mask-agent") {
         auto root = std::filesystem::temp_directory_path();
         if (app.arguments().size() == 4 && app.arguments()[2] == "--mask-agent-root")

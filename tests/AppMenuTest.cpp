@@ -144,6 +144,7 @@ struct ExpectedRow {
     std::optional<Action> action;
     std::string_view child_title;
     bool multi_child = false;
+    bool disabled = false;
 };
 
 // Validate placement and shortcut hints, then exercise only implemented commands.
@@ -175,7 +176,7 @@ void check_menu(const ii::gui::AppMenuItem& menu, std::span<const ExpectedRow> e
                                    command->shortcut->control != spec.control || command->shortcut->alt != spec.alt ||
                                    command->shortcut->shift != spec.shift)))
             throw std::runtime_error(command->title + " has an incorrect shortcut");
-        if (!command->children.empty() || command->enabled != spec.action.has_value() ||
+        if (!command->children.empty() || command->enabled != (spec.action.has_value() && !spec.disabled) ||
             bool(command->triggered) != spec.action.has_value())
             throw std::runtime_error(command->title + " has an incorrect command state");
         if (spec.action) {
@@ -214,9 +215,9 @@ constexpr ExpectedRow file_rows[]{
 #endif
     {.title="Export", .action=Action::export_document, .child_title="Export…"}, {},
     {.title="Place Embedded…", .action=Action::image}, {"Place Linked…"}, {},
-    {.title="Automate", .child_title=unavailable},
-    {.title="Scripts", .child_title=unavailable},
-    {.title="Import", .child_title=unavailable}, {},
+    {.title="Automate", .child_title="Crop and Straighten Photos"},
+    {.title="Scripts", .multi_child=true},
+    {.title="Import", .multi_child=true}, {},
     {.title="File Info…", .key="i", .alt=true, .shift=true}, {},
     {.title="Print…", .key="p"},
     {.title="Print One Copy", .key="p", .alt=true, .shift=true, .action=Action::print_one_copy},
@@ -244,7 +245,7 @@ constexpr ExpectedRow edit_rows[]{
     {.title="Define Brush Preset…", .action=Action::define_brush_preset},
     {.title="Define Pattern…", .action=Action::define_pattern_preset}, {"Define Custom Shape…"}, {},
     {.title="Purge", .multi_child=true}, {},
-    {.title="Presets", .child_title=unavailable}, {},
+    {.title="Presets", .multi_child=true}, {},
     {.title="Color Settings…", .key="k", .shift=true}, {"Assign Profile…"}, {"Convert to Profile…"}, {},
     {.title="Keyboard Shortcuts…", .key="k", .alt=true, .shift=true},
     {.title="Menus…", .key="m", .alt=true, .shift=true}, {"Toolbar…"},
@@ -284,13 +285,16 @@ constexpr ExpectedRow view_rows[]{
     {.title="Fit Artboard on Screen", .action=Action::fit_artboard},
     {.title="100%", .key="1", .action=Action::zoom_100},
     {.title="200%", .action=Action::zoom_200},
-    {"Print Size"}, {"Actual Size"}, {.title="Flip Horizontal", .action=Action::view_flip_horizontal}, {"Pattern Preview"}, {},
+    {.title="Print Size", .action=Action::view_print_size},
+    {.title="Actual Size", .action=Action::view_actual_size},
+    {.title="Flip Horizontal", .action=Action::view_flip_horizontal},
+    {.title="Pattern Preview", .action=Action::toggle_pattern_preview}, {},
     {.title="Screen Mode", .action=Action::presentation, .child_title="Presentation"}, {},
     {.title="Extras", .key="h", .meta=false, .control=true, .action=Action::toggle_extras},
     {.title="Show", .multi_child=true}, {},
     {.title="Rulers", .key="r", .action=Action::toggle_rulers}, {},
     {.title="Snap", .key=";", .shift=true, .action=Action::toggle_snap}, {.title="Snap To", .multi_child=true}, {},
-    {.title="Guides", .child_title=unavailable}, {},
+    {.title="Guides", .multi_child=true}, {},
     {"Lock Slices"}, {"Clear Slices"},
 };
 
@@ -323,9 +327,10 @@ constexpr ExpectedRow layer_rows[]{
 };
 
 constexpr ExpectedRow sequence_rows[]{
+    {"Sequence Timeline"}, {},
     {"Sequence Settings…"}, {},
     {.title="Render Effects in Work Area", .key="\r", .meta=false},
-    {"Render Entire Work Area"}, {"Render Selection"}, {"Render Audio"},
+    {"Render Entire Work Area"}, {"Render Selection"}, {"Render Audio"}, {"Cancel Sequence Render"},
     {"Delete Render Files"}, {"Delete Work Area Render Files"}, {},
     {.title="Match Frame", .key="f", .meta=false},
     {.title="Reverse Match Frame", .key="r", .shift=true, .meta=false}, {},
@@ -334,7 +339,8 @@ constexpr ExpectedRow sequence_rows[]{
     {.title="Extend Selected Edit to Playhead", .key="e", .meta=false}, {},
     {.title="Apply Video Transition", .key="d"}, {.title="Apply Audio Transition", .key="d", .shift=true},
     {.title="Apply Default Transitions to Selection", .key="d", .shift=true, .meta=false}, {},
-    {.title="Lift", .key=";", .meta=false}, {.title="Extract", .key="'", .meta=false}, {},
+    {.title="Lift", .key=";", .meta=false}, {.title="Extract", .key="'", .meta=false},
+    {"Set Work Area Start"}, {"Set Work Area End"}, {},
     {.title="Zoom In", .key="=", .meta=false, .action=Action::timeline_zoom_in},
     {.title="Zoom Out", .key="-", .meta=false, .action=Action::timeline_zoom_out}, {},
     {"Close Gap"}, {.title="Go to Gap", .child_title=unavailable}, {},
@@ -356,7 +362,7 @@ constexpr ExpectedRow image_rows[]{
     {.title="Image Rotation", .multi_child=true}, {.title="Crop", .action=Action::crop_to_selection}, {"Trim…"}, {.title="Reveal All", .action=Action::image_reveal_all}, {},
     {.title="Duplicate…", .action=Action::image_duplicate}, {"Apply Image…"}, {"Calculations…"}, {},
     {.title="Variables", .child_title=unavailable}, {"Apply Data Set…"}, {},
-    {"Trap…"}, {}, {.title="Analysis", .child_title=unavailable}, {},
+    {"Trap…"}, {}, {.title="Analysis", .multi_child=true}, {},
     {.title="Place image…", .action=Action::image}, {.title="Draw line", .action=Action::line},
 };
 
@@ -383,6 +389,7 @@ constexpr ExpectedRow three_d_rows[]{
     {"New 3D Extrusion from Selected Path"},
     {"New 3D Extrusion from Current Selection"},
     {.title="New Mesh from Layer", .child_title=unavailable}, {},
+    {.title="Select 3D Objects", .child_title=unavailable},
     {"Group Objects"}, {"Group All Objects in Scene"},
     {"Move Objects to Ground Plane"}, {"Pack Objects on Ground Plane"}, {},
     {"New Tiled Painting from Layer"}, {"Generate UVs…"}, {"Paint Falloff…"},
@@ -440,8 +447,75 @@ int main()
     for (std::size_t i = 0; i < expected.size(); ++i)
         if (menu[i].title != expected[i] || menu[i].children.empty())
             throw std::runtime_error("incorrect menu order or content");
+    // Report every top-level mismatch together so a changed menu contract does
+    // not hide later regressions behind the first failed row.
+    const std::array<std::span<const ExpectedRow>, 9> specifications{
+        file_rows, edit_rows, select_rows, view_rows, layer_rows, image_rows,
+        sequence_rows, filter_rows, three_d_rows};
+    std::string mismatches;
+    for (std::size_t section = 0; section < specifications.size(); ++section) {
+        const auto& rows = menu[section].children;
+        const auto specs = specifications[section];
+        if (rows.size() != specs.size()) {
+            mismatches += menu[section].title + ":row-count[";
+            for (const auto& row : rows) mismatches += (row.separator ? "<separator>" : row.title) + std::string("|");
+            mismatches += "]; ";
+            continue;
+        }
+        for (std::size_t i = 0; i < rows.size(); ++i) {
+            const auto& row = rows[i]; const auto& spec = specs[i];
+            bool mismatch = row.separator != spec.title.empty() || row.title != spec.title;
+            if (!mismatch && !row.separator && !spec.multi_child) {
+                const auto* command = &row;
+                if (!spec.child_title.empty()) {
+                    mismatch = !row.enabled || row.triggered || row.shortcut || row.children.size() != 1 ||
+                               row.children.front().title != spec.child_title;
+                    if (!mismatch) command = &row.children.front();
+                }
+                if (!mismatch) mismatch = !command->children.empty() ||
+                    command->enabled != spec.action.has_value() || bool(command->triggered) != spec.action.has_value();
+            }
+            if (mismatch) mismatches += menu[section].title + ":" + row.title + "; ";
+        }
+    }
+    if (!mismatches.empty()) throw std::runtime_error("Menu contract mismatches: " + mismatches);
     check_menu(menu[0], file_rows, invoked);
+    // These submenus now expose individual commands while no document is
+    // selected. Check their full order and keep implemented callbacks present
+    // but disabled until their owner enables the corresponding operation.
+    const auto check_file_submenu = [&](std::string_view id,
+                                        std::span<const std::string_view> titles,
+                                        std::span<const std::size_t> callbacks) {
+        const auto found = std::find_if(menu[0].children.begin(), menu[0].children.end(),
+                                       [&](const auto& row) { return row.id == id; });
+        if (found == menu[0].children.end() || found->children.size() != titles.size())
+            throw std::runtime_error("File submenu has an unexpected size");
+        for (std::size_t i = 0; i < titles.size(); ++i) {
+            const auto& row = found->children[i];
+            const bool separator = titles[i].empty();
+            const bool callback = std::ranges::find(callbacks, i) != callbacks.end();
+            if (row.separator != separator || (!separator &&
+                (row.title != titles[i] || row.enabled || bool(row.triggered) != callback || !row.children.empty())))
+                throw std::runtime_error("File submenu has an unexpected command or state");
+        }
+    };
+    constexpr std::array<std::string_view, 12> scripts{
+        "Delete All Empty Layers", "Flatten All Layer Effects", "Flatten All Masks", "",
+        "Image Processor…", "Layer Comps to Files…", "Layer Comps to PDF…", "Export Layers to Files…",
+        "Script Events Manager…", "Load Files into Stack…", "Statistics…", "Browse…"};
+    constexpr std::array<std::size_t, 4> script_callbacks{0, 1, 2, 11};
+    check_file_submenu("scripts", scripts, script_callbacks);
+    constexpr std::array<std::string_view, 4> imports{"Notes…", "Variable Data Sets…", "Video Frames to Layers…", "WIA Support…"};
+    constexpr std::array<std::size_t, 1> import_callbacks{0};
+    check_file_submenu("import", imports, import_callbacks);
     check_menu(menu[1], edit_rows, invoked);
+    const auto presets = std::find_if(menu[1].children.begin(), menu[1].children.end(),
+                                      [](const auto& row) { return row.id == "presets"; });
+    if (presets == menu[1].children.end()) throw std::runtime_error("Presets submenu is missing");
+    constexpr ExpectedRow preset_rows[]{
+        {"Preset Manager…"}, {"Export/Import Presets…"},
+        {.title="Migrate Presets…", .action=Action::migrate_presets}};
+    check_menu(*presets, preset_rows, invoked);
     check_menu(menu[2], select_rows, invoked);
     const auto modify = std::find_if(menu[2].children.begin(), menu[2].children.end(),
                                      [](const auto& row) { return row.id == "modify-selection"; });
@@ -465,6 +539,14 @@ int main()
         !congregation::native::set_menu_command_state(menu,"select-modify-feather","Feather…",true) || !feather->enabled)
         throw std::runtime_error("Feather availability must preserve its menu callback");
     check_menu(menu[3], view_rows, invoked);
+    const auto guides = std::find_if(menu[3].children.begin(), menu[3].children.end(),
+                                     [](const auto& row) { return row.id == "view-guides"; });
+    if (guides == menu[3].children.end()) throw std::runtime_error("Guides submenu is missing");
+    constexpr ExpectedRow guide_rows[]{
+        {"Edit Selected Guides…"}, {.title="Lock Guides", .key=";", .alt=true},
+        {"Clear Guides"}, {"Clear Selected Guides"}, {"Clear Selected Artboard Guides"},
+        {"Clear Canvas Guides"}, {"New Guide…"}, {"New Guide Layout…"}, {"New Guides From Shape"}};
+    check_menu(*guides, guide_rows, invoked);
     auto& view_rows_actual = menu[3].children;
     const auto aspect = std::find_if(view_rows_actual.begin(), view_rows_actual.end(),
                                      [](const auto& row) { return row.id == "view-pixel-aspect-ratio"; });
@@ -498,16 +580,33 @@ int main()
         throw std::runtime_error("Custom ratios must not falsely select a preset");
     const auto show = std::find_if(view_rows_actual.begin(), view_rows_actual.end(),
                                    [](const auto& row) { return row.id == "view-show"; });
-    if (show == view_rows_actual.end() || show->children.size() != 2 || show->children.front().checked ||
+    if (show == view_rows_actual.end())
+        throw std::runtime_error("Show submenu missing");
+    const auto grid = std::find_if(show->children.begin(), show->children.end(),
+                                   [](const auto& row) { return row.id == "view-show-grid"; });
+    if (grid == show->children.end() || grid->checked ||
         !congregation::native::set_menu_checked(menu, "view-show-grid", true) ||
-        !show->children.front().checked ||
+        !grid->checked ||
         !congregation::native::set_menu_checked(menu, "view-show-grid", false) ||
-        show->children.front().checked ||
+        grid->checked ||
         congregation::native::set_menu_checked(menu, "missing-grid", true))
         throw std::runtime_error("Grid checked state must follow the authoritative menu tree");
     constexpr ExpectedRow show_rows[]{
-        {.title="Grid", .key="'", .action=Action::toggle_grid},
+        {.title="Layer Edges", .action=Action::toggle_layer_edges},
         {.title="Selection Edges", .action=Action::toggle_selection_edges},
+        {.title="Target Path", .action=Action::toggle_target_path},
+        {.title="Notes", .action=Action::toggle_document_notes},
+        {.title="Count", .action=Action::toggle_count},
+        {.title="Grid", .key="'", .action=Action::toggle_grid},
+        {.title="Pixel Grid", .action=Action::toggle_pixel_grid},
+        {.title="Guides", .key=";"},
+        {.title="Canvas Guides", .action=Action::toggle_canvas_guides},
+        {.title="Artboard Guides", .action=Action::toggle_artboard_guides},
+        {.title="Artboard Names", .action=Action::toggle_artboard_names},
+        {.title="Smart Guides", .action=Action::toggle_smart_guides},
+        {"Slices"}, {},
+        {.title="All", .action=Action::show_all_extras},
+        {.title="None", .action=Action::show_no_extras},
     };
     check_menu(*show, show_rows, invoked);
     if (show->children[1].id != "view-show-selection-edges" || !show->children[1].checked ||
@@ -651,7 +750,7 @@ int main()
     constexpr ExpectedRow vector_rows[]{
         {.title="Reveal All", .action=Action::vector_mask_reveal_all},
         {.title="Hide All", .action=Action::vector_mask_hide_all},
-        {"Current Path"}, {},
+        {.title="Current Path", .action=Action::vector_mask_current_path, .disabled=true}, {},
         {.title="Delete", .action=Action::vector_mask_delete},
         {.title="Disable", .action=Action::vector_mask_disable},
         {.title="Enable", .action=Action::vector_mask_enable},
@@ -665,9 +764,24 @@ int main()
         {.title="Bring Forward", .key="]", .action=Action::layer_arrange_forward},
         {.title="Send Backward", .key="[", .action=Action::layer_arrange_backward},
         {.title="Send to Back", .key="[", .shift=true, .action=Action::layer_arrange_back},
+        {.title="Reverse", .action=Action::layer_arrange_reverse},
     };
     check_menu(*arrange, arrange_rows, invoked);
     check_menu(menu[5], image_rows, invoked);
+    const auto analysis = std::find_if(menu[5].children.begin(), menu[5].children.end(),
+                                       [](const auto& row) { return row.id == "image-analysis"; });
+    if (analysis == menu[5].children.end() || analysis->children.size() != 4 ||
+        analysis->children[0].title != "Set Measurement Scale" ||
+        analysis->children[1].title != "Select Data Points" ||
+        analysis->children[2].title != "Record Measurements" ||
+        analysis->children[3].title != "Place Scale Marker…" ||
+        analysis->children[0].children.size() != 2 || analysis->children[1].children.size() != 1 ||
+        analysis->children[0].children[0].title != "Default (1 Pixel = 1 Pixel)" ||
+        analysis->children[0].children[0].enabled || !analysis->children[0].children[0].triggered ||
+        analysis->children[0].children[1].title != "Custom…" ||
+        analysis->children[1].children[0].title != "Custom…" ||
+        analysis->children[2].enabled || analysis->children[3].enabled)
+        throw std::runtime_error("Analysis submenu structure or command state changed");
     const auto rotation = std::find_if(menu[5].children.begin(), menu[5].children.end(),
                                        [](const auto& row) { return row.id == "image-rotation"; });
     if (rotation == menu[5].children.end()) throw std::runtime_error("Image Rotation submenu missing");

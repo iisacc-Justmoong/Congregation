@@ -1165,7 +1165,11 @@ ii::core::Result<bool> TimelineView::input(const ii::gui::WidgetInput &e, bool r
     using K = ii::gui::WidgetInputKind;
     auto widget = ruler ? ruler_ : body_;
     auto bounds = take(widget.snapshot()).bounds;
-    const auto x = e.x - bounds.x, y = e.y - bounds.y;
+    // A timeline can be mounted inside an LVUI content host. In that case
+    // the event's logical coordinates and the snapshot's window coordinates
+    // do not share an origin; iiGUI supplies the target-local position.
+    const auto x = e.local_position ? e.local_position->x : e.x - bounds.x;
+    const auto y = e.local_position ? e.local_position->y : e.y - bounds.y;
     if (e.kind == K::focus_lost || e.kind == K::pointer_cancel)
     {
         dragging_ = false;
@@ -1220,7 +1224,7 @@ ii::core::Result<bool> TimelineView::input(const ii::gui::WidgetInput &e, bool r
             const auto ruler_bounds=take(ruler_.snapshot()).bounds;
             const auto timing=vm_->timeline->state.get();
             const TimelineGrid grid(timing,ruler_bounds.width,vm_->timeline->zoom.get());
-            const auto frame=grid.time_at(e.x-ruler_bounds.x)*grid.rate;
+            const auto frame=grid.time_at(x + bounds.x - ruler_bounds.x)*grid.rate;
             const auto clip=std::find_if(row.sequence_clips.rbegin(),row.sequence_clips.rend(),[&](const auto& value) {
                 return frame>=value.first_frame && frame<value.end_frame;
             });
@@ -1400,7 +1404,7 @@ ii::core::Result<bool> TimelineView::input(const ii::gui::WidgetInput &e, bool r
             const auto ruler_bounds = ruler ? bounds : take(ruler_.snapshot()).bounds;
             const auto timing = vm_->timeline->state.get();
             const TimelineGrid grid(timing, ruler_bounds.width, vm_->timeline->zoom.get());
-            auto seconds=grid.time_at(e.x - ruler_bounds.x);
+            auto seconds=grid.time_at(x + bounds.x - ruler_bounds.x);
             if (vm_->timeline->snap_enabled.get()) {
                 if (!snap_error_.empty()) { vm_->status.set(snap_error_); return true; }
                 const auto end = std::min(double(std::numeric_limits<int>::max()),

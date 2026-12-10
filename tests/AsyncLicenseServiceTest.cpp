@@ -96,6 +96,23 @@ void construction_failure_and_lifetime() {
     dying->restore();
     until(ui,[&] { return !dying; });
 }
+// Opening Society must remain possible even when preparing the local license
+// client fails; the injected action is a fixture and launches no application.
+void society_action_survives_client_failure() {
+    ii::runtime::EventLoop ui;
+    AsyncLicenseService service(ui, true, LicenseService::Authority::society,
+        []() -> iisacc::accounts::native::SocietySessionOptions {
+            throw std::runtime_error("fixture failure");
+        });
+    unsigned opened=0;
+    service.open_society_action=[&] { ++opened; };
+    service.open_society();
+    service.restore();
+    until(ui,[&] { return !service.workspace_visible(); });
+    service.open_society();
+    require(opened==2 && !service.licensed && service.code=="verification_unavailable",
+            "Society action must remain available without granting a failed license");
+}
 void full_ui_queue_eventually_receives_failure() {
     ii::runtime::EventLoop ui(1);
     require(bool(ui.post([] {})),"Cannot fill UI fixture queue");
@@ -128,7 +145,7 @@ void retries_transient_society_initialization() {
 }
 }
 int main() {
-    try { pending_and_missing_session(); construction_failure_and_lifetime(); full_ui_queue_eventually_receives_failure(); retries_transient_society_initialization(); }
+    try { pending_and_missing_session(); construction_failure_and_lifetime(); society_action_survives_client_failure(); full_ui_queue_eventually_receives_failure(); retries_transient_society_initialization(); }
     catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
     return 0;
 }

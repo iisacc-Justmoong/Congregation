@@ -3,7 +3,7 @@ import unittest
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-APP = ROOT / "App"
+APP = ROOT / "App" / "Congregation"
 
 
 class AppDomainLayoutTest(unittest.TestCase):
@@ -46,7 +46,7 @@ class AppDomainLayoutTest(unittest.TestCase):
             self.assertTrue((APP / relative).is_file(), relative)
 
     def test_current_sources_do_not_depend_on_retired_paths(self):
-        files = [ROOT / "CMakeLists.txt", APP / "CMakeLists.txt"]
+        files = [ROOT / "CMakeLists.txt", APP / "Domain.cmake"]
         for directory in (APP, ROOT / "cmake", ROOT / "tests", ROOT / "tools"):
             files.extend(p for p in directory.rglob("*")
                          if p.is_file() and p.suffix in {".h", ".cpp", ".lvui", ".cmake", ".py", ".txt"})

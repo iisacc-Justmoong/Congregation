@@ -81,6 +81,18 @@ def copy_license_notices(prefix, bundle, additional):
         shutil.copytree(notices, destination, dirs_exist_ok=True, copy_function=copy_distinct)
 
 
+def prune_obsolete_libraries(frameworks, completed):
+    """Keep only dylibs in the verified load graph when rebuilding a bundle.
+
+    This packager stages its complete runtime dependency closure above; a dylib
+    left by an earlier build is neither signed as part of that closure nor a
+    required runtime input. Restrict removal to the bundle's Frameworks files.
+    """
+    for path in frameworks.glob("*.dylib"):
+        if path not in completed and (path.is_file() or path.is_symlink()):
+            path.unlink()
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--bundle", type=pathlib.Path, required=True)
@@ -190,6 +202,7 @@ def main():
                 raise RuntimeError("Native bundle dependency is not bundle-local: " + dependency)
         report.append({"binary": str(binary.relative_to(bundle)), "minos": minimum_versions[binary],
                        "dependencies": linked, "rpaths": rpaths(binary)})
+    prune_obsolete_libraries(frameworks, completed)
     copy_license_notices(prefix, bundle, [path.resolve() for path in args.license_dir])
     for binary in sorted(completed - {executable}):
         subprocess.run(["codesign", "--force", "--sign", "-", str(binary)], check=True, capture_output=True)

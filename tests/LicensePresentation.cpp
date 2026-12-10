@@ -1,5 +1,7 @@
-#include "../App/Account/LicensePresentation.h"
+#include <Account/LicensePresentation.h>
 #include <iostream>
+#include <string>
+#include <string_view>
 
 int main() {
     using congregation::license_workspace_visible;
@@ -16,5 +18,19 @@ int main() {
         && !congregation::license_defer_rejection(true, true)
         && !congregation::license_defer_rejection(true, false, true);
     if (!valid) std::cerr << "License workspace visibility contract failed\n";
-    return valid ? 0 : 1;
+
+    // The injected launcher must receive the account URL admitted by iiGUI,
+    // and a platform failure must remain observable to the caller.
+    std::string requested_url;
+    const auto opened = congregation::open_society_account([&](std::string_view url) {
+        requested_url = url;
+        return true;
+    });
+    const auto failed = congregation::open_society_account([](std::string_view) { return false; });
+    const bool account_link = opened && !failed && requested_url == "society://account";
+    const bool feedback = congregation::license_check_message("Sign in to Society.", false, false) == "Sign in to Society."
+        && congregation::license_check_message("Checking…", true, true) == "Checking…"
+        && congregation::license_check_message("Sign in to Society.", true, false) == "Checked: Sign in to Society.";
+    if (!account_link || !feedback) std::cerr << "Society account action contract failed\n";
+    return valid && account_link && feedback ? 0 : 1;
 }

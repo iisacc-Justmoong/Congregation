@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class ToolPanelDeclarativeBoundary(unittest.TestCase):
     def test_layout_is_lvui_and_mounts_the_generated_view(self):
-        view = ROOT / "App/Tools/ToolPanel.lvui"
+        view = ROOT / "App/Congregation/Tools/ToolPanel.lvui"
         self.assertTrue(view.is_file(), "The tool properties view must be declared in LVUI")
         source = view.read_text(encoding="utf-8")
         self.assertIn('ScrollView(id: "tool-scroll"', source)
@@ -17,17 +17,17 @@ class ToolPanelDeclarativeBoundary(unittest.TestCase):
         window = source[source.index("\nWindow {"):]
         positions = [window.index(f'Label(text: "{name}"') for name in sections]
         self.assertEqual(positions, sorted(positions), "Brush sections must retain their design order")
-        mount = (ROOT / "App/Tools/ToolPanel.cpp").read_text(encoding="utf-8")
+        mount = (ROOT / "App/Congregation/Tools/ToolPanel.cpp").read_text(encoding="utf-8")
         self.assertIn("ToolPanelView::build", mount)
         self.assertNotIn("b.controls.slider(", mount)
         self.assertNotIn("b.controls.check_box(", mount)
         self.assertNotIn("raw.scroll_view(", mount)
         cmake = (ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
-        self.assertIn("App/Tools/ToolPanel.lvui", cmake)
+        self.assertIn("App/Congregation/Tools/ToolPanel.lvui", cmake)
 
     def test_every_brush_parameter_has_a_declared_control(self):
-        view = (ROOT / "App/Tools/ToolPanel.lvui").read_text(encoding="utf-8")
-        settings = (ROOT / "App/Tools/ToolSettings.cpp").read_text(encoding="utf-8")
+        view = (ROOT / "App/Congregation/Tools/ToolPanel.lvui").read_text(encoding="utf-8")
+        settings = (ROOT / "App/Congregation/Tools/ToolSettings.cpp").read_text(encoding="utf-8")
         expected = set(re.findall(r'\{P::\w+,\s*"([^"]+)"', settings))
         declared = re.findall(r'panel\.row\("([^"]+)"\)', view)
         variant = {"tip-shape", "brush-blend-mode", "brush-symmetry", "pencil-pixel-edges",
@@ -44,16 +44,16 @@ class ToolPanelDeclarativeBoundary(unittest.TestCase):
         self.assertEqual(len(declared), len(set(declared)), "Every parameter must have one control")
 
     def test_applying_brush_does_not_write_back_unrelated_settings(self):
-        app = (ROOT / "App/Application/Application.cpp").read_text(encoding="utf-8")
+        app = (ROOT / "App/Congregation/Application/Application.cpp").read_text(encoding="utf-8")
         start = app.index("    void apply_brush(ui::EditorBackend& backend)")
         end = app.index("\n    void ", start + 1)
         self.assertNotIn("parameters->set(", app[start:end],
                          "Applying a brush must not rewrite other tool parameters")
 
     def test_toolbar_selectors_have_tool_specific_panels(self):
-        toolbar = (ROOT / "App/Workspace/Main.lvui").read_text(encoding="utf-8")
-        editor = (ROOT / "App/Workspace/EditorBackend.h").read_text(encoding="utf-8")
-        catalog = (ROOT / "App/Tools/ToolPanelCatalog.cpp").read_text(encoding="utf-8")
+        toolbar = (ROOT / "App/Congregation/Workspace/Main.lvui").read_text(encoding="utf-8")
+        editor = (ROOT / "App/Congregation/Workspace/EditorBackend.h").read_text(encoding="utf-8")
+        catalog = (ROOT / "App/Congregation/Tools/ToolPanelCatalog.cpp").read_text(encoding="utf-8")
         selectors = set(re.findall(r'onClick:\s*vm\.(choose_tool_\w+)', toolbar))
         panels = set(re.findall(r'\{"([^"\n]+)",\s*"[^"\n]+",\s*"\d+:\d+",\s*(?:true|false),', catalog))
         self.assertTrue(selectors)

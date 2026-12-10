@@ -200,7 +200,13 @@ void WorkspaceView::inspector(ii::gui::WidgetBuilder &raw, ii::gui::Widget paren
                     return false;
                 const auto rect = take(alphaRail.snapshot()).bounds;
                 if (rect.height <= 0) return false;
-                good(model->set_alpha(std::clamp(1 - (event.y - rect.y) / rect.height, 0., 1.)));
+                // The event dispatcher supplies a position relative to this
+                // widget even when the inspector is inside a scrolled or
+                // embedded content host. Snapshot bounds can be in a different
+                // coordinate space, so subtracting them from event.y shifts
+                // the selected opacity by the host offset.
+                const auto localY = event.local_position ? event.local_position->y : event.y - rect.y;
+                good(model->set_alpha(std::clamp(1 - localY / rect.height, 0., 1.)));
                 if (event.kind == K::pointer_down)
                     good(alphaRail.focus());
                 return true;

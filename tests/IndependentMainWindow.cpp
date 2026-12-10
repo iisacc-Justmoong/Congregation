@@ -12,6 +12,7 @@ namespace ii::gui { struct TextInputRevision; }
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -129,8 +130,9 @@ void validate_tool_button_focus(const std::shared_ptr<ii::gui::detail::WidgetSta
 }
 
 int main(int argc, char** argv) {
-    if (argc != 2 && !(argc == 3 && std::string_view(argv[2]) == "--tool-button-focus"))
-        throw std::runtime_error("Expected the Figma resource directory and optional focus test selector");
+    if (argc != 2 && !(argc == 3 && (std::string_view(argv[2]) == "--tool-button-focus" ||
+                                      std::string_view(argv[2]) == "--license-actions")))
+        throw std::runtime_error("Expected the Figma resource directory and a supported test selector");
     auto tree = std::make_shared<ii::gui::detail::WidgetState>([](ii::runtime::Task task) { task(); });
     auto host = take(tree->content_host({}, "host", {1999, 1080}));
     congregation::native::MainWindow window;
@@ -153,7 +155,7 @@ int main(int argc, char** argv) {
         });
     }));
     require(model != nullptr, "Main window did not configure its shared backend");
-    if (argc == 3) {
+    if (argc == 3 && std::string_view(argv[2]) == "--tool-button-focus") {
         model->licensed.set(true);
         model->needs_license.set(false);
         validate_scene(tree, {1999, 1080}, "tool-button-focus");
@@ -204,6 +206,13 @@ int main(int argc, char** argv) {
     auto ambiguous = congregation::native::find_scoped_widget(missing, duplicate_names, "missing", "repeated");
     require(!ambiguous && ambiguous.error().code == ii::core::ErrorCode::invalid_argument,
             "Ambiguous nested widget ids did not fail explicitly");
+    const bool license_only = argc == 3 && std::string_view(argv[2]) == "--license-actions";
+    if (license_only) {
+        model->color_mode_confirmation.set(true);
+        validate_scene(tree, {1999, 1080}, "pending-document-decision");
+        require(take(widget(tree, "/color-mode-confirmation").snapshot()).opened,
+                "The pending document confirmation did not open");
+    }
     model->needs_license.set(true);
     validate_scene(tree, {1999, 1080}, "activation");
     validate_window_background(tree, {1999, 1080});
@@ -212,8 +221,28 @@ int main(int argc, char** argv) {
     const auto tool_rail_behind_gate = take(widget(tree, "/tool-rail").snapshot());
     require(take(activation.snapshot()).opened && tool_rail_behind_gate.visible && tool_rail_behind_gate.input_blocked,
             "Activation did not keep the workspace visible and block its input");
+    // Programmatic activation does not exercise the hit test, the modal
+    // viewport or the actual press/release path used by a person.
+    for (const auto& [id, expected] : {
+             std::pair{"/account-open-society", congregation::ui::Action::open_society},
+             std::pair{"/activate", congregation::ui::Action::restore_license}}) {
+        action = congregation::ui::Action::quit;
+        const auto state = take(widget(tree, id).snapshot());
+        require(state.visible && !state.input_blocked && state.bounds.width > 0 && state.bounds.height > 0,
+                "License action is not interactive in the open sheet");
+        const auto x = state.bounds.x + state.bounds.width / 2;
+        const auto y = state.bounds.y + state.bounds.height / 2;
+        good(tree->input({.kind=ii::gui::WidgetInputKind::pointer_down,.x=x,.y=y,.buttons=1}));
+        good(tree->input({.kind=ii::gui::WidgetInputKind::pointer_up,.x=x,.y=y}));
+        require(action == expected, "License sheet pointer action did not reach the backend");
+    }
     good(widget(tree, "/activate").activate());
     require(action == congregation::ui::Action::restore_license, "Activation action did not reach the backend");
+    if (license_only) {
+        require(take(widget(tree, "/color-mode-confirmation").snapshot()).opened,
+                "License actions changed the pending document decision");
+        return 0;
+    }
     model->licensed.set(true);
     model->needs_license.set(false);
     validate_scene(tree, {1999, 1080}, "workspace");

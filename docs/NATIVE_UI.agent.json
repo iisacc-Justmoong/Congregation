@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/NATIVE_UI.md",
-    "sha256": "e8bf4ee1625ff5609250a266144edcb95759941f771c0d00173705d191b63acf",
-    "bytes": 9206,
-    "line_count": 112,
+    "sha256": "5d857b08abb19e9b93cc94aa40ac3212488412aa7849a3b100785104b8e98ddc",
+    "bytes": 12099,
+    "line_count": 147,
     "encoding": "utf-8",
     "language": "ko"
   },
@@ -408,6 +408,176 @@
       "start_line": 112,
       "end_line": 112,
       "raw": "캔버스 자는 선택한 레이어의 아트보드 경계에 붙으며, 아트보드가 없는 경우 문서 캔버스 경계를 사용한다. 이동에 따라 자가 함께 움직이며 자의 길이와 눈금 위치는 확대율을 따르고 눈금 값은 캔버스 로컬 픽셀을 나타낸다. 화면 바깥으로 벗어난 자는 보이지 않는다. 무한 캔버스에는 유한한 경계가 없어 경계 자를 표시하지 않는다.\n"
+    },
+    {
+      "id": "b000054",
+      "kind": "blank",
+      "start_line": 113,
+      "end_line": 113,
+      "raw": "\n"
+    },
+    {
+      "kind": "heading",
+      "start_line": 114,
+      "end_line": 114,
+      "raw": "## 색상 투명도 조작과 네이티브 회귀 검증\n",
+      "level": 2,
+      "title": "색상 투명도 조작과 네이티브 회귀 검증",
+      "id": "b000055"
+    },
+    {
+      "id": "b000056",
+      "kind": "blank",
+      "start_line": 115,
+      "end_line": 115,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 116,
+      "end_line": 116,
+      "raw": "색상 패널의 세로 투명도 막대는 포인터의 위젯 로컬 좌표를 사용한다. 패널이 스크롤되거나 다른 콘텐츠 안에 포함되어도 막대 중앙은 전경색 불투명도 50%에 대응한다. `Congregation.native_window_contract`와 `Congregation.native_window_colors_vulkan`이 실제 입력을 전달해 이 동작을 검사한다.\n",
+      "id": "b000057"
+    },
+    {
+      "id": "b000058",
+      "kind": "blank",
+      "start_line": 117,
+      "end_line": 117,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 118,
+      "end_line": 118,
+      "raw": "2026-12-10 로컬 시험에서는 같은 iiSDKCore에 맞춰 iiSDKBuilder로 다시 빌드한 iiGUI 0.6.4를 사용했다. 네이티브 창과 Vulkan 색상 시험은 각각 통과했으며, 이 결과는 설치된 Congregation 앱의 갱신이나 다른 SDK 조합의 ABI 호환을 뜻하지 않는다.\n",
+      "id": "b000059"
+    },
+    {
+      "id": "b000060",
+      "kind": "blank",
+      "start_line": 119,
+      "end_line": 119,
+      "raw": "\n"
+    },
+    {
+      "kind": "heading",
+      "start_line": 120,
+      "end_line": 120,
+      "raw": "## 타임라인 입력과 독립 앱 검증\n",
+      "level": 2,
+      "title": "타임라인 입력과 독립 앱 검증",
+      "id": "b000061"
+    },
+    {
+      "id": "b000062",
+      "kind": "blank",
+      "start_line": 121,
+      "end_line": 121,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 122,
+      "end_line": 125,
+      "raw": "다른 LVUI 콘텐츠 안에 포함된 타임라인은 포인터의 대상 위젯 로컬 좌표를 기준으로\n시간 눈금과 클립을 찾는다. 로컬 좌표가 없는 입력은 기존 좌표 변환을 사용한다.\n네이티브 창 시험은 오프셋이 있는 타임라인에 직접 입력해 프레임 이동과 입력 필드의\n텍스트 공급자가 반환하는 시간 값을 함께 검사한다.\n",
+      "id": "b000063"
+    },
+    {
+      "id": "b000064",
+      "kind": "blank",
+      "start_line": 126,
+      "end_line": 126,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 127,
+      "end_line": 130,
+      "raw": "독립 앱 자체 시험은 편집 가능한 텍스트가 있는 문서를 PSD로 저장할 때 암묵적\n래스터화가 거부되고 원본이 보존되는지 확인한다. 이후 테스트 문서의 텍스트를\n명시적으로 래스터화해 픽셀이 유지되는지 검사하고 PSD를 내보내며, 저장한 원본도\n다시 연다. 시험 종료 시 격리된 테스트 문서만 일반 닫기 확인을 통해 폐기한다.\n",
+      "id": "b000065"
+    },
+    {
+      "id": "b000066",
+      "kind": "blank",
+      "start_line": 131,
+      "end_line": 131,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 132,
+      "end_line": 136,
+      "raw": "macOS 네이티브 번들을 다시 패키징할 때는 확인된 실행 의존성 그래프에 없는 오래된\nFrameworks의 dylib만 제거한 뒤 서명한다. 번들을 빌드 경로 밖으로 옮겨 실행한\n네이티브 및 Vulkan 시험은 실제 로드된 코드가 번들 내부 또는 시스템에 있는지 검사했다.\n2026-12-10 수정 후 Congregation 전체 빌드와 전체 CTest 455개가 통과했다. 이 검증은\n로컬 빌드에 대한 결과이며 설치된 Congregation 앱의 갱신을 뜻하지 않는다.\n",
+      "id": "b000067"
+    },
+    {
+      "id": "b000068",
+      "kind": "blank",
+      "start_line": 137,
+      "end_line": 137,
+      "raw": "\n"
+    },
+    {
+      "kind": "thematic_break",
+      "start_line": 138,
+      "end_line": 138,
+      "raw": "---\n",
+      "id": "b000069"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 139,
+      "end_line": 141,
+      "raw": "수정: Codex (GPT-6) · 2026-12-10 17:17 KST · 색상 투명도 좌표 계약과 로컬 회귀 검증 기록\n수정: Codex (OpenAI Codex) · 2026-12-10 23:07 KST · 타임라인 입력과 독립 앱·번들 검증 기록\n수정: Codex (OpenAI Codex) · 2026-12-10 23:20 KST · 최종 전체 빌드와 455개 회귀 결과 기록\n",
+      "id": "b000070"
+    },
+    {
+      "id": "b000071",
+      "kind": "blank",
+      "start_line": 142,
+      "end_line": 142,
+      "raw": "\n"
+    },
+    {
+      "kind": "heading",
+      "start_line": 143,
+      "end_line": 143,
+      "raw": "## 작성·변경 기록\n",
+      "level": 2,
+      "title": "작성·변경 기록",
+      "id": "b000072"
+    },
+    {
+      "id": "b000073",
+      "kind": "blank",
+      "start_line": 144,
+      "end_line": 144,
+      "raw": "\n"
+    },
+    {
+      "kind": "list",
+      "start_line": 145,
+      "end_line": 147,
+      "raw": "- 변경: Codex | 2026-12-10T17:17:41+09:00 | 위젯 로컬 좌표와 일치하는 SDK 조합의 회귀 결과를 기록한다.\n- 변경: Codex | 2026-12-10T23:07:24+09:00 | 타임라인 좌표, PSD 자체 시험과 번들 의존성 검증을 기록한다.\n- 변경: Codex | 2026-12-10T23:20:16+09:00 | Congregation 전체 빌드와 455개 회귀 결과를 기록한다.\n",
+      "items": [
+        {
+          "marker": "-",
+          "text": "변경: Codex | 2026-12-10T17:17:41+09:00 | 위젯 로컬 좌표와 일치하는 SDK 조합의 회귀 결과를 기록한다.",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "변경: Codex | 2026-12-10T23:07:24+09:00 | 타임라인 좌표, PSD 자체 시험과 번들 의존성 검증을 기록한다.",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "변경: Codex | 2026-12-10T23:20:16+09:00 | Congregation 전체 빌드와 455개 회귀 결과를 기록한다.",
+          "checked": null
+        }
+      ],
+      "id": "b000074"
     }
   ],
   "outline": [
@@ -474,6 +644,30 @@
       "title": "브러시 질감과 입자 효과",
       "anchor": "브러시-질감과-입자-효과",
       "start_line": 97
+    },
+    {
+      "block_id": "b000055",
+      "parent_id": "b000001",
+      "level": 2,
+      "title": "색상 투명도 조작과 네이티브 회귀 검증",
+      "anchor": "색상-투명도-조작과-네이티브-회귀-검증",
+      "start_line": 114
+    },
+    {
+      "block_id": "b000061",
+      "parent_id": "b000001",
+      "level": 2,
+      "title": "타임라인 입력과 독립 앱 검증",
+      "anchor": "타임라인-입력과-독립-앱-검증",
+      "start_line": 120
+    },
+    {
+      "block_id": "b000072",
+      "parent_id": "b000001",
+      "level": 2,
+      "title": "작성·변경 기록",
+      "anchor": "작성변경-기록",
+      "start_line": 143
     }
   ],
   "indexes": {
@@ -519,6 +713,27 @@
         "text": "중복 적용하지 않는다. Wetness·Mix의 가시적인 효과는 믹서나 스머지 등 해당 물리",
         "basis": "lexical_match",
         "context": "paragraph"
+      },
+      {
+        "block_id": "b000053",
+        "line": 112,
+        "text": "캔버스 자는 선택한 레이어의 아트보드 경계에 붙으며, 아트보드가 없는 경우 문서 캔버스 경계를 사용한다. 이동에 따라 자가 함께 움직이며 자의 길이와 눈금 위치는 확대율을 따르고 눈금 값은 캔버스 로컬 픽셀을 나타낸다. 화면 바깥으로 벗어난 자는 보이지 않는다. 무한 캔버스에는 유한한 경계가 없어 경계 자를 표시하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000059",
+        "line": 118,
+        "text": "2026-12-10 로컬 시험에서는 같은 iiSDKCore에 맞춰 iiSDKBuilder로 다시 빌드한 iiGUI 0.6.4를 사용했다. 네이티브 창과 Vulkan 색상 시험은 각각 통과했으며, 이 결과는 설치된 Congregation 앱의 갱신이나 다른 SDK 조합의 ABI 호환을 뜻하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000067",
+        "line": 136,
+        "text": "로컬 빌드에 대한 결과이며 설치된 Congregation 앱의 갱신을 뜻하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
       }
     ],
     "commands": [],
@@ -541,7 +756,7 @@
     "tables": []
   },
   "provenance": {
-    "generator": "workspace-docs",
+    "generator": "codex-document-projection",
     "version": "1.0.0",
     "profile": "lossless-blocks-v1",
     "derived": true
