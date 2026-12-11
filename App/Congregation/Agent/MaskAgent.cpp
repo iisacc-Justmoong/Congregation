@@ -5,6 +5,8 @@
 #endif
 #include "LayerAlignmentAgent.h"
 #include "Canvas/Artwork.h"
+#include "Application/EditCommand.h"
+#include "Application/EditFeatures.h"
 #include "Canvas/PhysicalZoom.h"
 #include "Canvas/PeriodicCanvas.h"
 #include "Canvas/SnapLayerTargets.h"
@@ -29,6 +31,16 @@
 #include "Application/ObjectMaskJob.h"
 #include "Application/SemanticSelectionJob.h"
 #include "Canvas/SelectionStoragePolicy.h"
+#endif
+#if CONGREGATION_GENERATION_AGENT
+#include "Generation/GenerationApply.h"
+#include "Generation/GenerationJob.h"
+#include "Generation/GenerationSelection.h"
+#include "Generation/LocalDiffusionJob.h"
+#include "Generation/LocalDiffusionModelInspection.h"
+#include "Generation/SocietyModelCatalog.h"
+#include "Storage/SocietyFiles.h"
+#include <atomic>
 #endif
 #include "Canvas/SelectionColorExpansion.h"
 #include "Canvas/SelectionEdgesPolicy.h"
@@ -818,6 +830,54 @@ Value MaskAgentSession::invoke(const Value& request) {
         const auto* supplied = member(request, "params");
         const auto& params = supplied ? *supplied : empty;
         if (!params.get<Object>()) throw std::invalid_argument("params must be an object");
+        if (method=="capabilities") {
+            // Compile-time features are returned by the actual worker so the
+            // transport never advertises a disabled native command.
+            Object features;
+            features.emplace("brush_size_max",Value(brush_size_maximum));
+            features.emplace("video_import",Value(edit_video_import_available()));
+#if CONGREGATION_DESKTOP_DOCUMENTS
+            features.emplace("desktop",Value(true));
+#else
+            features.emplace("desktop",Value(false));
+#endif
+#if CONGREGATION_DESKTOP_PRINT && CONGREGATION_DESKTOP_DOCUMENTS
+            features.emplace("print",Value(true));
+#else
+            features.emplace("print",Value(false));
+#endif
+#if CONGREGATION_DESKTOP_SEMANTIC
+            features.emplace("semantic",Value(true));
+#else
+            features.emplace("semantic",Value(false));
+#endif
+#if CONGREGATION_GENERATION_AGENT
+            features.emplace("generation",Value(true));
+#else
+            features.emplace("generation",Value(false));
+#endif
+#if CONGREGATION_LAYER_SLICE_API
+            features.emplace("slices",Value(true));
+#else
+            features.emplace("slices",Value(false));
+#endif
+#if defined(IISHAREDCANVAS_TEXT_LAYER_API) && CONGREGATION_LAYER_SLICE_API
+            features.emplace("text",Value(true));
+#else
+            features.emplace("text",Value(false));
+#endif
+#if CONGREGATION_LAYER_NAME_FILTER
+            features.emplace("layer_search",Value(true));
+#else
+            features.emplace("layer_search",Value(false));
+#endif
+#if CONGREGATION_SCRIPT_ENGINE
+            features.emplace("script",Value(true));
+#else
+            features.emplace("script",Value(false));
+#endif
+            return Value(Object{{"ok",Value(true)},{"result",Value(std::move(features))}});
+        }
         if (method=="physical_zoom") {
             // The independent session has no authority over a window or
             // display. Every measurement is supplied by the caller.
@@ -2617,6 +2677,31 @@ Value MaskAgentSession::invoke(const Value& request) {
         bool success = true;
         std::vector<std::string> copy_warnings;
         std::string video_import_warning;
+        std::optional<EditCommandResult> edit_result;
+        // The owner supplies identity and revision guards before any edit.
+        // GUI, JSON-line and MCP paths all enter the same typed operation.
+        const auto run_edit = [&](EditCommand request, bool guarded = true) {
+            if (guarded) {
+                if (request.layer_id.empty() && member(params,"layer_id")) request.layer_id=text(params,"layer_id");
+#if CONGREGATION_DESKTOP_DOCUMENTS
+                if (member(params,"document_id") &&
+                    (impl_->workspace.active_index >= impl_->workspace.documents.size() ||
+                     text(params,"document_id") != impl_->workspace.documents[impl_->workspace.active_index].id)) {
+                    edit_result = EditCommandResult{.error="The active document changed"};
+                    return false;
+                }
+#else
+                if (member(params,"document_id")) {
+                    edit_result = EditCommandResult{.error="Document identities are unavailable in this build"};
+                    return false;
+                }
+#endif
+                if (member(params,"expected_revision")) request.expected_revision=unsigned_integer(params,"expected_revision");
+                if (member(params,"expected_generation")) request.expected_generation=unsigned_integer(params,"expected_generation");
+            }
+            edit_result=execute_edit_command(art,request);
+            return edit_result->ok;
+        };
 #if !CONGREGATION_DESKTOP_DOCUMENTS
         if (method == "open") {
             if (!art.recovery().empty() && art.revision() != impl_->saved_revision)
@@ -2640,7 +2725,96 @@ Value MaskAgentSession::invoke(const Value& request) {
 #endif
         } else
 #endif
-        if (method == "state") {
+        if (method == "add_layer") {
+            // A typed layer without a name uses the same type-specific label
+            // as the GUI's layer menu; the untyped shortcut keeps its legacy name.
+            const auto name=member(params,"name") ? text(params,"name") :
+                            (member(params,"type") ? std::string{} : std::string("Paint layer"));
+            const auto type=member(params,"type") ? text(params,"type") : std::string("raster");
+            const auto option=std::ranges::find(layer_creation_options,type,&NewLayerOption::id);
+            if (option==layer_creation_options.end() || option->source!=LayerSourceRequirement::none)
+                return failure("The requested layer type needs a source or is unknown");
+            success=run_edit({.operation=EditOperation::add_layer,.name=name,.layer_type=option->type});
+        } else if (method == "duplicate_layer" || method == "delete_layer") {
+            const auto id=text(params,"layer_id");
+            success=run_edit({.operation=method=="duplicate_layer" ? EditOperation::duplicate_layer : EditOperation::delete_layer,
+                              .layer_id=id});
+        } else if (method == "paint_stroke") {
+            // Validate the complete caller-owned sample sequence before editing.
+            // It is not retained as a replay path by the document or engine.
+            if (art.stroke_active() || art.layer_mask_selected() || art.group_mask_selected())
+                return failure("Select an idle raster layer before painting");
+            const auto id=text(params,"layer_id");
+            const auto frame=member(params,"frame") ? unsigned_integer(params,"frame") : 0;
+            if (frame>std::numeric_limits<iiSharedCanvas::FrameIndex>::max()) return failure("Invalid brush frame");
+            const auto* brush_value=member(params,"brush");
+            if (!brush_value || !brush_value->get<Object>()) return failure("Invalid brush settings");
+            iiSharedCanvas::BitmapBrush brush;
+            brush.size=number(*brush_value,"size");
+            const auto color=unsigned_integer(*brush_value,"argb");
+            if (brush.size<=0 || brush.size>brush_size_maximum || color>std::numeric_limits<std::uint32_t>::max())
+                return failure("Invalid brush size or color");
+            brush.argb=static_cast<std::uint32_t>(color);
+            if (member(params,"use_selected_preset") && boolean(params,"use_selected_preset")) {
+#if CONGREGATION_DESKTOP_DOCUMENTS
+                if (!impl_->active_sampled_brush) return failure("Select a sampled brush preset first");
+                BrushState current;
+                current.dynamics.pressureToSize=1.0;
+                current.dynamics.pressureToFlow=1.0;
+                current.dynamics.pressureToOpacity=1.0;
+                current.dynamics.pressureToOpacityEnabled=brush.pressureToOpacityEnabled;
+                auto selected=apply_sampled_brush_tip(current,*impl_->active_sampled_brush);
+                if (!selected) return failure(selected.error());
+                brush.engineState=std::move(*selected);
+#else
+                return failure("Sampled brush presets are unavailable in this build");
+#endif
+            }
+            if (member(*brush_value,"opacity")) brush.opacity=number(*brush_value,"opacity");
+            if (member(*brush_value,"flow")) brush.flow=number(*brush_value,"flow");
+            if (member(*brush_value,"hardness")) brush.hardness=number(*brush_value,"hardness");
+            if (member(*brush_value,"spacing_ratio")) brush.spacingRatio=number(*brush_value,"spacing_ratio");
+            if (member(*brush_value,"eraser")) brush.eraser=boolean(*brush_value,"eraser");
+            const auto unit=[](double v) { return std::isfinite(v) && v>=0 && v<=1; };
+            if (!unit(brush.opacity) || !unit(brush.flow) || !unit(brush.hardness) ||
+                !std::isfinite(brush.spacingRatio) || brush.spacingRatio<=0)
+                return failure("Invalid brush properties");
+            const auto* field=member(params,"samples");
+            const auto samples=field ? field->get<Value::Array>() : std::unexpected(ii::json::ValueError{});
+            if (!samples || samples->get().size()<2 || samples->get().size()>4096)
+                return failure("A brush stroke needs between 2 and 4096 samples");
+            const auto point=[](const Value& input) {
+                StrokePoint value;
+                value.position={number(input,"x"),number(input,"y")};
+                value.time=number(input,"time"); value.pressure=number(input,"pressure");
+                if (value.pressure<0 || value.pressure>1) throw std::invalid_argument("Invalid brush pressure");
+                if (member(input,"tilt_x")) value.tiltX=number(input,"tilt_x");
+                if (member(input,"tilt_y")) value.tiltY=number(input,"tilt_y");
+                if (member(input,"rotation")) value.rotationRadians=number(input,"rotation");
+                if (member(input,"tangential_pressure")) value.tangentialPressure=number(input,"tangential_pressure");
+                return value;
+            };
+            double previous=-std::numeric_limits<double>::infinity();
+            for (const auto& sample:samples->get()) {
+                const auto checked=point(sample);
+                if (checked.time<previous) return failure("Brush sample times must be monotonic");
+                previous=checked.time;
+            }
+            const auto& values=samples->get();
+            success=run_edit({.operation=EditOperation::stroke_begin,.layer_id=id,
+                .frame=static_cast<iiSharedCanvas::FrameIndex>(frame),.point=point(values.front()),.brush=brush});
+            if (success) {
+                for (std::size_t index=1;index+1<values.size() && success;++index)
+                    success=run_edit({.operation=EditOperation::stroke_extend,.layer_id=id,.point=point(values[index])},false);
+                if (success)
+                    success=run_edit({.operation=EditOperation::stroke_end,.layer_id=id,.point=point(values.back())},false);
+                if (!success) {
+                    const auto original=edit_result;
+                    (void)execute_edit_command(art,{.operation=EditOperation::stroke_cancel});
+                    edit_result=original;
+                }
+            }
+        } else if (method == "state") {
             // State inspection has no side effects.
         } else if (method == "revert") {
             success = art.revert_to_saved();
@@ -3178,7 +3352,7 @@ Value MaskAgentSession::invoke(const Value& request) {
         } else if (method == "deselect_layers") {
             success = art.deselect_layers();
         } else if (method == "rename_layer") {
-            success = art.rename(text(params, "layer_id"), text(params, "name"));
+            success = run_edit({.operation=EditOperation::rename_layer, .layer_id=text(params,"layer_id"), .name=text(params,"name")});
         } else if (method == "flatten_image") {
             success = art.flatten_image();
         } else if (method == "merge_down") {
@@ -3196,7 +3370,7 @@ Value MaskAgentSession::invoke(const Value& request) {
                 throw std::invalid_argument("Invalid automatic adjustment");
             const auto kind = operation == "tone" ? AutoAdjustment::tone :
                 operation == "contrast" ? AutoAdjustment::contrast : AutoAdjustment::color;
-            success = art.auto_adjust(kind, static_cast<iiSharedCanvas::FrameIndex>(frame));
+            success = run_edit({.operation=EditOperation::auto_adjust, .frame=static_cast<iiSharedCanvas::FrameIndex>(frame), .adjustment=kind});
         } else if (method == "sharpen") {
             const auto operation = text(params, "operation");
             const auto frame = member(params, "frame") ? number(params, "frame") : 0.;
@@ -3206,7 +3380,7 @@ Value MaskAgentSession::invoke(const Value& request) {
                 throw std::invalid_argument("Invalid sharpening filter");
             const auto kind = operation == "sharpen" ? SharpenFilter::sharpen :
                 operation == "more" ? SharpenFilter::more : SharpenFilter::edges;
-            success = art.sharpen(kind, static_cast<iiSharedCanvas::FrameIndex>(frame));
+            success = run_edit({.operation=EditOperation::sharpen, .frame=static_cast<iiSharedCanvas::FrameIndex>(frame), .sharpening=kind});
         } else if (method == "render_clouds") {
             const auto operation = text(params, "operation");
             CloudRenderKind kind;
@@ -3234,9 +3408,8 @@ Value MaskAgentSession::invoke(const Value& request) {
             const auto frame = member(params, "frame") ? number(params, "frame") : 0.;
             if (frame < 0 || frame > std::numeric_limits<iiSharedCanvas::FrameIndex>::max() || std::floor(frame) != frame)
                 throw std::invalid_argument("Invalid frame");
-            success = art.apply_immediate_filter(matte == "black" ? ImmediateRasterFilter::remove_black_matte :
-                                                   ImmediateRasterFilter::remove_white_matte,
-                                                   static_cast<iiSharedCanvas::FrameIndex>(frame));
+            success = run_edit({.operation=EditOperation::raster_filter, .frame=static_cast<iiSharedCanvas::FrameIndex>(frame),
+                                .filter=matte == "black" ? ImmediateRasterFilter::remove_black_matte : ImmediateRasterFilter::remove_white_matte});
         } else if (method == "defringe_layer") {
             // The session owns this document; optional caller-observed values
             // prevent a delayed agent request from editing a newer state.
@@ -3273,9 +3446,8 @@ Value MaskAgentSession::invoke(const Value& request) {
             const auto frame = member(params,"frame") ? number(params,"frame") : 0.;
             if (frame < 0 || frame > std::numeric_limits<iiSharedCanvas::FrameIndex>::max() || std::floor(frame) != frame)
                 throw std::invalid_argument("Invalid frame");
-            success = art.apply_immediate_filter(operation == "invert" ? ImmediateRasterFilter::invert :
-                                                                          ImmediateRasterFilter::desaturate,
-                                                   static_cast<iiSharedCanvas::FrameIndex>(frame));
+            success = run_edit({.operation=EditOperation::raster_filter, .frame=static_cast<iiSharedCanvas::FrameIndex>(frame),
+                                .filter=operation == "invert" ? ImmediateRasterFilter::invert : ImmediateRasterFilter::desaturate});
         } else if (method == "raster_filter") {
             const auto operation = text(params, "operation");
             const auto frame = member(params, "frame") ? number(params, "frame") : 0.;
@@ -3292,7 +3464,7 @@ Value MaskAgentSession::invoke(const Value& request) {
             else if (operation == "solarize") kind = ImmediateRasterFilter::solarize;
             else if (operation == "ntsc_colors") kind = ImmediateRasterFilter::ntsc_colors;
             else throw std::invalid_argument("Invalid immediate raster filter");
-            success = art.apply_immediate_filter(kind, static_cast<iiSharedCanvas::FrameIndex>(frame));
+            success = run_edit({.operation=EditOperation::raster_filter, .frame=static_cast<iiSharedCanvas::FrameIndex>(frame), .filter=kind});
         } else if (method == "quick_export_jpg") {
             const auto frame = member(params, "frame") ? number(params, "frame") : 0.;
             const auto quality = member(params, "quality") ? number(params, "quality") : -1.;
@@ -3447,6 +3619,74 @@ Value MaskAgentSession::invoke(const Value& request) {
             success = art.set_clipping_mask(boolean(params, "enabled"));
         }
 #if CONGREGATION_DESKTOP_SEMANTIC
+#if CONGREGATION_GENERATION_AGENT
+        else if (method == "generate") {
+            // The agent owns this isolated document and supplies an explicit
+            // selected Society model. The inference backend receives detached
+            // data; no GUI window or remote service is accessed.
+            if (art.stroke_active()) return failure("Finish the current stroke before generation");
+            const auto revision = art.revision(), history = art.history_generation();
+            if ((member(params,"expected_revision") && unsigned_integer(params,"expected_revision") != revision) ||
+                (member(params,"expected_generation") && unsigned_integer(params,"expected_generation") != history))
+                return failure("The document revision or history is stale");
+            const auto kind = text(params,"operation");
+            if (kind != "image" && kind != "inpaint" && kind != "video") return failure("Unsupported generation operation");
+            const auto files = SocietyFiles::discover();
+            if (!files || !files->available()) return failure(files ? "Society storage is unavailable" : files.error());
+            const auto root = (files->root().parent_path() / "Models").lexically_normal();
+            const auto chosen = inspect_generation_model(root,native_path(text(params,"model")),inspect_local_diffusion_model);
+            if (!chosen) return failure(chosen.error());
+            if (kind == "video" ? !chosen->video : !chosen->image) return failure("The model does not support this operation");
+            const auto frame = unsigned_integer(params,"frame");
+            if (frame >= art.document().timeline.frameCount) return failure("The generation frame is invalid");
+            const auto bounded = [&](std::string_view key) -> int {
+                const auto value = unsigned_integer(params,key);
+                if (value > std::numeric_limits<int>::max()) throw std::invalid_argument("Generation integer is too large");
+                return static_cast<int>(value);
+            };
+            GenerationJobRequest job;
+            job.operation = kind == "video" ? GenerationOperation::video : kind == "inpaint" ? GenerationOperation::inpaint : GenerationOperation::image;
+            job.model = root / chosen->relative; job.cache_directory = impl_->temporary.path();
+            job.prompt = text(params,"prompt");
+            if (const auto* negative = member(params,"negative_prompt")) {
+                const auto value = negative->get<std::string>();
+                if (!value) return failure("The negative prompt is invalid");
+                job.negative_prompt = value->get();
+            }
+            job.width=bounded("width"); job.height=bounded("height"); job.steps=bounded("steps");
+            job.guidance=static_cast<float>(number(params,"guidance")); job.image_strength=static_cast<float>(number(params,"strength"));
+            job.seed=signed_integer(params,"seed");
+            if (kind == "video") { job.frames=bounded("frames"); job.fps=bounded("fps"); }
+            constexpr std::size_t budget=512ULL*1024*1024;
+            job.maximum_output_bytes=budget;
+            auto origin=art.active_canvas_region().origin;
+            if (kind == "inpaint") {
+                const auto bounds=art.selected_pixel_bounds();
+                if (!bounds) return failure("Select a pixel region to inpaint");
+                auto snapshot=prepare_semantic_selection_snapshot({art.document(),static_cast<iiSharedCanvas::FrameIndex>(frame),
+                    *bounds,4096,budget/4,budget});
+                if (!snapshot) return failure(std::string(snapshot.error()));
+                auto image=capture_semantic_selection({snapshot->document,snapshot->frame,snapshot->region,4096,budget/4});
+                if (!image) return failure(image.error());
+                auto source=prepare_generation_selection(iiSharedCanvas::canvasRegion(snapshot->document),snapshot->region,
+                    std::move(image->image.rgba),{art.selection_mask_handle(),art.tiled_selection_handle()},budget/4);
+                if (!source) return failure(source.error());
+                job.source=std::move(*source); origin=bounds->origin;
+            }
+            if (auto resolved=resolve_generation_model(root,*chosen); !resolved) return failure(resolved.error());
+            const std::atomic_bool cancelled{false};
+            auto output=execute_generation_job(job,execute_local_diffusion_job,cancelled);
+            if (!output) return failure(output.error());
+            const auto now=SocietyFiles::discover();
+            if (!now || !now->available() || now->root().parent_path()/"Models" != root ||
+                !resolve_generation_model(root,*chosen) || art.revision()!=revision || art.history_generation()!=history)
+                return failure("The Society model or document changed during generation");
+            auto applied=apply_generation_result(art,std::move(*output),origin.x,origin.y,
+                                                  static_cast<iiSharedCanvas::FrameIndex>(frame));
+            if (!applied) return failure(applied.error());
+            success=true;
+        }
+#endif
         else if (method == "mask_all_objects") {
             // This session owns its document and model directory. The job
             // receives a detached snapshot and publishes only its own plan.
@@ -3602,15 +3842,16 @@ Value MaskAgentSession::invoke(const Value& request) {
         } else if (method == "purge_histories" || method == "purge_undo") {
             success = art.purge_histories();
         } else if (method == "undo") {
-            success = art.undo();
+            success = run_edit({.operation=EditOperation::undo});
         } else if (method == "redo") {
-            success = art.redo();
+            success = run_edit({.operation=EditOperation::redo});
         } else if (method == "save_copy") {
             const auto requested = native_path(text(params, "path"));
             const auto name=member(params,"format") ? text(params,"format") : "native";
             const auto format=save_copy_format_from_name(name);
             if (!format) return failure("Unknown copy format");
-            success = art.save_copy(requested,*format,&copy_warnings);
+            success = run_edit({.operation=EditOperation::save_copy, .destination=requested, .format=*format});
+            if (edit_result) copy_warnings=edit_result->warnings;
         }
 #if !CONGREGATION_DESKTOP_DOCUMENTS
         else if (method == "save") {
@@ -3638,7 +3879,8 @@ Value MaskAgentSession::invoke(const Value& request) {
         else {
             return failure("Unknown mask agent method");
         }
-        if (!success) return failure(art.error().empty() ? "The operation could not be completed" : art.error());
+        if (!success) return failure(edit_result && !edit_result->error.empty() ? edit_result->error :
+                                     (art.error().empty() ? "The operation could not be completed" : art.error()));
         // The open operation may replace Artwork, so inspect the current owner
         // rather than retaining the earlier borrowed reference after dispatch.
         const PixelSelectionIdentity selection_after{impl_->artwork->selection_mask_handle(),
@@ -3646,6 +3888,18 @@ Value MaskAgentSession::invoke(const Value& request) {
         if (selection_edges_should_restore(selection_before, selection_after))
             impl_->selection_edges_visible = true;
         auto state=impl_->state();
+        if (edit_result) {
+            const auto object=state.get<Object>();
+            if (!object) return failure("Cannot encode the edit result");
+            auto result=object->get();
+            result.insert_or_assign("changed",Value(edit_result->changed));
+            result.insert_or_assign("committed",Value(edit_result->committed));
+#if CONGREGATION_DESKTOP_DOCUMENTS
+            if (impl_->workspace.active_index<impl_->workspace.documents.size())
+                result.insert_or_assign("document_id",Value(impl_->workspace.documents[impl_->workspace.active_index].id));
+#endif
+            state=Value(std::move(result));
+        }
         if (method=="save_copy") {
             const auto object=state.get<Object>();
             if (!object) return failure("Cannot encode the copy result");

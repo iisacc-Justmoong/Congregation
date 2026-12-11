@@ -17,6 +17,7 @@
 #include "InspectorRailView.generated.h"
 #include "Assets/AssetLibraryBackend.h"
 #include "Assets/SocietyAssets.h"
+#include "Storage/SocietyFiles.h"
 #include "Shared/OwnedWidgetStyle.h"
 #include <LVUI>
 #include <algorithm>
@@ -63,7 +64,7 @@ void paint_alpha_rail(Widget widget, const std::shared_ptr<congregation::ui::Edi
 } // namespace
 WorkspaceView::WorkspaceView(std::shared_ptr<congregation::ui::EditorBackend> vm,
                              std::filesystem::path assets)
-    : vm_(std::move(vm)), assets_(std::move(assets))
+    : vm_(std::move(vm)), assets_(std::move(assets)), inspector_state_(std::make_shared<ui::InspectorPanelState>(vm_->generation))
 {
 }
 void WorkspaceView::build(ii::gui::WidgetBuilder &raw, ii::gui::Widget parent)
@@ -284,6 +285,10 @@ void WorkspaceView::inspector(ii::gui::WidgetBuilder &raw, ii::gui::Widget paren
         if (auto s = weak.lock()) s->refresh_assets();
         return {};
     }));
+    good(bindings_->bind(assets, vm_->society_storage_revision, [weak](Widget, std::int64_t) -> ii::core::Result<void> {
+        if (auto s = weak.lock()) s->refresh_assets();
+        return {};
+    }));
     // Generic designed panels are mounted on first selection, not at startup.
     for (std::size_t i = 0; i < inspector_segments.size(); ++i) {
         if (i == inspector_tool || i == inspector_assets || i == inspector_document) continue;
@@ -465,7 +470,21 @@ void WorkspaceView::mount_designed_inspector(std::size_t index)
 void WorkspaceView::refresh_assets()
 {
     const auto configured = vm_->asset_root.get();
+#if CONGREGATION_DESKTOP_DOCUMENTS
+    // Before a Society selection has been validated on the recovery worker,
+    // do not probe a possibly disconnected mount from the window thread.
+    // A separately configured asset location remains under the user's control.
+    if (configured.empty() && !vm_->society_local_record.get().empty() &&
+        vm_->society_storage_revision.get()==0) {
+        asset_library_state_->set_society_location({{},"Society storage is reconnecting or unavailable"});
+        return;
+    }
+#endif
     auto listing = society_assets(society_registry(), configured.empty() ? fs::path{} : fs::u8path(configured), false);
+    if (configured.empty() && !listing.error.empty() && !vm_->society_local_record.get().empty()) {
+        const auto files=SocietyFiles::discover(fs::u8path(vm_->society_local_record.get()));
+        if (files) listing=society_assets({},files->root().parent_path()/"Asset Library",false);
+    }
     asset_library_state_->set_society_location({std::move(listing.root), std::move(listing.error)});
 }
 void WorkspaceView::refresh_document(const iiSharedCanvas::Document &doc,

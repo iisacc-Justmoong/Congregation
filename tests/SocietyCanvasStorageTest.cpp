@@ -58,6 +58,22 @@ int main() try {
 #endif
     const auto discovered=SocietyFiles::discover();
     check(discovered && discovered->root()==storage->root(),"selected Society storage was not discovered");
+    const auto local_record=fixture.path()/"local-selection.json";
+    check(storage->remember(local_record),"cannot preserve the validated local selection");
+    auto recovered=SocietyFiles::from_local_records(fixture.path()/"missing-settings.json",local_record);
+    check(recovered && recovered->root()==storage->root() && recovered->available(),
+          "a missing Society selection did not recover the verified local container");
+    iiFileProvider::native::File::write(fixture.path()/"missing-settings.json",
+        R"({"schemaVersion":1,"containerId":"different-container","path":"/missing"})");
+    check(!recovered->available(),"a cached container remained usable after a conflicting selection appeared");
+    const auto conflicting=fixture.path()/"conflicting-settings.json";
+    iiFileProvider::native::File::write(conflicting,R"({"schemaVersion":1,"containerId":"different-container","path":"/missing"})");
+    check(!SocietyFiles::from_local_records(conflicting,local_record),
+          "local recovery replaced a different explicit Society selection");
+    const auto foreign=fixture.path()/"foreign-selection.json";
+    iiFileProvider::native::File::write(foreign,"unrelated user data");
+    check(!storage->remember(foreign) && iiFileProvider::native::File::read(foreign)=="unrelated user data",
+          "local cache replaced an unrelated file");
     check(storage->root()==fs::canonical(files),"wrong Society Files root");
     check(!storage->destination(files/"Art/image.png"),"ordinary Save accepted an image path");
     check(bool(storage->destination(files/"Art/image.png",SocietyDestination::copy)) &&

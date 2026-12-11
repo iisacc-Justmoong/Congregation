@@ -29,6 +29,11 @@ public:
 
     [[nodiscard]] bool workspace_visible() const noexcept;
     [[nodiscard]] bool local_edits_allowed() const noexcept;
+    // True means only local work is permitted; licensed remains false.
+    [[nodiscard]] bool offline_local() const noexcept;
+    // Storage reconnection may defer presentation of a license decision, but
+    // never turns that decision into a signed grant or enables remote access.
+    void set_container_recovery_pending(bool pending) noexcept { container_recovery_pending_=pending; }
     void restore();
     void retry();
     void sign_in();
@@ -48,6 +53,8 @@ private:
     bool initial_decided_=false;
     bool launch_granted_=false;
     bool started_=false;
+    bool container_recovery_pending_=false;
+    LicenseOfflineState offline_;
     std::uint64_t delivered_revision_=0;
 };
 }

@@ -32,5 +32,37 @@ int main() {
         && congregation::license_check_message("Checking…", true, true) == "Checking…"
         && congregation::license_check_message("Sign in to Society.", true, false) == "Checked: Sign in to Society.";
     if (!account_link || !feedback) std::cerr << "Society account action contract failed\n";
-    return valid && account_link && feedback ? 0 : 1;
+
+    // An unavailable verifier keeps local work available without granting
+    // remote capabilities. A definitive denial cannot be cleared by retrying
+    // while disconnected; only a later verified grant clears it.
+    using congregation::license_offline_transition;
+    congregation::LicenseOfflineState offline;
+    offline = license_offline_transition(offline, false, false, false, "society_unavailable");
+    bool availability = offline.local && !offline.denied &&
+        license_workspace_visible(true, false, false, offline.local) &&
+        congregation::license_local_edits_allowed(true, false, false, offline.local);
+    const auto missing_account=license_offline_transition({},false,false,false,"society_account_required");
+    availability &= missing_account.local && !missing_account.denied;
+    offline = license_offline_transition(offline, false, true, false, "checking_license");
+    availability &= offline.local && !offline.denied;
+    offline = license_offline_transition(offline, false, false, false, "cancelled");
+    availability &= offline.local && !offline.denied;
+    offline = license_offline_transition(offline, false, false, false, "license_not_owned");
+    availability &= !offline.local && offline.denied;
+    offline = license_offline_transition(offline, false, false, false, "society_unavailable");
+    availability &= !offline.local && offline.denied;
+    offline = license_offline_transition(offline, true, false, true, "licensed");
+    availability &= !offline.local && !offline.denied;
+    for (auto code : {"invalid_society_response", "invalid_license_response", "sign_in_required", "unknown_error", ""}) {
+        auto denied = license_offline_transition({}, false, false, false, code);
+        availability &= !denied.local && denied.denied;
+    }
+    availability &= congregation::license_http_unavailable(0, true, false, false, false) &&
+        congregation::license_http_unavailable(503, false, false, false, false) &&
+        !congregation::license_http_unavailable(401, false, false, false, false) &&
+        !congregation::license_http_unavailable(200, true, false, true, false) &&
+        !congregation::license_http_unavailable(200, true, false, false, true);
+    if (!availability) std::cerr << "Offline local availability contract failed\n";
+    return valid && account_link && feedback && availability ? 0 : 1;
 }

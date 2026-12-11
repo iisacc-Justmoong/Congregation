@@ -1,4 +1,5 @@
 #include "WebLicenseService.h"
+#include "LicensePresentation.h"
 
 #include <cmath>
 #include <utility>
@@ -79,6 +80,10 @@ void WebLicenseService::fetch() {
         if(http_.start(std::move(request),[this,weak,generation](ii::network::HttpResponse response) {
             auto alive=weak.lock();
             if(!alive || !*alive || generation!=generation_) return;
+            if (license_http_unavailable(response.status, !response.error.empty(), response.timed_out,
+                                         response.cancelled, response.too_large)) {
+                verifying=false; licensed=false; code="verification_unavailable"; publish(); return;
+            }
             const auto result=app_access_result(response);
             std::optional<bool> flag;
             if(result) if(const auto value=field(*result,"licensed").get<bool>()) flag=value->get();

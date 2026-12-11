@@ -63,6 +63,8 @@ struct AsyncLicenseService::Worker final : std::enable_shared_from_this<Worker> 
             if (owner.launch_granted_ && !value.licensed) return;
             if (owner.enforced && value.licensed) owner.launch_granted_=true;
             const bool changed_license=owner.licensed!=value.licensed;
+            owner.offline_=license_offline_transition(owner.offline_, value.licensed, value.verifying,
+                                                       value.visible, value.code);
             owner.licensed=value.licensed;
             owner.verifying=value.verifying;
             owner.signed_in=value.signed_in;
@@ -161,15 +163,19 @@ AsyncLicenseService::~AsyncLicenseService() {
     worker_->loop.request_stop();
 }
 bool AsyncLicenseService::workspace_visible() const noexcept {
-    return license_workspace_visible(enforced,licensed,pending_);
+    return container_recovery_pending_ || license_workspace_visible(enforced,licensed,pending_,offline_local());
 }
 bool AsyncLicenseService::local_edits_allowed() const noexcept {
-    return license_local_edits_allowed(enforced,licensed,pending_);
+    return container_recovery_pending_ || license_local_edits_allowed(enforced,licensed,pending_,offline_local());
+}
+bool AsyncLicenseService::offline_local() const noexcept {
+    return enforced && !licensed && offline_.local;
 }
 void AsyncLicenseService::fail_to_start(std::string reason) {
     if (launch_granted_) { verifying=false; return; }
     initial_decided_=true; pending_=false; verifying=false; licensed=!enforced;
     code=reason.empty() ? "verification_unavailable" : std::move(reason);
+    offline_=license_offline_transition(offline_,licensed,false,false,code);
     auto on_changed=changed;
     if (on_changed) on_changed(LicenseService::Notice::code);
 }

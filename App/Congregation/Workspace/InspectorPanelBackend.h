@@ -10,6 +10,7 @@
 #include "Workspace/SavedBrushList.h"
 #include "Workspace/SavedPatternList.h"
 #include "Workspace/SavedShapeList.h"
+#include "Workspace/GenerationPanelState.h"
 #include "Workspace/InspectorSegments.h"
 #include "Document/SelectedContent.h"
 #include <iiSDKCore>
@@ -22,9 +23,12 @@ namespace congregation::ui {
 
 // User-entered generation text belongs to the panel state, not its mounted view.
 struct InspectorPanelState final {
-    ii::core::Observable<std::string> prompt{""};
-    ii::core::Observable<std::string> negative_prompt{""};
-    ii::core::Observable<bool> video{false};
+    explicit InspectorPanelState(std::shared_ptr<GenerationPanelState> shared = std::make_shared<GenerationPanelState>())
+        : generation(std::move(shared)), prompt(generation->prompt), negative_prompt(generation->negative_prompt), video(generation->video) {}
+    std::shared_ptr<GenerationPanelState> generation;
+    ii::core::Observable<std::string>& prompt;
+    ii::core::Observable<std::string>& negative_prompt;
+    ii::core::Observable<bool>& video;
     ii::core::Observable<int> document_section{0};
     std::shared_ptr<native::SelectedContentContext> selected_content;
 };
@@ -45,6 +49,9 @@ struct InspectorPanelRow final {
     double control_width = 0;
     // Figma control appearance; unconnected controls still have no model action.
     bool control_enabled = true;
+    // Separately identifies wired generation fields without changing the
+    // design catalogue's original control type or examples.
+    std::string generation_control;
 };
 
 // Provides the designed contents for a single inspector state.
@@ -69,6 +76,13 @@ class InspectorPanelBackend final {
           brush_previews_(std::move(previews)), saved_brush_list_(std::move(brushes)),
           saved_pattern_list_(std::move(patterns)), saved_shape_list_(std::move(shapes)), state_id_(state),
           prompt(state_->prompt), negative_prompt(state_->negative_prompt), video(state_->video),
+          generation_model(state_->generation->model), generation_operation(state_->generation->operation),
+          generation_status(state_->generation->status), generation_width(state_->generation->width),
+          generation_height(state_->generation->height), generation_steps(state_->generation->steps),
+          generation_guidance(state_->generation->guidance), generation_seed(state_->generation->seed),
+          generation_duration(state_->generation->duration), generation_fps(state_->generation->fps),
+          generation_strength(state_->generation->strength), generation_available(state_->generation->available),
+          generation_busy(state_->generation->busy), generation_inpaint(state_->generation->inpaint),
           document_section(state_->document_section), document_name(*document_name_), document_summary(*document_summary_),
           saved_brushes(saved_brush_list_->entries), has_saved_brushes(saved_brush_list_->has_entries),
           saved_patterns(saved_pattern_list_->entries), has_saved_patterns(saved_pattern_list_->has_entries),
@@ -86,6 +100,20 @@ class InspectorPanelBackend final {
     ii::core::Observable<std::string>& prompt;
     ii::core::Observable<std::string>& negative_prompt;
     ii::core::Observable<bool>& video;
+    ii::core::Observable<std::string>& generation_model;
+    ii::core::Observable<std::string>& generation_operation;
+    ii::core::Observable<std::string>& generation_status;
+    ii::core::Observable<std::string>& generation_width;
+    ii::core::Observable<std::string>& generation_height;
+    ii::core::Observable<std::string>& generation_steps;
+    ii::core::Observable<std::string>& generation_guidance;
+    ii::core::Observable<std::string>& generation_seed;
+    ii::core::Observable<std::string>& generation_duration;
+    ii::core::Observable<std::string>& generation_fps;
+    ii::core::Observable<std::string>& generation_strength;
+    ii::core::Observable<bool>& generation_available;
+    ii::core::Observable<bool>& generation_busy;
+    ii::core::Observable<bool>& generation_inpaint;
     ii::core::Observable<int>& document_section;
     ii::core::Observable<std::string>& document_name;
     ii::core::Observable<std::string>& document_summary;
@@ -134,6 +162,28 @@ class InspectorPanelBackend final {
     // Record edits without initiating a generation request.
     void set_prompt(std::string value) { prompt.set(std::move(value)); }
     void set_negative_prompt(std::string value) { negative_prompt.set(std::move(value)); }
+    void set_generation_width(std::string value) { generation_width.set(std::move(value)); }
+    void set_generation_height(std::string value) { generation_height.set(std::move(value)); }
+    void set_generation_steps(std::string value) { generation_steps.set(std::move(value)); }
+    void set_generation_guidance(std::string value) { generation_guidance.set(std::move(value)); }
+    void set_generation_seed(std::string value) { generation_seed.set(std::move(value)); }
+    void set_generation_duration(std::string value) { generation_duration.set(std::move(value)); }
+    void set_generation_fps(std::string value) { generation_fps.set(std::move(value)); }
+    void set_generation_strength(std::string value) { generation_strength.set(std::move(value)); }
+    // Two image operations share the designed operation control. A selected
+    // model is checked again by the owner before each job.
+    void switch_generation_operation() {
+        auto& state = *state_->generation;
+        if (state.busy.get()) return;
+        state.inpaint.set(!state.inpaint.get());
+        state.operation.set(state.inpaint.get() ? "Inpaint selection" : "Text to image");
+    }
+    void choose_generation_model() { if (auto action = state_->generation->choose_model) action(); }
+    void run_generation() {
+        auto& state = *state_->generation;
+        if (state.busy.get()) { if (auto action = state.cancel) action(); }
+        else if (auto action = state.generate) action();
+    }
     // Change the designed mode and rebuild only its field list.
     void select_image() { select_mode(false); }
     void select_video() { select_mode(true); }
@@ -188,12 +238,29 @@ class InspectorPanelBackend final {
             if (field.kind == native::InspectorFieldKind::section) section = label;
             const auto mode = state_id_ == native::inspector_document ? "document-" + std::to_string(document_section.get()) + "-" :
                 std::string(video.get() && state_id_ == native::inspector_generation ? "video-" : "image-");
+            const auto kind = kind_name(field.kind);
+            std::string generation_control;
+            if (state_id_ == native::inspector_generation) {
+                if (field.kind == native::InspectorFieldKind::choice && label == "Operation") generation_control = "generation_operation";
+                else if (field.kind == native::InspectorFieldKind::choice && (label == "Selected model" || (video.get() && label == "Model"))) generation_control = "generation_model";
+                else if (field.kind == native::InspectorFieldKind::choice && section == "Results" && label == "Status") generation_control = "generation_status";
+                else if (field.kind == native::InspectorFieldKind::input && section == "Essentials" && label == "Width") generation_control = "generation_width";
+                else if (field.kind == native::InspectorFieldKind::input && section == "Essentials" && label == "Height") generation_control = "generation_height";
+                else if (field.kind == native::InspectorFieldKind::input && section == "Sampling" && label == "Steps") generation_control = "generation_steps";
+                else if (field.kind == native::InspectorFieldKind::input && section == "Sampling" && label == "CFG scale") generation_control = "generation_guidance";
+                else if (field.kind == native::InspectorFieldKind::input && (section == "Composition" || (video.get() && section == "Sampling")) && label == "Seed") generation_control = "generation_seed";
+                else if (field.kind == native::InspectorFieldKind::input && video.get() && section == "Essentials" && label == "Duration") generation_control = "generation_duration";
+                else if (field.kind == native::InspectorFieldKind::choice && video.get() && section == "Essentials" && label == "Frame rate") generation_control = "generation_fps";
+                else if (field.kind == native::InspectorFieldKind::input && section == "Inpaint details" && label == "Denoise strength") generation_control = "generation_strength";
+                else if (field.kind == native::InspectorFieldKind::button && (label == "Generate image" || label == "Generate video")) generation_control = "generation_run";
+            }
             result.push_back(std::make_shared<InspectorPanelRow>(InspectorPanelRow{
-                mode + std::to_string(index++), kind_name(field.kind), std::string(label), section, {}, std::string(field.value), std::string(field.placeholder), first_section, std::string(field.example), std::string(field.action_label),
+                mode + std::to_string(index++), kind, std::string(label), section, {}, std::string(field.value), std::string(field.placeholder), first_section, std::string(field.example), std::string(field.action_label),
                 field.kind == native::InspectorFieldKind::choice ? native::inspector_example_choice_width(field.example) :
                 field.kind == native::InspectorFieldKind::button ? native::inspector_example_action_width(field.label) : 0,
                 !(state_id_ == native::inspector_generation && field.kind == native::InspectorFieldKind::input &&
-                  (video.get() ? (field.label == "Seed" || field.label == "Interpolation factor") : field.label == "Refiner switch"))}));
+                  (video.get() ? (field.label == "Seed" || field.label == "Interpolation factor") : field.label == "Refiner switch")),
+                std::move(generation_control)}));
         };
         if (state_id_ == native::inspector_generation && video.get())
             for (const auto& field : native::generation_video_fields) add(field);

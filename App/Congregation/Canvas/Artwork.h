@@ -223,6 +223,12 @@ class Artwork final
     bool import_video(const std::filesystem::path&, double x, double y,
                       iiSharedCanvas::FrameIndex frame, std::string* warning = nullptr,
                       std::optional<std::string> target_artboard = std::nullopt);
+    // Insert already-generated, caller-owned frames as one undoable video
+    // asset. The owner serializes document access; no external file is read.
+    // Invalid geometry, timing or incomplete frames leave the document intact.
+    bool import_generated_video(std::vector<::RasterLayer>, std::uint32_t fps, double x, double y,
+                                iiSharedCanvas::FrameIndex frame,
+                                std::optional<std::string> target_artboard = std::nullopt);
     // Decode only the caller's absolute image paths into independent raster
     // frames and publish one undoable dynamic layer at the specified frame and
     // document coordinates. The caller owns file authority and serializes the

@@ -5,8 +5,8 @@ congregation_require_repository_build("${CMAKE_SOURCE_DIR}" "${CMAKE_BINARY_DIR}
 if(APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS" AND NOT CMAKE_OSX_DEPLOYMENT_TARGET)
     set(CMAKE_OSX_DEPLOYMENT_TARGET 12.0 CACHE STRING "Minimum macOS version")
 endif()
-project(Congregation VERSION 0.2.0 LANGUAGES C CXX)
-set(CONGREGATION_BUNDLE_VERSION 4)
+project(Congregation VERSION 0.2.2 LANGUAGES C CXX)
+set(CONGREGATION_BUNDLE_VERSION 5)
 if(MSVC)
     add_compile_options(/utf-8 /permissive-)
 endif()
@@ -291,6 +291,40 @@ find_package(iiColorManager 0.1.1 CONFIG REQUIRED COMPONENTS iiColorManager)
 # device. Mobile packages keep their existing dependency and resource set.
 if(CMAKE_SYSTEM_NAME MATCHES "^(Darwin|Windows|Linux)$" AND NOT ANDROID)
     find_package(iiPrint CONFIG REQUIRED)
+    # Desktop generation shares one explicit SDK backend with headless tests;
+    # mobile builds retain their existing dependency set.
+    set(CONGREGATION_LOCAL_DIFFUSION_PREFIX "" CACHE PATH "Optional staged iiLocalDiffusion package")
+    if(CONGREGATION_LOCAL_DIFFUSION_PREFIX)
+        set(iiLocalDiffusion_DIR "${CONGREGATION_LOCAL_DIFFUSION_PREFIX}/lib/cmake/iiLocalDiffusion" CACHE PATH "Generation package" FORCE)
+        if(EXISTS "${CONGREGATION_LOCAL_DIFFUSION_PREFIX}/lib/cmake/json-c/json-c-config.cmake")
+            set(json-c_DIR "${CONGREGATION_LOCAL_DIFFUSION_PREFIX}/lib/cmake/json-c" CACHE PATH "Generation JSON dependency" FORCE)
+        endif()
+    endif()
+    find_package(iiLocalDiffusion 0.6.2 CONFIG REQUIRED HINTS "$ENV{HOME}/.local/SDK/iiLocalDiffusion")
+    if(NOT iiLocalDiffusion_NATIVE_DIFFUSION)
+        message(FATAL_ERROR "Congregation generation requires iiLocalDiffusion with native diffusion enabled")
+    endif()
+    add_library(CongregationGeneration STATIC
+        App/Congregation/Generation/SocietyModelCatalog.cpp App/Congregation/Generation/SocietyModelCatalog.h
+        App/Congregation/Generation/LocalDiffusionModelInspection.cpp App/Congregation/Generation/LocalDiffusionModelInspection.h
+        App/Congregation/Generation/GenerationJob.cpp App/Congregation/Generation/GenerationJob.h
+        App/Congregation/Generation/GenerationSelection.cpp App/Congregation/Generation/GenerationSelection.h
+        App/Congregation/Generation/LocalDiffusionJob.cpp App/Congregation/Generation/LocalDiffusionJob.h)
+    target_compile_features(CongregationGeneration PUBLIC cxx_std_23)
+    target_include_directories(CongregationGeneration PUBLIC App/Congregation)
+    target_link_libraries(CongregationGeneration PUBLIC iiSharedCanvas::Native iiLocalDiffusion::iiLocalDiffusion
+        iiLocalDiffusion::ModelPackaging)
+    # Existing build/ caches can have recorded a developer's CPATH as an
+    # implicit compiler include. Builder removes CPATH from child processes,
+    # so CMake must not suppress this explicit SDK usage requirement.
+    get_filename_component(_congregation_diffusion_include "${iiLocalDiffusion_DIR}/../../../include" ABSOLUTE)
+    if(_congregation_diffusion_include IN_LIST CMAKE_CXX_IMPLICIT_INCLUDE_DIRECTORIES)
+        if(MSVC)
+            target_compile_options(CongregationGeneration PUBLIC "/I${_congregation_diffusion_include}")
+        else()
+            target_compile_options(CongregationGeneration PUBLIC "SHELL:-I '${_congregation_diffusion_include}'")
+        endif()
+    endif()
     # Object-mask capture and planning are detached values shared by the
     # document owner and inference worker; neither owns a native window.
     add_library(CongregationObjectMask STATIC
@@ -385,6 +419,9 @@ target_compile_features(CongregationTimelineSnap PUBLIC cxx_std_23)
 target_include_directories(CongregationTimelineSnap PUBLIC App/Congregation)
 target_link_libraries(CongregationTimelineSnap PUBLIC iiSharedCanvas::Native)
 add_library(CongregationArtwork STATIC App/Congregation/Document/SelectedContent.cpp App/Congregation/Canvas/QuickMask.cpp App/Congregation/Canvas/Artwork.cpp App/Congregation/Canvas/ArtworkPattern.cpp App/Congregation/Canvas/PatternTiling.cpp App/Congregation/Canvas/PatternTiling.h App/Congregation/Canvas/ArtworkPerspective.cpp App/Congregation/Canvas/ArtworkSelectionPixels.cpp App/Congregation/Canvas/ArtworkAutoAdjust.cpp App/Congregation/Canvas/SelectionColorExpansion.cpp App/Congregation/Canvas/SelectionColorExpansion.h App/Congregation/Canvas/SelectionCropBounds.cpp App/Congregation/Canvas/SelectionCropBounds.h App/Congregation/Canvas/SelectionAffineTransform.cpp App/Congregation/Canvas/SelectionAffineTransform.h App/Congregation/Canvas/LayerCssExport.cpp App/Congregation/Canvas/LayerCssExport.h App/Congregation/Canvas/LayerSvgExport.cpp App/Congregation/Canvas/LayerSvgExport.h App/Congregation/Canvas/Artwork.h App/Congregation/Storage/SocietyFiles.cpp App/Congregation/Canvas/Shapes.cpp App/Congregation/Document/LegacyCanvas.cpp)
+target_sources(CongregationArtwork PRIVATE App/Congregation/Application/EditCommand.cpp App/Congregation/Application/EditCommand.h
+    App/Congregation/Application/EditFeatures.cpp App/Congregation/Application/EditFeatures.h)
+target_sources(CongregationArtwork PRIVATE App/Congregation/Generation/GenerationApply.cpp App/Congregation/Generation/GenerationApply.h)
 target_sources(CongregationArtwork PRIVATE App/Congregation/Canvas/TextRasterization.cpp App/Congregation/Canvas/TextRasterization.h App/Congregation/Canvas/ArtworkText.cpp)
 target_sources(CongregationArtwork PRIVATE App/Congregation/Canvas/ProofPreview.cpp App/Congregation/Canvas/ProofPreview.h)
 target_sources(CongregationArtwork PRIVATE App/Congregation/Canvas/VideoCachePolicy.cpp App/Congregation/Canvas/VideoCachePolicy.h
@@ -561,6 +598,27 @@ if(CMAKE_SYSTEM_NAME MATCHES "^(Darwin|Windows|Linux)$" AND NOT ANDROID)
     target_link_libraries(CongregationPixelRatio PUBLIC iiFileProvider::Native iiFileProvider::CoreIO
         iiFileProvider::Compatibility iiJson::iiJson iiSharedCanvas::Native)
 endif()
+# The agent is a plain executable with an explicitly supplied temporary root.
+# It does not create a window and can be built without the GUI application.
+option(CONGREGATION_BUILD_AGENT "Build the standalone headless agent" ON)
+if(CONGREGATION_BUILD_AGENT AND CMAKE_SYSTEM_NAME MATCHES "^(Darwin|Windows|Linux)$" AND NOT ANDROID)
+    find_package(iiDocumentSession 0.1.1 CONFIG REQUIRED)
+    add_executable(CongregationAgent App/Congregation/Agent/AgentMain.cpp
+        App/Congregation/Agent/MaskAgent.cpp App/Congregation/Agent/MaskAgent.h
+        App/Congregation/Application/DocumentWorkspace.cpp App/Congregation/Application/WorkspaceHistoryPurge.cpp)
+    target_compile_features(CongregationAgent PRIVATE cxx_std_23)
+    if(MINGW)
+        target_link_options(CongregationAgent PRIVATE -municode)
+    endif()
+    target_include_directories(CongregationAgent PRIVATE App/Congregation)
+    target_compile_definitions(CongregationAgent PRIVATE CONGREGATION_DESKTOP_DOCUMENTS=1
+        CONGREGATION_DESKTOP_PRINT=1 CONGREGATION_DESKTOP_SEMANTIC=1 CONGREGATION_SCRIPT_ENGINE=1 CONGREGATION_GENERATION_AGENT=1)
+    target_link_libraries(CongregationAgent PRIVATE CongregationArtwork iiJson::iiJson
+        iiDocumentSession::iiDocumentSession CongregationPixelRatio CongregationBrushPresets CongregationPatternPresets
+        CongregationPrint CongregationSemanticSelection CongregationGeneration CongregationProofResources CongregationSequenceRender CongregationScript)
+    install(TARGETS CongregationAgent RUNTIME DESTINATION bin)
+    install(FILES App/Congregation/Agent/congregation_mask.py DESTINATION share/Congregation/agent)
+endif()
 lvui_generate(NAME ToolPanelView SOURCE App/Congregation/Tools/ToolPanel.lvui OUTPUT_VARIABLE _tool_panel_view STYLE_FILE "${_style_profile}" INCLUDES Tools/ToolPanelBackend.h)
 lvui_generate(NAME InspectorPanelView SOURCE App/Congregation/Workspace/InspectorPanel.lvui OUTPUT_VARIABLE _inspector_panel_view STYLE_FILE "${_style_profile}" INCLUDES Workspace/InspectorPanelBackend.h)
 lvui_generate(NAME BrushLibraryView SOURCE App/Congregation/Workspace/BrushLibrary.lvui OUTPUT_VARIABLE _brush_library_view STYLE_FILE "${_style_profile}" INCLUDES Workspace/InspectorPanelBackend.h)
@@ -606,6 +664,8 @@ if(CONGREGATION_BUILD_GUI)
             "${CMAKE_SOURCE_DIR}/resources/licenses/Assimp-BSD-3-Clause.txt"
             "${CMAKE_SOURCE_DIR}/resources/licenses/Clipper2-Boost-1.0.txt"
             "${CMAKE_SOURCE_DIR}/resources/licenses/QuickJS-NG-MIT.txt"
+            "${CMAKE_SOURCE_DIR}/resources/licenses/json-c-MIT.txt"
+            "${CMAKE_SOURCE_DIR}/resources/licenses/OpenSSL-Apache-2.0.txt"
             "${CMAKE_SOURCE_DIR}/resources/licenses/LittleCMS2-MIT.txt")
         foreach(_notice IN LISTS _congregation_text_licenses)
             if(NOT EXISTS "${_notice}")
@@ -622,6 +682,11 @@ if(CONGREGATION_BUILD_GUI)
     endif()
     iisdkcore_add_application(Congregation GUI SOURCES ${_app_icon_sources} ${_workspace_sources} App/Congregation/Application/Application.cpp App/Congregation/Application/CanvasToolBindings.cpp App/Congregation/Application/CanvasToolBindings.h App/Congregation/Application/ChildWindowGeneration.h App/Congregation/Shared/EditorLayout.cpp App/Congregation/Shared/EditorLayout.h App/Congregation/Canvas/CanvasView.cpp App/Congregation/Canvas/CanvasMirror.cpp App/Congregation/Canvas/CanvasViewFitLayer.cpp App/Congregation/Canvas/CanvasView.h App/Congregation/Canvas/LayerContentBounds.cpp App/Congregation/Canvas/LayerContentBounds.h App/Congregation/Workspace/EditorBackend.cpp App/Congregation/Workspace/EditorBackend.h App/Congregation/Workspace/ToolPreferences.cpp App/Congregation/Workspace/ToolPreferences.h App/Congregation/Tools/ToolShortcuts.cpp App/Congregation/Tools/ToolShortcuts.h
         LIBRARIES CongregationCommandRoutes CongregationClipboard CongregationArtwork CongregationToolSettings CongregationCanvasSetup CongregationStyle CongregationPresentation CongregationEditorColor CongregationLayerPreview LVUI::Native iiGUI::iiGUI ${_congregation_bundle_resources})
+    target_sources(Congregation PRIVATE App/Congregation/Storage/SocietyRecovery.cpp App/Congregation/Storage/SocietyRecovery.h)
+    if(TARGET CongregationAgent)
+        # A standard application build must also produce the installed agent.
+        add_dependencies(Congregation CongregationAgent)
+    endif()
     if(NOT APPLE)
         # Development builds reference the original files instead of copying
         # resources into the build tree. Existing unrelated files are protected.
@@ -632,6 +697,12 @@ if(CONGREGATION_BUILD_GUI)
                     "${_resource}" "$<TARGET_FILE_DIR:Congregation>/resources/${_resource_name}"
                 VERBATIM)
         endforeach()
+        if(TARGET CongregationGeneration)
+            add_custom_command(TARGET Congregation POST_BUILD
+                COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/cmake/link_runtime_resource.py"
+                    "${iiLocalDiffusion_GENERATION_RESOURCES}/generation-defaults.json"
+                    "$<TARGET_FILE_DIR:Congregation>/iiLocalDiffusion/resources/generation-defaults.json" VERBATIM)
+        endif()
     endif()
     target_sources(Congregation PRIVATE App/Congregation/Agent/MaskAgent.cpp App/Congregation/Agent/MaskAgent.h)
     target_link_libraries(Congregation PRIVATE iiVisualCodec::Image)
@@ -646,8 +717,8 @@ if(CONGREGATION_BUILD_GUI)
             App/Congregation/Application/PixelRatioMenu.cpp App/Congregation/Application/PixelRatioMenu.h
             App/Congregation/Application/WorkspaceHistoryPurge.cpp App/Congregation/Application/WorkspaceHistoryPurge.h
             App/Congregation/Application/PurgeAll.cpp App/Congregation/Application/PurgeAll.h)
-        target_link_libraries(Congregation PRIVATE iiDocumentSession::iiDocumentSession CongregationPixelRatio CongregationBrushPresets CongregationPatternPresets CongregationPrint CongregationSemanticSelection CongregationProofResources CongregationSequenceRender CongregationScript)
-        target_compile_definitions(Congregation PRIVATE CONGREGATION_DESKTOP_DOCUMENTS=1 CONGREGATION_DESKTOP_PRINT=1 CONGREGATION_DESKTOP_SEMANTIC=1 CONGREGATION_SCRIPT_ENGINE=1)
+        target_link_libraries(Congregation PRIVATE iiDocumentSession::iiDocumentSession CongregationPixelRatio CongregationBrushPresets CongregationPatternPresets CongregationPrint CongregationSemanticSelection CongregationGeneration CongregationProofResources CongregationSequenceRender CongregationScript)
+        target_compile_definitions(Congregation PRIVATE CONGREGATION_DESKTOP_DOCUMENTS=1 CONGREGATION_DESKTOP_PRINT=1 CONGREGATION_DESKTOP_SEMANTIC=1 CONGREGATION_SCRIPT_ENGINE=1 CONGREGATION_GENERATION_AGENT=1)
         # Keep development resources in resources/ and link them into the
         # native app's resource directory before bundle signing.
         if(APPLE)
@@ -777,6 +848,32 @@ if(CONGREGATION_BUILD_GUI)
         congregation_bundle_sdk_arguments(_congregation_text_bundle_args iiTextServices::iiTextServices)
         congregation_bundle_sdk_arguments(_congregation_document_bundle_args iiDocumentSession::iiDocumentSession)
         congregation_bundle_sdk_arguments(_congregation_pdf_bundle_args iiGeneralDocument::Pdf)
+        congregation_bundle_sdk_arguments(_congregation_diffusion_bundle_args iiLocalDiffusion::iiLocalDiffusion)
+        congregation_bundle_sdk_arguments(_congregation_model_bundle_args iiLocalDiffusion::ModelPackaging)
+        get_filename_component(_congregation_diffusion_prefix "${iiLocalDiffusion_DIR}/../../.." ABSOLUTE)
+        set(_congregation_diffusion_dependency_args)
+        if(TARGET json-c::json-c)
+            list(APPEND _congregation_diffusion_dependency_args --library-dir "$<TARGET_FILE_DIR:json-c::json-c>")
+        else()
+            foreach(_directory IN LISTS JSON_C_LIBRARY_DIRS)
+                list(APPEND _congregation_diffusion_dependency_args --library-dir "${_directory}")
+            endforeach()
+        endif()
+        # The SDK's own generation manifest and optional Metal library remain
+        # inputs in its resource tree; the bundle receives links before signing.
+        get_target_property(_congregation_diffusion_library iiLocalDiffusion::iiLocalDiffusion IMPORTED_LOCATION_RELEASE)
+        get_filename_component(_congregation_diffusion_library_dir "${_congregation_diffusion_library}" DIRECTORY)
+        add_custom_command(TARGET Congregation POST_BUILD
+            COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/cmake/link_runtime_resource.py" --hardlink
+                "${iiLocalDiffusion_GENERATION_RESOURCES}/generation-defaults.json"
+                "$<TARGET_BUNDLE_CONTENT_DIR:Congregation>/Resources/iiLocalDiffusion/resources/generation-defaults.json"
+            VERBATIM)
+        if(EXISTS "${_congregation_diffusion_library_dir}/mlx.metallib")
+            add_custom_command(TARGET Congregation POST_BUILD
+                COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/cmake/link_runtime_resource.py" --hardlink
+                    "${_congregation_diffusion_library_dir}/mlx.metallib"
+                    "$<TARGET_BUNDLE_CONTENT_DIR:Congregation>/Frameworks/mlx.metallib" VERBATIM)
+        endif()
         set(_congregation_assimp_bundle_args)
         if(TARGET assimp::assimp)
             congregation_bundle_sdk_arguments(_congregation_assimp_bundle_args assimp::assimp)
@@ -848,6 +945,8 @@ if(CONGREGATION_BUILD_GUI)
             --license-dir "${_congregation_graphic_notices}"
             --license-dir "${_lvui_icon_notices}"
             --license-dir "${_congregation_pdf_notices}"
+            --license-dir "${_congregation_diffusion_prefix}/share/licenses/iiLocalDiffusion"
+            --license-dir "${_congregation_diffusion_prefix}/share/iiLocalDiffusion/licenses"
             --license-dir "${CMAKE_SOURCE_DIR}/resources/licenses"
             --library "$<TARGET_FILE:iiPaintEngine::iiPaintEngine>"
             --library "$<TARGET_FILE:iiColorManager::iiColorManager>"
@@ -862,6 +961,7 @@ if(CONGREGATION_BUILD_GUI)
             ${_congregation_graphic_bundle_args} ${_congregation_json_bundle_args} ${_congregation_network_bundle_args}
             ${_congregation_vulkan_bundle_args} ${_congregation_video_bundle_args}
             ${_congregation_text_bundle_args} ${_congregation_document_bundle_args} ${_congregation_pdf_bundle_args} ${_congregation_icu_bundle_args}
+            ${_congregation_diffusion_bundle_args} ${_congregation_model_bundle_args} ${_congregation_diffusion_dependency_args}
             ${_congregation_lcms_bundle_args} ${_congregation_assimp_bundle_args}
             ${_congregation_native_dependency_args} VERBATIM)
         add_custom_target(CongregationInstaller
@@ -1301,6 +1401,11 @@ if(BUILD_TESTING)
     add_executable(tests_editor_viewmodel tests/tst_editor_viewmodel.cpp App/Congregation/Workspace/EditorBackend.cpp)
     target_link_libraries(tests_editor_viewmodel PRIVATE CongregationPresentation CongregationToolSettings CongregationEditorColor iiGUI::iiGUI)
     add_test(NAME Congregation.editor_viewmodel COMMAND tests_editor_viewmodel)
+    add_executable(tests_generation_panel tests/GenerationPanel.cpp)
+    target_link_libraries(tests_generation_panel PRIVATE CongregationArtwork CongregationToolSettings CongregationEditorColor iiGUI::iiGUI LVUI::Native)
+    add_test(NAME Congregation.generation_panel COMMAND tests_generation_panel)
+    add_test(NAME Congregation.generation_agent_contract COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_SOURCE_DIR}/tests/GenerationAgentContract.py" "${CMAKE_SOURCE_DIR}/App/Congregation/Agent/congregation_mask.py")
     add_executable(tests_workspace_agent_client tests/tst_workspace_agent_client.cpp)
     target_link_libraries(tests_workspace_agent_client PRIVATE Congregation::Engine)
     add_test(NAME Congregation.workspace_agent_client COMMAND tests_workspace_agent_client)
@@ -1322,6 +1427,32 @@ if(BUILD_TESTING)
     congregation_test_resource_directory("${_congregation_resource_root}" "${CONGREGATION_TEST_RESOURCES}"
         "${CMAKE_SOURCE_DIR}" _congregation_test_path)
     congregation_optional_resource_link("${_congregation_test_path}" "${CMAKE_BINARY_DIR}/native-tests")
+    add_executable(tests_society_recovery tests/SocietyRecoveryTest.cpp
+        App/Congregation/Storage/SocietyRecovery.cpp App/Congregation/Storage/SocietyRecovery.h)
+    target_include_directories(tests_society_recovery PRIVATE App/Congregation)
+    target_compile_features(tests_society_recovery PRIVATE cxx_std_23)
+    target_link_libraries(tests_society_recovery PRIVATE Congregation::Engine iiFileProvider::Native)
+    add_test(NAME Congregation.society_recovery COMMAND tests_society_recovery "${CMAKE_SOURCE_DIR}/resources/.state")
+    set_tests_properties(Congregation.society_recovery PROPERTIES TIMEOUT 30)
+    add_executable(tests_society_container_dialog tests/SocietyContainerDialog.cpp)
+    target_include_directories(tests_society_container_dialog PRIVATE App/Congregation)
+    target_compile_features(tests_society_container_dialog PRIVATE cxx_std_23)
+    target_link_libraries(tests_society_container_dialog PRIVATE iiGUI::iiGUI)
+    add_test(NAME Congregation.society_container_dialog COMMAND tests_society_container_dialog)
+    if(TARGET CongregationGeneration)
+        add_executable(tests_society_generation_catalog tests/SocietyGenerationModelCatalog.cpp)
+        target_link_libraries(tests_society_generation_catalog PRIVATE CongregationGeneration iiFileProvider::Native)
+        add_test(NAME Congregation.society_generation_catalog COMMAND tests_society_generation_catalog "${_congregation_test_path}")
+        add_executable(tests_society_generation_job tests/SocietyGenerationJob.cpp)
+        target_link_libraries(tests_society_generation_job PRIVATE CongregationGeneration)
+        add_test(NAME Congregation.society_generation_job COMMAND tests_society_generation_job)
+        add_executable(tests_generation_selection tests/GenerationSelection.cpp)
+        target_link_libraries(tests_generation_selection PRIVATE CongregationGeneration)
+        add_test(NAME Congregation.generation_selection COMMAND tests_generation_selection)
+        add_executable(tests_generated_video_artwork tests/GeneratedVideoArtwork.cpp)
+        target_link_libraries(tests_generated_video_artwork PRIVATE CongregationArtwork)
+        add_test(NAME Congregation.generated_video_artwork COMMAND tests_generated_video_artwork "${_congregation_test_path}")
+    endif()
     add_executable(tests_canvas_snap_integration tests/CanvasSnapIntegration.cpp
         App/Congregation/Canvas/CanvasView.cpp App/Congregation/Canvas/CanvasMirror.cpp App/Congregation/Shared/EditorLayout.cpp)
     target_include_directories(tests_canvas_snap_integration PRIVATE App/Congregation)
@@ -1568,6 +1699,12 @@ if(BUILD_TESTING)
     target_link_libraries(tests_pixel_aspect_metadata PRIVATE CongregationArtwork)
     add_test(NAME Congregation.pixel_aspect_metadata COMMAND tests_pixel_aspect_metadata "${_congregation_test_path}")
     set_tests_properties(Congregation.pixel_aspect_metadata PROPERTIES TIMEOUT 600)
+    if(TARGET CongregationAgent)
+        add_test(NAME Congregation.edit_command_cli_mcp COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_SOURCE_DIR}/tests/EditCommandAgentPython.py" "$<TARGET_FILE:CongregationAgent>"
+            "${_congregation_test_path}" "${CMAKE_SOURCE_DIR}/App/Congregation/Agent/congregation_mask.py")
+        set_tests_properties(Congregation.edit_command_cli_mcp PROPERTIES TIMEOUT 600)
+    endif()
     add_executable(tests_mask_agent tests/MaskAgentTest.cpp App/Congregation/Agent/MaskAgent.cpp App/Congregation/Agent/MaskAgent.h)
     target_include_directories(tests_mask_agent PRIVATE App/Congregation)
     target_compile_features(tests_mask_agent PRIVATE cxx_std_23)
@@ -2869,6 +3006,9 @@ if(BUILD_TESTING)
 
     if(CMAKE_SYSTEM_NAME MATCHES "^(Darwin|Windows|Linux)$" AND NOT ANDROID)
         find_package(iiDocumentSession 0.1.1 CONFIG REQUIRED)
+        add_executable(tests_offline_canvas_workflow tests/OfflineCanvasWorkflow.cpp App/Congregation/Application/DocumentWorkspace.cpp)
+        target_link_libraries(tests_offline_canvas_workflow PRIVATE CongregationArtwork CongregationGeneration iiDocumentSession::iiDocumentSession)
+        add_test(NAME Congregation.offline_canvas_workflow COMMAND tests_offline_canvas_workflow "${_congregation_test_path}")
         add_executable(tests_document_workspace_integration tests/DocumentWorkspaceIntegration.cpp App/Congregation/Application/DocumentWorkspace.cpp)
         target_include_directories(tests_document_workspace_integration PRIVATE App/Congregation)
         target_compile_features(tests_document_workspace_integration PRIVATE cxx_std_23)
@@ -3207,7 +3347,7 @@ if(BUILD_TESTING)
         if(CMAKE_SYSTEM_NAME MATCHES "^(Darwin|Windows|Linux)$" AND NOT ANDROID)
             target_compile_definitions(tests_application_source PRIVATE CONGREGATION_DESKTOP_DOCUMENTS=1 CONGREGATION_DESKTOP_PRINT=1 CONGREGATION_DESKTOP_SEMANTIC=1)
             target_link_libraries(tests_application_source PRIVATE iiDocumentSession::iiDocumentSession
-                CongregationPixelRatio CongregationBrushPresets CongregationPatternPresets CongregationPrint CongregationSemanticSelection CongregationProofResources CongregationSequenceRender)
+                CongregationPixelRatio CongregationBrushPresets CongregationPatternPresets CongregationPrint CongregationSemanticSelection CongregationGeneration CongregationProofResources CongregationSequenceRender)
         endif()
         add_executable(tests_nativewindow tests/tst_nativewindow.cpp ${_workspace_sources} App/Congregation/Workspace/EditorBackend.cpp App/Congregation/Shared/EditorLayout.cpp)
         add_executable(tests_canvaswindow tests/tst_canvaswindow.cpp App/Congregation/Canvas/CanvasSetupWindow.cpp App/Congregation/Shared/EditorLayout.cpp App/Congregation/Shared/EditorPalette.cpp App/Congregation/Shared/OwnedWidgetStyle.cpp)
@@ -3292,7 +3432,7 @@ endif()
 # Each desktop agent host owns its shape catalog independently. Keep this
 # dependency explicit for the app and every test that compiles MaskAgent.cpp.
 if(TARGET CongregationCustomShapePresets)
-    foreach(_shape_agent_target IN ITEMS Congregation tests_mask_agent tests_mask_agent_documents
+    foreach(_shape_agent_target IN ITEMS Congregation CongregationAgent tests_mask_agent tests_mask_agent_documents
             tests_mask_agent_print tests_mask_agent_pixel_ratio tests_mask_agent_brush_preset
             tests_mask_agent_pattern tests_mask_agent_snap tests_mask_agent_custom_shape tests_mask_agent_rasterize_video
             tests_mask_agent_rasterize_vector_mask tests_mask_agent_remove_matte)

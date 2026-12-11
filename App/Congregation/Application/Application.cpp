@@ -1,4 +1,5 @@
 #include "Canvas/Artwork.h"
+#include "EditCommand.h"
 #include "Canvas/ArtworkCombineShapes.h"
 #include "Canvas/LayerStyleCodec.h"
 #include "Tools/BrushPressure.h"
@@ -21,6 +22,7 @@
 #include "QuickExportGuard.h"
 #include "VideoImportGuard.h"
 #include "VideoImportDialog.h"
+#include "SocietyContainerDialog.h"
 #include "VideoFrameMenuState.h"
 #include "Document/VideoExtensions.h"
 #include "Canvas/CanvasView.h"
@@ -103,6 +105,7 @@
 #include <Application/ApplicationEngine.h>
 #include <Preferences/Preferences.h>
 #include <Account/AsyncLicenseService.h>
+#include <Storage/SocietyRecovery.h>
 #include <Update/SocietyUpdateFeed.h>
 #include <Collaboration/CanvasSession.h>
 #include <Collaboration/CanvasCollaboration.h>
@@ -120,6 +123,14 @@
 #include "ObjectMaskJob.h"
 #include "SemanticSelectionJob.h"
 #include "SemanticSelectionTicket.h"
+#include "Generation/GenerationJob.h"
+#include "Generation/GenerationApply.h"
+#include "Generation/GenerationSelection.h"
+#include "Generation/LocalDiffusionJob.h"
+#include "Generation/LocalDiffusionModelInspection.h"
+#include "Generation/SocietyModelCatalog.h"
+#include <Generation/NativeDiffusion.hpp>
+#include <Generation/NativeVideo.hpp>
 #include <atomic>
 #endif
 #if CONGREGATION_DESKTOP_PRINT
@@ -259,6 +270,7 @@ iisacc::accounts::native::SessionPersistence account_store(bool test)
 }
 std::string account_message(const AsyncLicenseService& license)
 {
+    if(license.offline_local()) return "Working locally; license verification is unavailable.";
     if(license.code=="waiting_for_browser") return "Finish connecting this iPad in your browser, then return.";
 #if defined(__APPLE__) && TARGET_OS_IOS
     if(license.code=="sign_in_required" || license.code=="unauthenticated" ||
@@ -328,6 +340,22 @@ struct State final : std::enable_shared_from_this<State>
     std::uint64_t agent_generation = 0;
     bool mobile_storage_pending = false;
     bool license_rejection_deferred = false;
+    bool license_offline_notified = false;
+#if CONGREGATION_DESKTOP_DOCUMENTS
+    // Window-owned recovery state. Workers receive copied inputs and post only
+    // value results; a generation retires callbacks after retry or closure.
+    SocietyRecoveryPhase society_recovery = SocietyRecoveryPhase::idle;
+    std::uint64_t society_recovery_generation = 0;
+    std::string society_device;
+    bool society_onboarding = false;
+    bool society_local_repair_pending = false;
+    std::chrono::steady_clock::time_point society_local_repair_after{};
+    std::shared_ptr<std::atomic_bool> society_recovery_closed = std::make_shared<std::atomic_bool>(false);
+    ii::runtime::TaskToken society_device_timeout;
+    ii::runtime::TaskToken society_health_timer;
+    ii::runtime::TaskToken society_health_deadline;
+    ii::runtime::TaskToken society_stage_timeout;
+#endif
     // A manual check is reflected in the account sheet even when the result
     // repeats the original denial. This state does not authorize any action.
     bool license_check_requested = false;
@@ -533,6 +561,10 @@ struct State final : std::enable_shared_from_this<State>
     // At most one worker uses a detached snapshot per window. Its cancellation
     // flag outlives the window, while its callback retains only a weak owner.
     std::filesystem::path semantic_resource_directory;
+    std::shared_ptr<ui::GenerationPanelState> generation_panel = std::make_shared<ui::GenerationPanelState>();
+    std::optional<GenerationModel> generation_model;
+    std::shared_ptr<std::atomic_bool> generation_stop;
+    std::uint64_t generation_sequence = 0;
     std::shared_ptr<std::atomic_bool> semantic_stop;
     std::shared_ptr<std::stop_source> object_mask_stop;
     std::optional<bool> published_object_mask_available;
@@ -726,6 +758,11 @@ struct State final : std::enable_shared_from_this<State>
     }
     ~State() {
 #if CONGREGATION_DESKTOP_DOCUMENTS
+        society_recovery_closed->store(true,std::memory_order_release);
+        (void)society_device_timeout.cancel();
+        (void)society_health_timer.cancel();
+        (void)society_health_deadline.cancel();
+        (void)society_stage_timeout.cancel();
         sequence_owner_closed->store(true,std::memory_order_relaxed);
         if (sequence_render_cancel) sequence_render_cancel->store(true,std::memory_order_relaxed);
         if (sequence_batch_cancel) sequence_batch_cancel->store(true,std::memory_order_relaxed);
@@ -736,6 +773,7 @@ struct State final : std::enable_shared_from_this<State>
 #endif
 #if CONGREGATION_DESKTOP_SEMANTIC
         if (semantic_stop) semantic_stop->store(true,std::memory_order_relaxed);
+        if (generation_stop) generation_stop->store(true,std::memory_order_relaxed);
         if (object_mask_stop) object_mask_stop->request_stop();
 #endif
         (void)airbrush_timer.cancel(); (void)startup_retry.cancel(); (void)first_presentation_fallback.cancel();
@@ -923,6 +961,203 @@ struct State final : std::enable_shared_from_this<State>
         main->global_menu.replace(global_menu_items);
         if (host) install_menu();
     }
+    // The user selects a file through the native picker; metadata inspection
+    // occurs on a worker and is bound to the original Society container.
+    void choose_generation_model() {
+        if (!host || generation_panel->busy.get()) return;
+        const auto files = society_files();
+        if (!files || !files->available()) { report_error(files ? "Society storage is unavailable" : files.error()); return; }
+        const auto root = (files->root().parent_path() / "Models").lexically_normal();
+        ii::gui::FileDialogOptions options;
+        options.title = "Choose a model in Society Models";
+        options.initial_directory = path_text(root);
+        options.filters = {{"Generation models", {"safetensors", "safetensor", "gguf", "ckpt", "pt", "pth", "bin", "iildmodel", "json"}}};
+        const auto weak = weak_from_this();
+        auto chosen = host->choose_file(std::move(options), [weak, root](auto result) {
+            auto owner = weak.lock();
+            if (!owner || owner->closed || owner->generation_panel->busy.get()) return;
+            if (!result) { owner->report_error(result.error().message); return; }
+            if (result->canceled || result->paths.empty()) return;
+            const auto files_now = owner->society_files();
+            if (!files_now || !files_now->available() || files_now->root().parent_path() / "Models" != root) {
+                owner->report_error("Society storage changed; choose the model again"); return;
+            }
+            auto path = std::filesystem::absolute(native_path(result->paths.front())).lexically_normal();
+            if (path.filename() == "model_index.json") path = path.parent_path();
+            const auto cancel = std::make_shared<std::atomic_bool>(false);
+            const auto sequence = ++owner->generation_sequence;
+            owner->generation_stop = cancel;
+            owner->generation_panel->busy.set(true);
+            owner->generation_panel->status.set("Inspecting model…");
+            const auto executor = owner->host->executor();
+            try {
+                std::thread([weak, executor, root, path, cancel, sequence]() mutable {
+                    auto outcome = std::make_shared<std::expected<GenerationModel, std::string>>(
+                        std::unexpected("Model inspection was cancelled"));
+                    if (!cancel->load()) *outcome = inspect_generation_model(root, path, inspect_local_diffusion_model);
+                    try {
+                        while (!weak.expired()) {
+                            auto submitted = executor.post([weak, root, cancel, sequence, outcome] {
+                                auto current = weak.lock();
+                                if (!current || current->closed || current->generation_sequence != sequence) return;
+                                current->generation_stop.reset(); current->generation_panel->busy.set(false);
+                                if (cancel->load()) { current->generation_panel->status.set("Cancelled"); return; }
+                                const auto files_now = current->society_files();
+                                if (!files_now || !files_now->available() || files_now->root().parent_path() / "Models" != root) {
+                                    current->generation_panel->status.set("Society storage changed"); return;
+                                }
+                                if (!*outcome) { current->generation_panel->status.set(outcome->error()); current->report_error(outcome->error()); return; }
+                                current->generation_model = std::move(**outcome);
+                                current->generation_panel->model.set(path_text(current->generation_model->relative));
+                                current->generation_panel->status.set("Ready");
+                            });
+                            if (submitted || (submitted.error != ii::runtime::SubmitError::full && submitted.error != ii::runtime::SubmitError::overloaded)) return;
+                            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                        }
+                    } catch (...) {}
+                }).detach();
+            } catch (const std::exception&) {
+                owner->generation_stop.reset(); owner->generation_panel->busy.set(false);
+                owner->generation_panel->status.set("Could not inspect the model");
+            }
+        });
+        if (!chosen) report_error(chosen.error().message);
+    }
+
+    // Cancellation is advisory until the worker has returned; retaining the
+    // busy state prevents two large local inference jobs from overlapping.
+    void cancel_generation() {
+        if (generation_stop) {
+            generation_stop->store(true, std::memory_order_relaxed);
+            generation_panel->status.set("Cancelling…");
+        }
+    }
+
+    // Capture all document and model authority on the window thread. The
+    // worker receives only detached data and publishes through a checked ticket.
+    void start_generation() {
+        if (!host || generation_panel->busy.get() || semantic_selection_interacting()) {
+            status("Open a document and finish the current interaction first"); return;
+        }
+        if (!test && !license.local_edits_allowed()) { status("Sign in to verify your Congregation license"); return; }
+        const auto ticket = semantic_selection_ticket();
+        const auto files = society_files();
+        if (!ticket || !files || !files->available() || !generation_model) {
+            status("Open a document and choose a Society model"); return;
+        }
+        const auto root = (files->root().parent_path() / "Models").lexically_normal();
+        auto model = resolve_generation_model(root, *generation_model);
+        const bool video = generation_panel->video.get(), inpaint = !video && generation_panel->inpaint.get();
+        if (!model || (video ? !generation_model->video : !generation_model->image)) {
+            status(model ? "Choose a model supporting this operation" : model.error()); return;
+        }
+        GenerationJobRequest request;
+        request.operation = video ? GenerationOperation::video : inpaint ? GenerationOperation::inpaint : GenerationOperation::image;
+        request.model = *model;
+        request.prompt = generation_panel->prompt.get(); request.negative_prompt = generation_panel->negative_prompt.get();
+        const auto parse = [](const std::string& value, auto& number) {
+            const auto parsed = std::from_chars(value.data(), value.data() + value.size(), number);
+            return parsed.ec == std::errc{} && parsed.ptr == value.data() + value.size();
+        };
+        // Floating-point from_chars is unavailable on the supported macOS 12
+        // deployment target. The SDK's locale-independent parser is portable.
+        const auto parse_float = [](const std::string& value, float& number) {
+            const auto parsed = ii::core::parse_decimal(value);
+            if (!parsed || !std::isfinite(*parsed)) return false;
+            number = static_cast<float>(*parsed);
+            return std::isfinite(number);
+        };
+        if (!parse(generation_panel->width.get(), request.width) || !parse(generation_panel->height.get(), request.height) ||
+            !parse(generation_panel->steps.get(), request.steps) || !parse_float(generation_panel->guidance.get(), request.guidance) ||
+            !parse(generation_panel->seed.get(), request.seed) || !parse_float(generation_panel->strength.get(), request.image_strength) ||
+            (video && !parse(generation_panel->fps.get(), request.fps))) {
+            status("Check the generation settings"); return;
+        }
+        if (video) {
+            const auto seconds = ii::core::parse_decimal(generation_panel->duration.get());
+            const auto frames = seconds ? generation_duration_frames(*seconds, request.fps) :
+                std::expected<int,std::string>(std::unexpected("The video duration is invalid"));
+            if (!frames) { status(frames.error()); return; }
+            request.frames = *frames;
+        }
+        constexpr std::size_t budget = 512ULL * 1024 * 1024;
+        request.maximum_output_bytes = budget;
+        std::optional<SemanticSelectionSnapshot> source;
+        auto origin = ticket->active_canvas.origin;
+        if (inpaint) {
+            const auto bounds = current_artwork().selected_pixel_bounds();
+            if (!bounds || (!ticket->selection.dense && !ticket->selection.tiled)) {
+                status("Select a pixel region to inpaint"); return;
+            }
+            auto snapshot = prepare_semantic_selection_snapshot({current_artwork().document(),
+                static_cast<FrameIndex>(ticket->frame), *bounds, 4096, budget / 4, budget});
+            if (!snapshot) { report_error(std::string(snapshot.error())); return; }
+            source = std::move(*snapshot); origin = bounds->origin;
+        }
+        auto cache = std::make_shared<iiFileProvider::native::TemporaryDirectory>(std::filesystem::absolute(directory));
+        if (!cache->isValid()) { report_error("Cannot create a generation cache"); return; }
+        request.cache_directory = cache->path();
+        const auto chosen = *generation_model;
+        const auto cancel = std::make_shared<std::atomic_bool>(false);
+        const auto sequence = ++generation_sequence;
+        generation_stop = cancel; generation_panel->busy.set(true); generation_panel->status.set("Generating…");
+        const auto weak = weak_from_this();
+        const auto executor = host->executor();
+        try {
+            std::thread([weak, executor, cancel, sequence, root, chosen, ticket = *ticket, origin, cache, inpaint,
+                         request = std::move(request), source = std::move(source)]() mutable {
+                auto outcome = std::make_shared<std::expected<GenerationJobResult, std::string>>(
+                    std::unexpected("Generation was cancelled"));
+                try {
+                    if (source && !cancel->load()) {
+                        auto image = capture_semantic_selection({source->document, source->frame, source->region, 4096,
+                                                                 request.maximum_output_bytes / 4});
+                        if (!image) *outcome = std::unexpected(image.error());
+                        else {
+                            auto selection = prepare_generation_selection(canvasRegion(source->document), source->region,
+                                std::move(image->image.rgba), ticket.selection, request.maximum_output_bytes / 4);
+                            if (!selection) *outcome = std::unexpected(selection.error());
+                            else request.source = std::move(*selection);
+                        }
+                        if (request.source.rgba.empty()) source.reset();
+                    }
+                    if ((!inpaint || !request.source.rgba.empty()) && !cancel->load()) {
+                        if (auto resolved = resolve_generation_model(root, chosen); !resolved) *outcome = std::unexpected(resolved.error());
+                        else *outcome = execute_generation_job(request, execute_local_diffusion_job, *cancel);
+                    }
+                } catch (const std::exception& error) { *outcome = std::unexpected(error.what()); }
+                try {
+                    while (!weak.expired()) {
+                        auto submitted = executor.post([weak, cancel, sequence, root, chosen, ticket, origin, outcome] {
+                            auto owner = weak.lock();
+                            if (!owner || owner->closed || owner->generation_sequence != sequence) return;
+                            owner->generation_stop.reset(); owner->generation_panel->busy.set(false);
+                            if (cancel->load()) { owner->generation_panel->status.set("Cancelled"); return; }
+                            if (!*outcome) { owner->generation_panel->status.set(outcome->error()); owner->report_error(outcome->error()); return; }
+                            const auto current = owner->semantic_selection_ticket();
+                            const auto files_now = owner->society_files();
+                            if (!current || !files_now || !files_now->available() || files_now->root().parent_path() / "Models" != root ||
+                                !resolve_generation_model(root, chosen) || (!owner->test && !owner->license.local_edits_allowed()) ||
+                                !semantic_selection_ticket_is_current(ticket, *current, owner->semantic_selection_interacting())) {
+                                owner->generation_panel->status.set("Document or model changed");
+                                owner->status("The document or Society model changed; generate again"); return;
+                            }
+                            auto applied = apply_generation_result(owner->current_artwork(), std::move(**outcome),
+                                origin.x, origin.y, static_cast<FrameIndex>(ticket.frame));
+                            owner->generation_panel->status.set(applied ? "Complete" : "Could not add result");
+                            if (applied) owner->status("Generation complete");
+                            else owner->report_error(applied.error());
+                        });
+                        if (submitted || (submitted.error != ii::runtime::SubmitError::full && submitted.error != ii::runtime::SubmitError::overloaded)) return;
+                        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                    }
+                } catch (...) {}
+            }).detach();
+        } catch (const std::exception&) {
+            generation_stop.reset(); generation_panel->busy.set(false); generation_panel->status.set("Could not start generation");
+        }
+    }
+
     // The document owner makes a bounded synchronous detached copy. Rendering,
     // model verification and inference then run without borrowing that owner;
     // the event loop applies the result only if the original ticket is current.
@@ -2713,8 +2948,17 @@ struct State final : std::enable_shared_from_this<State>
             ? current.effect.kind == ii::document::EffectKind::save && current.effect.token == ticket.token &&
               current.effect.document_id == ticket.id
             : current.effect.kind == ii::document::EffectKind::none && current.active == ticket.id;
-        const auto files = society_files();
-        if (!valid || !files || files->root() != ticket.society_root || !files->destination(ticket.destination)) {
+        // An empty root represents a location explicitly chosen while no
+        // Society container was available. A Society-owned working document
+        // remains confined to its verified container even in that case.
+        bool storage_valid = false;
+        if (ticket.society_root.empty()) {
+            const auto owner = std::ranges::find(document_workspace.documents, ticket.id, &WorkspaceDocument::id);
+            storage_valid = owner != document_workspace.documents.end() && !owner->artwork->has_society_temporary();
+        } else if (const auto files = document_save_storage(); files) {
+            storage_valid = files->root() == ticket.society_root && bool(files->destination(ticket.destination));
+        }
+        if (!valid || !storage_valid) {
             if (ticket.token) finish_pending_save(ticket.token, false, "The document or storage changed before replacement");
             else status("The document or storage changed before replacement");
             return;
@@ -2735,18 +2979,24 @@ struct State final : std::enable_shared_from_this<State>
     // another existing file requires a separate fingerprint-bound decision.
     void choose_document_save_path(std::string id, std::uint64_t revision, std::uint64_t token)
     {
-        const auto files = society_files();
-        if (!files) {
+        const auto document = std::ranges::find(document_workspace.documents, id, &WorkspaceDocument::id);
+        if (document == document_workspace.documents.end()) {
+            if (token) finish_pending_save(token, false, "The document is no longer open");
+            else report_error("The document is no longer open");
+            return;
+        }
+        const auto files = document_save_storage();
+        if (!files && document->artwork->has_society_temporary()) {
             if (token) finish_pending_save(token, false, files.error());
             else report_error(files.error());
             return;
         }
-        const auto root = files->root();
+        const auto root = files ? files->root() : std::filesystem::path{};
         ii::gui::FileDialogOptions options;
         options.mode = ii::gui::FileDialogMode::save;
         options.title = "Save canvas";
         options.filename = "Canvas.iisc";
-        options.initial_directory = path_text(root);
+        if (!root.empty()) options.initial_directory = path_text(root);
         options.filters = {{"Congregation canvas", {"iisc"}}};
         const auto weak = weak_from_this();
         auto chosen = host->choose_file(std::move(options), [weak, id = std::move(id), revision, token, root](auto selected) {
@@ -2770,20 +3020,31 @@ struct State final : std::enable_shared_from_this<State>
                 else owner->status("The active document changed while choosing a path");
                 return;
             }
-            const auto files_now = owner->society_files();
-            if (!files_now || files_now->root() != root) {
-                const auto message = files_now ? std::string{"Society storage changed while choosing a path"} : files_now.error();
-                if (token) owner->finish_pending_save(token, false, message);
-                else owner->report_error(message);
-                return;
+            auto destination = native_path(selected->paths.front());
+            if (!root.empty()) {
+                const auto files_now = owner->document_save_storage();
+                if (!files_now || files_now->root() != root) {
+                    const auto message = files_now ? std::string{"Society storage changed while choosing a path"} : files_now.error();
+                    if (token) owner->finish_pending_save(token, false, message);
+                    else owner->report_error(message);
+                    return;
+                }
+                const auto resolved = files_now->destination(destination);
+                if (!resolved) {
+                    if (token) owner->finish_pending_save(token, false, resolved.error());
+                    else owner->report_error(resolved.error());
+                    return;
+                }
+                destination = *resolved;
+            } else {
+                const auto document = std::ranges::find(owner->document_workspace.documents, id, &WorkspaceDocument::id);
+                if (document == owner->document_workspace.documents.end() || document->artwork->has_society_temporary()) {
+                    if (token) owner->finish_pending_save(token, false, "The document or storage changed while choosing a path");
+                    else owner->report_error("The document or storage changed while choosing a path");
+                    return;
+                }
             }
-            const auto destination = files_now->destination(native_path(selected->paths.front()));
-            if (!destination) {
-                if (token) owner->finish_pending_save(token, false, destination.error());
-                else owner->report_error(destination.error());
-                return;
-            }
-            owner->save_to_chosen_path(id, revision, token, *destination, root);
+            owner->save_to_chosen_path(id, revision, token, destination, root);
         });
         if (!chosen) {
             if (token) finish_pending_save(token, false, chosen.error().message);
@@ -2802,9 +3063,9 @@ struct State final : std::enable_shared_from_this<State>
             finish_pending_save(effect.token, false, "The document is no longer open");
             return;
         }
-        const auto files = society_files();
-        if (!files) { finish_pending_save(effect.token, false, files.error()); return; }
-        if (owner->artwork->source().empty() || !files->destination(owner->artwork->source())) {
+        const auto files = document_save_storage();
+        if (!files && owner->artwork->has_society_temporary()) { finish_pending_save(effect.token, false, files.error()); return; }
+        if (owner->artwork->source().empty() || (files && !files->destination(owner->artwork->source()))) {
             choose_document_save_path(effect.document_id, effect.revision, effect.token);
             return;
         }
@@ -2827,9 +3088,9 @@ struct State final : std::enable_shared_from_this<State>
         if (!result.error.empty()) { report_error(result.error); return; }
         const auto metadata = std::ranges::find(result.session.documents, result.session.active, &ii::document::Document::id);
         if (metadata == result.session.documents.end()) { status("Open a document before saving"); return; }
-        const auto files = society_files();
-        if (!files) { report_error(files.error()); return; }
-        if (choose_path || current_artwork().source().empty() || !files->destination(current_artwork().source())) {
+        const auto files = document_save_storage();
+        if (!files && current_artwork().has_society_temporary()) { report_error(files.error()); return; }
+        if (choose_path || current_artwork().source().empty() || (files && !files->destination(current_artwork().source()))) {
             choose_document_save_path(metadata->id, metadata->revision, 0);
             return;
         }
@@ -2862,14 +3123,293 @@ struct State final : std::enable_shared_from_this<State>
         present_document_result(result);
     }
 #endif
-    std::expected<SocietyFiles,std::string> society_files() const {
+#if CONGREGATION_DESKTOP_DOCUMENTS
+    // Publish only presentation values. Recovery never owns or replaces an
+    // open document and never treats a connected container as a license.
+    void publish_society_recovery(const std::string& message = {}) {
+        const bool busy=society_recovery==SocietyRecoveryPhase::local ||
+            society_recovery==SocietyRecoveryPhase::waiting_account || society_recovery==SocietyRecoveryPhase::account ||
+            society_recovery==SocietyRecoveryPhase::selecting;
+        const bool show=society_onboarding && !canvas.interaction_active() && !first_presentation_pending;
+        for (auto* backend : {main,secondary}) if (backend) {
+            backend->society_onboarding_open.set(show);
+            backend->society_recovery_busy.set(busy);
+            if (!message.empty()) backend->society_connection_status.set(message);
+        }
+    }
+    void finish_society_recovery(bool connected, const std::string& code) {
+        (void)society_device_timeout.cancel();
+        (void)society_stage_timeout.cancel();
+        society_recovery=connected ? SocietyRecoveryPhase::connected : SocietyRecoveryPhase::failed;
+        society_onboarding=!connected;
+        license.set_container_recovery_pending(false);
+        const auto message=connected ? std::string{} :
+            code=="invalid_app_request" || code=="container_recovery_unavailable"
+                ? std::string{"Society could not complete the connection. Update Society or choose a container and try again."}
+                : std::string{"Choose an existing Society container or retry the connection."};
+        publish_society_recovery(message);
+        synchronize_license();
+        if (connected) {
+            storage_error.clear();
+            for (auto* backend : {main,secondary}) if (backend)
+                backend->society_storage_revision.set(backend->society_storage_revision.get()+1);
+            status("Society storage connected");
+            if (startup_pending && placeholder) initialize_startup_canvas();
+            schedule_society_health_check();
+        }
+    }
+    // A verified app-local record is usable offline. If Society is running,
+    // also restore its shared selection in the background. The daemon will
+    // preserve any newer or different selection made by another application.
+    void repair_society_selection(std::filesystem::path container, std::string id) {
+        if (!host || closed || society_local_repair_pending || society_recovery!=SocietyRecoveryPhase::connected ||
+            std::chrono::steady_clock::now()<society_local_repair_after) return;
+        society_local_repair_pending=true;
+        society_local_repair_after=std::chrono::steady_clock::now()+std::chrono::seconds(30);
+        const auto weak=weak_from_this(); const auto executor=host->executor();
+        const auto stopped=society_recovery_closed; const auto generation=society_recovery_generation;
+        const auto localRecord=std::filesystem::absolute(directory/".society-container-selection-v1.json");
+        const SocietyRecoveryRequest request{iisacc::accounts::native::SocietySession::default_socket_path(),
+            std::move(container),{},std::chrono::seconds(15),std::move(id)};
+        try {
+            std::thread([weak,executor,stopped,generation,localRecord,request] {
+                bool connected=false;
+                try {
+                    const auto result=execute_society_recovery(request);
+                    if (result.connected) {
+                        const auto selected=SocietyFiles::discover();
+                        connected=bool(selected);
+                        if (selected) (void)selected->remember(localRecord);
+                    }
+                } catch (...) {}
+                while (!stopped->load(std::memory_order_acquire) && !weak.expired()) {
+                    auto posted=executor.post([weak,generation,connected] {
+                        auto owner=weak.lock();
+                        if (!owner || owner->closed || owner->society_recovery_generation!=generation) return;
+                        owner->society_local_repair_pending=false;
+                        if (connected) for (auto* backend : {owner->main,owner->secondary}) if (backend)
+                            backend->society_storage_revision.set(backend->society_storage_revision.get()+1);
+                    });
+                    if (posted) return;
+                    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                }
+            }).detach();
+        } catch (...) { society_local_repair_pending=false; }
+    }
+    // Periodic discovery is also performed on a worker: a disconnected or
+    // slow external volume must never stall the window's event loop.
+    void schedule_society_health_check() {
+        (void)society_health_timer.cancel();
+        if (!host || closed || society_recovery!=SocietyRecoveryPhase::connected) return;
+        const auto weak=weak_from_this();
+        const auto generation=society_recovery_generation;
+        auto timer=host->executor().after(std::chrono::seconds(5),[weak,generation] {
+            auto owner=weak.lock();
+            if (!owner || owner->closed || owner->society_recovery_generation!=generation ||
+                owner->society_recovery!=SocietyRecoveryPhase::connected) return;
+            const auto executor=owner->host->executor();
+            const auto stopped=owner->society_recovery_closed;
+            const auto localRecord=std::filesystem::absolute(owner->directory/".society-container-selection-v1.json");
+            auto deadline=executor.after(std::chrono::seconds(5),[weak,generation] {
+                if (auto current=weak.lock(); current && !current->closed &&
+                    current->society_recovery_generation==generation &&
+                    current->society_recovery==SocietyRecoveryPhase::connected) current->start_society_recovery();
+            });
+            if (!deadline) { owner->start_society_recovery(); return; }
+            owner->society_health_deadline=deadline.token;
+            try {
+                std::thread([weak,executor,stopped,generation,localRecord] {
+                    bool available=false; std::filesystem::path repairPath; std::string repairId;
+                    try {
+                        const auto primary=SocietyFiles::discover();
+                        if (primary) { (void)primary->remember(localRecord); available=true; }
+                        else if (const auto local=SocietyFiles::discover(localRecord); local) {
+                            available=true; repairPath=local->container_path(); repairId=local->container_id();
+                        }
+                    } catch (...) {}
+                    while (!stopped->load(std::memory_order_acquire) && !weak.expired()) {
+                        auto posted=executor.post([weak,generation,available,repairPath,repairId] {
+                            auto current=weak.lock();
+                            if (!current || current->closed || current->society_recovery_generation!=generation ||
+                                current->society_recovery!=SocietyRecoveryPhase::connected) return;
+                            (void)current->society_health_deadline.cancel();
+                            if (available) {
+                                if (!repairPath.empty()) current->repair_society_selection(repairPath,repairId);
+                                current->schedule_society_health_check();
+                            }
+                            else current->start_society_recovery();
+                        });
+                        if (posted) return;
+                        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                    }
+                }).detach();
+            } catch (...) { (void)owner->society_health_deadline.cancel(); owner->schedule_society_health_check(); }
+        });
+        if (timer) society_health_timer=timer.token;
+    }
+    void await_society_device(std::uint64_t generation) {
+        society_recovery=SocietyRecoveryPhase::waiting_account;
+        publish_society_recovery();
+        const auto weak=weak_from_this();
+        auto timer=host->executor().after(std::chrono::seconds(10),[weak,generation] {
+            if (auto current=weak.lock(); current && !current->closed &&
+                current->society_recovery_generation==generation &&
+                current->society_recovery==SocietyRecoveryPhase::waiting_account)
+                current->finish_society_recovery(false,"container_recovery_unavailable");
+        });
+        if (timer) society_device_timeout=timer.token;
+        else finish_society_recovery(false,"container_recovery_unavailable");
+    }
+    void run_society_recovery_worker(SocietyRecoveryPhase phase, std::filesystem::path selected = {}) {
+        if (!host || closed) return;
+        const auto generation=society_recovery_generation;
+        const auto weak=weak_from_this();
+        const auto executor=host->executor();
+        const auto stopped=society_recovery_closed;
+        const auto localRecord=std::filesystem::absolute(directory/".society-container-selection-v1.json");
+        const SocietyRecoveryRequest request{iisacc::accounts::native::SocietySession::default_socket_path(),
+                                             std::move(selected),society_device};
+        (void)society_stage_timeout.cancel();
+        auto timeout=executor.after(phase==SocietyRecoveryPhase::local ? std::chrono::seconds(5) : std::chrono::seconds(18),
+            [weak,generation,phase] {
+                auto owner=weak.lock();
+                if (!owner || owner->closed || owner->society_recovery_generation!=generation ||
+                    owner->society_recovery!=phase) return;
+                if (phase==SocietyRecoveryPhase::local) {
+                    if (!owner->society_device.empty()) owner->start_society_account_recovery();
+                    else owner->await_society_device(generation);
+                } else owner->finish_society_recovery(false,"container_recovery_unavailable");
+            });
+        if (!timeout) {
+            if (phase==SocietyRecoveryPhase::local) {
+                if (!society_device.empty()) start_society_account_recovery();
+                else await_society_device(generation);
+            } else finish_society_recovery(false,"container_recovery_unavailable");
+            return;
+        }
+        society_stage_timeout=timeout.token;
+        try {
+            std::thread([weak,executor,stopped,generation,phase,request,localRecord] {
+                bool connected=false; std::string code; std::filesystem::path repairPath; std::string repairId;
+                try {
+                    if (phase==SocietyRecoveryPhase::local) {
+                        const auto primary=SocietyFiles::discover();
+                        if (primary) (void)primary->remember(localRecord);
+                        const auto files=primary ? primary : SocietyFiles::discover(localRecord);
+                        connected=bool(files); if (!files) code=files.error();
+                        else if (!primary) { repairPath=files->container_path(); repairId=files->container_id(); }
+                    } else {
+                        const auto result=execute_society_recovery(request);
+                        code=result.code;
+                        if (result.connected) {
+                            const auto files=SocietyFiles::discover(); connected=bool(files);
+                            if (files) (void)files->remember(localRecord);
+                        } else if (phase==SocietyRecoveryPhase::account) {
+                            connected=bool(SocietyFiles::discover(localRecord));
+                        }
+                    }
+                } catch (...) { code="container_recovery_unavailable"; }
+                while (!stopped->load(std::memory_order_acquire) && !weak.expired()) {
+                    auto posted=executor.post([weak,generation,phase,connected,code,repairPath,repairId] {
+                        auto owner=weak.lock();
+                        if (!owner || owner->closed || owner->society_recovery_generation!=generation ||
+                            owner->society_recovery!=phase) return;
+                        (void)owner->society_stage_timeout.cancel();
+                        const auto next=society_recovery_next(phase,connected,!owner->society_device.empty());
+                        if (next==SocietyRecoveryNext::connected || next==SocietyRecoveryNext::onboarding) {
+                            owner->finish_society_recovery(next==SocietyRecoveryNext::connected,code);
+                            if (next==SocietyRecoveryNext::connected && !repairPath.empty())
+                                owner->repair_society_selection(repairPath,repairId);
+                            return;
+                        }
+                        if (next==SocietyRecoveryNext::account) { owner->start_society_account_recovery(); return; }
+                        owner->await_society_device(generation);
+                    });
+                    if (posted) return;
+                    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                }
+            }).detach();
+        } catch (...) {
+            (void)society_stage_timeout.cancel();
+            if (phase==SocietyRecoveryPhase::local) {
+                if (!society_device.empty()) start_society_account_recovery();
+                else await_society_device(generation);
+            } else finish_society_recovery(false,"container_recovery_unavailable");
+        }
+    }
+    void start_society_account_recovery() {
+        (void)society_device_timeout.cancel();
+        society_recovery=SocietyRecoveryPhase::account;
+        publish_society_recovery();
+        run_society_recovery_worker(SocietyRecoveryPhase::account);
+    }
+    void start_society_recovery() {
+        if (!host || closed || test || society_recovery==SocietyRecoveryPhase::local ||
+            society_recovery==SocietyRecoveryPhase::waiting_account || society_recovery==SocietyRecoveryPhase::account ||
+            society_recovery==SocietyRecoveryPhase::selecting) return;
+        ++society_recovery_generation;
+        (void)society_health_timer.cancel();
+        (void)society_health_deadline.cancel();
+        society_local_repair_pending=false;
+        society_local_repair_after={};
+        society_recovery=SocietyRecoveryPhase::local;
+        society_onboarding=false;
+        // Workspace asset discovery must not synchronously touch the same
+        // unavailable mount while the worker is attempting recovery.
+        for (auto* backend : {main,secondary}) if (backend) backend->society_storage_revision.set(0);
+        license.set_container_recovery_pending(true);
+        publish_society_recovery(); synchronize_license();
+        status("Reconnecting Society storage…");
+        run_society_recovery_worker(SocietyRecoveryPhase::local);
+    }
+    void choose_society_container() {
+        if (!host || closed || society_recovery!=SocietyRecoveryPhase::failed) return;
+        const auto weak=weak_from_this();
+        auto options=society_container_dialog_options();
+        auto chosen=host->choose_file(std::move(options),[weak](auto result) {
+            auto owner=weak.lock();
+            if (!owner || owner->closed || owner->society_recovery!=SocietyRecoveryPhase::failed) return;
+            if (!result) { owner->publish_society_recovery("The container chooser is unavailable."); return; }
+            if (result->canceled || result->paths.empty()) return;
+            ++owner->society_recovery_generation;
+            owner->society_recovery=SocietyRecoveryPhase::selecting;
+            owner->license.set_container_recovery_pending(true);
+            owner->publish_society_recovery("Connecting the selected container…");
+            owner->synchronize_license();
+            owner->run_society_recovery_worker(SocietyRecoveryPhase::selecting,
+                std::filesystem::absolute(native_path(result->paths.front())));
+        });
+        if (!chosen) publish_society_recovery("The container chooser is unavailable.");
+    }
+#endif
+    std::expected<SocietyFiles,std::string> society_files() {
 #if (defined(__APPLE__) && TARGET_OS_IOS) || defined(__ANDROID__)
         if(mobile_files && mobile_files->available())return *mobile_files;
         return std::unexpected(storage_error.empty() ? "Mobile Society storage is unavailable" : storage_error);
 #else
-        return SocietyFiles::discover();
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        if (!test && society_recovery!=SocietyRecoveryPhase::connected) {
+            if (society_recovery==SocietyRecoveryPhase::failed && !society_onboarding) start_society_recovery();
+            return std::unexpected("Society storage is reconnecting or unavailable");
+        }
+#endif
+        auto files=SocietyFiles::discover(std::filesystem::absolute(directory/".society-container-selection-v1.json"));
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        if (!files && (society_recovery==SocietyRecoveryPhase::connected ||
+            (society_recovery==SocietyRecoveryPhase::failed && !society_onboarding))) start_society_recovery();
+#endif
+        return files;
 #endif
     }
+#if CONGREGATION_DESKTOP_DOCUMENTS
+    // Saving an unbound document may continue at an explicitly selected local
+    // path while the asynchronous container recovery is still in progress.
+    std::expected<SocietyFiles,std::string> document_save_storage() {
+        if (!test && society_recovery!=SocietyRecoveryPhase::connected)
+            return std::unexpected("Society storage is reconnecting or unavailable");
+        return society_files();
+    }
+#endif
     void initialize_startup_canvas()
     {
         if (!startup_pending || closed) return;
@@ -2891,12 +3431,31 @@ struct State final : std::enable_shared_from_this<State>
         if (!definition) {
             startup_pending=false;storage_error=definition.error();report_error(storage_error);return;
         }
-        const auto files=society_files();
-        if (!files) {
-            startup_pending=false;storage_error=files.error();report_error(storage_error);return;
-        }
-        if (!current_artwork().create_in_society(*definition,*files)) {
-            startup_pending=false;storage_error=current_artwork().error();report_error(storage_error);return;
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        // The recovery workspace is private to this app. It becomes an
+        // editable unsaved document immediately and is never replaced when a
+        // later Society connection succeeds.
+        if (!test && society_recovery!=SocietyRecoveryPhase::connected) {
+            if (!current_artwork().create(*definition)) {
+                startup_pending=false;storage_error=current_artwork().error();report_error(storage_error);return;
+            }
+        } else
+#endif
+        {
+            const auto files=society_files();
+            if (!files) {
+#if CONGREGATION_DESKTOP_DOCUMENTS
+                if (!test) {
+                    start_society_recovery();
+                    if (!current_artwork().create(*definition)) {
+                        startup_pending=false;storage_error=current_artwork().error();report_error(storage_error);return;
+                    }
+                } else
+#endif
+                { startup_pending=false;storage_error=files.error();report_error(storage_error);return; }
+            } else if (!current_artwork().create_in_society(*definition,*files)) {
+                startup_pending=false;storage_error=current_artwork().error();report_error(storage_error);return;
+            }
         }
         startup_pending=false;
         placeholder=false;
@@ -2934,7 +3493,7 @@ struct State final : std::enable_shared_from_this<State>
         if (!placeholder && !startup_pending) adopt_startup_document();
         refresh_document_menus(execute_document_workspace(document_workspace, {}).session);
 #endif
-        if(placeholder)status(storage_error);
+        if(placeholder && !startup_pending)status(storage_error);
     }
     bool prepare_mobile_storage()
     {
@@ -3017,11 +3576,21 @@ struct State final : std::enable_shared_from_this<State>
     }
     void synchronize_license()
     {
+        const bool offline = !test && license.offline_local();
+        if (offline && !license_offline_notified)
+            status("Offline: local editing is available; license is not verified");
+        else if (!offline && license_offline_notified && license.licensed)
+            status("Congregation license verified");
+        license_offline_notified = offline;
         if (license_check_requested && license.verifying) license_check_started = true;
         license_rejection_deferred = !test && license_defer_rejection(
             license.workspace_visible(), canvas.interaction_active(), first_presentation_pending);
         // The activation popup controls input while the existing workspace stays rendered.
-        const bool blocked = !test && !license.workspace_visible() && !license_rejection_deferred;
+        const bool blocked = !test && !license.workspace_visible() && !license_rejection_deferred
+#if CONGREGATION_DESKTOP_DOCUMENTS
+            && !society_onboarding
+#endif
+            ;
         if (blocked) canvas.clear_pointer();
         for (auto* backend : {main,secondary}) if (backend) {
             backend->licensed.set(test || license.licensed);
@@ -3046,6 +3615,9 @@ struct State final : std::enable_shared_from_this<State>
                 (void)p->first_presentation_fallback.cancel();
                 p->first_presentation_subscription.reset();
                 p->synchronize_license();
+#if CONGREGATION_DESKTOP_DOCUMENTS
+                if (p->society_onboarding) p->publish_society_recovery();
+#endif
             }
         });
         if (!observed) return;
@@ -3056,6 +3628,9 @@ struct State final : std::enable_shared_from_this<State>
                 p->first_presentation_pending=false;
                 p->first_presentation_subscription.reset();
                 p->synchronize_license();
+#if CONGREGATION_DESKTOP_DOCUMENTS
+                if (p->society_onboarding) p->publish_society_recovery();
+#endif
             }
         });
         if (fallback) first_presentation_fallback=fallback.token;
@@ -4315,7 +4890,7 @@ struct State final : std::enable_shared_from_this<State>
         if (placeholder || mobile_storage_pending) { status(storage_error.empty() ? "Preparing Society storage…" : storage_error); return; }
         const auto option = std::ranges::find(layer_creation_options, type, &NewLayerOption::type);
         if (option == layer_creation_options.end()) { status("Unknown layer type"); return; }
-        if (option->source == LayerSourceRequirement::none) { result(current_artwork().add_layer(type)); return; }
+        if (option->source == LayerSourceRequirement::none) { result(execute_edit_command(current_artwork(), {.operation=EditOperation::add_layer, .layer_type=type}).ok); return; }
         ii::gui::FileDialogOptions options;
         options.title = "Choose a document containing the layer";
         options.filters = {{"iiSharedCanvas documents", {"iisc"}}};
@@ -6204,6 +6779,28 @@ struct State final : std::enable_shared_from_this<State>
         backend.saved_brushes = saved_brush_model;
         backend.saved_patterns = saved_pattern_model;
         backend.saved_shapes = saved_shape_model;
+#if CONGREGATION_DESKTOP_SEMANTIC
+        backend.generation = generation_panel;
+        if (!auxiliary) {
+            const auto weak = weak_from_this();
+            generation_panel->choose_model = [weak] { if (auto owner = weak.lock(); owner && !owner->closed) owner->choose_generation_model(); };
+            generation_panel->generate = [weak] { if (auto owner = weak.lock(); owner && !owner->closed) owner->start_generation(); };
+            generation_panel->cancel = [weak] { if (auto owner = weak.lock(); owner && !owner->closed) owner->cancel_generation(); };
+            const iiLocalDiffusion::NativeGenerationRequest image;
+            const iiLocalDiffusion::NativeVideoShot video;
+            const iiLocalDiffusion::NativeVideoRequest video_request;
+            generation_panel->width.set(std::to_string(image.width));
+            generation_panel->height.set(std::to_string(image.height));
+            generation_panel->steps.set(std::to_string(image.steps));
+            generation_panel->seed.set(std::to_string(image.seed));
+            generation_panel->guidance.set(std::to_string(video_request.guidanceScale));
+            generation_panel->duration.set(std::to_string(double(video.frames) / video.fps));
+            generation_panel->fps.set(std::to_string(video.fps));
+            const auto defaults = iiLocalDiffusion::ImageParameters::defaults();
+            generation_panel->strength.set(std::to_string(std::get<double>(defaults.values.at("imageStrength"))));
+            generation_panel->available.set(true);
+        }
+#endif
         if (!auxiliary) {
             const auto weak = weak_from_this();
             shape_select_subscription = saved_shape_model->select_request->observe([weak](const auto& choice, auto) {
@@ -6571,6 +7168,10 @@ struct State final : std::enable_shared_from_this<State>
                     iiFileProvider::native::File::read(directory / "asset-library.path", 8192));
         }
         backend.licensed.set(test || license.licensed);
+        backend.society_local_record.set(path_text(std::filesystem::absolute(directory/".society-container-selection-v1.json")));
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        backend.society_storage_revision.set(test || society_recovery==SocietyRecoveryPhase::connected ? 1 : 0);
+#endif
         backend.needs_license.set(!test && !license.workspace_visible());
         backend.start_recent.set(preferences.start_recent);
         backend.start_new.set(!preferences.start_recent);
@@ -6904,7 +7505,7 @@ struct State final : std::enable_shared_from_this<State>
         backend.renamed = [weak](std::string key, std::string name)
         {
             if (auto p = weak.lock())
-                p->result(p->current_artwork().rename(std::move(key), std::move(name)));
+                p->result(execute_edit_command(p->current_artwork(), {.operation=EditOperation::rename_layer, .layer_id=std::move(key), .name=std::move(name)}).ok);
         };
         backend.moved = [weak](std::string key, std::string parent, std::string before)
         {
@@ -6986,6 +7587,9 @@ struct State final : std::enable_shared_from_this<State>
                 p->synchronize_airbrush_timer();
                 if (p->license_rejection_deferred && !p->canvas.interaction_active())
                     p->synchronize_license();
+#if CONGREGATION_DESKTOP_DOCUMENTS
+                if (p->society_onboarding && !p->canvas.interaction_active()) p->publish_society_recovery();
+#endif
                 if (p->main && p->canvas.viewport().scale != previous_scale)
                     p->main->zoom.set(
                         ii::core::format_decimal(std::round(p->canvas.viewport().scale * 100)) +
@@ -7651,9 +8255,15 @@ struct State final : std::enable_shared_from_this<State>
             }
         };
         license.device_ready = [weak](std::string id) {
-            if (auto p=weak.lock(); p && !p->update_feed) {
-                p->update_feed=std::make_unique<SocietyUpdateFeed>(p->app.event_loop(),std::move(id));
-                p->updater.setUpdateFeed(p->update_feed.get());
+            if (auto p=weak.lock()) {
+#if CONGREGATION_DESKTOP_DOCUMENTS
+                p->society_device=id;
+                if (p->society_recovery==SocietyRecoveryPhase::waiting_account) p->start_society_account_recovery();
+#endif
+                if (!p->update_feed) {
+                    p->update_feed=std::make_unique<SocietyUpdateFeed>(p->app.event_loop(),std::move(id));
+                    p->updater.setUpdateFeed(p->update_feed.get());
+                }
             }
         };
         updater.upToDate = [weak](std::string version)
@@ -7742,6 +8352,9 @@ struct State final : std::enable_shared_from_this<State>
         load_brush_presets();
         load_pattern_presets();
         load_shape_presets();
+#endif
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        if (!test) start_society_recovery();
 #endif
         if(!prepare_mobile_storage())finish_document_startup();
         if (test)
@@ -7938,11 +8551,10 @@ struct State final : std::enable_shared_from_this<State>
                                           if (save_copy) {
                                               const auto format=save_copy_format_for_path(*destination);
                                               if (!format) { p->status("Choose a supported copy format"); return; }
-                                              std::vector<std::string> warnings;
-                                              const bool saved=p->current_artwork().save_copy(*destination,*format,&warnings);
+                                              const auto saved=execute_edit_command(p->current_artwork(), {.operation=EditOperation::save_copy, .destination=*destination, .format=*format});
                                               std::string message="Canvas copy saved";
-                                              for (const auto& warning:warnings) message+=" — "+warning;
-                                              p->result(saved,std::move(message));
+                                              for (const auto& warning:saved.warnings) message+=" — "+warning;
+                                              p->result(saved.ok,std::move(message));
                                           }
                                           else
                                               p->result(p->current_artwork().has_society_temporary()
@@ -8175,6 +8787,13 @@ struct State final : std::enable_shared_from_this<State>
     }
     void act(Action action)
     {
+#if CONGREGATION_DESKTOP_DOCUMENTS
+        if (action==Action::reconnect_society_container) { start_society_recovery(); return; }
+        if (action==Action::choose_society_container) { choose_society_container(); return; }
+        if (action==Action::dismiss_society_onboarding) {
+            society_onboarding=false; publish_society_recovery(); synchronize_license(); return;
+        }
+#endif
         // License recovery does not change a document and must remain usable
         // when the activation sheet appears above a pending document decision.
         if(action==Action::activate) { license.sign_in(); return; }
@@ -9354,11 +9973,10 @@ struct State final : std::enable_shared_from_this<State>
                 }
                 auto owner = std::make_unique<Artwork>(directory / "recovery");
                 bool created = false;
-                if (test) created = owner->create(*definition);
+                if (test || society_recovery!=SocietyRecoveryPhase::connected) created = owner->create(*definition);
                 else {
                     const auto files = society_files();
-                    if (!files) { setup->creation_error(files.error()); break; }
-                    created = owner->create_in_society(*definition, *files);
+                    created = files ? owner->create_in_society(*definition, *files) : owner->create(*definition);
                 }
                 if (!created) { setup->creation_error(owner->error()); break; }
                 WorkspaceRequest request;
@@ -9513,11 +10131,11 @@ struct State final : std::enable_shared_from_this<State>
             break;
         case Action::undo:
             if (canvas.quick_mask_active()) { if (!canvas.quick_mask_undo()) status("No quick mask undo available"); }
-            else result(current_artwork().undo());
+            else result(execute_edit_command(current_artwork(), {.operation=EditOperation::undo}).ok);
             break;
         case Action::redo:
             if (canvas.quick_mask_active()) { if (!canvas.quick_mask_redo()) status("No quick mask redo available"); }
-            else result(current_artwork().redo());
+            else result(execute_edit_command(current_artwork(), {.operation=EditOperation::redo}).ok);
             break;
         case Action::toggle_last_state:
             if (canvas.quick_mask_active()) { if (!canvas.quick_mask_toggle_last_state()) status("No quick mask history state available"); }
@@ -9618,7 +10236,7 @@ struct State final : std::enable_shared_from_this<State>
             }
             const auto operation = action == Action::image_auto_tone ? AutoAdjustment::tone :
                 action == Action::image_auto_contrast ? AutoAdjustment::contrast : AutoAdjustment::color;
-            result(current_artwork().auto_adjust(operation, static_cast<FrameIndex>(timeline_model->frame())), "Automatic adjustment applied");
+            result(execute_edit_command(current_artwork(), {.operation=EditOperation::auto_adjust, .frame=static_cast<FrameIndex>(timeline_model->frame()), .adjustment=operation}).ok, "Automatic adjustment applied");
             break;
         }
         case Action::filter_sharpen:
@@ -9631,7 +10249,7 @@ struct State final : std::enable_shared_from_this<State>
             }
             const auto operation = action == Action::filter_sharpen ? SharpenFilter::sharpen :
                 action == Action::filter_sharpen_more ? SharpenFilter::more : SharpenFilter::edges;
-            result(current_artwork().sharpen(operation, static_cast<FrameIndex>(timeline_model->frame())), "Sharpening applied");
+            result(execute_edit_command(current_artwork(), {.operation=EditOperation::sharpen, .frame=static_cast<FrameIndex>(timeline_model->frame()), .sharpening=operation}).ok, "Sharpening applied");
             break;
         }
         case Action::filter_clouds:
@@ -9720,7 +10338,7 @@ struct State final : std::enable_shared_from_this<State>
             case Action::image_adjust_desaturate: operation = ImmediateRasterFilter::desaturate; break;
             default: break;
             }
-            result(current_artwork().apply_immediate_filter(operation, editing_frame()),
+            result(execute_edit_command(current_artwork(), {.operation=EditOperation::raster_filter, .frame=editing_frame(), .filter=operation}).ok,
                    action == Action::remove_black_matte || action == Action::remove_white_matte ? "Matte removed" :
                    action == Action::image_adjust_invert || action == Action::image_adjust_desaturate ? "Color adjustment applied" :
                    "Filter applied");
@@ -9837,7 +10455,7 @@ struct State final : std::enable_shared_from_this<State>
             result(current_artwork().invert_selection());
             break;
         case Action::add_layer:
-            result(current_artwork().add_layer());
+            result(execute_edit_command(current_artwork(), {.operation=EditOperation::add_layer, .name="Paint layer"}).ok);
             break;
         case Action::new_blank_video_layer:
             if (mobile_storage_pending || current_artwork().recovery().empty() || timeline_model->frame() < 0 ||
@@ -9910,10 +10528,10 @@ struct State final : std::enable_shared_from_this<State>
             break;
         }
         case Action::duplicate_layer:
-            result(current_artwork().duplicate_layer());
+            result(execute_edit_command(current_artwork(), {.operation=EditOperation::duplicate_layer}).ok);
             break;
         case Action::delete_layer:
-            result(current_artwork().remove_layer());
+            result(execute_edit_command(current_artwork(), {.operation=EditOperation::delete_layer}).ok);
             break;
         case Action::combine_shapes_union:
         case Action::combine_shapes_subtract:
@@ -10210,7 +10828,7 @@ struct State final : std::enable_shared_from_this<State>
             break;
         case Action::delete_timeline_target:
             if (current_artwork().layer_mask_selected()) result(current_artwork().remove_layer_mask(), "Layer mask removed");
-            else result(current_artwork().remove_layer());
+            else result(execute_edit_command(current_artwork(), {.operation=EditOperation::delete_layer}).ok);
             break;
         case Action::brush:
             main->option_tab.set(0);
@@ -11373,6 +11991,9 @@ ii::core::Result<void> ii::runtime::configure_application(Application& app)
 #endif
 #if CONGREGATION_DESKTOP_PRINT
                                          if (p->print_stop) p->print_stop->store(true,std::memory_order_relaxed);
+#endif
+#if CONGREGATION_DESKTOP_SEMANTIC
+                                         if (p->generation_stop) p->generation_stop->store(true,std::memory_order_relaxed);
 #endif
                                          p->selected_content->set_resolver({});
                                          p->selected_content->publish({});

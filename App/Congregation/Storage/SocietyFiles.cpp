@@ -77,8 +77,57 @@ std::expected<SocietyFiles,std::string> SocietyFiles::from_registry(const fs::pa
         return std::unexpected("The selected Society Files storage is unavailable or has changed");
     return SocietyFiles(root,files,id,registry);
 }
+std::expected<SocietyFiles,std::string> SocietyFiles::from_local_records(const fs::path& registry,const fs::path& local_record) {
+    auto selected=from_registry(registry);
+    if (selected) return selected;
+    if (!registry.is_absolute() || !local_record.is_absolute() || !small_regular_file(local_record)) return selected;
+    const auto record=read_society_json(local_record);
+    if (!record || text(field(*record,"owner"))!="congregation-society-selection-v1") return selected;
+    auto cached=from_registry(local_record);
+    if (!cached) return selected;
+    std::error_code registryError;
+    const auto registryStatus=fs::symlink_status(registry,registryError);
+    if ((!registryError && fs::exists(registryStatus) && !fs::is_regular_file(registryStatus)) ||
+        (!registryError && fs::is_symlink(registryStatus)) ||
+        (registryError && registryError!=std::errc::no_such_file_or_directory)) return selected;
+    if (small_regular_file(registry)) {
+        const auto current=read_society_json(registry);
+        if (current) {
+            const auto object=current->get<Object>();
+            if (number(field(*current,"schemaVersion"))==2 || (object && object->get().contains("imagePath"))) return selected;
+            const auto currentId=text(field(*current,"containerId"));
+            if (!currentId.empty() && currentId!=cached->id_) return selected;
+        }
+    }
+    cached->guard_registry_=registry;
+    return cached;
+}
+bool SocietyFiles::remember(const fs::path& local_record) const {
+    if (!local_record.is_absolute() || !available()) return false;
+    const auto u8=container_.u8string();
+    const std::string path(reinterpret_cast<const char*>(u8.data()),u8.size());
+    const auto bytes=json(Value(Object{{"schemaVersion",Value(1)},{"owner",Value("congregation-society-selection-v1")},
+                                       {"containerId",Value(id_)},{"path",Value(path)}}));
+    try {
+        iiFileProvider::native::File::createDirectories(local_record.parent_path());
+        std::error_code error;
+        const auto status=fs::symlink_status(local_record,error);
+        if (error && error!=std::errc::no_such_file_or_directory) return false;
+        if (error || !fs::exists(status)) { iiFileProvider::native::File::create(local_record,bytes); return true; }
+        if (!small_regular_file(local_record)) return false;
+        const auto previous=iiFileProvider::native::File::read(local_record,65536);
+        const auto record=parse_json(previous,65536);
+        if (!record || text(field(*record,"owner"))!="congregation-society-selection-v1") return false;
+        if (previous!=bytes) iiFileProvider::native::File::update(local_record,previous,bytes);
+        return true;
+    } catch (...) { return false; }
+}
 bool SocietyFiles::available() const {
     if (!direct_directory(container_) || !direct_directory(files_) || !manifest_valid(container_,id_)) return false;
+    if (!guard_registry_.empty()) {
+        const auto selected=from_local_records(guard_registry_,registry_);
+        return selected && selected->container_==container_ && selected->id_==id_;
+    }
     if (!group_.empty()) {
         const auto selected=from_group(group_);
         return selected && selected->container_==container_ && selected->id_==id_ &&
@@ -169,6 +218,18 @@ std::expected<SocietyFiles,std::string> SocietyFiles::discover() {
     return from_registry(registry);
 #else
     return std::unexpected("Connect the Society storage provider before creating a canvas");
+#endif
+}
+std::expected<SocietyFiles,std::string> SocietyFiles::discover(const fs::path& local_record) {
+    auto selected=discover();
+    if (selected || local_record.empty()) return selected;
+#if !defined(__ANDROID__)
+    if (const char* value=std::getenv("SOCIETY_CONTAINER_PATH"); value && *value) return selected;
+    if (const char* value=std::getenv("SOCIETY_STORAGE_SETTINGS_PATH"); value && *value) return selected;
+    if (const char* value=std::getenv("IISACC_SHARED_STORAGE_ROOT"); value && *value) return selected;
+    return from_local_records(society_registry(),local_record);
+#else
+    return selected;
 #endif
 }
 std::expected<SocietyFiles,std::string> SocietyFiles::from_mobile(

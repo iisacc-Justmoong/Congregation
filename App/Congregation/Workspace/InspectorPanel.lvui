@@ -89,18 +89,61 @@ Window {
                                 },
                             }
                         }
-                        if (item.kind == "choice") {
+                        if (item.kind == "choice" && item.generation_control == "") {
                             HStack(height: Metric.size20, alignment: .center) {
                                 Label(text: item.label, fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {},
-                                ComboBox(id: "inspector-choice", text: item.example == "" ? "—" : item.example, arrow: .down, enabled: item.control_enabled,
+                                ComboBox(id: "inspector-choice", text: panel.title == "Generation" ? "—" : (item.example == "" ? "—" : item.example), arrow: .down, enabled: item.control_enabled && panel.title != "Generation",
                                          width: item.control_width == 0 ? 2 * Metric.size60 + Metric.space16 : item.control_width) {},
                             }
                         }
-                        if (item.kind == "input") {
+                        if (item.generation_control == "generation_operation") {
+                            HStack(height: Metric.size20, alignment: .center) {
+                                Label(text: "Operation", fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {},
+                                ComboBox(id: "generation-operation", text: panel.generation_operation, arrow: .down,
+                                         enabled: panel.generation_available && !panel.generation_busy,
+                                         onClick: panel.switch_generation_operation, width: Metric.size200 + Metric.space6) {},
+                            }
+                        }
+                        if (item.generation_control == "generation_model") {
+                            HStack(height: Metric.size20, alignment: .center) {
+                                Label(text: item.label, fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {},
+                                ComboBox(id: "generation-model", text: panel.generation_model, arrow: .down,
+                                         enabled: panel.generation_available && !panel.generation_busy,
+                                         onClick: panel.choose_generation_model, width: Metric.size200 + Metric.space6) {},
+                            }
+                        }
+                        if (item.generation_control == "generation_status") {
                             HStack(height: Metric.size22, alignment: .center) {
                                 Label(text: item.label, fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {},
-                                InputField(id: "inspector-input", text: item.placeholder == "" ? (item.example == "" ? item.value : item.example) : "",
-                                           placeholder: item.placeholder, readOnly: true, enabled: item.control_enabled,
+                                Label(text: panel.generation_status, fontSize: Metric.textDescription) {},
+                            }
+                        }
+                        if (item.generation_control == "generation_width" || item.generation_control == "generation_height" || item.generation_control == "generation_steps" ||
+                            item.generation_control == "generation_guidance" || item.generation_control == "generation_seed" || item.generation_control == "generation_duration" ||
+                            item.generation_control == "generation_fps" || item.generation_control == "generation_strength") {
+                            HStack(height: Metric.size22, alignment: .center) {
+                                Label(text: item.label, fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {},
+                                if (item.generation_control == "generation_width") { InputField(id: "generation-width", text: panel.generation_width, onEdited: panel.set_generation_width, enabled: !panel.generation_busy && (panel.video || !panel.generation_inpaint), width: Metric.size200 + Metric.space6, size: .compact, surface: .rounded) {} },
+                                if (item.generation_control == "generation_height") { InputField(id: "generation-height", text: panel.generation_height, onEdited: panel.set_generation_height, enabled: !panel.generation_busy && (panel.video || !panel.generation_inpaint), width: Metric.size200 + Metric.space6, size: .compact, surface: .rounded) {} },
+                                if (item.generation_control == "generation_steps") { InputField(id: "generation-steps", text: panel.generation_steps, onEdited: panel.set_generation_steps, enabled: !panel.generation_busy, width: Metric.size200 + Metric.space6, size: .compact, surface: .rounded) {} },
+                                if (item.generation_control == "generation_guidance") { InputField(id: "generation-guidance", text: panel.generation_guidance, onEdited: panel.set_generation_guidance, enabled: !panel.generation_busy, width: Metric.size200 + Metric.space6, size: .compact, surface: .rounded) {} },
+                                if (item.generation_control == "generation_seed") { InputField(id: "generation-seed", text: panel.generation_seed, onEdited: panel.set_generation_seed, enabled: !panel.generation_busy, width: Metric.size200 + Metric.space6, size: .compact, surface: .rounded) {} },
+                                if (item.generation_control == "generation_duration") { InputField(id: "generation-duration", text: panel.generation_duration, onEdited: panel.set_generation_duration, enabled: !panel.generation_busy, width: Metric.size200 + Metric.space6, size: .compact, surface: .rounded) {} },
+                                if (item.generation_control == "generation_fps") { InputField(id: "generation-fps", text: panel.generation_fps, onEdited: panel.set_generation_fps, enabled: !panel.generation_busy, width: Metric.size200 + Metric.space6, size: .compact, surface: .rounded) {} },
+                                if (item.generation_control == "generation_strength") { InputField(id: "generation-strength", text: panel.generation_strength, onEdited: panel.set_generation_strength, enabled: !panel.generation_busy && panel.generation_inpaint && !panel.video, width: Metric.size200 + Metric.space6, size: .compact, surface: .rounded) {} },
+                            }
+                        }
+                        if (item.generation_control == "generation_run") {
+                            HStack(height: Metric.size22, spacing: Metric.space8, alignment: .center) {
+                                Label(text: item.label, fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {},
+                                PushButton(id: "generation-run", text: panel.generation_busy ? "Cancel" : "Generate", enabled: panel.generation_available, onClick: panel.run_generation) {},
+                            }
+                        }
+                        if (item.kind == "input" && item.generation_control == "") {
+                            HStack(height: Metric.size22, alignment: .center) {
+                                Label(text: item.label, fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {},
+                                InputField(id: "inspector-input", text: panel.title == "Generation" ? "—" : (item.placeholder == "" ? (item.example == "" ? item.value : item.example) : ""),
+                                           placeholder: item.placeholder, readOnly: true, enabled: item.control_enabled && panel.title != "Generation",
                                            width: Metric.size200 + Metric.space6,
                                            size: .compact, surface: .rounded) {},
                             }
@@ -108,22 +151,22 @@ Window {
                         if (item.kind == "check") {
                             HStack(height: Metric.size22, spacing: Metric.space8, alignment: .center) {
                                 Label(text: item.label, fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {},
-                                ToggleSwitch(id: "generation-toggle", checked: item.example == "On", enabled: item.control_enabled, accessibilityName: item.label) {},
+                                ToggleSwitch(id: "generation-toggle", checked: panel.title != "Generation" && item.example == "On", enabled: item.control_enabled && panel.title != "Generation", accessibilityName: item.label) {},
                             }
                         }
                         if (item.kind == "slider") {
                             HStack {
-                                Slider(id: "inspector-sample-slider", from: 0, to: 1, value: 0.5, enabled: true,
+                                Slider(id: "inspector-sample-slider", from: 0, to: 1, value: 0.5, enabled: panel.title != "Generation",
                                        width: Metric.inspectorWidth - 4 * Metric.space8, size: .mini) {},
                                 Spacer() {},
                             }
                         }
-                        if (item.kind == "button") {
+                        if (item.kind == "button" && item.generation_control == "") {
                             VStack(alignment: .stretch) {
                                 if (panel.title == "Generation") {
                                     HStack(height: Metric.size22, spacing: Metric.space8, alignment: .center) {
                                         Label(text: item.label, fontSize: Metric.textDescription, fontWeight: Metric.weightSemiBold, flex: 1) {},
-                                        PushButton(id: "generation-action", text: item.action_label, enabled: item.control_enabled) {},
+                                        PushButton(id: "generation-action", text: item.action_label, enabled: item.control_enabled && panel.title != "Generation") {},
                                     }
                                 },
                                 if (panel.title == "Pattern" && item.label == "Apply pattern") {

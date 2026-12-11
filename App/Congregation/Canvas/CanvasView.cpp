@@ -1,9 +1,11 @@
 #include "CanvasView.h"
+#include "Application/EditCommand.h"
 #if CONGREGATION_LAYER_SLICE_API
 #include "GuidePlan.h"
 #endif
 #include "Timeline/DocumentFrame.h"
 #include "VideoCachePolicy.h"
+#include "RulerDrawing.h"
 #include "RulerGeometry.h"
 #include "CanvasPointerDrawing.h"
 #include "LayerContentGeometry.h"
@@ -1344,34 +1346,12 @@ void CanvasView::render_stroke(std::optional<CanvasRegion> document_region)
         const auto region = artwork_->active_canvas_region();
         const auto g = canvas_ruler_geometry(viewport_.x, viewport_.y, scale_x, scale,
             region.origin.x, region.origin.y, region.extent.width, region.extent.height);
-        const auto background = editor::linear(editor::workspace);
-        const auto line = editor::linear(Color::materialSurfaceDenseEdge);
-        const auto text = editor::linear(Color::textBody);
-        const double h = Metric::size18, w = Metric::size28;
-        if (g.top > 0 && g.top - h < viewport_.height && g.left < viewport_.width && g.left + g.width > 0) {
-            const double left = std::max(0.0, g.left), right = std::min(viewport_.width, g.left + g.width);
-            drawing.panels.push_back({{float(left), float(g.top-h), float(right-left), float(h)}, background, background});
-            const double start = std::max(0.0, std::ceil((-g.left / scale_x) / g.step));
-            const double end = std::min(double(region.extent.width) / g.step, (viewport_.width-g.left)/scale_x/g.step);
-            for (double i = start; i <= end; ++i) {
-                const float x = float(g.left + i*g.step*scale_x);
-                drawing.panels.push_back({{x, float(g.top-Metric::space4), Metric::stroke1, Metric::space4}, line, line});
-                drawing.texts.push_back({{x+Metric::space2, float(g.top-h), Metric::size55, Metric::textCaptionLineHeight},
-                    std::to_string(static_cast<long long>(std::llround(i*g.step))), text, Metric::textCaption});
-            }
-        }
-        if (g.left > 0 && g.left - w < viewport_.width && g.top < viewport_.height && g.top + g.height > 0) {
-            const double top = std::max(0.0, g.top), bottom = std::min(viewport_.height, g.top + g.height);
-            drawing.panels.push_back({{float(g.left-w), float(top), float(w), float(bottom-top)}, background, background});
-            const double start = std::max(0.0, std::ceil((-g.top / scale) / g.step_y));
-            const double end = std::min(double(region.extent.height) / g.step_y, (viewport_.height-g.top)/scale/g.step_y);
-            for (double i = start; i <= end; ++i) {
-                const float y = float(g.top + i*g.step_y*scale);
-                drawing.panels.push_back({{float(g.left-Metric::space4), y, Metric::space4, Metric::stroke1}, line, line});
-                drawing.texts.push_back({{float(g.left-w), y+Metric::space2, float(w-Metric::space4), Metric::textCaptionLineHeight},
-                    std::to_string(static_cast<long long>(std::llround(i*g.step_y))), text, Metric::textCaption});
-            }
-        }
+        auto ruler=canvas_ruler_drawing({g,viewport_.width,viewport_.height,scale_x,scale,
+                                        double(region.extent.width),double(region.extent.height)});
+        drawing.panels.insert(drawing.panels.end(),std::make_move_iterator(ruler.panels.begin()),
+                              std::make_move_iterator(ruler.panels.end()));
+        drawing.texts.insert(drawing.texts.end(),std::make_move_iterator(ruler.texts.begin()),
+                             std::make_move_iterator(ruler.texts.end()));
     }
     const int lod = scale < 1 ? std::min(6, int(std::floor(std::log2(1 / scale))))
                               : -std::min(5, int(std::floor(std::log2(scale))));
@@ -2293,7 +2273,7 @@ bool CanvasView::airbrush_tick(double elapsed)
     }
 #endif
     else {
-        ok = artwork_->extend_input(sample);
+        ok = execute_edit_command(*artwork_, {.operation=EditOperation::stroke_extend, .point=sample}).ok;
         if (!ok)
             report_error(artwork_->error());
         schedule_stroke_render();
@@ -3135,10 +3115,10 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
             const bool profiling = stroke_profile_.enabled();
             StrokeInputSample input_profile;
             const auto profile_start = profiling ? ProfileClock::now() : ProfileClock::time_point{};
-            const auto ok = artwork_->begin_input(stroke_sample(event, down_, true), brush,
-                                                 static_cast<FrameIndex>(frame_), taper_options,
-                                                 profiling ? &input_profile : nullptr,
-                                                 mixer_brush && mixer_sample_all_layers,pattern_preview_);
+            const auto ok = execute_edit_command(*artwork_, {.operation=EditOperation::stroke_begin,
+                .frame=static_cast<FrameIndex>(frame_), .point=stroke_sample(event, down_, true), .brush=brush,
+                .taper=taper_options, .profile=profiling ? &input_profile : nullptr,
+                .sample_all_layers=mixer_brush && mixer_sample_all_layers, .periodic=pattern_preview_}).ok;
             active_mixer_stroke_ = ok && mixer_brush && !brush.eraser;
             if (ok && profiling) {
                 stroke_profile_.begin(profile_elapsed(profile_start), event.timestamp);
@@ -3257,8 +3237,8 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
             const bool profiling = stroke_profile_.active();
             StrokeInputSample input_profile;
             const auto profile_start = profiling ? ProfileClock::now() : ProfileClock::time_point{};
-            const bool extended = artwork_->extend_input(stroke_sample(event, point, false),
-                                                        profiling ? &input_profile : nullptr);
+            const bool extended = execute_edit_command(*artwork_, {.operation=EditOperation::stroke_extend,
+                .point=stroke_sample(event, point, false), .profile=profiling ? &input_profile : nullptr}).ok;
             if (profiling) {
                 stroke_profile_.move(profile_elapsed(profile_start), event.timestamp);
                 stroke_profile_.input(input_profile);
@@ -3363,7 +3343,8 @@ ii::core::Result<bool> CanvasView::handle_input(const ii::gui::WidgetInput& even
             bool ok;
             {
                 CommitGuard guard(committing_stroke_);
-                ok = artwork_->end_input(stroke_sample(event, point, false), profiling ? &input_profile : nullptr);
+                ok = execute_edit_command(*artwork_, {.operation=EditOperation::stroke_end,
+                    .point=stroke_sample(event, point, false), .profile=profiling ? &input_profile : nullptr}).ok;
             }
             if (profiling) {
                 stroke_profile_.input(input_profile);

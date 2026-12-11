@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/WEB_ACCOUNT.md",
-    "sha256": "91c29fce69deeca53e80c1f4cf679b803c05f204f7b7c3a5872b44e8b3aa548c",
-    "bytes": 6352,
-    "line_count": 76,
+    "sha256": "876ab0b8fae179d7572cbdd27866ecd64f1f5159c0b51db4a4585002f46e9bca",
+    "bytes": 13356,
+    "line_count": 151,
     "encoding": "utf-8",
     "language": "ko"
   },
@@ -39,52 +39,54 @@
       "raw": "\n"
     },
     {
-      "id": "b000003",
       "kind": "paragraph",
       "start_line": 3,
-      "end_line": 11,
-      "raw": "데스크톱 앱은 작업 공간을 연 뒤 SocietyDaemon의 로컬 서명 허가를 백그라운드에서 확인한다.\n첫 확인 중에는 로컬 편집이 가능하지만 검증된 허가로 간주하지 않으며, 확인된 허가가\n필요한 공유와 업데이트는 대기한다. 미보유 또는 확인 불가 결과가 도착하면 작업을\n보존한 채 계정·라이선스 안내와 재시도를 표시한다. 유효한 허가를 받은 현재\n실행은 이후 데몬 중단이나 토큰 만료 때문에 잠기지 않는다. 다음 실행에서는 다시\n제품·기기·서명을 검사하며, Society 창이 열려 있을 필요는 없다.\n기본 소켓에 데몬이 없으면 macOS·Linux에서 설치된 라이선스 전용 데몬을 창 없이\n기동한다. `SOCIETY_DAEMON_EXECUTABLE`로 절대 실행 경로를 지정할 수도 있다.\n기동 성공은 허가가 아니며 서명과 현재 계정을 별도로 확인한다.\n"
+      "end_line": 16,
+      "raw": "데스크톱 앱은 작업 공간을 연 뒤 SocietyDaemon의 로컬 서명 허가를 백그라운드에서 확인한다.\n첫 확인 중에는 로컬 편집이 가능하지만 검증된 허가로 간주하지 않으며, 확인된 허가가\n필요한 공유와 업데이트는 대기한다. 로컬 확인 채널이나 네트워크에 일시적으로 접근할 수\n없으면 미검증 로컬 상태로 편집을 계속하고 상태 표시줄에 확인 불가를 알린다. 확인을\n재시도하는 동안에도 이 상태를 유지한다. Society 계정이 필요하다는 응답도 허가를 확인할 수\n없는 상태로 취급하여 로컬 작업을 허용하며, 이를 검증된 허가로 표시하지 않는다. 명시적인\n미보유 또는 잘못된 응답은 미확인 상태와 구분하여 계정·라이선스 안내를 표시하며, 같은\n실행에서 이후 연결이 끊겨도 그 거부를 해제하지 않는다. 미저장 내용은 기존 작업 파일에 보존한다.\n유효한 허가를 받은 현재\n실행은 이후 데몬 중단이나 토큰 만료 때문에 잠기지 않는다. 다음 실행에서는 다시\n제품·기기·서명을 검사하며, Society 창이 열려 있을 필요는 없다.\n기본 소켓에 데몬이 없으면 macOS·Linux에서 설치된 라이선스 전용 데몬을 창 없이\n기동한다. `SOCIETY_DAEMON_EXECUTABLE`로 절대 실행 경로를 지정할 수도 있다.\n기동 성공은 허가가 아니며 서명과 현재 계정을 별도로 확인한다.\n",
+      "id": "b000003"
     },
     {
       "id": "b000004",
       "kind": "blank",
-      "start_line": 12,
-      "end_line": 12,
+      "start_line": 17,
+      "end_line": 17,
       "raw": "\n"
     },
     {
       "id": "b000005",
       "kind": "paragraph",
-      "start_line": 13,
-      "end_line": 18,
+      "start_line": 18,
+      "end_line": 23,
       "raw": "Society가 iisacc 계정과 웹 라이선스 확인을 소유한다. Congregation은\n`iiAccountManager::SocietySession`의 같은 사용자 로컬 채널을 통해 제품·기기별\n서명 결과를 받고 서명과 만료를 독립 검증한다. 데스크톱 앱은 비밀번호, 서버 쿠키나 Bearer를\n받지 않는다. 서버의 무료 정책에 따른 Congregation 허가는 구매 기록을 만들지 않는다.\nSociety 연결 실패, 위조 응답과 미보유 응답은 허가하지 않는다. 업데이트 확인과 승인도\nSociety 로컬 브로커를 거친다. 로그인과 로그아웃은 Society에서 관리한다.\n"
     },
     {
       "id": "b000006",
       "kind": "blank",
-      "start_line": 19,
-      "end_line": 19,
+      "start_line": 24,
+      "end_line": 24,
       "raw": "\n"
     },
     {
-      "kind": "paragraph",
-      "start_line": 20,
-      "end_line": 24,
-      "raw": "계정 안내의 `Open Society`는 iiGUI가 허용하는 `society://account`를 운영체제에\n전달한다. 열기 요청이 실패하면 같은 안내 화면에 실패와 수동 실행 방법을 표시한다.\n현재 Society의 네이티브 Apps 조합에서는 계정 링크 처리기가 창에 연결되어 있지 않아,\nSociety가 열려도 계정 화면으로 자동 이동하는 것은 보장되지 않는다. 이 경우 Society의\n계정 버튼에서 로그인한다. 설치된 앱에서의 실제 URL 전달과 로그인은 별도 검증이다.\n",
+      "kind": "heading",
+      "start_line": 25,
+      "end_line": 25,
+      "raw": "## Society 컨테이너 연결 복구\n",
+      "level": 2,
+      "title": "Society 컨테이너 연결 복구",
       "id": "b000007"
     },
     {
       "id": "b000008",
       "kind": "blank",
-      "start_line": 25,
-      "end_line": 25,
+      "start_line": 26,
+      "end_line": 26,
       "raw": "\n"
     },
     {
       "kind": "paragraph",
-      "start_line": 26,
+      "start_line": 27,
       "end_line": 32,
-      "raw": "`Check license`는 Society의 기존 로컬 허가를 다시 확인하며 로그인 자체를 수행하지\n않는다. 사용자가 재확인을 요청하면 진행 메시지를 표시하고, 확인이 시작된 뒤에는\n동일한 거부가 다시 도착하더라도 결과 앞에 `Checked:`를 표시한다. 세션 준비가\n실패했다면 검사가 완료됐다고 표시하지 않으며 실패 안내와 재시도를 유지한다.\n이 표시 상태는 허가 판정에 영향을 주지 않는다.\n라이선스 안내가 다른 문서 확인창 위에 나타나더라도 계정 연결·재확인·취소는 문서\n결정에 앞서 처리한다. 이 명령들은 보류 중인 문서 내용이나 결정을 변경하지 않는다.\n",
+      "raw": "데스크톱 앱은 연결이 없거나 끊어지면 먼저 Society의 현재 로컬 선택과 Congregation이 이전에\n검증해 기록한 컨테이너 위치·UUID를 작업 스레드에서 확인한다. 로컬 기록에는 경로와 식별자만\n있으며 인증 정보는 없다. 기록된 패키지의 준비 상태와 UUID를 다시 확인하고, 현재 Society\n선택이 다른 컨테이너를 가리키면 오래된 기록을 사용하지 않는다. 유효한 로컬 기록으로 작업할\n수 있으면 Society의 공유 선택도 데몬을 통해 백그라운드에서 복구하려 한다. 이 복구는 더 최근의\n다른 선택이나 무관한 설정 파일을 덮어쓰지 않는다.\n",
       "id": "b000009"
     },
     {
@@ -95,133 +97,303 @@
       "raw": "\n"
     },
     {
-      "id": "b000011",
       "kind": "paragraph",
-      "raw": "증분 업데이트 허가는 현재 버전과 `iiudlt1` 형식을 Society에 전달해 요청한다.\n해당 패치나 일치하는 이전 설치 패키지가 없는 경우 전체 패키지로 대체한다.\n패키지 수신만으로 설치 완료를 표시하지 않으며 종료·적용·복구는 별도 조정이 필요하다.\n",
       "start_line": 34,
-      "end_line": 36
+      "end_line": 39,
+      "raw": "로컬 복구에 실패하면 같은 사용자 Society 브로커를 통해 현재 계정과 기기의 컨테이너 위치로\n복구한다. 각 단계에는 제한 시간이 있으며, 대기하는 동안 작업 공간과 로컬 편집을 가로막지\n않는다. 라이선스 확인이 필요한 기능은 별도 검증을 기다린다. 두 복구가 모두 불가능할 때에만\nCongregation 안에 연결 온보딩을 표시한다. 이 화면에서는 연결을 재시도하거나 접근 가능한 기존\n`.societycontainer`를 선택할 수 있다. 이미 진행 중인 캔버스 입력은 온보딩 표시 전에 완료하도록\n한다. 화면과 동작 계약은 [Figma 연결 온보딩](https://www.figma.com/design/r4E0PNUdZuo6dEiMEitF2I/Congregation?node-id=633-26312)에 있다.\n",
+      "id": "b000011"
     },
     {
       "id": "b000012",
       "kind": "blank",
-      "start_line": 37,
-      "end_line": 37,
+      "start_line": 40,
+      "end_line": 40,
       "raw": "\n"
     },
     {
-      "id": "b000013",
       "kind": "paragraph",
-      "start_line": 38,
-      "end_line": 41,
-      "raw": "`Congregation.services`는 로컬 서명 허가·거부·다른 기기의 토큰, 첫 허가 이후\n실행 중 유지와 로컬 업데이트 요청을 검사한다. 로컬 채널은 현재 macOS와 Linux에 구현되어 있으며\nWindows는 별도 구현이 필요하다. 과거의 제품별 웹 세션은 데스크톱 경로에서 읽지\n않지만 보안 저장소에서 자동 삭제하지는 않는다. 설치본과 실제 계정의 동작은 별도 검증이다.\n"
+      "start_line": 41,
+      "end_line": 43,
+      "raw": "기존 컨테이너 선택은 `.societycontainer`를 패키지 파일로 가정하지 않고 일반 폴더 선택기를\n사용한다. 선택기에서는 폴더 하나를 고르며, 실제 Society 저장소인지에 대한 검증과 연결은 기존\n복구 브로커가 수행한다. 취소 시 연결 상태를 변경하지 않는다.\n",
+      "id": "b000013"
     },
     {
       "id": "b000014",
-      "kind": "blank",
-      "start_line": 42,
-      "end_line": 42,
-      "raw": "\n"
-    },
-    {
-      "id": "b000015",
-      "kind": "heading",
-      "start_line": 43,
-      "end_line": 43,
-      "raw": "## iPad의 웹 계정 확인\n",
-      "level": 2,
-      "title": "iPad의 웹 계정 확인"
-    },
-    {
-      "id": "b000016",
       "kind": "blank",
       "start_line": 44,
       "end_line": 44,
       "raw": "\n"
     },
     {
-      "id": "b000017",
       "kind": "paragraph",
       "start_line": 45,
-      "end_line": 52,
-      "raw": "iPad에 Society가 없는 동안에는 제품 범위로 제한된 iiAccountManager 웹 세션을\n사용한다. 사용자가 시스템 브라우저에서 기기 연결을 승인하면 앱은 해당 세션으로\n서버의 Congregation 라이선스 보유 여부를 백그라운드에서 확인한다. 첫 확인 중에는\n로컬 편집을 임시로 허용하며, 결과의 제품과 계정이 현재 세션에 일치하고 보유 상태가\n명시적으로 참인 경우 작업 공간을 유지한다. 로그인만으로 검증된 허가를 부여하지\n않으며, 연결 오류·잘못된 응답·미보유는 안내 화면과 재시도로 처리한다. 세션은 플랫폼 보안\n저장소에 보관하며 다음 실행 시 서버 확인을 다시 수행한다. 데스크톱의 Society\n로컬 허가 경로는 그대로 유지한다.\n"
+      "end_line": 49,
+      "raw": "계정에 등록된 원본이 다른 기기에 있고 현재 기기에 복제본이 없으면, 그 기기의 경로를 로컬\n경로로 오인하여 등록하지 않는다. 사용자는 해당 패키지를 현재 기기에서 접근 가능하게 연결한 뒤\n온보딩에서 위치를 선택해야 한다. 이 경로는 빈 폴더에 원격 복제본을 생성하거나 자동 동기화를\n시작하지 않는다. 계정·공유 선택 복구와 수동 선택에는 새 브로커 작업을 지원하는 Society\n데몬이 필요하며, 연결 자체가 라이선스 허가를 뜻하지 않는다.\n",
+      "id": "b000015"
+    },
+    {
+      "id": "b000016",
+      "kind": "blank",
+      "start_line": 50,
+      "end_line": 50,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 51,
+      "end_line": 53,
+      "raw": "로컬 브로커 클라이언트는 macOS와 Linux에 구현되어 있다. Windows에서는 같은 사용자 로컬 채널의\n별도 구현이 필요하며, 이 데스크톱 복구 절차를 모바일 지원으로 간주하지 않는다. 이번 변경의\nLinux 실행과 실제 두 기기 간 연결은 검증하지 않았다.\n",
+      "id": "b000017"
     },
     {
       "id": "b000018",
       "kind": "blank",
-      "start_line": 53,
-      "end_line": 53,
-      "raw": "\n"
-    },
-    {
-      "id": "b000019",
-      "kind": "paragraph",
       "start_line": 54,
-      "end_line": 58,
-      "raw": "과거 직접 웹 로그인 경로인 2026-10-30 Mac의 1.0.2 빌드에서 실제 계정으로 새 브라우저 연결을 승인하고 편집기와\n온라인 라이선스 검증 완료 상태를 확인했다. 앱 재시작 후 저장 세션의 자동 복구,\n인증된 업데이트 확인의 당시 빈 카탈로그 응답과 Quit 후 프로세스 종료도 확인했다.\n이후 1.0.2가 운영 카탈로그에 등록됐다.\n이는 업데이트 패키지 설치나 다른 플랫폼까지 검증했다는 뜻은 아니다.\n"
-    },
-    {
-      "id": "b000020",
-      "kind": "blank",
-      "start_line": 59,
-      "end_line": 59,
-      "raw": "\n"
-    },
-    {
-      "id": "b000021",
-      "kind": "paragraph",
-      "start_line": 60,
-      "end_line": 67,
-      "raw": "로컬 개발 빌드는 `CONGREGATION_ACCOUNT_MANAGER_PREFIX`,\n`CONGREGATION_UPDATE_MANAGER_PREFIX`, `CONGREGATION_SHARED_CANVAS_PREFIX`,\n`CONGREGATION_FILE_PROVIDER_PREFIX`로 사용할 SDK 패키지를 지정할 수 있다. macOS 번들은\n실제 링크된 의존성을 우선하며 지정된 패키지 디렉터리 밖의 심볼릭 링크를 거부한다.\n특히 같은 이름의 이전 iiPaintEngine 라이브러리가 다른 SDK 디렉터리에 있더라도\nCMake가 링크한 정확한 라이브러리를 먼저 선택한다. iiFileProvider와 iiSDKCore도\n실제 링크 대상의 파일명과 Mach-O 설치 이름을 함께 확인하여 버전 별칭이 가리키는\n이전 라이브러리가 번들에 섞이지 않도록 한다.\n"
-    },
-    {
-      "id": "b000022",
-      "kind": "blank",
-      "start_line": 68,
-      "end_line": 68,
-      "raw": "\n"
-    },
-    {
-      "kind": "thematic_break",
-      "start_line": 69,
-      "end_line": 69,
-      "raw": "---\n",
-      "id": "b000023"
-    },
-    {
-      "kind": "paragraph",
-      "start_line": 70,
-      "end_line": 71,
-      "raw": "수정: Codex (GPT-6) · 2026-12-09 19:21 KST · Society 계정 링크와 재확인 피드백 계약 정리\n수정: Codex (GPT-6) · 2026-12-09 19:40 KST · 문서 확인 대기 중 라이선스 복구 우선순위 추가\n",
-      "id": "b000024"
-    },
-    {
-      "id": "b000025",
-      "kind": "blank",
-      "start_line": 72,
-      "end_line": 72,
+      "end_line": 54,
       "raw": "\n"
     },
     {
       "kind": "heading",
+      "start_line": 55,
+      "end_line": 55,
+      "raw": "## 오프라인 캔버스와 로컬 생성\n",
+      "level": 2,
+      "title": "오프라인 캔버스와 로컬 생성",
+      "id": "b000019"
+    },
+    {
+      "id": "b000020",
+      "kind": "blank",
+      "start_line": 56,
+      "end_line": 56,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 57,
+      "end_line": 65,
+      "raw": "검증된 허가가 있거나 로컬 작업이 허용된 상태에서 선택된 Society 컨테이너와 `Files`를\n로컬에서 사용할 수 있으면 인터넷이나 Society 창 없이 새 캔버스를 만들고 편집·저장·\n재열기할 수 있다. 연결이 확인된 경우 기본 저장 위치는 Society `Files`이며 저장된 파일의 외부\n변경과 교체 확인을 검사한다. 시작 시 복구가 진행 중이거나 Society에 연결할 수 없으면 앱의\n복구 영역에 있는 작업 파일로 새 캔버스를 즉시 열고 편집한다. Society에 아직 결속되지 않은\n문서는 사용자가 선택한 로컬 경로에 저장하고 다시 열 수 있다. Society 연결이 회복되어도 이미\n열어 편집 중인 문서를 자동으로 교체하지 않는다. 기존 Society 작업 파일은 검증된 컨테이너 밖에\n임의로 저장하지 않으며, 연결할 수 없으면 작업 파일을 보존하고 저장 실패를 알린다. 작업 파일은\n사용자의 명시적인 저장을 대체하지 않는다.\n",
+      "id": "b000021"
+    },
+    {
+      "id": "b000022",
+      "kind": "blank",
+      "start_line": 66,
+      "end_line": 66,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 67,
+      "end_line": 72,
+      "raw": "생성 기능은 같은 컨테이너의 `Models`에서 선택한 로컬 모델과 iiLocalDiffusion을\n사용한다. 이미지·인페인팅·비디오 결과를 적용한 뒤 일반 캔버스와 같은 방식으로\n저장한다. GUI와 독립 에이전트는 같은 결과 적용 경계를 사용하며, 모델·선택·문서\n상태가 달라진 결과는 적용하지 않는다. 모델과 필요한 구성 요소가 로컬에 있어야 하고\n모델 분류만으로 실제 추론 호환성을 보장하지 않는다. 자세한 설정은\n[Generation 패널](INSPECTOR_STATES.md)을 따른다.\n",
+      "id": "b000023"
+    },
+    {
+      "id": "b000024",
+      "kind": "blank",
       "start_line": 73,
       "end_line": 73,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 74,
+      "end_line": 76,
+      "raw": "GUI는 검증된 Congregation 로컬 기록을 사용하여 모델과 에셋을 찾을 수 있다. 독립 에이전트의\n생성 요청은 현재 Society 공유 선택을 사용하므로, 공유 선택이 없어 로컬 기록만 남은 경우에는\n데몬의 백그라운드 선택 복구가 성공한 뒤 해당 경로를 사용할 수 있다.\n",
+      "id": "b000025"
+    },
+    {
+      "id": "b000026",
+      "kind": "blank",
+      "start_line": 77,
+      "end_line": 77,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 78,
+      "end_line": 80,
+      "raw": "모의 엔진과 임시 Society 컨테이너를 사용한 자동 검사는 수동 편집과 세 종류의 생성\n결과를 함께 저장·재열기·재저장하는 경로를 확인한다. 실제 네트워크 차단 상태의 GUI,\nSociety 서비스와 모델 추론은 이 검사에 포함되지 않는다.\n",
+      "id": "b000027"
+    },
+    {
+      "id": "b000028",
+      "kind": "blank",
+      "start_line": 81,
+      "end_line": 81,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 82,
+      "end_line": 86,
+      "raw": "2026-12-11 macOS 자동 회귀에서는 컨테이너 복구 순서, 응답 식별자 검증, 지연된 브로커와 UI\n이벤트 처리, 로컬 기록의 선택 충돌 방지, Society 없이 만든 작업의 명시적 로컬 저장·재열기와\n재편집을 검사하였다. 앱 직접 실행과 GUI 조작 시험을 제외한 Congregation 자동 검사 455개가\n통과하였다. 이 결과는 새 복구 화면을 설치된 앱에서 직접 조작했거나 다른 기기를 연결했다는\n뜻은 아니다.\n",
+      "id": "b000029"
+    },
+    {
+      "id": "b000030",
+      "kind": "blank",
+      "start_line": 87,
+      "end_line": 87,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 88,
+      "end_line": 92,
+      "raw": "계정 안내의 `Open Society`는 iiGUI가 허용하는 `society://account`를 운영체제에\n전달한다. 열기 요청이 실패하면 같은 안내 화면에 실패와 수동 실행 방법을 표시한다.\n현재 Society의 네이티브 Apps 조합에서는 계정 링크 처리기가 창에 연결되어 있지 않아,\nSociety가 열려도 계정 화면으로 자동 이동하는 것은 보장되지 않는다. 이 경우 Society의\n계정 버튼에서 로그인한다. 설치된 앱에서의 실제 URL 전달과 로그인은 별도 검증이다.\n",
+      "id": "b000031"
+    },
+    {
+      "id": "b000032",
+      "kind": "blank",
+      "start_line": 93,
+      "end_line": 93,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 94,
+      "end_line": 100,
+      "raw": "`Check license`는 Society의 기존 로컬 허가를 다시 확인하며 로그인 자체를 수행하지\n않는다. 사용자가 재확인을 요청하면 진행 메시지를 표시하고, 확인이 시작된 뒤에는\n동일한 거부가 다시 도착하더라도 결과 앞에 `Checked:`를 표시한다. 세션 준비가\n실패했다면 검사가 완료됐다고 표시하지 않으며 실패 안내와 재시도를 유지한다.\n이 표시 상태는 허가 판정에 영향을 주지 않는다.\n라이선스 안내가 다른 문서 확인창 위에 나타나더라도 계정 연결·재확인·취소는 문서\n결정에 앞서 처리한다. 이 명령들은 보류 중인 문서 내용이나 결정을 변경하지 않는다.\n",
+      "id": "b000033"
+    },
+    {
+      "id": "b000034",
+      "kind": "blank",
+      "start_line": 101,
+      "end_line": 101,
+      "raw": "\n"
+    },
+    {
+      "id": "b000035",
+      "kind": "paragraph",
+      "raw": "증분 업데이트 허가는 현재 버전과 `iiudlt1` 형식을 Society에 전달해 요청한다.\n해당 패치나 일치하는 이전 설치 패키지가 없는 경우 전체 패키지로 대체한다.\n패키지 수신만으로 설치 완료를 표시하지 않으며 종료·적용·복구는 별도 조정이 필요하다.\n",
+      "start_line": 102,
+      "end_line": 104
+    },
+    {
+      "id": "b000036",
+      "kind": "blank",
+      "start_line": 105,
+      "end_line": 105,
+      "raw": "\n"
+    },
+    {
+      "id": "b000037",
+      "kind": "paragraph",
+      "start_line": 106,
+      "end_line": 109,
+      "raw": "`Congregation.services`는 로컬 서명 허가·거부·다른 기기의 토큰, 첫 허가 이후\n실행 중 유지와 로컬 업데이트 요청을 검사한다. 로컬 채널은 현재 macOS와 Linux에 구현되어 있으며\nWindows는 별도 구현이 필요하다. 과거의 제품별 웹 세션은 데스크톱 경로에서 읽지\n않지만 보안 저장소에서 자동 삭제하지는 않는다. 설치본과 실제 계정의 동작은 별도 검증이다.\n"
+    },
+    {
+      "id": "b000038",
+      "kind": "blank",
+      "start_line": 110,
+      "end_line": 110,
+      "raw": "\n"
+    },
+    {
+      "id": "b000039",
+      "kind": "heading",
+      "start_line": 111,
+      "end_line": 111,
+      "raw": "## iPad의 웹 계정 확인\n",
+      "level": 2,
+      "title": "iPad의 웹 계정 확인"
+    },
+    {
+      "id": "b000040",
+      "kind": "blank",
+      "start_line": 112,
+      "end_line": 112,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 113,
+      "end_line": 121,
+      "raw": "iPad에 Society가 없는 동안에는 제품 범위로 제한된 iiAccountManager 웹 세션을\n사용한다. 사용자가 시스템 브라우저에서 기기 연결을 승인하면 앱은 해당 세션으로\n서버의 Congregation 라이선스 보유 여부를 백그라운드에서 확인한다. 첫 확인 중에는\n로컬 편집을 임시로 허용하며, 결과의 제품과 계정이 현재 세션에 일치하고 보유 상태가\n명시적으로 참인 경우 작업 공간을 유지한다. 로그인만으로 검증된 허가를 부여하지\n않으며, 연결 확인이 불가능하면 로컬 편집을 유지하고 잘못된 응답·미보유는 안내 화면과\n재시도로 처리한다. 세션은 플랫폼 보안\n저장소에 보관하며 다음 실행 시 서버 확인을 다시 수행한다. 데스크톱의 Society\n로컬 허가 경로는 그대로 유지한다.\n",
+      "id": "b000041"
+    },
+    {
+      "id": "b000042",
+      "kind": "blank",
+      "start_line": 122,
+      "end_line": 122,
+      "raw": "\n"
+    },
+    {
+      "id": "b000043",
+      "kind": "paragraph",
+      "start_line": 123,
+      "end_line": 127,
+      "raw": "과거 직접 웹 로그인 경로인 2026-10-30 Mac의 1.0.2 빌드에서 실제 계정으로 새 브라우저 연결을 승인하고 편집기와\n온라인 라이선스 검증 완료 상태를 확인했다. 앱 재시작 후 저장 세션의 자동 복구,\n인증된 업데이트 확인의 당시 빈 카탈로그 응답과 Quit 후 프로세스 종료도 확인했다.\n이후 1.0.2가 운영 카탈로그에 등록됐다.\n이는 업데이트 패키지 설치나 다른 플랫폼까지 검증했다는 뜻은 아니다.\n"
+    },
+    {
+      "id": "b000044",
+      "kind": "blank",
+      "start_line": 128,
+      "end_line": 128,
+      "raw": "\n"
+    },
+    {
+      "id": "b000045",
+      "kind": "paragraph",
+      "start_line": 129,
+      "end_line": 136,
+      "raw": "로컬 개발 빌드는 `CONGREGATION_ACCOUNT_MANAGER_PREFIX`,\n`CONGREGATION_UPDATE_MANAGER_PREFIX`, `CONGREGATION_SHARED_CANVAS_PREFIX`,\n`CONGREGATION_FILE_PROVIDER_PREFIX`로 사용할 SDK 패키지를 지정할 수 있다. macOS 번들은\n실제 링크된 의존성을 우선하며 지정된 패키지 디렉터리 밖의 심볼릭 링크를 거부한다.\n특히 같은 이름의 이전 iiPaintEngine 라이브러리가 다른 SDK 디렉터리에 있더라도\nCMake가 링크한 정확한 라이브러리를 먼저 선택한다. iiFileProvider와 iiSDKCore도\n실제 링크 대상의 파일명과 Mach-O 설치 이름을 함께 확인하여 버전 별칭이 가리키는\n이전 라이브러리가 번들에 섞이지 않도록 한다.\n"
+    },
+    {
+      "id": "b000046",
+      "kind": "blank",
+      "start_line": 137,
+      "end_line": 137,
+      "raw": "\n"
+    },
+    {
+      "kind": "thematic_break",
+      "start_line": 138,
+      "end_line": 138,
+      "raw": "---\n",
+      "id": "b000047"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 139,
+      "end_line": 143,
+      "raw": "수정: Codex (GPT-6) · 2026-12-09 19:21 KST · Society 계정 링크와 재확인 피드백 계약 정리\n수정: Codex (GPT-6) · 2026-12-09 19:40 KST · 문서 확인 대기 중 라이선스 복구 우선순위 추가\n수정: Codex (OpenAI Codex) · 2026-12-11 15:53 KST · 미검증 오프라인 편집과 Society 저장·생성 경계 기록\n수정: Codex (OpenAI Codex) · 2026-12-11 20:11 KST · 비동기 컨테이너 복구와 로컬 저장 계약 추가\n수정: Codex (OpenAI Codex) · 2026-12-11 21:08 KST · Society 컨테이너를 일반 폴더 선택기로 고르는 계약 기록\n",
+      "id": "b000048"
+    },
+    {
+      "id": "b000049",
+      "kind": "blank",
+      "start_line": 144,
+      "end_line": 144,
+      "raw": "\n"
+    },
+    {
+      "kind": "heading",
+      "start_line": 145,
+      "end_line": 145,
       "raw": "## 작성·변경 기록\n",
       "level": 2,
       "title": "작성·변경 기록",
-      "id": "b000026"
+      "id": "b000050"
     },
     {
-      "id": "b000027",
+      "id": "b000051",
       "kind": "blank",
-      "start_line": 74,
-      "end_line": 74,
+      "start_line": 146,
+      "end_line": 146,
       "raw": "\n"
     },
     {
       "kind": "list",
-      "start_line": 75,
-      "end_line": 76,
-      "raw": "- 변경: Codex | 2026-12-09T19:21:00+09:00 | 계정 링크, 재확인 상태와 Society 연결의 미검증 범위 기록.\n- 변경: Codex | 2026-12-09T19:40:00+09:00 | 다른 문서 확인이 대기 중일 때 라이선스 복구 명령의 우선순위 기록.\n",
+      "start_line": 147,
+      "end_line": 151,
+      "raw": "- 변경: Codex | 2026-12-09T19:21:00+09:00 | 계정 링크, 재확인 상태와 Society 연결의 미검증 범위 기록.\n- 변경: Codex | 2026-12-09T19:40:00+09:00 | 다른 문서 확인이 대기 중일 때 라이선스 복구 명령의 우선순위 기록.\n- 변경: Codex | 2026-12-11T15:53:22+09:00 | 확인 불가와 거부를 구분하고 로컬 캔버스·생성·검증 범위를 갱신.\n- 변경: Codex | 2026-12-11T20:11:22+09:00 | 로컬·계정 복구 순서, 온보딩과 원격·플랫폼 제약 기록.\n- 변경: Codex | 2026-12-11T21:08:07+09:00 | 컨테이너 폴더 선택과 선택 후 검증 경계 기록.\n",
       "items": [
         {
           "marker": "-",
@@ -232,9 +404,24 @@
           "marker": "-",
           "text": "변경: Codex | 2026-12-09T19:40:00+09:00 | 다른 문서 확인이 대기 중일 때 라이선스 복구 명령의 우선순위 기록.",
           "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "변경: Codex | 2026-12-11T15:53:22+09:00 | 확인 불가와 거부를 구분하고 로컬 캔버스·생성·검증 범위를 갱신.",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "변경: Codex | 2026-12-11T20:11:22+09:00 | 로컬·계정 복구 순서, 온보딩과 원격·플랫폼 제약 기록.",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "변경: Codex | 2026-12-11T21:08:07+09:00 | 컨테이너 폴더 선택과 선택 후 검증 경계 기록.",
+          "checked": null
         }
       ],
-      "id": "b000028"
+      "id": "b000052"
     }
   ],
   "outline": [
@@ -247,48 +434,170 @@
       "start_line": 1
     },
     {
-      "block_id": "b000015",
+      "block_id": "b000007",
+      "parent_id": "b000001",
+      "level": 2,
+      "title": "Society 컨테이너 연결 복구",
+      "anchor": "society-컨테이너-연결-복구",
+      "start_line": 25
+    },
+    {
+      "block_id": "b000019",
+      "parent_id": "b000001",
+      "level": 2,
+      "title": "오프라인 캔버스와 로컬 생성",
+      "anchor": "오프라인-캔버스와-로컬-생성",
+      "start_line": 55
+    },
+    {
+      "block_id": "b000039",
       "parent_id": "b000001",
       "level": 2,
       "title": "iPad의 웹 계정 확인",
       "anchor": "ipad의-웹-계정-확인",
-      "start_line": 43
+      "start_line": 111
     },
     {
-      "block_id": "b000026",
+      "block_id": "b000050",
       "parent_id": "b000001",
       "level": 2,
       "title": "작성·변경 기록",
       "anchor": "작성변경-기록",
-      "start_line": 73
+      "start_line": 145
     }
   ],
   "indexes": {
     "directive_candidates": [
       {
+        "block_id": "b000003",
+        "line": 8,
+        "text": "없는 상태로 취급하여 로컬 작업을 허용하며, 이를 검증된 허가로 표시하지 않는다. 명시적인",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000003",
+        "line": 10,
+        "text": "실행에서 이후 연결이 끊겨도 그 거부를 해제하지 않는다. 미저장 내용은 기존 작업 파일에 보존한다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
         "block_id": "b000005",
-        "line": 15,
+        "line": 20,
         "text": "서명 결과를 받고 서명과 만료를 독립 검증한다. 데스크톱 앱은 비밀번호, 서버 쿠키나 Bearer를",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000005",
-        "line": 17,
+        "line": 22,
         "text": "Society 연결 실패, 위조 응답과 미보유 응답은 허가하지 않는다. 업데이트 확인과 승인도",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000009",
-        "line": 32,
+        "line": 30,
+        "text": "선택이 다른 컨테이너를 가리키면 오래된 기록을 사용하지 않는다. 유효한 로컬 기록으로 작업할",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000013",
+        "line": 43,
+        "text": "복구 브로커가 수행한다. 취소 시 연결 상태를 변경하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000015",
+        "line": 46,
+        "text": "경로로 오인하여 등록하지 않는다. 사용자는 해당 패키지를 현재 기기에서 접근 가능하게 연결한 뒤",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000015",
+        "line": 47,
+        "text": "온보딩에서 위치를 선택해야 한다. 이 경로는 빈 폴더에 원격 복제본을 생성하거나 자동 동기화를",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000015",
+        "line": 48,
+        "text": "시작하지 않는다. 계정·공유 선택 복구와 수동 선택에는 새 브로커 작업을 지원하는 Society",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000015",
+        "line": 49,
+        "text": "데몬이 필요하며, 연결 자체가 라이선스 허가를 뜻하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000017",
+        "line": 52,
+        "text": "별도 구현이 필요하며, 이 데스크톱 복구 절차를 모바일 지원으로 간주하지 않는다. 이번 변경의",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000021",
+        "line": 63,
+        "text": "열어 편집 중인 문서를 자동으로 교체하지 않는다. 기존 Society 작업 파일은 검증된 컨테이너 밖에",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000021",
+        "line": 65,
+        "text": "사용자의 명시적인 저장을 대체하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000023",
+        "line": 70,
+        "text": "상태가 달라진 결과는 적용하지 않는다. 모델과 필요한 구성 요소가 로컬에 있어야 하고",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000023",
+        "line": 71,
+        "text": "모델 분류만으로 실제 추론 호환성을 보장하지 않는다. 자세한 설정은",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000033",
+        "line": 100,
         "text": "결정에 앞서 처리한다. 이 명령들은 보류 중인 문서 내용이나 결정을 변경하지 않는다.",
         "basis": "lexical_match",
         "context": "paragraph"
       }
     ],
     "commands": [],
-    "links": [],
+    "links": [
+      {
+        "block_id": "b000011",
+        "label": "Figma 연결 온보딩",
+        "target": "https://www.figma.com/design/r4E0PNUdZuo6dEiMEitF2I/Congregation?node-id=633-26312",
+        "kind": "external",
+        "line": 39
+      },
+      {
+        "block_id": "b000023",
+        "label": "Generation 패널",
+        "target": "INSPECTOR_STATES.md",
+        "kind": "relative",
+        "line": 72
+      }
+    ],
     "tables": []
   },
   "provenance": {

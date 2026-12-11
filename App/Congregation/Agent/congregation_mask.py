@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import copy
 import json
 import math
 import os
@@ -18,17 +19,28 @@ import sys
 
 
 def _default_executable() -> Path:
-    """Locate the app executable beside this module in an installed bundle."""
+    """Locate the bundled app or the separately installed headless agent."""
     configured = os.environ.get("CONGREGATION_AGENT_EXECUTABLE")
     if configured:
         return Path(configured)
     directory = Path(__file__).resolve().parent
-    candidates = (directory.parent / "MacOS" / "Congregation",
-                  directory.parent / ("Congregation.exe" if os.name == "nt" else "Congregation"))
+    candidates = [directory.parent / "MacOS" / "Congregation",
+                  directory.parent / ("Congregation.exe" if os.name == "nt" else "Congregation")]
+    if len(directory.parents) >= 3:
+        candidates.append(directory.parents[2] / "bin" /
+                          ("CongregationAgent.exe" if os.name == "nt" else "CongregationAgent"))
     for candidate in candidates:
         if candidate.is_file():
             return candidate
     raise FileNotFoundError("Set CONGREGATION_AGENT_EXECUTABLE to the Congregation executable")
+
+
+class MaskAgentError(RuntimeError):
+    """A native failure, including structured partial-publication details."""
+
+    def __init__(self, response):
+        self.response = response
+        super().__init__(response.get("error", "The mask operation failed"))
 
 
 class MaskSession:
@@ -59,7 +71,7 @@ class MaskSession:
             raise RuntimeError("The mask agent stopped without a response")
         response = json.loads(line)
         if response.get("ok") is not True:
-            raise RuntimeError(response.get("error", "The mask operation failed"))
+            raise MaskAgentError(response)
         return response["result"]
 
     def open(self, path):
@@ -73,6 +85,25 @@ class MaskSession:
     def document_state(self):
         """Return open documents, recents and any pending close effect."""
         return self.call("document_state")
+
+    def generate(self, *, operation, model, prompt, width, height, steps, guidance, seed, frame,
+                 negative_prompt="", strength=0.65, frames=None, fps=None,
+                 expected_revision=None, expected_generation=None):
+        """Generate into this isolated document using a model inside selected Society Models.
+
+        The caller owns the document session and explicitly chooses when to save it.
+        Image, inpaint and video results are inserted as one undoable layer.
+        """
+        arguments = dict(operation=operation, model=os.fspath(model), prompt=prompt,
+                         negative_prompt=negative_prompt, width=width, height=height,
+                         steps=steps, guidance=guidance, seed=seed, frame=frame, strength=strength)
+        for name, value in (("frames", frames), ("fps", fps), ("expected_revision", expected_revision),
+                            ("expected_generation", expected_generation)):
+            if value is not None: arguments[name] = value
+        _validate_tool("generate", arguments)
+        if operation == "video" and (frames is None or fps is None):
+            raise ValueError("Video generation requires frames and fps")
+        return self.call("generate", **arguments)
 
     def migrate_presets(self, source_directory, *, expected_brush_generation=None,
                         expected_pattern_generation=None, expected_shape_generation=None):
@@ -1363,7 +1394,54 @@ _SCANNED_PHOTO_LIMITS = {name: {"type": "integer", "minimum": 1, "maximum": 1844
                          for name in ("minimum_component_pixels", "maximum_pixels", "maximum_photos",
                                       "maximum_boundary_points", "maximum_geometry_comparisons",
                                       "maximum_output_pixels", "maximum_render_bytes")}
+_EDIT_GUARDS = {
+    "document_id": _STRING,
+    "expected_revision": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615},
+    "expected_generation": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615},
+}
+_EDIT_FRAME = {"type": "integer", "minimum": 0, "maximum": 4294967295}
+_EDIT_BRUSH = _schema({
+    "size": {"type": "number", "exclusiveMinimum": 0, "maximum": 2500},
+    "argb": {"type": "integer", "minimum": 0, "maximum": 4294967295},
+    "opacity": {"type": "number", "minimum": 0, "maximum": 1},
+    "flow": {"type": "number", "minimum": 0, "maximum": 1},
+    "hardness": {"type": "number", "minimum": 0, "maximum": 1},
+    "spacing_ratio": {"type": "number", "exclusiveMinimum": 0},
+    "eraser": {"type": "boolean"},
+}, ("size", "argb"))
+_EDIT_SAMPLE = _schema({
+    "x": _NUMBER, "y": _NUMBER, "time": _NUMBER,
+    "pressure": {"type": "number", "minimum": 0, "maximum": 1},
+    "tilt_x": _NUMBER, "tilt_y": _NUMBER, "rotation": _NUMBER,
+    "tangential_pressure": _NUMBER,
+}, ("x", "y", "time", "pressure"))
+
 _TOOLS = {
+    "generate": ("Generate an image, selected-region inpaint, or video layer using a Society model.",
+                 _schema({"operation": {"type": "string", "enum": ["image", "inpaint", "video"]},
+                          "model": _STRING, "prompt": {"type": "string", "minLength": 1, "maxLength": 32000},
+                          "negative_prompt": {"type": "string", "maxLength": 32000},
+                          "width": {"type": "integer", "minimum": 64, "maximum": 4096},
+                          "height": {"type": "integer", "minimum": 64, "maximum": 4096},
+                          "steps": {"type": "integer", "minimum": 1, "maximum": 1000},
+                          "guidance": {"type": "number", "minimum": 0, "maximum": 100},
+                          "seed": {"type": "integer", "minimum": -1, "maximum": 4294967295},
+                          "frame": _EDIT_FRAME, "strength": {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
+                          "frames": {"type": "integer", "minimum": 2, "maximum": 4096},
+                          "fps": {"type": "integer", "minimum": 1, "maximum": 120}, **_EDIT_GUARDS},
+                         ("operation", "model", "prompt", "width", "height", "steps", "guidance", "seed", "frame", "strength"))),
+    "add_layer": ("Create an empty layer in the active document.", _schema({
+        "name": _STRING, "type": {"type": "string", "enum": ["raster", "vector", "animated-raster", "animated-vector", "audio"]},
+        **_EDIT_GUARDS})),
+    "duplicate_layer": ("Duplicate the explicitly identified selected layer.",
+        _schema({"layer_id": _STRING, **_EDIT_GUARDS}, ("layer_id",))),
+    "delete_layer": ("Delete the explicitly identified selected layer.",
+        _schema({"layer_id": _STRING, **_EDIT_GUARDS}, ("layer_id",))),
+    "paint_stroke": ("Paint ordered document-space pressure samples as one undoable stroke.", _schema({
+        "layer_id": _STRING, "frame": _EDIT_FRAME, "brush": _EDIT_BRUSH,
+        "use_selected_preset": {"type": "boolean"},
+        "samples": {"type": "array", "minItems": 2, "maxItems": 4096, "items": _EDIT_SAMPLE},
+        **_EDIT_GUARDS}, ("layer_id", "brush", "samples"))),
     "scene_3d": ("Import, inspect, edit, rasterize or render the selected 3D layer in an isolated session.",
                  _schema({"operation": {"type": "string", "enum": ["import", "postcard", "tiled_painting", "list_mesh_presets", "mesh_preset", "merge", "inspect", "group", "group_all",
                                                                        "ground", "pack", "split", "unify", "render", "rasterize", "work_path", "select_paintable", "paint",
@@ -1625,14 +1703,14 @@ _TOOLS = {
         "frame": {"type": "integer", "minimum": 0},
         "mask_background_argb": {"type": "integer", "minimum": 0, "maximum": 4294967295}}, ("operation",))),
     "deselect_layers": ("Clear the session's active layer, preserving pixel selection.", _schema()),
-    "rename_layer": ("Rename an identified layer.", _schema({"layer_id": _STRING, "name": _STRING}, ("layer_id", "name"))),
+    "rename_layer": ("Rename an identified layer.", _schema({"layer_id": _STRING, "name": _STRING, **_EDIT_GUARDS}, ("layer_id", "name"))),
     "flatten_image": ("Flatten the image over white as an undoable edit.", _schema()),
     "merge_down": ("Merge the selected bitmap with the visible bitmap below it.", _schema()),
     "merge_layers": ("Merge selected artwork when the full composite is preserved.", _schema()),
     "merge_visible": ("Merge visible artwork and group effects while retaining hidden layers.", _schema()),
     "auto_adjust": ("Apply automatic tone, contrast or color to a raster frame or selected mask.",
                     _schema({"operation": {"type": "string", "enum": ["tone", "contrast", "color"]},
-                             "frame": {"type": "integer", "minimum": 0}}, ("operation",))),
+                             "frame": _EDIT_FRAME, "layer_id": _STRING, **_EDIT_GUARDS}, ("operation",))),
     "adjust_image": ("Invert or desaturate the active frame or selected mask as one undoable edit.",
                     _schema({"operation": {"type": "string", "enum": ["invert", "desaturate"]},
                              "frame": {"type": "integer", "minimum": 0, "maximum": 4294967295},
@@ -1647,11 +1725,11 @@ _TOOLS = {
                             ("target",))),
     "sharpen": ("Apply immediate sharpening to a raster frame or selected mask.",
                 _schema({"operation": {"type": "string", "enum": ["sharpen", "more", "edges"]},
-                         "frame": {"type": "integer", "minimum": 0}}, ("operation",))),
+                         "frame": _EDIT_FRAME, "layer_id": _STRING, **_EDIT_GUARDS}, ("operation",))),
     "raster_filter": ("Apply a parameter-free filter to a frame or selected mask.",
                       _schema({"operation": {"type": "string", "enum": ["average", "blur", "blur_more", "despeckle", "facet",
                                                                           "fragment", "find_edges", "solarize", "ntsc_colors"]},
-                               "frame": {"type": "integer", "minimum": 0}}, ("operation",))),
+                               "frame": _EDIT_FRAME, "layer_id": _STRING, **_EDIT_GUARDS}, ("operation",))),
     "remove_matte": ("Remove black or white matte from one selected raster frame as an undoable edit.",
                      _schema({"matte": {"type": "string", "enum": ["black", "white"]},
                               "frame": {"type": "integer", "minimum": 0, "maximum": 4294967295},
@@ -1979,7 +2057,7 @@ _TOOLS = {
                  "expected_revision": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615},
                  "expected_generation": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615}},
                 ("id", "name", "frame"))),
-    "select_brush_preset": ("Select a sampled tip for subsequent mask strokes in this independent session.",
+    "select_brush_preset": ("Select a sampled tip for subsequent mask or explicitly requested raster strokes in this independent session.",
         _schema({"id": _STRING, "expected_generation": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615}},
                 ("id",))),
     "pattern_preset_catalog": ("Inspect this independent session's saved patterns.", _schema()),
@@ -2058,46 +2136,149 @@ _TOOLS = {
     "purge_all": ("Irreversibly release all open session document histories; this headless owner has no window clipboard or video cache.", _schema()),
     "purge_histories": ("Irreversibly release undo and redo history for all open session documents without changing them.", _schema()),
     "purge_undo": ("Irreversibly release the shared undo and redo history for all open session documents without changing them.", _schema()),
-    "undo": ("Undo one session edit.", _schema()),
-    "redo": ("Redo one session edit.", _schema()),
+    "undo": ("Undo one session edit.", _schema(_EDIT_GUARDS)),
+    "redo": ("Redo one session edit.", _schema(_EDIT_GUARDS)),
     "save": ("Save a document or complete a pending close-save with conflict protection.",
              _schema({"path": _STRING, "document_id": _STRING,
                       "token": {"type": "integer", "minimum": 1, "maximum": 18446744073709551615},
                       "expected_revision": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615},
                       "allow_replace": {"type": "boolean"}, "replacement_digest": _STRING})),
     "save_copy": ("Write a copy without changing the session source or history; return projection warnings.",
-                  _schema({"path": _STRING, "format": {"type": "string", "enum": ["native", "iisc", "png", "jpeg", "jpg", "bmp", "tga", "webp", "tiff", "tif", "psd"]}}, ("path",))),
+                  _schema({"path": _STRING, "format": {"type": "string", "enum": ["native", "iisc", "png", "jpeg", "jpg", "bmp", "tga", "webp", "tiff", "tif", "psd"]}, **_EDIT_GUARDS}, ("path",))),
     "state": ("Inspect the current mask and clipping state.", _schema()),
 }
 
 
+# These groups mirror native compile-time gates. The running worker supplies
+# the gate values, so the CLI and MCP expose one common available catalogue.
+_FEATURED_TOOLS = {
+    "generation": frozenset({"generate"}),
+    "video_import": frozenset({"import_video"}),
+    'desktop': frozenset(['activate_document', 'apply_measurement_scale', 'apply_pattern_preset', 'apply_pixel_ratio', 'apply_shape_preset', 'brush_preset_catalog', 'close_all_documents', 'close_document', 'close_other_documents', 'convert_color_mode', 'count_groups', 'create_document', 'decide_document_close', 'define_brush_preset', 'define_measurement_data_point_preset', 'define_measurement_scale', 'define_pattern_preset', 'define_pixel_ratio', 'define_shape_preset', 'delete_measurement_data_point_preset', 'delete_measurement_scale', 'delete_pixel_ratio', 'document_notes', 'document_state', 'duplicate_document', 'find_timeline_gap', 'import_document_notes', 'measurement_data_point_catalog', 'measurement_scale_catalog', 'migrate_presets', 'open_as', 'pattern_preset_catalog', 'pixel_ratio_catalog', 'proof_preview', 'purge_all', 'reset_pixel_ratios', 'restore_recent_documents', 'scene_3d', 'select_all_measurement_data_points', 'select_brush_preset', 'select_measurement_data_point_preset', 'sequence_add_caption', 'sequence_cache', 'sequence_caption_neighbor', 'sequence_caption_visibility', 'sequence_default_transitions', 'sequence_edit', 'sequence_frame_sources', 'sequence_gap_neighbor', 'sequence_merge_captions', 'sequence_move_clips', 'sequence_render_frame', 'sequence_reverse_match', 'sequence_selection', 'sequence_snap_position', 'sequence_split_caption', 'sequence_state', 'set_count_groups', 'shape_preset_catalog', 'split_scanned_photos']),
+    'print': frozenset(['print_one_copy']),
+    'semantic': frozenset(['mask_all_objects', 'select_sky', 'select_subject']),
+    'slices': frozenset(['clear_layer_slices', 'create_vector_mask_from_work_path', 'delete_empty_layers', 'dynamic_video_footage', 'flatten_layer_appearance', 'guides', 'layer_slice_layout', 'measure_pixels', 'measurement_scale', 'merge_shape_components', 'new_layer_based_slice', 'paint_video_frame', 'restore_video_frames', 'set_measurement_scale', 'set_slices_locked']),
+    'text': frozenset(['text_layer', 'text_layer_info']),
+    'layer_search': frozenset(['clear_layer_filter', 'find_layers']),
+    'script': frozenset(['run_script']),
+}
+_EDIT_TOOLS = frozenset({"add_layer", "duplicate_layer", "delete_layer", "rename_layer",
+                         "paint_stroke", "auto_adjust", "sharpen", "raster_filter", "save_copy", "undo", "redo"})
+_OUTPUT_SCHEMAS = {name: {
+    "type": "object", "properties": {
+        "revision": {"type": "integer", "minimum": 0},
+        "history_generation": {"type": "integer", "minimum": 0},
+        "changed": {"type": "boolean"}, "committed": {"type": "boolean"},
+        "layer_id": {"type": "string"}, "error": {"type": "string"},
+        "warnings": {"type": "array", "items": {"type": "string"}},
+        "written": {"type": "array", "items": {"type": "string"}},
+    }, "anyOf": [{"required": ["revision", "history_generation", "changed", "committed"]},
+                 {"required": ["error"]}], "additionalProperties": True,
+} for name in _EDIT_TOOLS}
+_OUTPUT_SCHEMAS["quick_export_jpg"] = {
+    "type": "object", "properties": {"revision": {"type": "integer", "minimum": 0},
+        "paths": {"type": "array", "items": {"type": "string"}},
+        "warnings": {"type": "array", "items": {"type": "string"}},
+        "written": {"type": "array", "items": {"type": "string"}}, "error": {"type": "string"}},
+    "anyOf": [{"required": ["revision", "paths", "warnings"]}, {"required": ["error"]}],
+    "additionalProperties": True,
+}
+
+
+def _tool_catalog(session):
+    """Return schemas filtered by the selected worker's immutable features."""
+    catalog = copy.deepcopy(_TOOLS)
+    if isinstance(session, MaskSession):
+        features = session.call("capabilities")
+    else:
+        capabilities = getattr(session, "capabilities", None)
+        if not callable(capabilities):
+            return catalog  # Injected test/host backends define their own support.
+        features = capabilities()
+    for feature, names in _FEATURED_TOOLS.items():
+        if features.get(feature) is not True:
+            for name in names:
+                catalog.pop(name, None)
+    if "paint_stroke" in catalog:
+        properties = catalog["paint_stroke"][1]["properties"]
+        properties["brush"]["properties"]["size"]["maximum"] = features["brush_size_max"]
+        if features.get("desktop") is not True:
+            properties.pop("use_selected_preset", None)
+    return catalog
+
+
+def _tool_descriptors(catalog):
+    """Render one transport-neutral set of command and schema descriptions."""
+    tools = []
+    for name, (description, schema) in catalog.items():
+        tool = {"name": name, "description": description, "inputSchema": schema}
+        if name in _OUTPUT_SCHEMAS:
+            tool["outputSchema"] = _OUTPUT_SCHEMAS[name]
+        tools.append(tool)
+    return tools
+
+
+def _json_identity(value):
+    """Make JSON values hashable using JSON Schema numeric equality."""
+    if isinstance(value, bool):
+        return ("boolean", value)
+    if isinstance(value, (int, float)):
+        return ("number", value)
+    if isinstance(value, str) or value is None:
+        return (type(value).__name__, value)
+    if isinstance(value, list):
+        return ("array", tuple(_json_identity(item) for item in value))
+    if isinstance(value, dict):
+        return ("object", tuple(sorted((key, _json_identity(item)) for key, item in value.items())))
+    return ("invalid", repr(value))
+
+
 def _valid_array_item(value, rule):
-    """Validate bounded scalar, array and object members without coercion."""
+    """Validate the JSON Schema subset used by all published tool inputs."""
     kind = rule.get("type")
     if kind == "string":
-        return isinstance(value, str) and len(value) >= rule.get("minLength", 0)
-    if kind == "integer":
-        return (isinstance(value, int) and not isinstance(value, bool) and
-                rule.get("minimum", value) <= value <= rule.get("maximum", value))
-    if kind == "array":
-        return (isinstance(value, list) and rule.get("minItems", 0) <= len(value) <= rule.get("maxItems", len(value)) and
-                all(_valid_array_item(item, rule.get("items", {})) for item in value))
-    if kind == "object":
+        valid = (isinstance(value, str) and len(value) >= rule.get("minLength", 0)
+                 and len(value) <= rule.get("maxLength", len(value)))
+    elif kind == "boolean":
+        valid = isinstance(value, bool)
+    elif kind == "integer":
+        valid = isinstance(value, int) and not isinstance(value, bool)
+    elif kind == "number":
+        valid = isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    elif kind == "array":
+        valid = (isinstance(value, list) and rule.get("minItems", 0) <= len(value) <= rule.get("maxItems", len(value))
+                 and all(_valid_array_item(item, rule.get("items", {})) for item in value))
+        if valid and rule.get("uniqueItems"):
+            valid = len({_json_identity(item) for item in value}) == len(value)
+    elif kind == "object":
         if not isinstance(value, dict):
             return False
         properties = rule.get("properties", {})
-        return (not (set(value) - set(properties)) and not (set(rule.get("required", ())) - set(value)) and
-                all(_valid_array_item(item, properties[key]) for key, item in value.items()))
-    return False
+        extra = set(value) - set(properties)
+        valid = (not (set(rule.get("required", ())) - set(value)) and
+                 (rule.get("additionalProperties", True) is not False or not extra) and
+                 all(_valid_array_item(item, properties[key]) for key, item in value.items() if key in properties))
+    else:
+        return False
+    if not valid or ("enum" in rule and value not in rule["enum"]):
+        return False
+    if kind in ("integer", "number"):
+        if "minimum" in rule and value < rule["minimum"]:
+            return False
+        if "maximum" in rule and value > rule["maximum"]:
+            return False
+        if "exclusiveMinimum" in rule and value <= rule["exclusiveMinimum"]:
+            return False
+    return True
 
 
-def _validate_tool(name, arguments):
-    """Validate the small published schema before forwarding a tool call."""
-    if name not in _TOOLS or not isinstance(arguments, dict):
+def _validate_tool(name, arguments, catalog=None):
+    """Validate the exact published input schema before forwarding a call."""
+    catalog = _TOOLS if catalog is None else catalog
+    if name not in catalog or not isinstance(arguments, dict):
         raise ValueError("Unknown tool or invalid arguments")
-    schema = _TOOLS[name][1]
-    properties = schema["properties"]
-    if set(arguments) - set(properties) or set(schema["required"]) - set(arguments):
+    schema = catalog[name][1]
+    if not _valid_array_item(arguments, schema):
         raise ValueError("Tool arguments do not match the declared schema")
     caption_fields = {"caption_track_id", "caption_clip_id", "caption_x", "caption_y", "caption_width", "caption_height", "caption_pixels_argb"}
     if name == "sequence_render_frame" and set(arguments).intersection(caption_fields) not in (set(), caption_fields):
@@ -2110,33 +2291,13 @@ def _validate_tool(name, arguments):
         raise ValueError("Replacing a file requires its previously observed digest")
     if name == "restore_video_frames" and (arguments.get("all") is False) != ("frame" in arguments):
         raise ValueError("Supply a frame exactly when restoring one frame")
-    for key, value in arguments.items():
-        rule = properties[key]
-        kind = rule["type"]
-        valid = ((kind == "string" and isinstance(value, str) and len(value) >= rule.get("minLength", 0)) or
-                 (kind == "boolean" and isinstance(value, bool)) or
-                 (kind == "integer" and isinstance(value, int) and not isinstance(value, bool)) or
-                 (kind == "number" and isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)) or
-                 (kind == "object" and _valid_array_item(value, rule)) or
-                 (kind == "array" and isinstance(value, list) and
-                  rule.get("minItems", 0) <= len(value) <= rule.get("maxItems", len(value)) and
-                  all(_valid_array_item(item, rule.get("items", {})) for item in value) and
-                  (not rule.get("uniqueItems") or len(set(value)) == len(value))))
-        if not valid:
-            raise ValueError("Invalid argument: " + key)
-        if "enum" in rule and value not in rule["enum"]:
-            raise ValueError("Argument is not one of the allowed values: " + key)
-        if "minimum" in rule and value < rule["minimum"]:
-            raise ValueError("Argument is below its minimum: " + key)
-        if "maximum" in rule and value > rule["maximum"]:
-            raise ValueError("Argument exceeds its maximum: " + key)
-        if "exclusiveMinimum" in rule and value <= rule["exclusiveMinimum"]:
-            raise ValueError("Argument must exceed its minimum: " + key)
-
+    if name == "generate" and arguments.get("operation") == "video" and not {"frames", "fps"}.issubset(arguments):
+        raise ValueError("Video generation requires frames and fps")
 
 def serve_mcp(session, input_stream, output_stream):
     """Serve the MCP handshake and mask tools over newline-delimited JSON-RPC."""
     initialized = False
+    catalog = _tool_catalog(session)
     for line in input_stream:
         try:
             if len(line.encode("utf-8")) > 1024 * 1024:
@@ -2169,12 +2330,11 @@ def serve_mcp(session, input_stream, output_stream):
             elif method == "ping":
                 result = {}
             elif method == "tools/list":
-                result = {"tools": [{"name": name, "description": description, "inputSchema": schema}
-                                    for name, (description, schema) in _TOOLS.items()]}
+                result = {"tools": _tool_descriptors(catalog)}
             elif method == "tools/call":
                 name, arguments = params.get("name"), params.get("arguments", {})
                 try:
-                    _validate_tool(name, arguments)
+                    _validate_tool(name, arguments, catalog)
                     value = session.call(name, **arguments)
                     content = []
                     if name == "cut_pixels":
@@ -2184,8 +2344,12 @@ def serve_mcp(session, input_stream, output_stream):
                                             "data": base64.b64encode(png).decode("ascii")})
                     content.append({"type": "text", "text": json.dumps(value, ensure_ascii=False)})
                     result = {"content": content, "isError": False}
+                    if name in _OUTPUT_SCHEMAS and isinstance(value, dict):
+                        result["structuredContent"] = value
                 except (RuntimeError, ValueError, TypeError, OverflowError) as error:
                     result = {"content": [{"type": "text", "text": str(error)}], "isError": True}
+                    if name in _OUTPUT_SCHEMAS:
+                        result["structuredContent"] = getattr(error, "response", {"error": str(error)})
             else:
                 response = {"jsonrpc": "2.0", "id": request_id,
                             "error": {"code": -32601, "message": "Method not found"}}
@@ -2199,15 +2363,42 @@ def serve_mcp(session, input_stream, output_stream):
         output_stream.flush()
 
 
+def serve_json(session, input_stream, output_stream):
+    """Serve validated command requests using the same catalogue as MCP."""
+    catalog = _tool_catalog(session)
+    for line in input_stream:
+        try:
+            if len(line.encode("utf-8")) > 1024 * 1024:
+                raise ValueError("Request exceeds the input limit")
+            request = json.loads(line)
+            if not isinstance(request, dict) or set(request) - {"method", "params"}:
+                raise ValueError("Invalid command request")
+            name, arguments = request.get("method"), request.get("params", {})
+            _validate_tool(name, arguments, catalog)
+            response = {"ok": True, "result": session.call(name, **arguments)}
+        except (RuntimeError, ValueError, TypeError, OverflowError) as error:
+            response = getattr(error, "response", {"ok": False, "error": str(error)})
+        output_stream.write(json.dumps(response, ensure_ascii=False, allow_nan=False) + "\n")
+        output_stream.flush()
+
+
 def main():
-    """Start the MCP adapter using the bundled or explicitly selected executable."""
+    """Start an isolated MCP server or schema-validated JSON command stream."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mcp", action="store_true", required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--mcp", action="store_true")
+    mode.add_argument("--json-stdin", action="store_true")
+    mode.add_argument("--list-tools", action="store_true")
     parser.add_argument("--executable", type=Path)
     parser.add_argument("--temporary-root", type=Path)
     args = parser.parse_args()
     with MaskSession(args.executable, temporary_root=args.temporary_root) as session:
-        serve_mcp(session, sys.stdin, sys.stdout)
+        if args.mcp:
+            serve_mcp(session, sys.stdin, sys.stdout)
+        elif args.json_stdin:
+            serve_json(session, sys.stdin, sys.stdout)
+        else:
+            print(json.dumps({"tools": _tool_descriptors(_tool_catalog(session))}, ensure_ascii=False))
 
 
 if __name__ == "__main__":

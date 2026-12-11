@@ -42,7 +42,7 @@ class WorkspaceView final : public std::enable_shared_from_this<WorkspaceView>
     std::shared_ptr<TimelineView> timeline_;
     std::shared_ptr<ii::gui::BindingScope> bindings_ = std::make_shared<ii::gui::BindingScope>();
     std::shared_ptr<AssetLibraryState> asset_library_state_ = std::make_shared<AssetLibraryState>();
-    std::shared_ptr<ui::InspectorPanelState> inspector_state_ = std::make_shared<ui::InspectorPanelState>();
+    std::shared_ptr<ui::InspectorPanelState> inspector_state_;
     std::shared_ptr<const BrushStudyPreviews> brush_study_previews_;
     std::shared_ptr<ui::GradientInspectorState> gradient_inspector_state_;
     std::vector<ii::gui::Widget> option_panels_;

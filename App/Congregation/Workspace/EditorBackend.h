@@ -19,6 +19,7 @@
 #include "Workspace/SavedBrushList.h"
 #include "Workspace/SavedPatternList.h"
 #include "Workspace/SavedShapeList.h"
+#include "Workspace/GenerationPanelState.h"
 #include "Workspace/GlobalApplicationMenu.h"
 #include <Agent/WorkspaceAgentClient.h>
 
@@ -34,6 +35,9 @@ enum class Action
     members_tab,
     open_avatar,
     restore_license,
+    reconnect_society_container,
+    choose_society_container,
+    dismiss_society_onboarding,
     open_shapes,
     size_minus,
     size_plus,
@@ -477,9 +481,12 @@ class EditorBackend
     std::shared_ptr<native::TimelineModel> timeline = std::make_shared<native::TimelineModel>();
     // Shared selection context; panels resolve the current object without owning the document.
     std::shared_ptr<native::SelectedContentContext> selected_content = std::make_shared<native::SelectedContentContext>();
+    // Shared presentation and explicit commands for the designed Generation panel.
+    std::shared_ptr<GenerationPanelState> generation = std::make_shared<GenerationPanelState>();
     ii::core::Observable<double> tool_button_extent{lvui::icon_button_defaults::extent};
     ii::core::Observable<std::string> preset{"Textured oil · Normal"}, selected_tool{"brush"}, inspected_tool{"brush"},
-        document_info{"1536 × 1024 · RGB / 16-bit · sRGB"}, asset_root{""};
+        document_info{"1536 × 1024 · RGB / 16-bit · sRGB"}, asset_root{""}, society_local_record{""};
+    ii::core::Observable<std::int64_t> society_storage_revision{0};
     ii::core::Observable<int> option_tab{0};
     ii::core::Observable<bool> grid_visible{false}, rulers_visible{true};
     ii::core::Observable<native::CanvasSnapSettings> snap_settings{native::CanvasSnapSettings{}};
@@ -729,6 +736,7 @@ class EditorBackend
     void choose_preset();
     void save_parameters() { send(Action::save_tool_settings); }
     ii::core::Observable<std::string> status{"Ready"}, notification_message{""}, title{"Untitled"}, tool{"Brush"},
+        society_connection_status{"Automatic reconnection could not find a container."},
         zoom{"100%"}, account_status{"Open Society to check your Congregation license."}, text_value{"Text"}, session_address{""},
         display_name{"Guest"}, update_status{""}, account_email{"Not connected"}, agent_prompt{""}, agent_status{"Society workspace"}, agent_response{""},
         account_title{"Connect to Society"}, account_description{"Sign in to Society to verify your Congregation license."},
@@ -736,6 +744,7 @@ class EditorBackend
         size_label{"2 px"}, flow_label{"100%"}, opacity_label{"100%"},
         hardness_label{"100%"}, spacing_label{"0.0 px"}, spacing_ratio_label{"15%"}, stabilizer_label{"0%"}, pressure_min_label{"0%"}, pressure_mid_label{"50%"}, pressure_max_label{"100%"};
     ii::core::Observable<bool> licensed{false}, needs_license{false}, can_activate{true}, signed_in{false}, signing_in{false},
+        society_onboarding_open{false}, society_recovery_busy{false},
         start_recent{false}, discover{true}, pressure_enabled{true}, agent_busy{false},
         layer_controls{false}, chrome_visible{true}, custom_titlebar_visible{false}, native_titlebar_controls{false}, client_titlebar_controls{false}, general_visible{true}, profile_visible{false}, members_visible{false},
         start_new{true}, can_invite{false}, wand_contiguous{true}, wand_current_layer{false}, clone_aligned{true}, clone_current_layer{true},
@@ -814,6 +823,9 @@ class EditorBackend
     void profile_tab() { send(Action::profile_tab); }
     void members_tab() { send(Action::members_tab); }
     void restore_license() { send(Action::restore_license); }
+    void reconnect_society_container() { send(Action::reconnect_society_container); }
+    void choose_society_container() { send(Action::choose_society_container); }
+    void dismiss_society_onboarding() { send(Action::dismiss_society_onboarding); }
     void open_shapes() { send(Action::open_shapes); }
     ii::core::Result<bool> shape_arrow_input(const ii::gui::WidgetInput& e)
     {

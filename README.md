@@ -16,6 +16,8 @@ The current Main window uses a 54 px vertical icon toolbar at the left window ed
 - Native file dialogs, clipboard images, file/image drops, application menus, shortcuts, preferences, and collaboration windows.
 - Browser sign-in at iisacc.com and online product-license checks use a device-scoped iiAccountManager session; the app never asks for a password or license key. The web-account migration and its update path are still being validated. LAN discovery and shared-canvas services remain native.
 
+The standalone `CongregationAgent` exposes an isolated, headless document session for layer edits, pressure-aware strokes, filters, undo/redo, and explicit export. Its Python adapter offers a schema-validated JSON-lines CLI and MCP tools using the same available command catalogue. The GUI and the agent route these core edits through a shared application command boundary. See [the headless editing contract](docs/MASK_WORKFLOW.md) for startup, ownership, and supported operations.
+
 The document SDK retains vector paths and exports them as PDF smart objects in PSD files. Unsupported foreign-document features fail explicitly. Migrated legacy text is rendered into an individual native bitmap layer. Undo history is bounded to 32 commands and 64 MiB of serialized snapshots.
 
 UI colors and control styles use LVUI `Color` and `Metric` tokens, including the shared Figma-derived values migrated from LVRS. `App/Shared/Layout.lvui` contains product layout dimensions shared by the compiled views and the generated native C++ header; it defines no color palette. See [the styling contract](docs/UI_STYLE_TOKENS.md) for token selection, regeneration, data boundaries, and regression checks.
@@ -75,3 +77,9 @@ The current source declares version 0.1.1 and bundle build 3. A successful local
 - Human documentation: [documentation index](docs/README.md).
 - Structured agent documentation: [agent index](docs/agent-index.json).
 <!-- workspace-docs:readme:end -->
+
+---
+
+## 작성·변경 기록
+
+- 변경: Codex (GPT-6) | 2026-12-11T13:48:39+09:00 | 독립 편집 에이전트와 공통 명령 경계 안내 추가.

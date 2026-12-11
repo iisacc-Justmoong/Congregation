@@ -54,6 +54,12 @@ void pending_and_missing_session() {
     require(factory_off_ui->load() && changed_on_ui, "License work or UI delivery ran on the wrong thread");
     require(!service.licensed && !service.local_edits_allowed() && !service.verifying,
             "Missing session must resolve to the license view without a grant");
+    service.set_container_recovery_pending(true);
+    require(service.workspace_visible() && service.local_edits_allowed() && !service.licensed,
+            "Container recovery must defer the prompt without granting a license");
+    service.set_container_recovery_pending(false);
+    require(!service.workspace_visible() && !service.local_edits_allowed(),
+            "Finishing recovery must restore the original license decision");
 }
 void construction_failure_and_lifetime() {
     ii::runtime::EventLoop ui;
@@ -65,13 +71,13 @@ void construction_failure_and_lifetime() {
                 return {};
             });
         failed.restore();
-        until(ui, [&] { return !failed.workspace_visible(); });
-        require(!failed.licensed && failed.code=="verification_unavailable",
-                "Initialization failure must resolve to a retryable denial");
+        until(ui, [&] { return failed.code=="verification_unavailable"; });
+        require(!failed.licensed && failed.offline_local() && failed.workspace_visible() && failed.local_edits_allowed(),
+                "Initialization failure must retain unverified local work");
         failed.retry();
         until(ui,[&] { return failed.code=="society_unavailable"; });
-        require(!failed.workspace_visible() && !failed.licensed,
-                "Retry must not reopen the workspace without a verified grant");
+        require(failed.workspace_visible() && failed.offline_local() && !failed.licensed,
+                "Unavailable retry must retain local work without granting a license");
     }
     auto release=std::make_shared<std::promise<void>>();
     auto ready=release->get_future().share();
@@ -108,9 +114,9 @@ void society_action_survives_client_failure() {
     service.open_society_action=[&] { ++opened; };
     service.open_society();
     service.restore();
-    until(ui,[&] { return !service.workspace_visible(); });
+    until(ui,[&] { return service.code=="verification_unavailable"; });
     service.open_society();
-    require(opened==2 && !service.licensed && service.code=="verification_unavailable",
+    require(opened==2 && !service.licensed && service.offline_local() && service.code=="verification_unavailable",
             "Society action must remain available without granting a failed license");
 }
 void full_ui_queue_eventually_receives_failure() {
@@ -126,8 +132,8 @@ void full_ui_queue_eventually_receives_failure() {
     service.restore();
     require(ready.wait_for(3s)==std::future_status::ready,"Account worker did not start");
     std::this_thread::sleep_for(50ms);
-    until(ui,[&] { return !service.workspace_visible(); });
-    require(service.code=="verification_unavailable", "The full UI queue lost the license result");
+    until(ui,[&] { return service.code=="verification_unavailable"; });
+    require(service.offline_local() && !service.licensed, "The full UI queue lost the offline result");
 }
 // A transient failure while constructing the Society client should be retried
 // without requiring the user to press the license button.
@@ -141,7 +147,7 @@ void retries_transient_society_initialization() {
         });
     service.restore();
     until(ui, [&] { return attempts->load() >= 2; });
-    require(!service.licensed, "Retry must not grant access without a signed license");
+    require(!service.licensed && service.local_edits_allowed(), "Retry must retain local work without a signed license");
 }
 }
 int main() {

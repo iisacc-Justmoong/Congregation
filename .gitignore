@@ -205,3 +205,5 @@ resources/
 !/resources/licenses/Assimp-BSD-3-Clause.txt
 !/resources/licenses/Clipper2-Boost-1.0.txt
 !/resources/licenses/LittleCMS2-MIT.txt
+!/resources/licenses/json-c-MIT.txt
+!/resources/licenses/OpenSSL-Apache-2.0.txt

@@ -1,4 +1,5 @@
 #include <Agent/MaskAgent.h>
+#include <Application/EditCommand.h>
 #include <Canvas/Artwork.h>
 #include <Document/LayerLayout.h>
 #include <iiFileProvider>
@@ -124,6 +125,101 @@ std::string fixture(const std::filesystem::path& root, const std::filesystem::pa
     require(original.save(output), "cannot save agent fixture: " + original.error());
     return selected;
 }
+
+// Compare the GUI-facing typed command boundary with the independent native
+// JSON session. Both owners start from the same document and retain separate
+// history; no window or device is constructed by this contract test.
+void editCommandParity(const std::filesystem::path& root) {
+    using namespace iiSharedCanvas;
+    const auto source=root/"edit-command-source.iisc";
+    Artwork seed(root);
+    require(seed.create(32,32) && seed.save(source),"cannot prepare edit command document");
+    Artwork direct(root);
+    require(direct.open(source),"cannot open direct edit document");
+    MaskAgentSession agent(root);
+    require(member(call(agent,"open",{{"path",Value(path_text(source))}}),"ok").get<bool>()->get(),
+            "cannot open agent edit document");
+    auto compare=[&] {
+        const auto detached=agent.finish_script(64U*1024U*1024U);
+        require(bool(detached),"cannot inspect agent document");
+        const auto a=renderFrame(direct.document(),0),b=renderFrame(detached->document,0);
+        require(a.ok() && b.ok() && a.pixels.pixels==b.pixels.pixels,
+                "direct and agent pixels differ");
+        require(direct.document().layers.size()==detached->document.layers.size(),
+                "direct and agent layer counts differ");
+    };
+    auto added=execute_edit_command(direct,{.operation=EditOperation::add_layer,.name="Shared edit"});
+    auto added_agent=call(agent,"add_layer",{{"name",Value("Shared edit")}});
+    require(added.ok && added.changed && member(added_agent,"ok").get<bool>()->get(),"cannot add layer");
+    const auto layer=added.layer_id;
+    const auto agent_layer=member(member(added_agent,"result"),"layer_id").get<std::string>()->get();
+    compare();
+    BitmapBrush brush;brush.argb=0xff2468acU;brush.size=6;brush.flow=.8;brush.opacity=.9;
+    StrokePoint first;first.position={4,4};first.time=0;first.pressure=.25;
+    StrokePoint middle=first;middle.position={12,6};middle.time=.05;middle.pressure=.6;
+    StrokePoint last=first;last.position={18,9};last.time=.1;last.pressure=1;
+    require(execute_edit_command(direct,{.operation=EditOperation::stroke_begin,.layer_id=layer,.point=first,.brush=brush}).ok &&
+            execute_edit_command(direct,{.operation=EditOperation::stroke_extend,.layer_id=layer,.point=middle}).ok,
+            "cannot begin direct pressure stroke");
+    const auto finished=execute_edit_command(direct,{.operation=EditOperation::stroke_end,.layer_id=layer,.point=last});
+    require(finished.ok && finished.committed,"direct stroke did not commit");
+    Value::Array samples{
+        Value(Object{{"x",Value(4.)},{"y",Value(4.)},{"time",Value(0.)},{"pressure",Value(.25)}}),
+        Value(Object{{"x",Value(12.)},{"y",Value(6.)},{"time",Value(.05)},{"pressure",Value(.6)}}),
+        Value(Object{{"x",Value(18.)},{"y",Value(9.)},{"time",Value(.1)},{"pressure",Value(1.)}})};
+    const auto painted=call(agent,"paint_stroke",{{"layer_id",Value(agent_layer)},
+        {"brush",Value(Object{{"size",Value(6.)},{"argb",Value(std::uint64_t(0xff2468acU))},
+                                {"flow",Value(.8)},{"opacity",Value(.9)}})},
+        {"samples",Value(std::move(samples))}});
+    require(member(painted,"ok").get<bool>()->get() &&
+            member(member(painted,"result"),"committed").get<bool>()->get(),"agent stroke did not commit");
+    compare();
+    require(execute_edit_command(direct,{.operation=EditOperation::undo}).ok &&
+            member(call(agent,"undo"),"ok").get<bool>()->get(),"stroke undo failed");
+    compare();
+    require(execute_edit_command(direct,{.operation=EditOperation::redo}).ok &&
+            member(call(agent,"redo"),"ok").get<bool>()->get(),"stroke redo failed");
+    compare();
+    require(execute_edit_command(direct,{.operation=EditOperation::raster_filter,.layer_id=layer,
+                                       .filter=ImmediateRasterFilter::blur}).ok &&
+            member(call(agent,"raster_filter",{{"operation",Value("blur")},{"layer_id",Value(agent_layer)}}),
+                   "ok").get<bool>()->get(),"filter failed");
+    compare();
+    auto duplicated=execute_edit_command(direct,{.operation=EditOperation::duplicate_layer,.layer_id=layer});
+    auto duplicated_agent=call(agent,"duplicate_layer",{{"layer_id",Value(agent_layer)}});
+    require(duplicated.ok && member(duplicated_agent,"ok").get<bool>()->get(),"duplicate failed");
+    const auto duplicate_id=member(member(duplicated_agent,"result"),"layer_id").get<std::string>()->get();
+    compare();
+    require(execute_edit_command(direct,{.operation=EditOperation::delete_layer,.layer_id=duplicated.layer_id}).ok &&
+            member(call(agent,"delete_layer",{{"layer_id",Value(duplicate_id)}}),"ok").get<bool>()->get(),
+            "delete failed");
+    compare();
+    const auto before=direct.snapshot();
+    const auto stale=execute_edit_command(direct,{.operation=EditOperation::add_layer,.name="stale",
+                                                  .expected_revision=direct.revision()+1});
+    require(!stale.ok && direct.snapshot()==before,"stale direct command changed the document");
+    const auto bad=call(agent,"add_layer",{{"name",Value("stale")},{"expected_revision",Value(std::uint64_t(-1))}});
+    require(!member(bad,"ok").get<bool>()->get(),"stale agent command was accepted");
+    compare();
+    const auto direct_png=root/"edit-command-direct.png",agent_png=root/"edit-command-agent.png";
+    require(execute_edit_command(direct,{.operation=EditOperation::save_copy,.destination=direct_png,
+                                         .format=SaveCopyFormat::png}).ok &&
+            member(call(agent,"save_copy",{{"path",Value(path_text(agent_png))},{"format",Value("png")}}),
+                   "ok").get<bool>()->get(),"copy export failed");
+    require(iiFileProvider::native::File::read(direct_png)==iiFileProvider::native::File::read(agent_png),
+            "direct and agent export bytes differ");
+    const auto invalid=root/"directory.png";
+    std::filesystem::create_directory(invalid);
+    const auto revision=direct.revision();
+    const auto direct_failure=execute_edit_command(direct,{.operation=EditOperation::save_copy,.destination=invalid,
+                                                            .format=SaveCopyFormat::png});
+    const auto agent_failure=call(agent,"save_copy",{{"path",Value(path_text(invalid))},{"format",Value("png")}});
+    require(!direct_failure.ok && !direct_failure.changed && direct.revision()==revision &&
+            !member(agent_failure,"ok").get<bool>()->get() &&
+            member(agent_failure,"error").get<std::string>()->get()==direct_failure.error,
+            "failed copy did not preserve state or match the shared command error");
+    compare();
+}
 }
 
 int main(int argc, char** argv) try {
@@ -138,6 +234,7 @@ int main(int argc, char** argv) try {
     require(directory.isValid(), "cannot isolate agent fixture");
     arrangement(directory.path());
     scriptGroupSelection(directory.path());
+    editCommandParity(directory.path());
     const auto source = directory.path() / "original.iisc";
     const auto destination = directory.path() / "edited.iisc";
     const auto id = fixture(directory.path(), source);

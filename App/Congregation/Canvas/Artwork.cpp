@@ -2980,6 +2980,60 @@ bool Artwork::import_video(const std::filesystem::path& path, double x, double y
     return import_media(path,x,y,frame,warning,std::move(target_artboard));
 }
 
+// Publish detached generated frames as a single document transaction. The
+// caller retains model and execution authority; this method only owns pixels.
+bool Artwork::import_generated_video(std::vector<::RasterLayer> frames, std::uint32_t fps,
+                                     double x, double y, FrameIndex frame,
+                                     std::optional<std::string> target_artboard)
+{
+    if (!file_.isOpen()) return fail("The working file is unavailable");
+    if (stroke_active()) return fail("Finish the current stroke before inserting video");
+    if (!std::isfinite(x) || !std::isfinite(y) || !fps || fps > 120 || frames.empty() ||
+        frame >= draft_.timeline.frameCount) return fail("Invalid generated video placement or timing");
+    try {
+        const auto width = frames.front().width, height = frames.front().height;
+        if (width <= 0 || height <= 0 || std::uint64_t(width) * std::uint64_t(height) >
+            std::numeric_limits<std::size_t>::max()) return fail("Invalid generated video dimensions");
+        const auto size = std::size_t(width) * std::size_t(height);
+        for (const auto& pixels : frames)
+            if (pixels.width != width || pixels.height != height || pixels.pixels.size() != size)
+                return fail("Generated video frames are incomplete");
+        const auto& timeline = draft_.timeline.frameRate;
+        if (!timeline.numerator || !timeline.denominator) return fail("Invalid document frame rate");
+        const long double duration = std::ceil(static_cast<long double>(frames.size()) * timeline.numerator /
+            (static_cast<long double>(timeline.denominator) * fps));
+        if (!std::isfinite(duration) || duration < 1 ||
+            duration > std::numeric_limits<FrameIndex>::max() - frame)
+            return fail("Generated video exceeds the document timeline");
+        const auto end = frame + static_cast<FrameIndex>(duration);
+        const auto* board = target_artboard ? findArtboard(draft_, *target_artboard) : layer_artboard(draft_, selected_);
+        if (target_artboard && !board) return fail("The destination canvas is unavailable");
+        const auto asset_id = uuid(), layer_id = uuid();
+        LayerProperties properties{layer_id, "Generated video"};
+        properties.transform.translationX = x;
+        properties.transform.translationY = y;
+        properties.frameRange = LayerFrameRange{frame, end - 1};
+        if (board) {
+            properties.artboardId = board->id;
+            properties.transform.translationX -= board->region.origin.x;
+            properties.transform.translationY -= board->region.origin.y;
+        }
+        VideoAsset asset{asset_id, FrameRate{fps, 1}, std::move(frames)};
+        const auto count = draft_.timeline.frameCount;
+        return edit([&](DocumentEditor& editor) {
+            try {
+                if (end > count && !editor.setFrameCount(end).ok()) return false;
+                if (!editor.insertVideoAsset(std::move(asset)).ok()) return false;
+                if (!editor.insertLayer(VideoLayer{std::move(properties), StaticSource{asset_id}}).ok()) return false;
+                selected_ = layer_id;
+                return true;
+            } catch (...) { return false; }
+        }, {DocumentChangeKind::structure});
+    } catch (const std::exception& exception) {
+        return fail(std::string("Cannot insert generated video: ") + exception.what());
+    }
+}
+
 // Decode into detached, bounded raster values first. The editor then publishes
 // every asset, keyframe, timeline extension and selection as one transaction;
 // the file paths and decoded buffers are never retained outside that edit.
