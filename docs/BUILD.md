@@ -102,6 +102,16 @@ build/Congregation.app/Contents/MacOS/Congregation --renderer vulkan
 
 ## Windows와 Linux
 
+2026-12-13 Windows x64 MSVC Release에서 현재 제품 버전 0.2.2의 앱과 에이전트를
+빌드하였다. 배포 런타임만 사용한 실제 네이티브 자체 검사는 Direct3D 11 창에서
+그리기, 취소·실행 취소, 레이어, 저장·재열기, PNG·PSD와 입력 경로를 통과하였다.
+자막·에이전트 및 리소스 관련 선택 회귀 7건도 통과하였다. Qt는 사용하지 않았다.
+사용자별 MSI를 생성하고 272개 파일을 관리 추출하여 원본과 해시를 대조했으며,
+추출된 실행 파일의 네이티브 자체 검사와 바로가기 메타데이터도 확인하였다. 이
+설치기는 서명되지 않았고 실제 설치나 공개 배포는 아직 검증하지 않았다.
+번들된 FFmpeg의 실제 버전·configure 설정과 대응 소스 자료는 별도로 확인해야 하며,
+이 실행 검사는 전체 제품 시험 모음이나 모든 하드웨어의 지원을 보증하지 않는다.
+
 Windows는 네이티브 Windows용 SDK 키트를 준비한 뒤 `build-windows.ps1 -SdkPrefix <prefix>`로 구성·빌드·검사한다. Win32·Direct3D11, 네이티브 입력·IME·클립보드·드롭과 대화상자 소스가 연결되어 있다. DLL 수집·서명·설치 패키지 배포의 실제 검증은 별도이다.
 
 Linux는 iiGUI의 Wayland 또는 X11/XInput2·XIM 호스트와 Vulkan, XDG portal/GIO를 사용한다. 선택한 백엔드에 맞는 설치 키트 구조를 준비해 `./build.sh local`을 사용한다. Linux OS 접근성 객체 노출에는 미구현 영역이 남아 있다.
@@ -177,5 +187,17 @@ iPadOS 빌더 계약 테스트는 장치 연결이나 서명 없이 실행한다
 프로젝트의 `iiSDKBuilder.json`은 iiSDKCore, iiDocumentSession, iiPrint, iiColorManager를 먼저 빌드하고 선택된 호스트 키트에서 앱을 구성한다. 별도 설치된 iiDocumentSession을 고를 때는 builder manifest의 앱 CMake 캐시에 `CONGREGATION_DOCUMENT_SESSION_PREFIX`를 지정한다. 실사용할 각 데스크톱 키트의 SDK와 도구 모음은 명시적으로 준비한다.
 
 표준 SDK 조립 빌드는 저장소 `build/` 안의 키트별 `app/isolated/build/`를 사용한다. 직접 빌드는 기존 `build/`를 사용하며, 빌드 트리 밖이나 그 밖으로 연결되는 심볼릭 링크는 구성 단계에서 거부한다. iiPrint는 앱에 정적 링크하며 iiColorManager와 LittleCMS2는 대상 플랫폼과 macOS 최소 배포 버전에 맞는 개발 자원으로 준비한다.
+
+데스크톱 배포에 포함하는 QuickJS-NG 고지는 저장소의 실제 소스 라이선스에서 빌드
+디렉터리로 복사한다. 패키지에 사용하는 파일이 원본과 동일한지 자동 검사한다.
+누락되었던 캔버스 카탈로그는 Git 이력의 원본과 기록된 해시로 복원했다. 자막 기본
+정책은 공개된 0.2.1 앱 이미지의 SHA-256 검증 후 해당 리소스의 원본 바이트를 복원했으며,
+재생 시간과 글꼴·여백 값을 자막 회귀 검사에서 확인한다.
+아이콘 원본과 플랫폼별 산출물은 Git 이력의 매니페스트 및 공개 0.2.1 앱에 포함된
+macOS 아이콘의 해시를 대조해 복원한다. 플랫폼 리소스의 해시는 기존 검사로 확인한다.
+  Figma 콘텐츠 이미지 두 개와 플레이헤드 SVG 두 개도 Git 이력의 해시와 공개 0.2.1
+  앱의 바이트를 대조해 복원한다. 자동 검사는 해당 매니페스트와 브러시 이미지 여섯 개를 확인한다.
+Windows 컴파일러에서도 자막 픽셀의 부호 있는 값과 부호 없는 값을 구분해 처리하며,
+음수와 32비트 범위를 벗어난 값은 에이전트 경계에서 거부한다.
 
 표준 iiSDKBuilder 매니페스트는 브러시 메타데이터용 `iiPresetManager`를 소스에서 정적으로 조립한다. 직접 구성할 때는 해당 CMake 패키지를 명시적으로 제공해야 하며 앱의 공개 브러시 값 계약은 iiPaintEngine에만 의존한다. iiPresetManager의 iisacc Apache 2.0 라이선스는 동일한 문구의 번들 `iiPrint-Apache-2.0.txt` 사본으로 함께 제공한다.

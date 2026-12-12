@@ -663,6 +663,9 @@ if(CONGREGATION_BUILD_GUI)
     set(_congregation_runtime_resources ${_figma_resources} ${iiGUI_NATIVE_RESOURCES} ${_app_icon_resources} ${_mask_agent_python})
     set(_congregation_text_licenses)
     if(CMAKE_SYSTEM_NAME MATCHES "^(Darwin|Windows|Linux)$")
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/licenses")
+        configure_file("${CMAKE_SOURCE_DIR}/third_party/quickjs/LICENSE"
+            "${CMAKE_CURRENT_BINARY_DIR}/licenses/QuickJS-NG-MIT.txt" COPYONLY)
         set(_congregation_text_licenses
             "${CMAKE_SOURCE_DIR}/resources/licenses/iiTextServices-Apache-2.0.txt"
             "${CMAKE_SOURCE_DIR}/resources/licenses/ICU-Unicode-3.0.txt"
@@ -676,7 +679,7 @@ if(CONGREGATION_BUILD_GUI)
             "${CMAKE_SOURCE_DIR}/resources/licenses/Manifold-AUTHORS.txt"
             "${CMAKE_SOURCE_DIR}/resources/licenses/Assimp-BSD-3-Clause.txt"
             "${CMAKE_SOURCE_DIR}/resources/licenses/Clipper2-Boost-1.0.txt"
-            "${CMAKE_SOURCE_DIR}/resources/licenses/QuickJS-NG-MIT.txt"
+            "${CMAKE_CURRENT_BINARY_DIR}/licenses/QuickJS-NG-MIT.txt"
             "${CMAKE_SOURCE_DIR}/resources/licenses/json-c-MIT.txt"
             "${CMAKE_SOURCE_DIR}/resources/licenses/OpenSSL-Apache-2.0.txt"
             "${CMAKE_SOURCE_DIR}/resources/licenses/LittleCMS2-MIT.txt")
@@ -1588,6 +1591,14 @@ if(BUILD_TESTING)
         "${CMAKE_SOURCE_DIR}/tests/test_ui_style_tokens.py")
     add_test(NAME Congregation.canvas_reference COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_SOURCE_DIR}/tests/test_canvas_reference.py")
+    add_test(NAME Congregation.figma_resources COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_SOURCE_DIR}/tests/test_figma_resources.py")
+    if(CMAKE_SYSTEM_NAME MATCHES "^(Darwin|Windows|Linux)$" AND NOT ANDROID)
+        add_test(NAME Congregation.quickjs_license COMMAND "${CMAKE_COMMAND}"
+            "-DINPUT=${CMAKE_SOURCE_DIR}/third_party/quickjs/LICENSE"
+            "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/licenses/QuickJS-NG-MIT.txt"
+            -P "${CMAKE_SOURCE_DIR}/tests/quickjs_license.cmake")
+    endif()
     add_test(NAME Congregation.app_icon COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_SOURCE_DIR}/tests/test_app_icon.py")
     add_test(NAME Congregation.beta_app_icon COMMAND "${Python3_EXECUTABLE}" -B

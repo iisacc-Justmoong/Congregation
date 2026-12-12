@@ -1,0 +1,8 @@
+if(NOT EXISTS "${INPUT}" OR NOT EXISTS "${OUTPUT}")
+    message(FATAL_ERROR "QuickJS source or packaged license is missing")
+endif()
+file(SHA256 "${INPUT}" source_hash)
+file(SHA256 "${OUTPUT}" package_hash)
+if(NOT source_hash STREQUAL package_hash)
+    message(FATAL_ERROR "The packaged QuickJS notice differs from the checked-in source license")
+endif()

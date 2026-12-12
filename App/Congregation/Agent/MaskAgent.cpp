@@ -315,7 +315,8 @@ std::vector<SequenceCaptionBitmap> caption_bitmaps_from_request(const Value& par
         for (const auto& item:values->get()) {
             std::uint64_t pixel=0;
             if (auto n=item.get<std::uint64_t>()) pixel=n->get();
-            else if (auto n=item.get<std::int64_t>();n && n->get()>=0) pixel=std::uint64_t(n->get());
+            else if (auto signed_value=item.get<std::int64_t>();signed_value && signed_value->get()>=0)
+                pixel=std::uint64_t(signed_value->get());
             else throw std::invalid_argument("Caption pixels must be unsigned ARGB integers");
             if (pixel>std::numeric_limits<std::uint32_t>::max()) throw std::invalid_argument("Caption ARGB pixel is out of range");
             image.pixels.push_back(std::uint32_t(pixel));

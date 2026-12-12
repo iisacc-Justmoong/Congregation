@@ -133,6 +133,12 @@ resources/
 # These small Figma-authored illustrations are packaged inputs, not runtime cache.
 !/resources/
 /resources/*
+!/resources/canvas-presets.json
+!/resources/canvas-presets-source.json
+!/resources/AppIcon/
+!/resources/AppIcon/**
+!/resources/Appicon.icns
+!/resources/Appicon.ico
 # The name-migration builder manifest is a versioned release input.
 !/resources/iiSDKBuilder/
 /resources/iiSDKBuilder/*
@@ -177,6 +183,12 @@ resources/
 !/resources/figma/
 /resources/figma/*
 !/resources/figma/brush-study-*.png
+!/resources/figma/README.md
+!/resources/figma/sources.json
+!/resources/figma/coastal-house.png
+!/resources/figma/mountain-study.png
+!/resources/figma/playhead-marker.svg
+!/resources/figma/playhead-line.svg
 # Desktop print configuration, profiles and dependency notices are product
 # inputs; test-only Win32 declarations live under tests/fakes/.
 !/resources/print-one-copy.json
@@ -184,6 +196,7 @@ resources/
 !/resources/proof-preview-policy.json
 !/resources/color-mode-policy.json
 !/resources/sequence-render-policy.json
+!/resources/sequence-caption-policy.json
 !/resources/shape-merge-policy.json
 !/resources/scene-3d-policy.json
 !/resources/scene-3d-mesh-presets.json
