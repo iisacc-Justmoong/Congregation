@@ -1,5 +1,6 @@
 """Sign the canonical native app and build a verified macOS installer in build/."""
 import argparse
+from contextlib import contextmanager
 import fcntl
 import gzip
 import hashlib
@@ -18,6 +19,26 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "cmake"))
 from native_dependency_policy import forbidden_ui_dependency
 MACHO = {bytes.fromhex(value) for value in
          ("feedface", "feedfacf", "cefaedfe", "cffaedfe", "cafebabe", "bebafeca", "cafebabf", "bfbafeca")}
+INSTALLED_BUNDLE = "iisacc Congregation.app"
+
+
+@contextmanager
+def named_component_bundle(app):
+    """Temporarily rename the sole signed build bundle for pkgbuild; always restore it.
+
+    No second app is staged. A conflicting destination aborts before any change;
+    a concurrently recreated source is never overwritten during restoration.
+    """
+    named = app.with_name(INSTALLED_BUNDLE)
+    if app.is_symlink() or not app.is_dir() or named.exists() or named.is_symlink():
+        raise ValueError("The canonical app or installed bundle name is unavailable")
+    app.rename(named)
+    try:
+        yield named
+    finally:
+        if app.exists() or app.is_symlink():
+            raise RuntimeError("The canonical app reappeared; the renamed signed bundle was preserved")
+        named.rename(app)
 
 
 def read_cpio(data):
@@ -67,7 +88,7 @@ def read_cpio(data):
     raise ValueError("Missing cpio trailer")
 
 
-def verify_payload(entries, app):
+def verify_payload(entries, app, bundle_name="Congregation.app"):
     expected = {}
     for path in app.rglob("*"):
         if path.is_symlink():
@@ -81,10 +102,10 @@ def verify_payload(entries, app):
         path = PurePosixPath(name)
         if path.name.startswith("._"):
             target = path.with_name(path.name[2:])
-            if str(target) == "Congregation.app":
+            if str(target) == bundle_name:
                 source = app
-            elif str(target).startswith("Congregation.app/"):
-                source = app / str(target).removeprefix("Congregation.app/")
+            elif str(target).startswith(bundle_name + "/"):
+                source = app / str(target).removeprefix(bundle_name + "/")
             else:
                 raise ValueError("Unexpected metadata target")
             if (not source.exists() or len(content) < 26
@@ -100,9 +121,9 @@ def verify_payload(entries, app):
                     raise ValueError("Invalid AppleDouble entry")
             metadata += 1
             continue
-        if not name.startswith("Congregation.app/"):
+        if not name.startswith(bundle_name + "/"):
             raise ValueError("Unexpected installed payload: " + name)
-        relative = name.removeprefix("Congregation.app/")
+        relative = name.removeprefix(bundle_name + "/")
         if stat.S_ISLNK(mode):
             actual[relative] = ("link", content.decode("utf-8"))
         elif stat.S_ISREG(mode):
@@ -158,7 +179,7 @@ def configure_component_info(xml, version, bundle_version):
             or xml.get("install-location") != "/Applications" or primary is None
             or primary.get("id") != IDENTIFIER or primary.get("CFBundleVersion") != bundle_version
             or primary.get("CFBundleShortVersionString") != version
-            or primary.get("path") not in ("./Congregation.app", "Congregation.app")):
+            or primary.get("path") not in ("./" + INSTALLED_BUNDLE, INSTALLED_BUNDLE)):
         raise ValueError("Unexpected installer identifier, version or destination")
     xml.set("relocatable", "false")
     for name in ("bundle-version", "upgrade-bundle", "strict-identifier"):
@@ -201,8 +222,9 @@ def build(app_identity, installer_identity, notary_profile=None, xcode=False):
         temp = Path(temporary)
         component = temp / "Congregation-component.pkg"
         print("Creating signed-application component", flush=True)
-        run("pkgbuild", "--component", APP, "--install-location", "/Applications", "--identifier", IDENTIFIER + ".pkg",
-            "--version", version, "--compression", "legacy", component)
+        with named_component_bundle(APP) as named_app:
+            run("pkgbuild", "--component", named_app, "--install-location", "/Applications", "--identifier", IDENTIFIER + ".pkg",
+                "--version", version, "--compression", "legacy", component)
         expanded = temp / "component"
         run("pkgutil", "--expand", component, expanded)
         package_info = ET.parse(expanded / "PackageInfo").getroot()
@@ -219,7 +241,7 @@ def build(app_identity, installer_identity, notary_profile=None, xcode=False):
         title = xml.find("title")
         if title is None:
             title = ET.SubElement(xml, "title")
-        title.text = "Congregation"
+        title.text = "iisacc Congregation"
         ET.SubElement(xml, "product", {"id": IDENTIFIER, "version": version})
         ET.SubElement(xml, "domains", {"enable_anywhere": "false", "enable_currentUserHome": "false", "enable_localSystem": "true"})
         tree.write(distribution, encoding="utf-8", xml_declaration=True)
@@ -238,7 +260,7 @@ def build(app_identity, installer_identity, notary_profile=None, xcode=False):
         if len(payloads) != 1:
             raise ValueError("Installer must contain exactly one application payload")
         payload = read_cpio(gzip.decompress(payloads[0].read_bytes()))
-        verified = verify_payload(payload, APP)
+        verified = verify_payload(payload, APP, INSTALLED_BUNDLE)
         notarization = {"status": "not_submitted"}
         if xcode:
             from xcode_notarization import notarize
@@ -258,14 +280,14 @@ def build(app_identity, installer_identity, notary_profile=None, xcode=False):
         if (after["CFBundleShortVersionString"], after["CFBundleVersion"]) != (version, bundle_version):
             raise ValueError("Application version changed during packaging")
         # Last gate also detects an app rebuild while pkgbuild was reading it.
-        verify_payload(payload, APP)
+        verify_payload(payload, APP, INSTALLED_BUNDLE)
         output = BUILD / "Congregation.pkg"
         os.replace(candidate, output)
         digest = hashlib.sha256(output.read_bytes()).hexdigest()
         (BUILD / "Congregation.pkg.sha256").write_text(digest + "  Congregation.pkg\n")
         report = {"package": str(output), "bytes": output.stat().st_size, "sha256": digest,
                   "application": str(APP), "version": version, "bundle_version": bundle_version,
-                  "install_location": "/Applications/Congregation.app", "architectures": arch,
+                  "install_location": "/Applications/" + INSTALLED_BUNDLE, "architectures": arch,
                   "minimum_macos": info.get("LSMinimumSystemVersion"), "qt": False,
                   "application_signature": "Developer ID Application, hardened runtime, timestamp",
                   "installer_signature": "Developer ID Installer, timestamp", "payload": verified,

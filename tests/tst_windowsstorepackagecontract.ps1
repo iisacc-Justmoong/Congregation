@@ -76,16 +76,19 @@ Assert-Throws {
     Assert-StorePackagePolicy -Mode Store -IdentityName "IISACC.Congregation" -Publisher "CN=Store Publisher" -DisplayName "" -PublisherDisplayName "Store Publisher" -PackageVersion "1.0.0.0" -DevelopmentCertificateThumbprint ""
 } "Package/Properties/DisplayName"
 Assert-Throws {
-    Assert-StorePackagePolicy -Mode Store -IdentityName "IISACC.Congregation" -Publisher "CN=Store Publisher" -DisplayName "Congregation" -PublisherDisplayName "" -PackageVersion "1.0.0.0" -DevelopmentCertificateThumbprint ""
+    Assert-StorePackagePolicy -Mode Store -IdentityName "IISACC.Congregation" -Publisher "CN=Store Publisher" -DisplayName "iisacc Congregation" -PublisherDisplayName "" -PackageVersion "1.0.0.0" -DevelopmentCertificateThumbprint ""
 } "PublisherDisplayName"
 Assert-Throws {
-    Assert-StorePackagePolicy -Mode Store -IdentityName "IISACC.Congregation" -Publisher "CN=Store Publisher" -DisplayName "Congregation" -PublisherDisplayName "Store Publisher" -PackageVersion "1.0.0.1" -DevelopmentCertificateThumbprint ""
+    Assert-StorePackagePolicy -Mode Store -IdentityName "IISACC.Congregation" -Publisher "CN=Store Publisher" -DisplayName "iisacc Congregation" -PublisherDisplayName "Store Publisher" -PackageVersion "1.0.0.1" -DevelopmentCertificateThumbprint ""
 } "fourth version field"
 Assert-Throws {
-    Assert-StorePackagePolicy -Mode Development -IdentityName "IISACC.Congregation.Development" -Publisher "CN=Congregation Development Local Only" -DisplayName "Congregation Development" -PublisherDisplayName "IISACC Development" -PackageVersion "1.0.0.0" -DevelopmentCertificateThumbprint "1234"
+    Assert-StorePackagePolicy -Mode Development -IdentityName "IISACC.Congregation.Development" -Publisher "CN=Congregation Development Local Only" -DisplayName "iisacc Congregation Development" -PublisherDisplayName "IISACC Development" -PackageVersion "1.0.0.0" -DevelopmentCertificateThumbprint "1234"
 } "40-hex"
-Assert-StorePackagePolicy -Mode Store -IdentityName "IISACC.Congregation" -Publisher "CN=Store Publisher" -DisplayName "Congregation" -PublisherDisplayName "Store Publisher" -PackageVersion "1.0.0.0" -DevelopmentCertificateThumbprint ""
-Assert-StorePackagePolicy -Mode Development -IdentityName "IISACC.Congregation.Development" -Publisher "CN=Congregation Development Local Only" -DisplayName "Congregation Development" -PublisherDisplayName "IISACC Development" -PackageVersion "1.0.0.0" -DevelopmentCertificateThumbprint $thumbprint
+Assert-Throws {
+    Assert-StorePackagePolicy -Mode Store -IdentityName "IISACC.Congregation" -Publisher "CN=Store Publisher" -DisplayName "Congregation" -PublisherDisplayName "Store Publisher" -PackageVersion "1.0.0.0" -DevelopmentCertificateThumbprint ""
+} "iisacc-prefixed"
+Assert-StorePackagePolicy -Mode Store -IdentityName "IISACC.Congregation" -Publisher "CN=Store Publisher" -DisplayName "iisacc Congregation" -PublisherDisplayName "Store Publisher" -PackageVersion "1.0.0.0" -DevelopmentCertificateThumbprint ""
+Assert-StorePackagePolicy -Mode Development -IdentityName "IISACC.Congregation.Development" -Publisher "CN=Congregation Development Local Only" -DisplayName "iisacc Congregation Development" -PublisherDisplayName "IISACC Development" -PackageVersion "1.0.0.0" -DevelopmentCertificateThumbprint $thumbprint
 
 $temporaryRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("Congregation-StorePackageTest-" + [Guid]::NewGuid().ToString("N"))
 $contentRoot = Join-Path $temporaryRoot "content"

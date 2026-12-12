@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "mode": "application",
+  "project": {
+    "name": "Congregation",
+    "source": "../..",
+    "targets": ["Congregation"],
+    "cache": {
+      "CONGREGATION_RELEASE_VERSION": "0.2.3",
+      "CONGREGATION_RELEASE_BUILD": "6",
+      "CONGREGATION_RELEASE_CONTRACT": "resources/iiSDKBuilder/macos-arm64-name-target-version.json",
+      "IISDKBUILDER_INSTALL_NAME": "iisacc Congregation",
+      "IISDKBUILDER_PACKAGE": "ON"
+    }
+  },
+  "sdkRoot": "../../../../SDK",
+  "projectBuildDirectory": true,
+  "configuration": "Release",
+  "jobs": 3,
+  "timeoutSeconds": 9000,
+  "kits": [{"id": "macos-arm64", "platform": "macos", "architecture": "arm64"}]
+}

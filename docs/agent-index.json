@@ -644,7 +644,7 @@
       "document_id": "urn:iisacc:document:c01dec5c9ea2660845a497c9ae224ff13890deb9bb76239ebfcc09ea75acab3c",
       "source": "docs/MACOS_INSTALLER.md",
       "agent_json": "docs/MACOS_INSTALLER.agent.json",
-      "source_sha256": "fb931aaf03aece90584381e0078feff060bea949e18b27f3f288405110b44d74",
+      "source_sha256": "d7918f621d454cd09b8ddf66aca61f9e397af16de74f0b860a7b35898557787b",
       "role": "guide"
     },
     {
@@ -952,7 +952,7 @@
       "document_id": "urn:iisacc:document:ce928404ec80cee949263feec8f49abcd4bbca9a32c788251065434f19636fca",
       "source": "docs/WindowsValidation.md",
       "agent_json": "docs/WindowsValidation.agent.json",
-      "source_sha256": "1ba53eee9c981969fd0d703aa28cda91f6228a481145d7187b53f1af798eb485",
+      "source_sha256": "746d8cc535419ad429a39cc87f1b732dc57afd3339bd0f4d12cb210745ca6307",
       "role": "guide"
     },
     {

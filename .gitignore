@@ -133,6 +133,11 @@ resources/
 # These small Figma-authored illustrations are packaged inputs, not runtime cache.
 !/resources/
 /resources/*
+# The name-migration builder manifest is a versioned release input.
+!/resources/iiSDKBuilder/
+/resources/iiSDKBuilder/*
+!/resources/iiSDKBuilder/macos-arm64-name-target.json
+!/resources/iiSDKBuilder/macos-arm64-name-target-version.json
 # Shipped local inference models and their provenance are product resources.
 !/resources/models/
 /resources/models/*

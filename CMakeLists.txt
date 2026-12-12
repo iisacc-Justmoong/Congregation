@@ -5,8 +5,21 @@ congregation_require_repository_build("${CMAKE_SOURCE_DIR}" "${CMAKE_BINARY_DIR}
 if(APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS" AND NOT CMAKE_OSX_DEPLOYMENT_TARGET)
     set(CMAKE_OSX_DEPLOYMENT_TARGET 12.0 CACHE STRING "Minimum macOS version")
 endif()
-project(Congregation VERSION 0.2.2 LANGUAGES C CXX)
-set(CONGREGATION_BUNDLE_VERSION 5)
+set(CONGREGATION_RELEASE_VERSION "0.2.2" CACHE STRING "Congregation release version for the selected distribution")
+set(CONGREGATION_RELEASE_BUILD "5" CACHE STRING "Congregation macOS bundle build number")
+set(CONGREGATION_RELEASE_CONTRACT "tests/release_version.json" CACHE STRING "Release-version contract relative to the project root")
+if(NOT CONGREGATION_RELEASE_VERSION MATCHES "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$" OR
+   NOT CONGREGATION_RELEASE_BUILD MATCHES "^[1-9][0-9]*$")
+    message(FATAL_ERROR "Congregation release version or bundle build number is invalid")
+endif()
+project(Congregation VERSION "${CONGREGATION_RELEASE_VERSION}" LANGUAGES C CXX)
+if(IS_ABSOLUTE "${CONGREGATION_RELEASE_CONTRACT}")
+    set(_congregation_release_contract "${CONGREGATION_RELEASE_CONTRACT}")
+else()
+    set(_congregation_release_contract "${CMAKE_SOURCE_DIR}/${CONGREGATION_RELEASE_CONTRACT}")
+endif()
+set(IISDKBUILDER_INSTALL_NAME "iisacc Congregation" CACHE STRING "Installed application name")
+set(CONGREGATION_BUNDLE_VERSION "${CONGREGATION_RELEASE_BUILD}")
 if(MSVC)
     add_compile_options(/utf-8 /permissive-)
 endif()
@@ -3380,7 +3393,7 @@ if(BUILD_TESTING)
             add_test(NAME Congregation.bundle_version COMMAND "${Python3_EXECUTABLE}" -B
                 "${CMAKE_SOURCE_DIR}/tests/verify_bundle_version.py"
                 "$<TARGET_BUNDLE_DIR:Congregation>" "${PROJECT_VERSION}" "${CONGREGATION_BUNDLE_VERSION}"
-                "${CMAKE_SOURCE_DIR}/tests/release_version.json")
+                "${_congregation_release_contract}")
             add_test(NAME Congregation.bundle_relocation COMMAND "${Python3_EXECUTABLE}" -B
                 "${CMAKE_SOURCE_DIR}/tests/verify_standalone_bundle.py"
                 --bundle "$<TARGET_BUNDLE_DIR:Congregation>" --build "${CMAKE_BINARY_DIR}")
