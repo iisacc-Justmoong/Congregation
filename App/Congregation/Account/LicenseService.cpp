@@ -29,7 +29,7 @@ void LicenseService::session_changed(SocietySessionSnapshot value) {
     email = signed_in ? "Society account" : "";
     verifying = value.checking;
     licensed = !enforced || value.licensed;
-    code = std::move(value.code);
+    code = society_license_code(value.code);
     if (enforced && value.licensed) {
         launch_granted_ = true;
         session_.reset();

@@ -617,6 +617,36 @@ void license(const std::filesystem::path& root)
     };
     check_async(false);
     check_async(true);
+    // Both Society broker spellings indicate a missing account, not a signed
+    // entitlement denial. Exercise the complete local-channel-to-UI path.
+    for (const auto* account_code : {"society_account_required", "sign_in_required"}) {
+        auto account_options = options;
+        account_options.socket_path = directory / "a.sock";
+        auto account_listener = Listener::listen(account_options.socket_path);
+        require(bool(account_listener), "Cannot listen for the missing-account fixture");
+        std::string error;
+        std::jthread server([&] {
+            pollfd descriptor{account_listener->native_handle(), POLLIN, 0};
+            if (::poll(&descriptor, 1, 5000) <= 0) { error = "no missing-account request"; return; }
+            auto peer = account_listener->accept();
+            if (!peer) { error = "missing-account accept failed"; return; }
+            auto bytes = peer->receive(std::chrono::seconds(3));
+            auto input = bytes ? parse_json(*bytes) : std::nullopt;
+            if (!input) { error = "invalid missing-account request"; return; }
+            const auto reply = json(Value(Object{{"requestId", field(*input, "requestId")},
+                                                  {"code", Value(account_code)}}));
+            if (!peer->send(reply, std::chrono::seconds(3))) error = "missing-account send failed";
+        });
+        AsyncLicenseService account(loop, true, LicenseService::Authority::society,
+            [account_options] { return account_options; });
+        account.restore();
+        until(loop, [&] { return account.code == "society_account_required" && !account.verifying; },
+              std::chrono::seconds(6));
+        server.join();
+        require(error.empty() && !account.licensed && account.offline_local() &&
+                account.workspace_visible() && account.local_edits_allowed(),
+                "A missing Society account blocked local editing or granted a license");
+    }
     // The local channel may be absent at startup. Local work remains usable
     // without claiming a grant, then an authenticated denial takes effect.
     // A later transport failure cannot erase that denial.
