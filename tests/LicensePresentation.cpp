@@ -44,6 +44,12 @@ int main() {
         congregation::license_local_edits_allowed(true, false, false, offline.local);
     const auto missing_account=license_offline_transition({},false,false,false,"society_account_required");
     availability &= missing_account.local && !missing_account.denied;
+    // The Society broker's legacy spelling means the same missing account;
+    // the web authority still treats its own sign-in requirement separately.
+    const auto society_sign_in = license_offline_transition({}, false, false, false,
+        congregation::society_license_code("sign_in_required"));
+    availability &= society_sign_in.local && !society_sign_in.denied;
+    availability &= congregation::society_license_code("license_not_owned") == "license_not_owned";
     offline = license_offline_transition(offline, false, true, false, "checking_license");
     availability &= offline.local && !offline.denied;
     offline = license_offline_transition(offline, false, false, false, "cancelled");

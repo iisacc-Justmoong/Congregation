@@ -26,6 +26,13 @@ struct LicenseOfflineState final {
     bool denied = false;
 };
 
+// Society's older broker uses the generic sign-in spelling for the same
+// missing-account result. Normalize only at the Society boundary; web login
+// requirements and signed license denials retain their separate semantics.
+[[nodiscard]] constexpr std::string_view society_license_code(std::string_view code) noexcept {
+    return code == "sign_in_required" ? std::string_view{"society_account_required"} : code;
+}
+
 [[nodiscard]] constexpr bool license_verification_unavailable(std::string_view code) noexcept {
     return code == "society_unavailable" || code == "verification_unavailable" ||
            code == "request_unavailable" || code == "connection_unavailable" || code == "request_timeout" ||
