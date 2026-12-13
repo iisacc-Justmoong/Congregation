@@ -97,6 +97,7 @@ ApplicationWindow(title: "Congregation", windowChrome: .custom, width: Metric.wi
                 PushButton(id: "account-open-society", text: vm.account_button, onClick: vm.open_society) {},
                 PushButton(id: "activate", text: "Check license", enabled: vm.can_activate, onClick: vm.restore_license) {},
                 HStack(spacing: Metric.space8) {
+                    PushButton(id: "dismiss-license", text: "Later", onClick: vm.dismiss_license) {},
                     PushButton(id: "cancel-sign-in", visible: vm.signing_in, text: "Cancel", onClick: vm.cancel_sign_in) {},
                 },
             },
