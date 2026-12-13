@@ -1619,6 +1619,15 @@ if(BUILD_TESTING)
     add_executable(tests_nativebackends tests/tst_nativebackends.cpp)
     target_link_libraries(tests_nativebackends PRIVATE Congregation::Engine OpenSSL::Crypto)
     add_test(NAME Congregation.services COMMAND tests_nativebackends "${_congregation_test_path}")
+    if(WIN32 AND TARGET iiSharedCanvas::Native)
+        get_target_property(_native_canvas_type iiSharedCanvas::Native TYPE)
+        if(_native_canvas_type STREQUAL "SHARED_LIBRARY")
+            add_executable(tests_windows_canvas_runtime tests/WindowsCanvasRuntime.cpp)
+            target_compile_features(tests_windows_canvas_runtime PRIVATE cxx_std_23)
+            add_test(NAME Congregation.windows_canvas_runtime COMMAND tests_windows_canvas_runtime
+                "$<TARGET_FILE:iiSharedCanvas::Native>")
+        endif()
+    endif()
     add_executable(tests_canvasbackpressure tests/tst_canvasbackpressure.cpp)
     target_link_libraries(tests_canvasbackpressure PRIVATE Congregation::Engine)
     add_executable(tests_collaborative_delta_session tests/CollaborativeDeltaSession.cpp)
@@ -3416,6 +3425,12 @@ if(BUILD_TESTING)
     get_property(_tests DIRECTORY PROPERTY TESTS)
     set_tests_properties(${_tests} PROPERTIES ENVIRONMENT "TMPDIR=${_congregation_test_path};TMP=${_congregation_test_path};TEMP=${_congregation_test_path}")
     set_tests_properties(${_tests} PROPERTIES ENVIRONMENT_MODIFICATION "DYLD_LIBRARY_PATH=unset:;DYLD_FALLBACK_LIBRARY_PATH=unset:;DYLD_FRAMEWORK_PATH=unset:;DYLD_FALLBACK_FRAMEWORK_PATH=unset:;DYLD_INSERT_LIBRARIES=unset:;LD_LIBRARY_PATH=unset:")
+    if(WIN32 AND TEST Congregation.windows_canvas_runtime)
+        # The linked package must precede unrelated same-named DLLs inherited
+        # through PATH. The separate runtime test verifies the loaded file.
+        set_property(TEST Congregation.services Congregation.windows_canvas_runtime APPEND PROPERTY ENVIRONMENT_MODIFICATION
+            "PATH=path_list_prepend:$<TARGET_FILE_DIR:iiSharedCanvas::Native>")
+    endif()
     if(APPLE AND TARGET ICU::uc)
         # Some explicitly staged ICU builds publish a bare install name. Keep
         # inherited loader paths cleared and grant only the selected ICU dir to

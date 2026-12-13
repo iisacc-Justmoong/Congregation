@@ -105,7 +105,7 @@
       "document_id": "urn:iisacc:document:43fc32ce06aeba458e4548781623a6ad6eeaaf0ba821a109b4cb0ec01c40cf13",
       "source": "docs/BUILD.md",
       "agent_json": "docs/BUILD.agent.json",
-      "source_sha256": "4976ad1e29ba55b0316c136b5a9132a0e1bbb5190d03ce93e160f2efbb6880cb",
+      "source_sha256": "67a1aa015a9834b1d20ab7f96e5d556945cd8199ad34a23601ea5bc6af443476",
       "role": "guide"
     },
     {

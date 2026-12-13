@@ -114,6 +114,13 @@ build/Congregation.app/Contents/MacOS/Congregation --renderer vulkan
 
 Windows는 네이티브 Windows용 SDK 키트를 준비한 뒤 `build-windows.ps1 -SdkPrefix <prefix>`로 구성·빌드·검사한다. Win32·Direct3D11, 네이티브 입력·IME·클립보드·드롭과 대화상자 소스가 연결되어 있다. DLL 수집·서명·설치 패키지 배포의 실제 검증은 별도이다.
 
+Windows의 `Congregation.services` 검사는 공유 iiSharedCanvas를 선택한 경우 링크한
+패키지의 DLL 디렉터리를 상속된 `PATH`보다 먼저 검색한다. `Congregation.windows_canvas_runtime`은
+실제로 로드한 DLL이 선택된 파일과 같은지 검사한다. 구버전 동명 DLL이 기존 `PATH`에
+앞서 있는 조건에서 수정 전 잘못된 파일을 로드하는 것을 재현했고 수정 후 두 검사가
+통과했다. 실행 파일 옆의 다른 DLL이 선택되는 경우 별도 런타임 검사는 이를 거부한다.
+이 검사는 제품 설치기나 독립 배포본의 완전성 검증을 대신하지 않는다.
+
 Linux는 iiGUI의 Wayland 또는 X11/XInput2·XIM 호스트와 Vulkan, XDG portal/GIO를 사용한다. 선택한 백엔드에 맞는 설치 키트 구조를 준비해 `./build.sh local`을 사용한다. Linux OS 접근성 객체 노출에는 미구현 영역이 남아 있다.
 
 Windows·Linux 빌드와 자동 검사는 각 대상의 SDK 키트와 CMake 도구 모음이 필요하다. macOS의 빌드 결과를 다른 OS의 빌드나 실행 성공으로 간주하지 않는다.
