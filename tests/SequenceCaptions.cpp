@@ -121,6 +121,9 @@ int main(int argc,char** argv) try {
     const auto input=project();require(validateTimelineProject(input).ok(),"invalid caption fixture");
     const auto policy=parse_sequence_caption_policy(iiFileProvider::native::File::read(argv[2]));
     require(policy && policy->default_duration_milliseconds==3000 && policy->initial_text=="New Caption" &&
+            policy->font_family=="Pretendard" && policy->font_size_permyriad==400 &&
+            policy->side_margin_permyriad==500 && policy->bottom_margin_permyriad==700 &&
+            policy->maximum_height_permyriad==3500 &&
             !parse_sequence_caption_policy("{\"version\":1,\"default_duration_milliseconds\":0,\"initial_text\":\"x\"}"),
             "caption policy was not read or validated");
     const auto insertion=plan_sequence_caption_insert({input,"sequence","captions","inserted","New Caption",20,3000,1024});

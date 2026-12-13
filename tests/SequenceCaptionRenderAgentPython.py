@@ -38,6 +38,13 @@ def main():
                           caption_width=1, caption_height=1, caption_pixels_argb=[0xffff0000])
             result = session.sequence_render_frame(**arguments, **bitmap)
             assert result["pixels_argb"] == [0xffff0000, 0, 0, 0]
+            for invalid in (-1, 0x100000000):
+                try:
+                    session.sequence_render_frame(**arguments, **dict(bitmap, caption_pixels_argb=[invalid]))
+                except (RuntimeError, ValueError):
+                    pass
+                else:
+                    raise AssertionError("out-of-range caption pixel was accepted")
             messages = io.StringIO("\n".join(json.dumps(item) for item in [
                 {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
                 {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {

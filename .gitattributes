@@ -1,0 +1,3 @@
+# Preserve Illustrator artwork byte for byte across platforms and require an
+# explicit resolution when binary source assets conflict.
+/resources/AppIcon/*.ai binary

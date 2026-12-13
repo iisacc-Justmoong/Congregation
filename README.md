@@ -1,4 +1,4 @@
-# Congregation 0.1.1
+# Congregation
 
 Congregation is a local canvas editor built with the native iiSDK platform. Its application lifecycle and asynchronous services use iiSDKCore; its views use LVUI-owned native widgets hosted by iiGUI. The active application does not link LVRS, Qt, QML, a browser engine, or a WebView.
 
@@ -67,7 +67,9 @@ Navigation and selection do not change document revisions. Each finished stroke 
 
 `App/` groups application objects and their declarative LVUI views by domain, including `Canvas`, `Document`, `Tools`, `Timeline`, `Account`, and `Agent`. Shared contracts live in `App/Shared`; see [the domain map](docs/APP_DOMAINS.md). `tests/` contains executable contracts. `src/App` is preserved migration reference material and is excluded from every active build and runtime resource set.
 
-The current source declares version 0.1.1 and bundle build 3. A successful local build does not establish Windows/Linux runtime compatibility, physical-tablet validation, execution on an older macOS machine, or production account/update-server behavior.
+Default source version: `0.2.2`; macOS bundle build: `5`. The default is declared in `CMakeLists.txt` and checked against [`tests/release_version.json`](tests/release_version.json). The checked-in named macOS distribution manifest has a separate distribution override: `0.2.3`; macOS bundle build: `6`, checked against its own [version contract](resources/iiSDKBuilder/macos-arm64-name-target-version.json). A configured build or installed bundle can differ; inspect its own metadata rather than inferring it from this README. The earlier [1.0.0 release](https://github.com/iisacc-Justmoong/Congregation/releases/tag/v1.0.0) is a published 2026 historical artifact. The current planned Congregation 1.0 launch target is not the version declared by either build contract.
+
+A successful local build does not establish Windows/Linux runtime compatibility, physical-tablet validation, execution on an older macOS machine, or production account/update-server behavior.
 
 <!-- workspace-docs:readme:start -->
 ## Documentation entry points
@@ -82,4 +84,6 @@ The current source declares version 0.1.1 and bundle build 3. A successful local
 
 ## 작성·변경 기록
 
+- 변경: Codex | 2026-12-09T22:41:44+09:00 | 현재 소스 버전과 기존 릴리스 이력을 구분하는 이슈 5 제안.
 - 변경: Codex (GPT-6) | 2026-12-11T13:48:39+09:00 | 독립 편집 에이전트와 공통 명령 경계 안내 추가.
+- 변경: Codex | 2026-12-13T10:42:00+09:00 | 기본 소스·배포 설정·출시 목표의 버전 기준을 구분.

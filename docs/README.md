@@ -5,12 +5,12 @@
 
 Markdown is the maintained human source. Agent JSON is a structured, source-traceable projection.
 
-- Document: [`AGENT.md`](../AGENT.md); Agent JSON: [JSON](Entrypoints/AGENT.agent.json)
-- Document: [`AGENTS.md`](../AGENTS.md); Agent JSON: [JSON](Entrypoints/AGENTS.agent.json)
-- Document: [`CONTRIBUTING.md`](../CONTRIBUTING.md); Agent JSON: [JSON](Entrypoints/CONTRIBUTING.agent.json)
-- Document: [`Changelog.md`](../Changelog.md); Agent JSON: [JSON](Entrypoints/Changelog.agent.json)
-- Document: [`README.md`](../README.md); Agent JSON: [JSON](Entrypoints/README.agent.json)
-- Document: [`design-qa.md`](../design-qa.md); Agent JSON: [JSON](Entrypoints/design-qa.agent.json)
+- Document: [`AGENT.md`](../AGENT.md); Agent JSON: [JSON](entrypoints/AGENT.agent.json)
+- Document: [`AGENTS.md`](../AGENTS.md); Agent JSON: [JSON](entrypoints/AGENTS.agent.json)
+- Document: [`CONTRIBUTING.md`](../CONTRIBUTING.md); Agent JSON: [JSON](entrypoints/CONTRIBUTING.agent.json)
+- Document: [`Changelog.md`](../Changelog.md); Agent JSON: [JSON](entrypoints/Changelog.agent.json)
+- Document: [`README.md`](../README.md); Agent JSON: [JSON](entrypoints/README.agent.json)
+- Document: [`design-qa.md`](../design-qa.md); Agent JSON: [JSON](entrypoints/design-qa.agent.json)
 - Document: [`docs/APP_ENGINE.md`](APP_ENGINE.md); Agent JSON: [JSON](APP_ENGINE.agent.json)
 - Document: [`docs/APP_ICON.md`](APP_ICON.md); Agent JSON: [JSON](APP_ICON.agent.json)
 - Document: [`docs/BUILD.md`](BUILD.md); Agent JSON: [JSON](BUILD.agent.json)
@@ -19,6 +19,7 @@ Markdown is the maintained human source. Agent JSON is a structured, source-trac
 - Document: [`docs/DocumentationPaths.md`](DocumentationPaths.md); Agent JSON: [JSON](DocumentationPaths.agent.json)
 - Document: [`docs/FIGMA_APPLICATION_WINDOW.md`](FIGMA_APPLICATION_WINDOW.md); Agent JSON: [JSON](FIGMA_APPLICATION_WINDOW.agent.json)
 - Document: [`docs/FIGMA_UI_VERIFICATION.md`](FIGMA_UI_VERIFICATION.md); Agent JSON: [JSON](FIGMA_UI_VERIFICATION.agent.json)
+- Document: [`docs/GITHUB_ISSUES_VERIFICATION_2026-12-13.md`](GITHUB_ISSUES_VERIFICATION_2026-12-13.md); Agent JSON: [JSON](GITHUB_ISSUES_VERIFICATION_2026-12-13.agent.json)
 - Document: [`docs/FILE_PROVIDER.md`](FILE_PROVIDER.md); Agent JSON: [JSON](FILE_PROVIDER.agent.json)
 - Document: [`docs/GLOBAL_MENU_SDK_ALLOCATION.md`](GLOBAL_MENU_SDK_ALLOCATION.md); Agent JSON: [JSON](GLOBAL_MENU_SDK_ALLOCATION.agent.json)
 - Document: [`docs/GLOBAL_MENU_IMPLEMENTATION.md`](GLOBAL_MENU_IMPLEMENTATION.md); Agent JSON: [JSON](GLOBAL_MENU_IMPLEMENTATION.agent.json)
@@ -152,8 +153,14 @@ Sequence > Render Audio와 중첩 시퀀스 재생: [오디오 렌더 계약](SE
 ---
 수정: Codex (GPT-6) · 2026-12-13 07:27 KST · 페인팅·이미지 편집 실행 기록 색인 추가
 수정: Codex (GPT-6) · 2026-12-13 09:51 KST · PSD 호환성 검증 기록 색인 추가
+수정: Codex (GPT-6) · 2026-12-13 10:52 KST · 저장소의 진입 문서 JSON 경로 대소문자 정정
+수정: Codex (GPT-6) · 2026-12-13 11:30 KST · GitHub 이슈 검증 기록 등록
+수정: Codex (GPT-6) · 2026-12-13 21:49 KST · 맥과 Windows 문서 색인 및 변경 이력 병합
 
 ## 작성·변경 기록
 
 - 변경: Codex | 2026-12-13T07:27:33+09:00 | 페인팅·이미지 편집 실행 기록을 문서 지도에 추가한다.
 - 변경: Codex | 2026-12-13T09:51:29+09:00 | PSD 호환성 검증 기록을 문서 지도에 추가한다.
+- 변경: Codex | 2026-12-13T10:52:00+09:00 | GitHub와 대소문자를 구분하는 파일 시스템에서 문서 링크가 일치하도록 정정.
+- 변경: Codex | 2026-12-13T11:30:00+09:00 | GitHub 이슈 조치와 검증 기록을 문서 지도에 추가.
+- 변경: Codex | 2026-12-13T21:49:14+09:00 | 양쪽 문서 링크와 변경 이력을 유지한다.

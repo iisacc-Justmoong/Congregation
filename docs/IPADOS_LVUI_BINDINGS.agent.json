@@ -2,6 +2,12 @@
   "format": "iisacc.agent-document",
   "schema_version": 1,
   "document_id": "urn:iisacc:congregation:ipados-lvui-bindings",
+  "project": {
+    "id": "urn:iisacc:project:Product%2FCongregation",
+    "name": "Congregation",
+    "root": "Product/Congregation",
+    "kind": "application"
+  },
   "source": {
     "path": "docs/IPADOS_LVUI_BINDINGS.md",
     "sha256": "c732134761d2d056afc1a62bbecce07385abb0cc1cbcfda11c1cb01aa383a172",
@@ -15,23 +21,108 @@
     "role": "guide",
     "authority": "markdown_source"
   },
-  "bindings": "App/Shared/LVUIHostBindings.h",
-  "regression": "tests/test_lvui_ipados_bindings.py",
-  "sdk_prefix": "SDK/build/congregation-ipados/prefix",
-  "validation_limit": "A source boundary check does not verify device rendering or input.",
-  "color_adapter": "LVUI installed examples/Integrations/App/ColorSelectionSurface.cpp compiled into CongregationEditorColor and linked with iiColorManager",
-  "device_install": {
-    "date": "2026-11-08",
-    "model": "iPad Pro 12.9-inch 4th generation",
-    "configuration": "iPhoneOS arm64 Release",
-    "bundle_id": "com.iisacc.congregation.painter",
-    "version": "1.0.2",
-    "build": "3",
-    "verified": "devicectl installation and app listing",
-    "not_verified": [
-      "launch",
-      "touch input",
-      "rendering"
-    ]
+  "blocks": [
+    {
+      "id": "b000001",
+      "kind": "heading",
+      "start_line": 1,
+      "end_line": 1,
+      "raw": "# iPadOS LVUI host bindings\n",
+      "level": 1,
+      "title": "iPadOS LVUI host bindings"
+    },
+    {
+      "id": "b000002",
+      "kind": "blank",
+      "start_line": 2,
+      "end_line": 2,
+      "raw": "\n"
+    },
+    {
+      "id": "b000003",
+      "kind": "paragraph",
+      "start_line": 3,
+      "end_line": 8,
+      "raw": "Congregation composes current LVUI control policies with iiGUI native hosts in\n`App/Shared/LVUIHostBindings.h`. The same bindings are used by the native\napplication on supported platforms; no platform-specific copy of the LVUI\ncontrol implementation is required. The LVUI compiler, installed headers and\nlibraries must come from the same SDK generation. The iPad SDK is staged under\n`SDK/build/congregation-ipados/prefix` by `tools/build_ipados_sdk.py`.\n"
+    },
+    {
+      "id": "b000004",
+      "kind": "blank",
+      "start_line": 9,
+      "end_line": 9,
+      "raw": "\n"
+    },
+    {
+      "id": "b000005",
+      "kind": "paragraph",
+      "start_line": 10,
+      "end_line": 13,
+      "raw": "`tests/test_lvui_ipados_bindings.py` detects direct references to retired\nLVUI native host types. Build the application with the iPad SDK and run the\nnative control tests separately: a source boundary check is not evidence of\nworking device rendering or input.\n"
+    },
+    {
+      "id": "b000006",
+      "kind": "blank",
+      "start_line": 14,
+      "end_line": 14,
+      "raw": "\n"
+    },
+    {
+      "id": "b000007",
+      "kind": "paragraph",
+      "start_line": 15,
+      "end_line": 17,
+      "raw": "The color editor compiles LVUI's installed `examples/Integrations/App/ColorSelectionSurface.cpp`\nas part of `CongregationEditorColor` and links iiColorManager. `LVUI::Color`\nis an interface contract and does not itself provide the application adapter.\n"
+    },
+    {
+      "id": "b000008",
+      "kind": "blank",
+      "start_line": 18,
+      "end_line": 18,
+      "raw": "\n"
+    },
+    {
+      "id": "b000009",
+      "kind": "paragraph",
+      "start_line": 19,
+      "end_line": 23,
+      "raw": "On 2026-11-08, the iPhoneOS arm64 Release application built and was signed with\nan Apple Development identity, then installed over the existing app on a paired\niPad Pro (12.9-inch, 4th generation). The reported bundle version was 1.0.2\n(3). The installation was verified with `devicectl`; launch, touch input and\nrendering were not part of that verification.\n"
+    }
+  ],
+  "outline": [
+    {
+      "block_id": "b000001",
+      "parent_id": null,
+      "level": 1,
+      "title": "iPadOS LVUI host bindings",
+      "anchor": "ipados-lvui-host-bindings",
+      "start_line": 1
+    }
+  ],
+  "indexes": {
+    "directive_candidates": [
+      {
+        "block_id": "b000003",
+        "line": 6,
+        "text": "control implementation is required. The LVUI compiler, installed headers and",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000003",
+        "line": 7,
+        "text": "libraries must come from the same SDK generation. The iPad SDK is staged under",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      }
+    ],
+    "commands": [],
+    "links": [],
+    "tables": []
+  },
+  "provenance": {
+    "generator": "workspace-docs",
+    "version": "1.0.0",
+    "profile": "lossless-blocks-v1",
+    "derived": true
   }
 }

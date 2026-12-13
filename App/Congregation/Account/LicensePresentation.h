@@ -19,12 +19,25 @@ constexpr bool license_local_edits_allowed(bool enforced, bool licensed,
     return license_workspace_visible(enforced, licensed, initial_verification_pending, offline_local);
 }
 
+// Dismissing the explanation only changes its presentation. The independent
+// license decision continues to control local edits and protected services.
+[[nodiscard]] constexpr bool license_sheet_visible(bool blocked, bool dismissed) noexcept {
+    return blocked && !dismissed;
+}
+
 // Value state owned by the UI-thread license facade. An unavailable transport
 // permits local-only work, but must never undo a previous definitive denial.
 struct LicenseOfflineState final {
     bool local = false;
     bool denied = false;
 };
+
+// Society's older broker uses the generic sign-in spelling for the same
+// missing-account result. Normalize only at the Society boundary; web login
+// requirements and signed license denials retain their separate semantics.
+[[nodiscard]] constexpr std::string_view society_license_code(std::string_view code) noexcept {
+    return code == "sign_in_required" ? std::string_view{"society_account_required"} : code;
+}
 
 [[nodiscard]] constexpr bool license_verification_unavailable(std::string_view code) noexcept {
     return code == "society_unavailable" || code == "verification_unavailable" ||
