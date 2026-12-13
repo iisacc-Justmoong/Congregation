@@ -35,6 +35,7 @@ enum class Action
     members_tab,
     open_avatar,
     restore_license,
+    dismiss_license,
     reconnect_society_container,
     choose_society_container,
     dismiss_society_onboarding,
@@ -823,6 +824,9 @@ class EditorBackend
     void profile_tab() { send(Action::profile_tab); }
     void members_tab() { send(Action::members_tab); }
     void restore_license() { send(Action::restore_license); }
+    // The owning application handles this presentation-only request; the
+    // view model neither grants access nor owns the license decision.
+    void dismiss_license() { send(Action::dismiss_license); }
     void reconnect_society_container() { send(Action::reconnect_society_container); }
     void choose_society_container() { send(Action::choose_society_container); }
     void dismiss_society_onboarding() { send(Action::dismiss_society_onboarding); }

@@ -341,6 +341,8 @@ struct State final : std::enable_shared_from_this<State>
     bool mobile_storage_pending = false;
     bool license_rejection_deferred = false;
     bool license_offline_notified = false;
+    // Presentation-only state; an entitlement denial still gates edits.
+    bool license_sheet_dismissed = false;
 #if CONGREGATION_DESKTOP_DOCUMENTS
     // Window-owned recovery state. Workers receive copied inputs and post only
     // value results; a generation retires callbacks after retry or closure.
@@ -3576,6 +3578,7 @@ struct State final : std::enable_shared_from_this<State>
     }
     void synchronize_license()
     {
+        if (license.workspace_visible()) license_sheet_dismissed = false;
         const bool offline = !test && license.offline_local();
         if (offline && !license_offline_notified)
             status("Offline: local editing is available; license is not verified");
@@ -3594,7 +3597,7 @@ struct State final : std::enable_shared_from_this<State>
         if (blocked) canvas.clear_pointer();
         for (auto* backend : {main,secondary}) if (backend) {
             backend->licensed.set(test || license.licensed);
-            backend->needs_license.set(blocked);
+            backend->needs_license.set(license_sheet_visible(blocked, license_sheet_dismissed));
             backend->can_activate.set(!license.verifying);
             backend->signing_in.set(license.verifying);
             backend->signed_in.set(license.signed_in);
@@ -8798,6 +8801,11 @@ struct State final : std::enable_shared_from_this<State>
         // when the activation sheet appears above a pending document decision.
         if(action==Action::activate) { license.sign_in(); return; }
         if(action==Action::open_society) { license.open_society(); return; }
+        if(action==Action::dismiss_license) {
+            license_sheet_dismissed=true;
+            synchronize_license();
+            return;
+        }
         if(action==Action::restore_license) {
             license_check_requested=true;
             license_check_started=false;
@@ -11516,6 +11524,9 @@ struct State final : std::enable_shared_from_this<State>
         main->needs_license.set(true);
         view->refresh_document(current_artwork().document(), current_artwork().selected());
         capture_evidence(*host, "unlicensed");
+        good(take(view->widgets().find("dismiss-license")).activate());
+        check(!main->needs_license.get(), "License explanation did not dismiss");
+        capture_evidence(*host, "dismissed-license");
         main->licensed.set(true);
         main->needs_license.set(false);
         view->refresh_document(current_artwork().document(), current_artwork().selected());

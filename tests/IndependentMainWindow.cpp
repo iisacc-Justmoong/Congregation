@@ -146,7 +146,10 @@ int main(int argc, char** argv) {
         return window.build_content(builder, {}, [&](auto& scope) {
             view_scope = &scope;
             model = &scope.backend_0;
-            model->perform = [&](auto value) { action = value; };
+            model->perform = [&](auto value) {
+                action = value;
+                if (value == congregation::ui::Action::dismiss_license) model->needs_license.set(false);
+            };
             model->command = [&](std::string value) { command = std::move(value); };
             model->tool_selected = [&](std::string value) {
                 selected = std::move(value);
@@ -225,7 +228,8 @@ int main(int argc, char** argv) {
     // viewport or the actual press/release path used by a person.
     for (const auto& [id, expected] : {
              std::pair{"/account-open-society", congregation::ui::Action::open_society},
-             std::pair{"/activate", congregation::ui::Action::restore_license}}) {
+             std::pair{"/activate", congregation::ui::Action::restore_license},
+             std::pair{"/dismiss-license", congregation::ui::Action::dismiss_license}}) {
         action = congregation::ui::Action::quit;
         const auto state = take(widget(tree, id).snapshot());
         require(state.visible && !state.input_blocked && state.bounds.width > 0 && state.bounds.height > 0,
@@ -236,6 +240,14 @@ int main(int argc, char** argv) {
         good(tree->input({.kind=ii::gui::WidgetInputKind::pointer_up,.x=x,.y=y}));
         require(action == expected, "License sheet pointer action did not reach the backend");
     }
+    require(!take(activation.snapshot()).opened, "Dismissal did not close the license sheet");
+    // A pre-existing document decision remains modal in the license-only
+    // case. Without that separate sheet the underlying tool rail is usable.
+    if (!license_only)
+        require(!take(widget(tree, "/tool-rail").snapshot()).input_blocked,
+                "Dismissal did not uncover the existing workspace");
+    model->needs_license.set(true);
+    validate_scene(tree, {1999, 1080}, "activation-reopened");
     good(widget(tree, "/activate").activate());
     require(action == congregation::ui::Action::restore_license, "Activation action did not reach the backend");
     if (license_only) {
@@ -262,6 +274,12 @@ int main(int argc, char** argv) {
             "Status bar no longer spans the full workspace width");
     const auto canvas_bounds = take(widget(tree, "/canvas").snapshot()).bounds;
     const auto timeline_bounds = take(widget(tree, "/timeline").snapshot()).bounds;
+    if (!(canvas_bounds.x == 82 && canvas_bounds.y == 46 && canvas_bounds.width == 1565 &&
+          canvas_bounds.height == 692 && timeline_bounds.x == 54 && timeline_bounds.width == 1593 &&
+          timeline_bounds.height == 296))
+        std::cerr << "canvas=" << canvas_bounds.x << ',' << canvas_bounds.y << ',' << canvas_bounds.width << ','
+                  << canvas_bounds.height << " timeline=" << timeline_bounds.x << ',' << timeline_bounds.y << ','
+                  << timeline_bounds.width << ',' << timeline_bounds.height << '\n';
     require(canvas_bounds.x == 82 && canvas_bounds.y == 46 && canvas_bounds.width == 1565 &&
                 canvas_bounds.height == 692 && timeline_bounds.x == 54 && timeline_bounds.width == 1593 &&
                 timeline_bounds.height == 296,

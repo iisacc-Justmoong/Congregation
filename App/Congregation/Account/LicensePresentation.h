@@ -19,6 +19,12 @@ constexpr bool license_local_edits_allowed(bool enforced, bool licensed,
     return license_workspace_visible(enforced, licensed, initial_verification_pending, offline_local);
 }
 
+// Dismissing the explanation only changes its presentation. The independent
+// license decision continues to control local edits and protected services.
+[[nodiscard]] constexpr bool license_sheet_visible(bool blocked, bool dismissed) noexcept {
+    return blocked && !dismissed;
+}
+
 // Value state owned by the UI-thread license facade. An unavailable transport
 // permits local-only work, but must never undo a previous definitive denial.
 struct LicenseOfflineState final {
