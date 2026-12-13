@@ -2291,8 +2291,18 @@ Value MaskAgentSession::invoke(const Value& request) {
             if(!result.error.empty()) return failure(result.error);
             if(!successful_document_status(result.session.status))
                 return failure("Document request " + std::string(document_status(result.session.status)));
-            if(method=="open" || method=="open_as" || (method=="save" && operation.token==0))
-                return Value(Object{{"ok",Value(true)},{"result",impl_->state()}});
+            if(method=="open" || method=="open_as" || (method=="save" && operation.token==0)) {
+                auto state=impl_->state();
+                if (!result.warnings.empty()) {
+                    const auto object=state.get<Object>();
+                    if (!object) return failure("Cannot encode document import warnings");
+                    auto value=object->get(); Value::Array warnings;
+                    for (auto& warning:result.warnings) warnings.emplace_back(std::move(warning));
+                    value.insert_or_assign("warnings",Value(std::move(warnings)));
+                    state=Value(std::move(value));
+                }
+                return Value(Object{{"ok",Value(true)},{"result",std::move(state)}});
+            }
             return Value(Object{{"ok",Value(true)},{"result",document_value(result.session,impl_->workspace)}});
         }
 #endif

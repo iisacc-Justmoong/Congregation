@@ -98,6 +98,9 @@ struct WorkspaceResult {
     // result until every view and borrowed pointer has detached. Destroying
     // the result then releases their normal Artwork recovery resources.
     std::vector<WorkspaceDocument> closed_documents;
+    // Import projections report any loss to the external controller; the
+    // document owner and source file remain independent of this diagnostic.
+    std::vector<std::string> warnings;
 };
 
 // The external controller executes one request against caller-owned state.

@@ -105,7 +105,7 @@
       "document_id": "urn:iisacc:document:43fc32ce06aeba458e4548781623a6ad6eeaaf0ba821a109b4cb0ec01c40cf13",
       "source": "docs/BUILD.md",
       "agent_json": "docs/BUILD.agent.json",
-      "source_sha256": "c9f0ce7855445791492d65cedf65ab9fde4450cdd52453a1e9f4bb43d6319673",
+      "source_sha256": "68f48833f600d933bc893a34e576a6cdd45e161d6641fcc2cf4bc56d0b059fa2",
       "role": "guide"
     },
     {
@@ -273,7 +273,7 @@
       "document_id": "urn:iisacc:document:0c6f9a64eb385dbdadaec9e7d13ef8f235bb777841cb011e470f5451c2d2d452",
       "source": "docs/FILE_SAVE_COPY.md",
       "agent_json": "docs/FILE_SAVE_COPY.agent.json",
-      "source_sha256": "7fa820b911065cd23f9e8608f5ee28a69a1a3ac6ba3a12f56d0f268cfdcb14ce",
+      "source_sha256": "67e09abf519ce1e41c4e9397892c392e95f45488dc9396b279f2e3abd072927f",
       "role": "guide"
     },
     {
@@ -378,7 +378,7 @@
       "document_id": "urn:iisacc:document:ae995b9a8a53d63c2f3c7cb0cd66e5779cd7fa4bbb6cc969d3799a2d5db55c6e",
       "source": "docs/INSPECTOR_STATES.md",
       "agent_json": "docs/INSPECTOR_STATES.agent.json",
-      "source_sha256": "a72d4f27accb3902bbd98cfe09406818c772d229d670a5d5924734b79e7da2fd",
+      "source_sha256": "be1c956aeebf45a6245452f1a159ebb62ca81144ab79643684e4addd9f1c0bbc",
       "role": "guide"
     },
     {
@@ -651,7 +651,7 @@
       "document_id": "urn:iisacc:document:9764794cab9556b704371d0fa4ad1bb7cacb4409827e74a4d83331c456acee16",
       "source": "docs/MASK_WORKFLOW.md",
       "agent_json": "docs/MASK_WORKFLOW.agent.json",
-      "source_sha256": "bc395d8a9aeb07e6455c5f891445140c61a652feb75e7d20797e77833f5e1399",
+      "source_sha256": "b40417f2cd4f69171e925f2d419a3bd763e31288b21995fdb5d679b1236ea3f4",
       "role": "guide"
     },
     {
@@ -672,7 +672,7 @@
       "document_id": "urn:iisacc:document:ce7bf1337644cb048a20a5a6891d31b5cc90764d58e622f1db6377f82ed69ad3",
       "source": "docs/NATIVE_RUNTIME.md",
       "agent_json": "docs/NATIVE_RUNTIME.agent.json",
-      "source_sha256": "240d0c200d042f6ae9257d73bcf6d7b1007baf5132784200e16aabe50ff3d8ec",
+      "source_sha256": "31a5b7a3de6dd25a9e58f0ec215e8f855379d746fd5d05a0dcc66ded4eb48bb8",
       "role": "guide"
     },
     {
@@ -704,6 +704,13 @@
       "role": "guide"
     },
     {
+      "document_id": "urn:iisacc:document:276037b9f3b6864461775767623f95ceeadba47a4f3838e2a9cf3dcdc74c52e1",
+      "source": "docs/PAINT_IMAGE_GUI_VERIFICATION_2026-12-13.md",
+      "agent_json": "docs/PAINT_IMAGE_GUI_VERIFICATION_2026-12-13.agent.json",
+      "source_sha256": "3f3b1c2345d6ce51a1a53d00865f9fd42e4b2b8281ba9ec33acbfe4ef9c3e3a6",
+      "role": "evidence"
+    },
+    {
       "document_id": "urn:iisacc:document:b75177b8d77263769c1100d3babec0ea20780a80e6a0ecd2e1bba659e1baf860",
       "source": "docs/PERFORMANCE_REPORT_2026-11-10.md",
       "agent_json": "docs/PERFORMANCE_REPORT_2026-11-10.agent.json",
@@ -718,6 +725,13 @@
       "role": "contract"
     },
     {
+      "document_id": "urn:iisacc:document:532d9fe7dc31625d978f5a74785e29ac31beb9f310028ffce3cce3a002eedcc1",
+      "source": "docs/PSD_COMPATIBILITY_VERIFICATION_2026-12-13.md",
+      "agent_json": "docs/PSD_COMPATIBILITY_VERIFICATION_2026-12-13.agent.json",
+      "source_sha256": "81ed138b00c298eec15618fcdb6537c8cb4ed2ebafdb08504e3074cf8a97bfb6",
+      "role": "evidence"
+    },
+    {
       "document_id": "urn:iisacc:document:ed0ce3d39a92bb71f6c8d71ec67e007f526343590a1dfd9020a2fdec6aaaa622",
       "source": "docs/QT_INDEPENDENCE_AUDIT.md",
       "agent_json": "docs/QT_INDEPENDENCE_AUDIT.agent.json",
@@ -728,7 +742,7 @@
       "document_id": "urn:iisacc:document:49223109d0b9ad68cf14eb96d3dfab1be34e1d01a89486a4b4612688d2a98e60",
       "source": "docs/README.md",
       "agent_json": "docs/README.agent.json",
-      "source_sha256": "46db31ffc004dc3b8b9094ea1f5a42b9c2e4716475f58ed51ecaad6ed455d9c6",
+      "source_sha256": "4583ab0abd8a0f2bf8e98502e570ad22f4df9e1930bcb5e6db4cc717154d40e4",
       "role": "overview"
     },
     {

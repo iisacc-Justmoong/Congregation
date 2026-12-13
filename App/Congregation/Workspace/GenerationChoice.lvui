@@ -1,0 +1,14 @@
+import choice congregation.ui.GenerationChoiceBackend
+
+VStack(id: "generation-choice-surface", width: Metric.size200 + Metric.space6, height: Metric.size20) {
+    ComboBox(id: "generation-choice-button", text: choice.value, arrow: .down,
+             accessibilityName: choice.accessibility_name, enabled: choice.available && !choice.busy,
+             onClick: choice.open_menu, width: Metric.size200 + Metric.space6) {},
+    Menu(id: "generation-choice-menu", targetId: "generation-choice-button",
+         showIconSlot: false, itemWidth: Metric.size200 + Metric.space6) {
+        for (item in choice.choices, key: item.key, id: "generation-choice-rows") {
+            MenuItem(id: "generation-choice-entry", label: item.label, enabled: item.enabled,
+                     showIconSlot: false, hasChildItems: false, onClick: { choice.select(item.key) })
+        }
+    }
+}

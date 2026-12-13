@@ -5,6 +5,7 @@
 #include "Tools/ToolPanelCatalog.h"
 #include "InspectorSegments.h"
 #include "InspectorPanelBackend.h"
+#include "GenerationChoiceView.h"
 #include "InspectorPanelView.generated.h"
 #include "BrushLibraryView.generated.h"
 #include "AssetLibraryPanelView.generated.h"
@@ -66,6 +67,8 @@ WorkspaceView::WorkspaceView(std::shared_ptr<congregation::ui::EditorBackend> vm
                              std::filesystem::path assets)
     : vm_(std::move(vm)), assets_(std::move(assets)), inspector_state_(std::make_shared<ui::InspectorPanelState>(vm_->generation))
 {
+    inspector_state_->generation_operation_source.set(ui::generation_choice_source(vm_->generation, false));
+    inspector_state_->generation_model_source.set(ui::generation_choice_source(vm_->generation, true));
 }
 void WorkspaceView::build(ii::gui::WidgetBuilder &raw, ii::gui::Widget parent)
 {

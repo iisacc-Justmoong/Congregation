@@ -172,10 +172,17 @@ iPadOS 빌더 계약 테스트는 장치 연결이나 서명 없이 실행한다
 
 데스크톱 레이어 이름 검색에는 대상 플랫폼의 `iiTextServices` 0.1과 호환 ICU `uc`·`i18n` 헤더 및 라이브러리가 필요하다. 별도 설치 접두 경로는 `CONGREGATION_TEXT_SERVICES_PREFIX`로 선택하며 필요하면 `ICU_ROOT`와 CMake의 ICU 라이브러리 경로를 대상 키트에 맞게 지정한다. macOS 번들은 선택한 ICU 의존성과 iiTextServices·ICU 라이선스 고지를 수집한다. Windows·Linux 개발 자원 링크는 독립 배포 패키지를 대신하지 않는다.
 
-선택 영역 Border·Smooth는 iiPaintEngine 0.5.6 이상과 iiBrushTools 0.1.2가 필요하고, 데스크톱 사본 저장과 PSD 픽셀 종횡비는 iiSharedCanvas Native 0.40.2 이상이 필요하다. 이미지 코덱 정적 링크 충돌을 방지하려면 iiVisualCodec 0.4.4 이상이 필요하며, 병렬 설치본을 사용할 때 `iiVisualCodec_DIR`을 해당 패키지의 `lib/cmake/iiVisualCodec`로 지정할 수 있다. 각 대상 플랫폼에 맞는 SDK 설치 접두 경로를 `CONGREGATION_PAINT_ENGINE_PREFIX`와 `CONGREGATION_SHARED_CANVAS_PREFIX`로 명시할 수 있다. iiSDKBuilder의 `projectBuildDirectory` 애플리케이션 모드는 기존에 구성된 `build/` 캐시가 필요하므로 새 소스는 대상 키트와 도구체인을 지정해 먼저 CMake로 구성한다. macOS에서는 `build.sh --configure-only`도 사용할 수 있다. 서로 다른 플랫폼의 기존 `build/`를 덮어쓰지 않는다.
+선택 영역 Border·Smooth는 iiPaintEngine 0.5.6 이상과 iiBrushTools 0.1.2가 필요하고, 데스크톱 사본 저장과 PSD 마스크 및 스마트 오브젝트 캐시 가져오기는 iiSharedCanvas Native 0.53.1 이상이 필요하다. 이미지 코덱 정적 링크 충돌을 방지하려면 iiVisualCodec 0.4.4 이상이 필요하며, 병렬 설치본을 사용할 때 `iiVisualCodec_DIR`을 해당 패키지의 `lib/cmake/iiVisualCodec`로 지정할 수 있다. 각 대상 플랫폼에 맞는 SDK 설치 접두 경로를 `CONGREGATION_PAINT_ENGINE_PREFIX`와 `CONGREGATION_SHARED_CANVAS_PREFIX`로 명시할 수 있다. iiSDKBuilder의 `projectBuildDirectory` 애플리케이션 모드는 기존에 구성된 `build/` 캐시가 필요하므로 새 소스는 대상 키트와 도구체인을 지정해 먼저 CMake로 구성한다. macOS에서는 `build.sh --configure-only`도 사용할 수 있다. 서로 다른 플랫폼의 기존 `build/`를 덮어쓰지 않는다.
 
 프로젝트의 `iiSDKBuilder.json`은 iiSDKCore, iiDocumentSession, iiPrint, iiColorManager를 먼저 빌드하고 선택된 호스트 키트에서 앱을 구성한다. 별도 설치된 iiDocumentSession을 고를 때는 builder manifest의 앱 CMake 캐시에 `CONGREGATION_DOCUMENT_SESSION_PREFIX`를 지정한다. 실사용할 각 데스크톱 키트의 SDK와 도구 모음은 명시적으로 준비한다.
 
 표준 SDK 조립 빌드는 저장소 `build/` 안의 키트별 `app/isolated/build/`를 사용한다. 직접 빌드는 기존 `build/`를 사용하며, 빌드 트리 밖이나 그 밖으로 연결되는 심볼릭 링크는 구성 단계에서 거부한다. iiPrint는 앱에 정적 링크하며 iiColorManager와 LittleCMS2는 대상 플랫폼과 macOS 최소 배포 버전에 맞는 개발 자원으로 준비한다.
 
 표준 iiSDKBuilder 매니페스트는 브러시 메타데이터용 `iiPresetManager`를 소스에서 정적으로 조립한다. 직접 구성할 때는 해당 CMake 패키지를 명시적으로 제공해야 하며 앱의 공개 브러시 값 계약은 iiPaintEngine에만 의존한다. iiPresetManager의 iisacc Apache 2.0 라이선스는 동일한 문구의 번들 `iiPrint-Apache-2.0.txt` 사본으로 함께 제공한다.
+
+---
+수정: Codex (GPT-6) · 2026-12-13 09:45 KST · 데스크톱 PSD 호환성에 필요한 SDK 버전 갱신
+
+## 작성·변경 기록
+
+- 변경: Codex | 2026-12-13T09:45:03+09:00 | 데스크톱 PSD 호환성에 필요한 SDK 버전 갱신.

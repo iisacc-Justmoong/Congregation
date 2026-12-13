@@ -391,7 +391,8 @@ WorkspaceResult execute_document_workspace(DocumentWorkspaceState& state, const 
                 disk_digest = iiFileProvider::native::sha256(iiFileProvider::native::File::read(request.path));
             }
             auto artwork = std::make_unique<Artwork>(state.recovery_directory);
-            const bool opened = request.operation == WorkspaceOperation::open ? artwork->open(request.path)
+            std::vector<std::string> import_warnings;
+            const bool opened = request.operation == WorkspaceOperation::open ? artwork->open(request.path, &import_warnings)
                 : request.operation == WorkspaceOperation::open_as ? artwork->open_as(request.path, request.format)
                 : artwork->create(request.width, request.height);
             if (!opened) return fail(state, artwork->error());
@@ -409,7 +410,7 @@ WorkspaceResult execute_document_workspace(DocumentWorkspaceState& state, const 
             auto result = state.session.execute(session_request);
             if (result.status == Status::ok) state.documents.push_back(std::move(owner));
             apply_result(state, result, closed);
-            return {std::move(result), {}, std::move(closed)};
+            return {std::move(result), {}, std::move(closed), std::move(import_warnings)};
         }
 
         if (request.operation == WorkspaceOperation::save) {

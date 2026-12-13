@@ -168,7 +168,7 @@ find_package(iiBrushTools 0.1.2 CONFIG REQUIRED)
 # Desktop slice relations and source-video edits require the versioned history contract.
 # Mobile kits keep their existing 0.35 contract until those kits are upgraded.
 if(CMAKE_SYSTEM_NAME MATCHES "^(Darwin|Windows|Linux)$")
-    find_package(iiSharedCanvasNative 0.53.0 CONFIG REQUIRED)
+    find_package(iiSharedCanvasNative 0.53.1 CONFIG REQUIRED)
     find_package(iiGeneralDocument 0.5.0 CONFIG REQUIRED COMPONENTS Pdf)
     get_filename_component(_congregation_pdf_notices "${iiGeneralDocument_DIR}/../../../share/licenses" ABSOLUTE)
     if(NOT EXISTS "${_congregation_pdf_notices}/iiGeneralDocument/LICENSE" OR
@@ -634,6 +634,7 @@ if(CONGREGATION_BUILD_AGENT AND CMAKE_SYSTEM_NAME MATCHES "^(Darwin|Windows|Linu
 endif()
 lvui_generate(NAME ToolPanelView SOURCE App/Congregation/Tools/ToolPanel.lvui OUTPUT_VARIABLE _tool_panel_view STYLE_FILE "${_style_profile}" INCLUDES Tools/ToolPanelBackend.h)
 lvui_generate(NAME InspectorPanelView SOURCE App/Congregation/Workspace/InspectorPanel.lvui OUTPUT_VARIABLE _inspector_panel_view STYLE_FILE "${_style_profile}" INCLUDES Workspace/InspectorPanelBackend.h)
+lvui_generate(NAME GenerationChoiceView SOURCE App/Congregation/Workspace/GenerationChoice.lvui OUTPUT_VARIABLE _generation_choice_view STYLE_FILE "${_style_profile}" INCLUDES Workspace/GenerationChoiceBackend.h)
 lvui_generate(NAME BrushLibraryView SOURCE App/Congregation/Workspace/BrushLibrary.lvui OUTPUT_VARIABLE _brush_library_view STYLE_FILE "${_style_profile}" INCLUDES Workspace/InspectorPanelBackend.h)
 lvui_generate(NAME AssetLibraryPanelView SOURCE App/Congregation/Assets/AssetLibrary.lvui OUTPUT_VARIABLE _asset_library_panel_view STYLE_FILE "${_style_profile}" INCLUDES Assets/AssetLibraryBackend.h)
 lvui_generate(NAME GradientInspectorView SOURCE App/Congregation/Workspace/GradientInspector.lvui OUTPUT_VARIABLE _gradient_inspector_view STYLE_FILE "${_style_profile}" INCLUDES Workspace/GradientInspectorState.h)
@@ -641,7 +642,7 @@ lvui_generate(NAME GlyphInspectorView SOURCE App/Congregation/Workspace/GlyphIns
 lvui_generate(NAME HistogramInspectorView SOURCE App/Congregation/Workspace/HistogramInspector.lvui OUTPUT_VARIABLE _histogram_inspector_view STYLE_FILE "${_style_profile}" INCLUDES Workspace/HistogramInspectorState.h)
 lvui_generate(NAME NavigatorInspectorView SOURCE App/Congregation/Workspace/NavigatorInspector.lvui OUTPUT_VARIABLE _navigator_inspector_view STYLE_FILE "${_style_profile}" INCLUDES Workspace/NavigatorInspectorState.h)
 lvui_generate(NAME InspectorRailView SOURCE App/Congregation/Workspace/InspectorRail.lvui OUTPUT_VARIABLE _inspector_rail_view STYLE_FILE "${_style_profile}" INCLUDES Workspace/InspectorRailState.h)
-add_custom_target(CongregationToolPanelGenerated DEPENDS "${_tool_panel_view}" "${_inspector_panel_view}" "${_brush_library_view}" "${_asset_library_panel_view}" "${_gradient_inspector_view}" "${_glyph_inspector_view}" "${_histogram_inspector_view}" "${_navigator_inspector_view}" "${_inspector_rail_view}")
+add_custom_target(CongregationToolPanelGenerated DEPENDS "${_tool_panel_view}" "${_inspector_panel_view}" "${_generation_choice_view}" "${_brush_library_view}" "${_asset_library_panel_view}" "${_gradient_inspector_view}" "${_glyph_inspector_view}" "${_histogram_inspector_view}" "${_navigator_inspector_view}" "${_inspector_rail_view}")
 if(CONGREGATION_BUILD_GUI)
     include(cmake/AppIcon.cmake)
     find_package(iiGUI 0.5.0 CONFIG REQUIRED)
@@ -1315,6 +1316,25 @@ if(BUILD_TESTING)
         add_test(NAME Congregation.scoped_widget_mount COMMAND tests_scoped_widget_mount)
     endif()
     if(CONGREGATION_TEST_INDEPENDENT_WORKSPACE)
+        add_executable(tests_generation_choice_view tests/GenerationChoiceView.cpp)
+        add_dependencies(tests_generation_choice_view CongregationToolPanelGenerated)
+        target_include_directories(tests_generation_choice_view PRIVATE App/Congregation "${CMAKE_CURRENT_BINARY_DIR}" "${CONGREGATION_INDEPENDENT_TEST_HEADERS}")
+        # Production shared iiGUI hides WidgetState. A matching test-enabled
+        # shared build can export it, or a caller may supply its ABI-matched
+        # static archive for this headless test only.
+        set(CONGREGATION_INDEPENDENT_TEST_IIGUI_ARCHIVE "" CACHE FILEPATH "ABI-matched iiGUI archive for headless widget tests")
+        if(CONGREGATION_INDEPENDENT_TEST_IIGUI_ARCHIVE)
+            set(CONGREGATION_INDEPENDENT_TEST_IIGUI_DEPENDENCIES "" CACHE STRING "Dependencies of the headless iiGUI archive")
+            target_link_libraries(tests_generation_choice_view PRIVATE "${CONGREGATION_INDEPENDENT_TEST_IIGUI_ARCHIVE}"
+                ${CONGREGATION_INDEPENDENT_TEST_IIGUI_DEPENDENCIES})
+            if(APPLE)
+                target_link_libraries(tests_generation_choice_view PRIVATE "-framework AppKit" "-framework CoreText"
+                    "-framework CoreGraphics" "-framework Foundation")
+            endif()
+        endif()
+        target_link_libraries(tests_generation_choice_view PRIVATE CongregationArtwork CongregationToolSettings
+            CongregationEditorColor CongregationStyle LVUI::Native iiGUI::iiGUI)
+        add_test(NAME Congregation.generation_choice_view COMMAND tests_generation_choice_view)
         add_executable(tests_independent_workspace tests/IndependentWorkspace.cpp App/Congregation/Workspace/WorkspaceView.cpp
             App/Congregation/Timeline/TimelineView.cpp App/Congregation/Tools/ToolPanel.cpp App/Congregation/Tools/ToolPanelBackend.cpp App/Congregation/Tools/ToolPanelDesignRow.cpp App/Congregation/Shared/OwnedWidgetStyle.cpp
             App/Congregation/Shared/EditorLayout.cpp App/Congregation/Shared/EditorPalette.cpp App/Congregation/Workspace/EditorBackend.cpp)
@@ -1417,6 +1437,11 @@ if(BUILD_TESTING)
     add_executable(tests_generation_panel tests/GenerationPanel.cpp)
     target_link_libraries(tests_generation_panel PRIVATE CongregationArtwork CongregationToolSettings CongregationEditorColor iiGUI::iiGUI LVUI::Native)
     add_test(NAME Congregation.generation_panel COMMAND tests_generation_panel)
+    add_executable(tests_generation_model_menu tests/GenerationModelMenu.cpp)
+    target_include_directories(tests_generation_model_menu PRIVATE App/Congregation)
+    target_compile_features(tests_generation_model_menu PRIVATE cxx_std_23)
+    target_link_libraries(tests_generation_model_menu PRIVATE iiGUI::iiGUI)
+    add_test(NAME Congregation.generation_model_menu COMMAND tests_generation_model_menu)
     add_test(NAME Congregation.generation_agent_contract COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_SOURCE_DIR}/tests/GenerationAgentContract.py" "${CMAKE_SOURCE_DIR}/App/Congregation/Agent/congregation_mask.py")
     add_executable(tests_workspace_agent_client tests/tst_workspace_agent_client.cpp)

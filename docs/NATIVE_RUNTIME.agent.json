@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/NATIVE_RUNTIME.md",
-    "sha256": "240d0c200d042f6ae9257d73bcf6d7b1007baf5132784200e16aabe50ff3d8ec",
-    "bytes": 46056,
-    "line_count": 308,
+    "sha256": "31a5b7a3de6dd25a9e58f0ec215e8f855379d746fd5d05a0dcc66ded4eb48bb8",
+    "bytes": 46711,
+    "line_count": 310,
     "encoding": "utf-8",
     "language": "ko"
   },
@@ -239,11 +239,11 @@
       "raw": "\n"
     },
     {
-      "id": "b000031",
       "kind": "paragraph",
       "start_line": 74,
       "end_line": 74,
-      "raw": "PNG/JPEG/BMP/GIF/TGA/WebP/TIFF/PSD/ORA를 가져온다. PNG/JPEG/BMP/TGA/WebP/TIFF와 레이어 PSD로 내보낸다. PSD 벡터는 PDF 스마트 오브젝트로 내보내며 지원하지 않는 PSD 구성을 평탄화하여 대체하지 않는다. 프로필 사진은 방향 정규화, 중앙 자르기, 원형 알파와 ICC·해상도 메타데이터 보존을 거친다. 표시 및 문서 작업 공간의 RGB ICC 변환은 iiImageCodec이 담당한다.\n"
+      "raw": "PNG/JPEG/BMP/GIF/TGA/WebP/TIFF/PSD/ORA를 가져온다. PNG/JPEG/BMP/TGA/WebP/TIFF와 레이어 PSD로 내보낸다. PSD 벡터는 PDF 스마트 오브젝트로 내보낸다. 일반 래스터 사용자 마스크는 지원 범위 안에서 편집 가능한 마스크로 가져오고 내보낸다. 일반 파일 열기는 지원되는 스마트 오브젝트의 레이어별 래스터 캐시를 가져올 수 있으며, 원래의 편집 가능한 스마트 오브젝트 소스는 보존되지 않는다는 경고를 표시한다. 원본 PSD를 수정하거나 병합 미리보기로 레이어를 대체하지 않으며 그 밖에 지원하지 않는 구성은 거부한다. 프로필 사진은 방향 정규화, 중앙 자르기, 원형 알파와 ICC·해상도 메타데이터 보존을 거친다. 표시 및 문서 작업 공간의 RGB ICC 변환은 iiImageCodec이 담당한다.\n",
+      "id": "b000031"
     },
     {
       "id": "b000032",
@@ -1679,21 +1679,21 @@
     {
       "kind": "paragraph",
       "start_line": 302,
-      "end_line": 303,
-      "raw": "수정: Codex (OpenAI Codex) · 2026-12-10 07:46 KST · Society 업데이트 실행 잠금과 빌드 제약 기록\n수정: Codex (OpenAI Codex) · 2026-12-10 12:00 KST · 네이티브 의존성 빌드와 ICU 회귀 검사 기록\n",
+      "end_line": 304,
+      "raw": "수정: Codex (OpenAI Codex) · 2026-12-10 07:46 KST · Society 업데이트 실행 잠금과 빌드 제약 기록\n수정: Codex (OpenAI Codex) · 2026-12-10 12:00 KST · 네이티브 의존성 빌드와 ICU 회귀 검사 기록\n수정: Codex (GPT-6) · 2026-12-13 09:45 KST · PSD 마스크와 스마트 오브젝트 캐시 열기 계약 기록\n",
       "id": "b000233"
     },
     {
       "id": "b000234",
       "kind": "blank",
-      "start_line": 304,
-      "end_line": 304,
+      "start_line": 305,
+      "end_line": 305,
       "raw": "\n"
     },
     {
       "kind": "heading",
-      "start_line": 305,
-      "end_line": 305,
+      "start_line": 306,
+      "end_line": 306,
       "raw": "## 작성·변경 기록\n",
       "level": 2,
       "title": "작성·변경 기록",
@@ -1702,15 +1702,15 @@
     {
       "id": "b000236",
       "kind": "blank",
-      "start_line": 306,
-      "end_line": 306,
+      "start_line": 307,
+      "end_line": 307,
       "raw": "\n"
     },
     {
       "kind": "list",
-      "start_line": 307,
-      "end_line": 308,
-      "raw": "- 변경: Codex | 2026-12-10T07:46:41+09:00 | Society 업데이트 실행 잠금과 빌드 제약 기록\n- 변경: Codex | 2026-12-10T12:00+09:00 | 의존성 선택과 빌드·ICU 회귀 검사 범위 기록\n",
+      "start_line": 308,
+      "end_line": 310,
+      "raw": "- 변경: Codex | 2026-12-10T07:46:41+09:00 | Society 업데이트 실행 잠금과 빌드 제약 기록\n- 변경: Codex | 2026-12-10T12:00+09:00 | 의존성 선택과 빌드·ICU 회귀 검사 범위 기록\n- 변경: Codex | 2026-12-13T09:45:03+09:00 | PSD 마스크와 스마트 오브젝트 캐시 열기 계약 기록.\n",
       "items": [
         {
           "marker": "-",
@@ -1720,6 +1720,11 @@
         {
           "marker": "-",
           "text": "변경: Codex | 2026-12-10T12:00+09:00 | 의존성 선택과 빌드·ICU 회귀 검사 범위 기록",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "변경: Codex | 2026-12-13T09:45:03+09:00 | PSD 마스크와 스마트 오브젝트 캐시 열기 계약 기록.",
           "checked": null
         }
       ],
@@ -1853,7 +1858,7 @@
       "level": 2,
       "title": "작성·변경 기록",
       "anchor": "작성변경-기록",
-      "start_line": 305
+      "start_line": 306
     }
   ],
   "indexes": {
@@ -1946,13 +1951,6 @@
         "block_id": "b000029",
         "line": 72,
         "text": "열기에서는 파일의 짧은 서명으로 네이티브 IISC·SQLite 문서를 식별한다. 네이티브 읽기에 실패하면 그 오류를 전달하고 이미지 가져오기로 재해석하지 않으며, 기존 문서와 선택을 유지한다. 이전 `.vrc` 또는 `.iisc` 파일의 전체 읽기는 이전 형식의 서명이 있을 때만 수행한다. 이 동작은 백업 시간 제한을 변경하거나 대형 파일 열기 성능을 보증하지 않는다.",
-        "basis": "lexical_match",
-        "context": "paragraph"
-      },
-      {
-        "block_id": "b000031",
-        "line": 74,
-        "text": "PNG/JPEG/BMP/GIF/TGA/WebP/TIFF/PSD/ORA를 가져온다. PNG/JPEG/BMP/TGA/WebP/TIFF와 레이어 PSD로 내보낸다. PSD 벡터는 PDF 스마트 오브젝트로 내보내며 지원하지 않는 PSD 구성을 평탄화하여 대체하지 않는다. 프로필 사진은 방향 정규화, 중앙 자르기, 원형 알파와 ICC·해상도 메타데이터 보존을 거친다. 표시 및 문서 작업 공간의 RGB ICC 변환은 iiImageCodec이 담당한다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },

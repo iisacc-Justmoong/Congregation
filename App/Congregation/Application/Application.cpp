@@ -129,6 +129,7 @@
 #include "Generation/LocalDiffusionJob.h"
 #include "Generation/LocalDiffusionModelInspection.h"
 #include "Generation/SocietyModelCatalog.h"
+#include "Workspace/GenerationModelMenu.h"
 #include <Generation/NativeDiffusion.hpp>
 #include <Generation/NativeVideo.hpp>
 #include <atomic>
@@ -565,6 +566,13 @@ struct State final : std::enable_shared_from_this<State>
     std::optional<GenerationModel> generation_model;
     std::shared_ptr<std::atomic_bool> generation_stop;
     std::uint64_t generation_sequence = 0;
+    // The catalog is an owner-thread snapshot, independent of inference jobs.
+    // Its revision invalidates callbacks retained by an earlier popup.
+    std::vector<GenerationModel> generation_catalog;
+    std::filesystem::path generation_catalog_root;
+    std::uint64_t generation_catalog_revision = 0;
+    std::size_t generation_catalog_page = 0, generation_catalog_pages = 0, generation_catalog_uninspectable = 0;
+    bool generation_catalog_loading = false;
     std::shared_ptr<std::atomic_bool> semantic_stop;
     std::shared_ptr<std::stop_source> object_mask_stop;
     std::optional<bool> published_object_mask_available;
@@ -961,67 +969,126 @@ struct State final : std::enable_shared_from_this<State>
         main->global_menu.replace(global_menu_items);
         if (host) install_menu();
     }
-    // The user selects a file through the native picker; metadata inspection
-    // occurs on a worker and is bound to the original Society container.
-    void choose_generation_model() {
-        if (!host || generation_panel->busy.get()) return;
+    // Disabled rows make asynchronous states visible without granting a model
+    // selection. No error row acts like a model, even if a popup was retained.
+    void generation_catalog_message(std::string text) {
+        generation_panel->model_choices.set({std::make_shared<ui::GenerationChoiceRow>(
+            ui::GenerationChoiceRow{"message", std::move(text), false})});
+    }
+
+    // Build a bounded menu page for the current mode on the owner thread.
+    void publish_generation_catalog() {
+        auto page = ui::generation_model_menu(generation_catalog, generation_panel->video.get(),
+            generation_catalog_page, generation_catalog_revision, generation_catalog_uninspectable);
+        generation_catalog_page = page.page;
+        generation_catalog_pages = page.pages;
+        generation_panel->model_choices.set(std::move(page.rows));
+    }
+
+    // Metadata enumeration runs only on a detached worker. The popup opens
+    // immediately with a loading row; a weak owner and storage/revision checks
+    // prevent a late result from publishing into a different window or root.
+    void refresh_generation_models() {
+        if (!host || generation_panel->busy.get() || generation_catalog_loading) return;
+        ++generation_catalog_revision;
+        generation_catalog.clear();
+        generation_catalog_root.clear();
+        generation_catalog_page = generation_catalog_pages = generation_catalog_uninspectable = 0;
         const auto files = society_files();
-        if (!files || !files->available()) { report_error(files ? "Society storage is unavailable" : files.error()); return; }
+        if (!files || !files->available()) {
+            const auto error = files ? std::string("Society storage is unavailable") : files.error();
+            generation_catalog_message(error);
+            generation_panel->status.set(error);
+            return;
+        }
         const auto root = (files->root().parent_path() / "Models").lexically_normal();
-        ii::gui::FileDialogOptions options;
-        options.title = "Choose a model in Society Models";
-        options.initial_directory = path_text(root);
-        options.filters = {{"Generation models", {"safetensors", "safetensor", "gguf", "ckpt", "pt", "pth", "bin", "iildmodel", "json"}}};
+        const auto revision = generation_catalog_revision;
         const auto weak = weak_from_this();
-        auto chosen = host->choose_file(std::move(options), [weak, root](auto result) {
-            auto owner = weak.lock();
-            if (!owner || owner->closed || owner->generation_panel->busy.get()) return;
-            if (!result) { owner->report_error(result.error().message); return; }
-            if (result->canceled || result->paths.empty()) return;
-            const auto files_now = owner->society_files();
-            if (!files_now || !files_now->available() || files_now->root().parent_path() / "Models" != root) {
-                owner->report_error("Society storage changed; choose the model again"); return;
-            }
-            auto path = std::filesystem::absolute(native_path(result->paths.front())).lexically_normal();
-            if (path.filename() == "model_index.json") path = path.parent_path();
-            const auto cancel = std::make_shared<std::atomic_bool>(false);
-            const auto sequence = ++owner->generation_sequence;
-            owner->generation_stop = cancel;
-            owner->generation_panel->busy.set(true);
-            owner->generation_panel->status.set("Inspecting model…");
-            const auto executor = owner->host->executor();
-            try {
-                std::thread([weak, executor, root, path, cancel, sequence]() mutable {
-                    auto outcome = std::make_shared<std::expected<GenerationModel, std::string>>(
-                        std::unexpected("Model inspection was cancelled"));
-                    if (!cancel->load()) *outcome = inspect_generation_model(root, path, inspect_local_diffusion_model);
-                    try {
-                        while (!weak.expired()) {
-                            auto submitted = executor.post([weak, root, cancel, sequence, outcome] {
-                                auto current = weak.lock();
-                                if (!current || current->closed || current->generation_sequence != sequence) return;
-                                current->generation_stop.reset(); current->generation_panel->busy.set(false);
-                                if (cancel->load()) { current->generation_panel->status.set("Cancelled"); return; }
-                                const auto files_now = current->society_files();
-                                if (!files_now || !files_now->available() || files_now->root().parent_path() / "Models" != root) {
-                                    current->generation_panel->status.set("Society storage changed"); return;
-                                }
-                                if (!*outcome) { current->generation_panel->status.set(outcome->error()); current->report_error(outcome->error()); return; }
-                                current->generation_model = std::move(**outcome);
-                                current->generation_panel->model.set(path_text(current->generation_model->relative));
-                                current->generation_panel->status.set("Ready");
-                            });
-                            if (submitted || (submitted.error != ii::runtime::SubmitError::full && submitted.error != ii::runtime::SubmitError::overloaded)) return;
-                            std::this_thread::sleep_for(std::chrono::milliseconds(20));
-                        }
-                    } catch (...) {}
-                }).detach();
-            } catch (const std::exception&) {
-                owner->generation_stop.reset(); owner->generation_panel->busy.set(false);
-                owner->generation_panel->status.set("Could not inspect the model");
-            }
-        });
-        if (!chosen) report_error(chosen.error().message);
+        const auto executor = host->executor();
+        generation_catalog_loading = true;
+        generation_catalog_message("Loading Society models…");
+        try {
+            std::thread([weak, executor, root, revision]() mutable {
+                auto rejected = std::make_shared<std::size_t>(0);
+                auto outcome = std::make_shared<std::expected<std::vector<GenerationModel>, std::string>>(
+                    discover_generation_models(root, [rejected](const auto& path)
+                        -> std::expected<GenerationModelTraits, std::string> {
+                        auto traits = inspect_local_diffusion_model(path);
+                        if (!traits) { ++*rejected; return GenerationModelTraits{}; }
+                        return traits;
+                    }));
+                try {
+                    while (!weak.expired()) {
+                        auto submitted = executor.post([weak, root, revision, outcome, rejected] {
+                            auto owner = weak.lock();
+                            if (!owner || owner->closed || owner->generation_catalog_revision != revision) return;
+                            owner->generation_catalog_loading = false;
+                            const auto files_now = owner->society_files();
+                            if (!files_now || !files_now->available() ||
+                                (files_now->root().parent_path() / "Models").lexically_normal() != root) {
+                                owner->generation_catalog_message("Society storage changed; open the menu again");
+                                if (!owner->generation_panel->busy.get()) owner->generation_panel->status.set("Society storage changed");
+                                return;
+                            }
+                            if (!*outcome) {
+                                owner->generation_catalog_message(outcome->error());
+                                if (!owner->generation_panel->busy.get()) owner->generation_panel->status.set(outcome->error());
+                                return;
+                            }
+                            owner->generation_catalog_root = root;
+                            owner->generation_catalog = std::move(**outcome);
+                            owner->generation_catalog_uninspectable = *rejected;
+                            owner->publish_generation_catalog();
+                        });
+                        if (submitted || (submitted.error != ii::runtime::SubmitError::full &&
+                                          submitted.error != ii::runtime::SubmitError::overloaded)) return;
+                        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                    }
+                } catch (...) {}
+            }).detach();
+        } catch (const std::exception&) {
+            generation_catalog_loading = false;
+            generation_catalog_message("Could not load Society models");
+            generation_panel->status.set("Could not load Society models");
+        }
+    }
+
+    // Page commands do not choose a model. A model identity is usable only
+    // for its current catalog revision, compatible mode and original Society
+    // root; recorded members are revalidated again when a job starts.
+    bool select_generation_model(const std::string& key) {
+        if (generation_panel->busy.get() || generation_catalog_loading) return false;
+        if (key == "page:previous" && generation_catalog_page > 0) {
+            --generation_catalog_page; publish_generation_catalog(); return true;
+        }
+        if (key == "page:next" && generation_catalog_page + 1 < generation_catalog_pages) {
+            ++generation_catalog_page; publish_generation_catalog(); return true;
+        }
+        const auto index = ui::generation_model_menu_index(key, generation_catalog_revision, generation_catalog.size());
+        if (!index) return false;
+        const auto& model = generation_catalog[*index];
+        const auto files = society_files();
+        if (!files || !files->available() ||
+            (files->root().parent_path() / "Models").lexically_normal() != generation_catalog_root ||
+            (generation_panel->video.get() ? !model.video : !model.image) ||
+            !resolve_generation_model(generation_catalog_root, model)) {
+            generation_panel->status.set("Society model changed; open the menu again");
+            return false;
+        }
+        generation_model = model;
+        generation_panel->model.set(path_text(model.relative));
+        generation_panel->status.set("Ready");
+        return false;
+    }
+
+    // A choice from the other modality must not look selected after a mode
+    // switch. A model supporting both modes remains selected.
+    void generation_mode_changed(bool video) {
+        if (generation_model && (video ? !generation_model->video : !generation_model->image)) {
+            generation_model.reset();
+            generation_panel->model.set("Choose a Society model");
+            generation_panel->status.set("Choose a Society model");
+        }
     }
 
     // Cancellation is advisory until the worker has returned; retaining the
@@ -2602,7 +2669,11 @@ struct State final : std::enable_shared_from_this<State>
         auto result = transition_document(request);
         if (!result.error.empty()) report_error(result.error);
         else if (result.session.status != ii::document::Status::ok) report_error("The document could not be opened");
-        else status("Document opened");
+        else {
+            std::string message = "Document opened";
+            for (const auto& warning : result.warnings) message += " — " + warning;
+            status(message);
+        }
     }
 
     // Open As offers the SDK's current readable formats without deriving the
@@ -6783,7 +6854,9 @@ struct State final : std::enable_shared_from_this<State>
         backend.generation = generation_panel;
         if (!auxiliary) {
             const auto weak = weak_from_this();
-            generation_panel->choose_model = [weak] { if (auto owner = weak.lock(); owner && !owner->closed) owner->choose_generation_model(); };
+            generation_panel->refresh_models = [weak] { if (auto owner = weak.lock(); owner && !owner->closed) owner->refresh_generation_models(); };
+            generation_panel->select_model = [weak](const std::string& key) { if (auto owner = weak.lock(); owner && !owner->closed) return owner->select_generation_model(key); return false; };
+            generation_panel->mode_changed = [weak](bool video) { if (auto owner = weak.lock(); owner && !owner->closed) owner->generation_mode_changed(video); };
             generation_panel->generate = [weak] { if (auto owner = weak.lock(); owner && !owner->closed) owner->start_generation(); };
             generation_panel->cancel = [weak] { if (auto owner = weak.lock(); owner && !owner->closed) owner->cancel_generation(); };
             const iiLocalDiffusion::NativeGenerationRequest image;

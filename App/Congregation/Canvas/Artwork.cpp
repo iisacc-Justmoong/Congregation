@@ -780,7 +780,7 @@ bool Artwork::create(const CanvasDefinition& value)
     creation_ = value;
     return true;
 }
-bool Artwork::open(const std::filesystem::path& path)
+bool Artwork::open(const std::filesystem::path& path, std::vector<std::string>* warnings)
 {
     std::string prefix;
     std::filesystem::path opened_source;
@@ -838,11 +838,26 @@ bool Artwork::open(const std::filesystem::path& path)
     if (extension == ".psd" || extension == ".ora")
     {
         auto decoded = importLayeredDocument(path_text(path));
+#if CONGREGATION_LAYER_SLICE_API
+        // A caller that can display warnings may explicitly accept the cached
+        // layer pixels of a PSD Smart Object. Other unsupported features still
+        // fail, and the source file is never overwritten by this import.
+        if (warnings && extension == ".psd" && !decoded.ok() &&
+            decoded.result.code == MediaIoCode::UnsupportedFeature &&
+            (decoded.result.message == "PSD layer feature is not supported: PlLd" ||
+             decoded.result.message == "PSD layer feature is not supported: SoLd"))
+            decoded = importPsdSmartObjectCaches(path_text(path));
+#endif
         if (!decoded.ok())
             return fail(decoded.result.message);
+        auto prepared_warnings = std::move(decoded.result.warnings);
+        std::stable_partition(prepared_warnings.begin(), prepared_warnings.end(), [](const std::string& warning) {
+            return warning.find("Smart Objects were imported as raster caches") != std::string::npos;
+        });
         if (!replace(std::move(decoded.document)))
             return false;
         opened_source_ = std::move(opened_source);
+        if (warnings) warnings->swap(prepared_warnings);
         return true;
     }
     auto bitmap = importBitmap(path_text(path));

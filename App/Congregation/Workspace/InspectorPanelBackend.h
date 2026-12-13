@@ -13,6 +13,7 @@
 #include "Workspace/GenerationPanelState.h"
 #include "Workspace/InspectorSegments.h"
 #include "Document/SelectedContent.h"
+#include <iiGUI/NativeView.h>
 #include <iiSDKCore>
 #include <memory>
 #include <string>
@@ -29,6 +30,8 @@ struct InspectorPanelState final {
     ii::core::Observable<std::string>& prompt;
     ii::core::Observable<std::string>& negative_prompt;
     ii::core::Observable<bool>& video;
+    ii::core::Observable<std::shared_ptr<ii::gui::NativeViewSource>> generation_operation_source{nullptr};
+    ii::core::Observable<std::shared_ptr<ii::gui::NativeViewSource>> generation_model_source{nullptr};
     ii::core::Observable<int> document_section{0};
     std::shared_ptr<native::SelectedContentContext> selected_content;
 };
@@ -76,6 +79,7 @@ class InspectorPanelBackend final {
           brush_previews_(std::move(previews)), saved_brush_list_(std::move(brushes)),
           saved_pattern_list_(std::move(patterns)), saved_shape_list_(std::move(shapes)), state_id_(state),
           prompt(state_->prompt), negative_prompt(state_->negative_prompt), video(state_->video),
+          generation_operation_source(state_->generation_operation_source), generation_model_source(state_->generation_model_source),
           generation_model(state_->generation->model), generation_operation(state_->generation->operation),
           generation_status(state_->generation->status), generation_width(state_->generation->width),
           generation_height(state_->generation->height), generation_steps(state_->generation->steps),
@@ -100,6 +104,8 @@ class InspectorPanelBackend final {
     ii::core::Observable<std::string>& prompt;
     ii::core::Observable<std::string>& negative_prompt;
     ii::core::Observable<bool>& video;
+    ii::core::Observable<std::shared_ptr<ii::gui::NativeViewSource>>& generation_operation_source;
+    ii::core::Observable<std::shared_ptr<ii::gui::NativeViewSource>>& generation_model_source;
     ii::core::Observable<std::string>& generation_model;
     ii::core::Observable<std::string>& generation_operation;
     ii::core::Observable<std::string>& generation_status;
@@ -170,15 +176,6 @@ class InspectorPanelBackend final {
     void set_generation_duration(std::string value) { generation_duration.set(std::move(value)); }
     void set_generation_fps(std::string value) { generation_fps.set(std::move(value)); }
     void set_generation_strength(std::string value) { generation_strength.set(std::move(value)); }
-    // Two image operations share the designed operation control. A selected
-    // model is checked again by the owner before each job.
-    void switch_generation_operation() {
-        auto& state = *state_->generation;
-        if (state.busy.get()) return;
-        state.inpaint.set(!state.inpaint.get());
-        state.operation.set(state.inpaint.get() ? "Inpaint selection" : "Text to image");
-    }
-    void choose_generation_model() { if (auto action = state_->generation->choose_model) action(); }
     void run_generation() {
         auto& state = *state_->generation;
         if (state.busy.get()) { if (auto action = state.cancel) action(); }
@@ -194,9 +191,10 @@ class InspectorPanelBackend final {
 
   private:
     void select_mode(bool use_video) {
-        if (state_id_ != native::inspector_generation || video.get() == use_video) return;
+        if (state_id_ != native::inspector_generation || state_->generation->busy.get() || video.get() == use_video) return;
         video.set(use_video);
         update_rows();
+        if (auto action = state_->generation->mode_changed) action(use_video);
     }
     void select_document_section(int section) {
         if (state_id_ != native::inspector_document || document_section.get() == section) return;

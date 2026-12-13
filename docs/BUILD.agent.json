@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/BUILD.md",
-    "sha256": "c9f0ce7855445791492d65cedf65ab9fde4450cdd52453a1e9f4bb43d6319673",
-    "bytes": 22994,
-    "line_count": 181,
+    "sha256": "68f48833f600d933bc893a34e576a6cdd45e161d6641fcc2cf4bc56d0b059fa2",
+    "bytes": 23278,
+    "line_count": 188,
     "encoding": "utf-8",
     "language": "ko"
   },
@@ -835,11 +835,11 @@
       "raw": "\n"
     },
     {
-      "id": "b000107",
       "kind": "paragraph",
       "start_line": 175,
       "end_line": 175,
-      "raw": "선택 영역 Border·Smooth는 iiPaintEngine 0.5.6 이상과 iiBrushTools 0.1.2가 필요하고, 데스크톱 사본 저장과 PSD 픽셀 종횡비는 iiSharedCanvas Native 0.40.2 이상이 필요하다. 이미지 코덱 정적 링크 충돌을 방지하려면 iiVisualCodec 0.4.4 이상이 필요하며, 병렬 설치본을 사용할 때 `iiVisualCodec_DIR`을 해당 패키지의 `lib/cmake/iiVisualCodec`로 지정할 수 있다. 각 대상 플랫폼에 맞는 SDK 설치 접두 경로를 `CONGREGATION_PAINT_ENGINE_PREFIX`와 `CONGREGATION_SHARED_CANVAS_PREFIX`로 명시할 수 있다. iiSDKBuilder의 `projectBuildDirectory` 애플리케이션 모드는 기존에 구성된 `build/` 캐시가 필요하므로 새 소스는 대상 키트와 도구체인을 지정해 먼저 CMake로 구성한다. macOS에서는 `build.sh --configure-only`도 사용할 수 있다. 서로 다른 플랫폼의 기존 `build/`를 덮어쓰지 않는다.\n"
+      "raw": "선택 영역 Border·Smooth는 iiPaintEngine 0.5.6 이상과 iiBrushTools 0.1.2가 필요하고, 데스크톱 사본 저장과 PSD 마스크 및 스마트 오브젝트 캐시 가져오기는 iiSharedCanvas Native 0.53.1 이상이 필요하다. 이미지 코덱 정적 링크 충돌을 방지하려면 iiVisualCodec 0.4.4 이상이 필요하며, 병렬 설치본을 사용할 때 `iiVisualCodec_DIR`을 해당 패키지의 `lib/cmake/iiVisualCodec`로 지정할 수 있다. 각 대상 플랫폼에 맞는 SDK 설치 접두 경로를 `CONGREGATION_PAINT_ENGINE_PREFIX`와 `CONGREGATION_SHARED_CANVAS_PREFIX`로 명시할 수 있다. iiSDKBuilder의 `projectBuildDirectory` 애플리케이션 모드는 기존에 구성된 `build/` 캐시가 필요하므로 새 소스는 대상 키트와 도구체인을 지정해 먼저 CMake로 구성한다. macOS에서는 `build.sh --configure-only`도 사용할 수 있다. 서로 다른 플랫폼의 기존 `build/`를 덮어쓰지 않는다.\n",
+      "id": "b000107"
     },
     {
       "id": "b000108",
@@ -882,6 +882,64 @@
       "start_line": 181,
       "end_line": 181,
       "raw": "표준 iiSDKBuilder 매니페스트는 브러시 메타데이터용 `iiPresetManager`를 소스에서 정적으로 조립한다. 직접 구성할 때는 해당 CMake 패키지를 명시적으로 제공해야 하며 앱의 공개 브러시 값 계약은 iiPaintEngine에만 의존한다. iiPresetManager의 iisacc Apache 2.0 라이선스는 동일한 문구의 번들 `iiPrint-Apache-2.0.txt` 사본으로 함께 제공한다.\n"
+    },
+    {
+      "id": "b000114",
+      "kind": "blank",
+      "start_line": 182,
+      "end_line": 182,
+      "raw": "\n"
+    },
+    {
+      "kind": "thematic_break",
+      "start_line": 183,
+      "end_line": 183,
+      "raw": "---\n",
+      "id": "b000115"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 184,
+      "end_line": 184,
+      "raw": "수정: Codex (GPT-6) · 2026-12-13 09:45 KST · 데스크톱 PSD 호환성에 필요한 SDK 버전 갱신\n",
+      "id": "b000116"
+    },
+    {
+      "id": "b000117",
+      "kind": "blank",
+      "start_line": 185,
+      "end_line": 185,
+      "raw": "\n"
+    },
+    {
+      "kind": "heading",
+      "start_line": 186,
+      "end_line": 186,
+      "raw": "## 작성·변경 기록\n",
+      "level": 2,
+      "title": "작성·변경 기록",
+      "id": "b000118"
+    },
+    {
+      "id": "b000119",
+      "kind": "blank",
+      "start_line": 187,
+      "end_line": 187,
+      "raw": "\n"
+    },
+    {
+      "kind": "list",
+      "start_line": 188,
+      "end_line": 188,
+      "raw": "- 변경: Codex | 2026-12-13T09:45:03+09:00 | 데스크톱 PSD 호환성에 필요한 SDK 버전 갱신.\n",
+      "items": [
+        {
+          "marker": "-",
+          "text": "변경: Codex | 2026-12-13T09:45:03+09:00 | 데스크톱 PSD 호환성에 필요한 SDK 버전 갱신.",
+          "checked": null
+        }
+      ],
+      "id": "b000120"
     }
   ],
   "outline": [
@@ -940,6 +998,14 @@
       "title": "네이티브 전이 의존성 검사 계약",
       "anchor": "네이티브-전이-의존성-검사-계약",
       "start_line": 119
+    },
+    {
+      "block_id": "b000118",
+      "parent_id": "b000001",
+      "level": 2,
+      "title": "작성·변경 기록",
+      "anchor": "작성변경-기록",
+      "start_line": 186
     }
   ],
   "indexes": {
@@ -1094,7 +1160,7 @@
       {
         "block_id": "b000107",
         "line": 175,
-        "text": "선택 영역 Border·Smooth는 iiPaintEngine 0.5.6 이상과 iiBrushTools 0.1.2가 필요하고, 데스크톱 사본 저장과 PSD 픽셀 종횡비는 iiSharedCanvas Native 0.40.2 이상이 필요하다. 이미지 코덱 정적 링크 충돌을 방지하려면 iiVisualCodec 0.4.4 이상이 필요하며, 병렬 설치본을 사용할 때 `iiVisualCodec_DIR`을 해당 패키지의 `lib/cmake/iiVisualCodec`로 지정할 수 있다. 각 대상 플랫폼에 맞는 SDK 설치 접두 경로를 `CONGREGATION_PAINT_ENGINE_PREFIX`와 `CONGREGATION_SHARED_CANVAS_PREFIX`로 명시할 수 있다. iiSDKBuilder의 `projectBuildDirectory` 애플리케이션 모드는 기존에 구성된 `build/` 캐시가 필요하므로 새 소스는 대상 키트와 도구체인을 지정해 먼저 CMake로 구성한다. macOS에서는 `build.sh --configure-only`도 사용할 수 있다. 서로 다른 플랫폼의 기존 `build/`를 덮어쓰지 않는다.",
+        "text": "선택 영역 Border·Smooth는 iiPaintEngine 0.5.6 이상과 iiBrushTools 0.1.2가 필요하고, 데스크톱 사본 저장과 PSD 마스크 및 스마트 오브젝트 캐시 가져오기는 iiSharedCanvas Native 0.53.1 이상이 필요하다. 이미지 코덱 정적 링크 충돌을 방지하려면 iiVisualCodec 0.4.4 이상이 필요하며, 병렬 설치본을 사용할 때 `iiVisualCodec_DIR`을 해당 패키지의 `lib/cmake/iiVisualCodec`로 지정할 수 있다. 각 대상 플랫폼에 맞는 SDK 설치 접두 경로를 `CONGREGATION_PAINT_ENGINE_PREFIX`와 `CONGREGATION_SHARED_CANVAS_PREFIX`로 명시할 수 있다. iiSDKBuilder의 `projectBuildDirectory` 애플리케이션 모드는 기존에 구성된 `build/` 캐시가 필요하므로 새 소스는 대상 키트와 도구체인을 지정해 먼저 CMake로 구성한다. macOS에서는 `build.sh --configure-only`도 사용할 수 있다. 서로 다른 플랫폼의 기존 `build/`를 덮어쓰지 않는다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },

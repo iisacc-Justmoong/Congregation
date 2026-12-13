@@ -1,5 +1,6 @@
 #include <Application/DocumentWorkspace.h>
 #include <iiFileProvider>
+#include <algorithm>
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
@@ -31,6 +32,33 @@ int main(int argc, char** argv) try {
     }
     const auto first_bytes = iiFileProvider::native::File::read(first);
     const auto second_bytes = iiFileProvider::native::File::read(second);
+    {
+        // A placed vector source may only enter the editor through a disclosed
+        // raster-cache conversion; the PSD bytes remain an untouched source.
+        using namespace iiSharedCanvas;
+        iiSharedCanvas::Document vector; vector.extent = {4, 3};
+        VectorPath path; path.commands = {MoveTo{{0, 0}}, LineTo{{3, 0}}, LineTo{{3, 2}}, ClosePath{}};
+        path.fill = SolidPaint{0xffff8040U};
+        vector.assets.emplace_back(VectorAsset{"vector", {4, 3}, {path}});
+        vector.layers.emplace_back(StaticVectorLayer{{"vector-layer", "Vector"}, StaticSource{"vector"}});
+        const auto psd = encodePsd(vector);
+        check(psd.ok(), "cannot prepare a vector Smart Object PSD");
+        const auto psd_path = directory.path() / "vector.psd";
+        const std::string bytes(reinterpret_cast<const char*>(psd.bytes.data()), psd.bytes.size());
+        iiFileProvider::native::File::create(psd_path, bytes);
+        DocumentWorkspaceState imported_workspace(directory.path());
+        const auto imported = run(imported_workspace, WorkspaceOperation::open, "vector", psd_path);
+        check(imported.error.empty() && imported.session.active == "vector" && !imported.warnings.empty(),
+              "Smart Object cache conversion did not report its loss to the workspace owner");
+        check(std::any_of(imported.warnings.begin(), imported.warnings.end(),
+                  [](const std::string& warning) { return warning.find("raster") != std::string::npos; }) &&
+              iiFileProvider::native::File::read(psd_path) == bytes,
+              "Smart Object source or conversion warning was not preserved");
+        auto* opened = active_workspace_artwork(imported_workspace);
+        check(opened && opened->document().layers.size() == 1 &&
+              std::holds_alternative<StaticBitmapLayer>(opened->document().layers.front()),
+              "the placed Smart Object cache was not exposed as a raster layer");
+    }
     DocumentWorkspaceState workspace(directory.path());
     WorkspaceRequest recent; recent.operation = WorkspaceOperation::restore_recent;
     recent.recent = {(directory.path() / "old-missing.iisc").string(), second.string()};

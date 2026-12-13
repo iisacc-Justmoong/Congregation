@@ -149,7 +149,10 @@ class Artwork final
     bool create_startup_placeholder();
     bool create_in_society(const CanvasDefinition&, const SocietyFiles&);
     const std::optional<CanvasDefinition>& creation() const { return creation_; }
-    bool open(const std::filesystem::path&);
+    // When a warnings receiver is supplied, PSD Smart Object caches may be
+    // imported as raster layers and the loss of editable source is returned.
+    // Without a receiver the original strict import contract remains in force.
+    bool open(const std::filesystem::path&, std::vector<std::string>* warnings = nullptr);
     // Open with the caller's explicit decoder regardless of filename suffix.
     // Invalid or mismatched data and active input leave the current owner,
     // selection, source and undo history unchanged. Imported non-native

@@ -33,6 +33,8 @@ Markdown is the maintained human source. Agent JSON is a structured, source-trac
 - Document: [`docs/NATIVE_VERIFICATION.md`](NATIVE_VERIFICATION.md); Agent JSON: [JSON](NATIVE_VERIFICATION.agent.json)
 - Document: [`docs/NEW_CANVAS_WINDOW.md`](NEW_CANVAS_WINDOW.md); Agent JSON: [JSON](NEW_CANVAS_WINDOW.agent.json)
 - Document: [`docs/PAINTING_INCREMENTAL_RENDERING.md`](PAINTING_INCREMENTAL_RENDERING.md); Agent JSON: [JSON](PAINTING_INCREMENTAL_RENDERING.agent.json)
+- Document: [`docs/PAINT_IMAGE_GUI_VERIFICATION_2026-12-13.md`](PAINT_IMAGE_GUI_VERIFICATION_2026-12-13.md); Agent JSON: [JSON](PAINT_IMAGE_GUI_VERIFICATION_2026-12-13.agent.json)
+- Document: [`docs/PSD_COMPATIBILITY_VERIFICATION_2026-12-13.md`](PSD_COMPATIBILITY_VERIFICATION_2026-12-13.md); Agent JSON: [JSON](PSD_COMPATIBILITY_VERIFICATION_2026-12-13.agent.json)
 - Document: [`docs/QT_INDEPENDENCE_AUDIT.md`](QT_INDEPENDENCE_AUDIT.md); Agent JSON: [JSON](QT_INDEPENDENCE_AUDIT.agent.json)
 - Document: [`docs/SDK_CAPABILITY_AUDIT_2026-10-26.md`](SDK_CAPABILITY_AUDIT_2026-10-26.md); Agent JSON: [JSON](SDK_CAPABILITY_AUDIT_2026-10-26.agent.json)
 - Document: [`docs/SDK_CAPABILITY_REVIEW_2026-10-27.md`](SDK_CAPABILITY_REVIEW_2026-10-27.md); Agent JSON: [JSON](SDK_CAPABILITY_REVIEW_2026-10-27.agent.json)
@@ -146,3 +148,12 @@ Sequence > Render Audio와 중첩 시퀀스 재생: [오디오 렌더 계약](SE
 긴 타임라인의 프레임 범위와 맞춤: [재생 범위 계약](SEQUENCE_TIMELINE_RANGE.md), [재생 범위 JSON](SEQUENCE_TIMELINE_RANGE.agent.json).
 
 레이어 기반 슬라이스와 보기 명령: [기능 계약](LAYER_BASED_SLICES.md), [계약 JSON](LAYER_BASED_SLICES.agent.json).
+
+---
+수정: Codex (GPT-6) · 2026-12-13 07:27 KST · 페인팅·이미지 편집 실행 기록 색인 추가
+수정: Codex (GPT-6) · 2026-12-13 09:51 KST · PSD 호환성 검증 기록 색인 추가
+
+## 작성·변경 기록
+
+- 변경: Codex | 2026-12-13T07:27:33+09:00 | 페인팅·이미지 편집 실행 기록을 문서 지도에 추가한다.
+- 변경: Codex | 2026-12-13T09:51:29+09:00 | PSD 호환성 검증 기록을 문서 지도에 추가한다.

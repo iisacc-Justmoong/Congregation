@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/MASK_WORKFLOW.md",
-    "sha256": "bc395d8a9aeb07e6455c5f891445140c61a652feb75e7d20797e77833f5e1399",
-    "bytes": 19153,
-    "line_count": 119,
+    "sha256": "b40417f2cd4f69171e925f2d419a3bd763e31288b21995fdb5d679b1236ea3f4",
+    "bytes": 19697,
+    "line_count": 121,
     "encoding": "utf-8",
     "language": "ko"
   },
@@ -547,11 +547,11 @@
       "raw": "\n"
     },
     {
-      "id": "b000071",
       "kind": "paragraph",
       "start_line": 80,
       "end_line": 80,
-      "raw": "독립 세션의 `save_copy`는 현재 문서의 `.iisc` 사본을 저장하면서 열린 원본과 세션 이력은 유지한다. 같은 계약과 지원되는 비네이티브 형식 및 변환 경고를 Python과 MCP가 노출한다. 실제 OS 선택기 동작은 검증하지 않았다. [사본 저장](FILE_SAVE_COPY.md)을 따른다.\n"
+      "raw": "독립 세션의 `save_copy`는 현재 문서의 `.iisc` 사본을 저장하면서 열린 원본과 세션 이력은 유지한다. 지원 범위의 래스터 마스크를 편집 가능한 PSD 사용자 마스크로 저장할 수 있다. `open`이 지원되는 스마트 오브젝트를 래스터 캐시로 읽으면 원본 객체의 편집 가능 소스가 보존되지 않는다는 경고를 응답의 `warnings`에 반환한다. 같은 계약과 지원되는 비네이티브 형식 및 변환 경고를 Python과 MCP가 노출한다. 실제 OS 선택기 동작은 검증하지 않았다. [사본 저장](FILE_SAVE_COPY.md)을 따른다.\n",
+      "id": "b000071"
     },
     {
       "id": "b000072",
@@ -792,33 +792,40 @@
       "id": "b000105"
     },
     {
-      "id": "b000106",
-      "kind": "blank",
+      "kind": "paragraph",
       "start_line": 115,
       "end_line": 115,
+      "raw": "수정: Codex (GPT-6) · 2026-12-13 09:45 KST · PSD 마스크 사본과 스마트 오브젝트 가져오기 경고 기록\n",
+      "id": "b000106"
+    },
+    {
+      "id": "b000107",
+      "kind": "blank",
+      "start_line": 116,
+      "end_line": 116,
       "raw": "\n"
     },
     {
       "kind": "heading",
-      "start_line": 116,
-      "end_line": 116,
+      "start_line": 117,
+      "end_line": 117,
       "raw": "## 작성·변경 기록\n",
       "level": 2,
       "title": "작성·변경 기록",
-      "id": "b000107"
+      "id": "b000108"
     },
     {
-      "id": "b000108",
+      "id": "b000109",
       "kind": "blank",
-      "start_line": 117,
-      "end_line": 117,
+      "start_line": 118,
+      "end_line": 118,
       "raw": "\n"
     },
     {
       "kind": "list",
-      "start_line": 118,
-      "end_line": 119,
-      "raw": "- 변경: Codex (GPT-6) | 2026-12-11T13:48:39+09:00 | 공통 편집 경계와 독립 CLI·MCP 계약 및 자동 회귀 결과 추가.\n- 변경: Codex (GPT-6) | 2026-12-11T13:55:30+09:00 | 비트맵 자동 저장 실패의 확정 상태와 저장 실패 비교 검사 명시.\n",
+      "start_line": 119,
+      "end_line": 121,
+      "raw": "- 변경: Codex (GPT-6) | 2026-12-11T13:48:39+09:00 | 공통 편집 경계와 독립 CLI·MCP 계약 및 자동 회귀 결과 추가.\n- 변경: Codex (GPT-6) | 2026-12-11T13:55:30+09:00 | 비트맵 자동 저장 실패의 확정 상태와 저장 실패 비교 검사 명시.\n- 변경: Codex | 2026-12-13T09:45:03+09:00 | PSD 마스크 사본과 스마트 오브젝트 가져오기 경고 기록.\n",
       "items": [
         {
           "marker": "-",
@@ -829,9 +836,14 @@
           "marker": "-",
           "text": "변경: Codex (GPT-6) | 2026-12-11T13:55:30+09:00 | 비트맵 자동 저장 실패의 확정 상태와 저장 실패 비교 검사 명시.",
           "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "변경: Codex | 2026-12-13T09:45:03+09:00 | PSD 마스크 사본과 스마트 오브젝트 가져오기 경고 기록.",
+          "checked": null
         }
       ],
-      "id": "b000109"
+      "id": "b000110"
     }
   ],
   "outline": [
@@ -860,12 +872,12 @@
       "start_line": 52
     },
     {
-      "block_id": "b000107",
+      "block_id": "b000108",
       "parent_id": "b000001",
       "level": 2,
       "title": "작성·변경 기록",
       "anchor": "작성변경-기록",
-      "start_line": 116
+      "start_line": 117
     }
   ],
   "indexes": {
