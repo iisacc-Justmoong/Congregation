@@ -120,6 +120,8 @@ Windows의 `Congregation.services` 검사는 공유 iiSharedCanvas를 선택한 
 앞서 있는 조건에서 수정 전 잘못된 파일을 로드하는 것을 재현했고 수정 후 두 검사가
 통과했다. 실행 파일 옆의 다른 DLL이 선택되는 경우 별도 런타임 검사는 이를 거부한다.
 이 검사는 제품 설치기나 독립 배포본의 완전성 검증을 대신하지 않는다.
+MinGW의 이 검사 실행 파일은 유니코드 진입점으로 링크한다. GCC 13.1에서 한글 경로의
+정상 선택과 다른 DLL 거부를 확인했으며 전체 MinGW 제품 빌드는 확인하지 않았다.
 
 Linux는 iiGUI의 Wayland 또는 X11/XInput2·XIM 호스트와 Vulkan, XDG portal/GIO를 사용한다. 선택한 백엔드에 맞는 설치 키트 구조를 준비해 `./build.sh local`을 사용한다. Linux OS 접근성 객체 노출에는 미구현 영역이 남아 있다.
 
