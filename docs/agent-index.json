@@ -728,7 +728,7 @@
       "document_id": "urn:iisacc:document:49223109d0b9ad68cf14eb96d3dfab1be34e1d01a89486a4b4612688d2a98e60",
       "source": "docs/README.md",
       "agent_json": "docs/README.agent.json",
-      "source_sha256": "30c01a271a3801cdf5ad98ed26bbf77ed43190cf07561811fc4bf03b63139027",
+      "source_sha256": "b0915f9f759409a7dbb19ca2577f2b05c53ea6d14b3453f8f741abb7a8d6fcb6",
       "role": "overview"
     },
     {
@@ -1017,6 +1017,13 @@
       "agent_json": "docs/SEQUENCE_RENDER_AUDIO.agent.json",
       "source_sha256": "8966ab0cf37d22b3e9c17f830a781cfd4a13ab105ec68f81b5e118c2c16a975d",
       "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:2a0a72906ef74d2eb5712ba071eea94cf4cdb413508e66bd9fb02e1f6e4262f1",
+      "source": "docs/GITHUB_ISSUES_VERIFICATION_2026-12-13.md",
+      "agent_json": "docs/GITHUB_ISSUES_VERIFICATION_2026-12-13.agent.json",
+      "source_sha256": "3022d7e3a65d48afbb850843400ec4bcb7485561a492101187f947555187a3be",
+      "role": "evidence"
     }
   ],
   "layout": {
