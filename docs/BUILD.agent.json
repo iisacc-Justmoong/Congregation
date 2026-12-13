@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/BUILD.md",
-    "sha256": "34c50915888fe6d3b8dbf78df0585802cda278065d4fbe98909eb8f4450470bd",
-    "bytes": 26750,
-    "line_count": 224,
+    "sha256": "8a6ad7dd79859c8f1072ac0dc7297c4268f59c92e7b45434f82c807be9afa170",
+    "bytes": 27414,
+    "line_count": 227,
     "encoding": "utf-8",
     "language": "ko"
   },
@@ -920,31 +920,31 @@
     },
     {
       "id": "b000119",
-      "kind": "thematic_break",
+      "kind": "paragraph",
       "start_line": 216,
       "end_line": 216,
-      "raw": "---\n"
+      "raw": "2026-12-13 Windows 변경 병합 후 macOS arm64에서 iiSDKBuilder로 앱과 전체 `all` 빌드 단계를 성공시켰다. 빌더는 `all`을 실행 파일 대상으로 분류하지 못해 그 보고서를 실패로 표시했으며, 실제 `Congregation` 대상을 다시 지정한 검증 보고서는 성공했다. 생성 메뉴·캔버스·자막·저장·라이선스와 번들 버전의 관련 자동 시험 23건이 통과했다. 실제 앱 실행, GUI 조작, 모델 추론과 Windows 실행은 수행하지 않았다.\n"
     },
     {
       "id": "b000120",
-      "kind": "paragraph",
+      "kind": "blank",
       "start_line": 217,
       "end_line": 217,
-      "raw": "수정: Codex (GPT-6) · 2026-12-13 09:45 KST · 데스크톱 PSD 호환성에 필요한 SDK 버전 갱신\n"
+      "raw": "\n"
     },
     {
       "id": "b000121",
-      "kind": "blank",
+      "kind": "thematic_break",
       "start_line": 218,
       "end_line": 218,
-      "raw": "\n"
+      "raw": "---\n"
     },
     {
       "id": "b000122",
       "kind": "paragraph",
       "start_line": 219,
       "end_line": 219,
-      "raw": "수정: Codex (GPT-6) · 2026-12-13 21:49 KST · Windows 빌드 계약, 맥 SDK 요구 사항과 아이콘 원본 보존 방식 병합\n"
+      "raw": "수정: Codex (GPT-6) · 2026-12-13 09:45 KST · 데스크톱 PSD 호환성에 필요한 SDK 버전 갱신\n"
     },
     {
       "id": "b000123",
@@ -955,12 +955,10 @@
     },
     {
       "id": "b000124",
-      "kind": "heading",
+      "kind": "paragraph",
       "start_line": 221,
       "end_line": 221,
-      "raw": "## 작성·변경 기록\n",
-      "level": 2,
-      "title": "작성·변경 기록"
+      "raw": "수정: Codex (GPT-6) · 2026-12-13 21:49 KST · Windows 빌드 계약, 맥 SDK 요구 사항과 아이콘 원본 보존 방식 병합\n"
     },
     {
       "id": "b000125",
@@ -971,10 +969,26 @@
     },
     {
       "id": "b000126",
-      "kind": "list",
+      "kind": "heading",
       "start_line": 223,
+      "end_line": 223,
+      "raw": "## 작성·변경 기록\n",
+      "level": 2,
+      "title": "작성·변경 기록"
+    },
+    {
+      "id": "b000127",
+      "kind": "blank",
+      "start_line": 224,
       "end_line": 224,
-      "raw": "- 변경: Codex | 2026-12-13T09:45:03+09:00 | 데스크톱 PSD 호환성에 필요한 SDK 버전 갱신.\n- 변경: Codex | 2026-12-13T21:49:14+09:00 | 양쪽 빌드 근거와 SDK 버전 요구 사항을 함께 보존한다.\n",
+      "raw": "\n"
+    },
+    {
+      "id": "b000128",
+      "kind": "list",
+      "start_line": 225,
+      "end_line": 227,
+      "raw": "- 변경: Codex | 2026-12-13T09:45:03+09:00 | 데스크톱 PSD 호환성에 필요한 SDK 버전 갱신.\n- 변경: Codex | 2026-12-13T21:49:14+09:00 | 양쪽 빌드 근거와 SDK 버전 요구 사항을 함께 보존한다.\n- 변경: Codex | 2026-12-13T23:34:29+09:00 | Windows 병합 후 macOS 전체 빌드와 자동 시험의 실제 범위를 기록한다.\n",
       "items": [
         {
           "marker": "-",
@@ -984,6 +998,11 @@
         {
           "marker": "-",
           "text": "변경: Codex | 2026-12-13T21:49:14+09:00 | 양쪽 빌드 근거와 SDK 버전 요구 사항을 함께 보존한다.",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "변경: Codex | 2026-12-13T23:34:29+09:00 | Windows 병합 후 macOS 전체 빌드와 자동 시험의 실제 범위를 기록한다.",
           "checked": null
         }
       ]
@@ -1047,12 +1066,12 @@
       "start_line": 138
     },
     {
-      "block_id": "b000124",
+      "block_id": "b000126",
       "parent_id": "b000001",
       "level": 2,
       "title": "작성·변경 기록",
       "anchor": "작성변경-기록",
-      "start_line": 221
+      "start_line": 223
     }
   ],
   "indexes": {
