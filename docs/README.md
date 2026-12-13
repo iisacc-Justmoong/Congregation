@@ -19,6 +19,7 @@ Markdown is the maintained human source. Agent JSON is a structured, source-trac
 - Document: [`docs/DocumentationPaths.md`](DocumentationPaths.md); Agent JSON: [JSON](DocumentationPaths.agent.json)
 - Document: [`docs/FIGMA_APPLICATION_WINDOW.md`](FIGMA_APPLICATION_WINDOW.md); Agent JSON: [JSON](FIGMA_APPLICATION_WINDOW.agent.json)
 - Document: [`docs/FIGMA_UI_VERIFICATION.md`](FIGMA_UI_VERIFICATION.md); Agent JSON: [JSON](FIGMA_UI_VERIFICATION.agent.json)
+- Document: [`docs/GITHUB_ISSUES_VERIFICATION_2026-12-13.md`](GITHUB_ISSUES_VERIFICATION_2026-12-13.md); Agent JSON: [JSON](GITHUB_ISSUES_VERIFICATION_2026-12-13.agent.json)
 - Document: [`docs/FILE_PROVIDER.md`](FILE_PROVIDER.md); Agent JSON: [JSON](FILE_PROVIDER.agent.json)
 - Document: [`docs/GLOBAL_MENU_SDK_ALLOCATION.md`](GLOBAL_MENU_SDK_ALLOCATION.md); Agent JSON: [JSON](GLOBAL_MENU_SDK_ALLOCATION.agent.json)
 - Document: [`docs/GLOBAL_MENU_IMPLEMENTATION.md`](GLOBAL_MENU_IMPLEMENTATION.md); Agent JSON: [JSON](GLOBAL_MENU_IMPLEMENTATION.agent.json)
@@ -149,7 +150,9 @@ Sequence > Render Audio와 중첩 시퀀스 재생: [오디오 렌더 계약](SE
 
 ---
 수정: Codex (GPT-6) · 2026-12-13 10:52 KST · 저장소의 진입 문서 JSON 경로 대소문자 정정
+수정: Codex (GPT-6) · 2026-12-13 11:30 KST · GitHub 이슈 검증 기록 등록
 
 ## 작성·변경 기록
 
 - 변경: Codex | 2026-12-13T10:52:00+09:00 | GitHub와 대소문자를 구분하는 파일 시스템에서 문서 링크가 일치하도록 정정.
+- 변경: Codex | 2026-12-13T11:30:00+09:00 | GitHub 이슈 조치와 검증 기록을 문서 지도에 추가.
