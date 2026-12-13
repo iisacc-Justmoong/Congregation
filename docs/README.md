@@ -5,12 +5,12 @@
 
 Markdown is the maintained human source. Agent JSON is a structured, source-traceable projection.
 
-- Document: [`AGENT.md`](../AGENT.md); Agent JSON: [JSON](Entrypoints/AGENT.agent.json)
-- Document: [`AGENTS.md`](../AGENTS.md); Agent JSON: [JSON](Entrypoints/AGENTS.agent.json)
-- Document: [`CONTRIBUTING.md`](../CONTRIBUTING.md); Agent JSON: [JSON](Entrypoints/CONTRIBUTING.agent.json)
-- Document: [`Changelog.md`](../Changelog.md); Agent JSON: [JSON](Entrypoints/Changelog.agent.json)
-- Document: [`README.md`](../README.md); Agent JSON: [JSON](Entrypoints/README.agent.json)
-- Document: [`design-qa.md`](../design-qa.md); Agent JSON: [JSON](Entrypoints/design-qa.agent.json)
+- Document: [`AGENT.md`](../AGENT.md); Agent JSON: [JSON](entrypoints/AGENT.agent.json)
+- Document: [`AGENTS.md`](../AGENTS.md); Agent JSON: [JSON](entrypoints/AGENTS.agent.json)
+- Document: [`CONTRIBUTING.md`](../CONTRIBUTING.md); Agent JSON: [JSON](entrypoints/CONTRIBUTING.agent.json)
+- Document: [`Changelog.md`](../Changelog.md); Agent JSON: [JSON](entrypoints/Changelog.agent.json)
+- Document: [`README.md`](../README.md); Agent JSON: [JSON](entrypoints/README.agent.json)
+- Document: [`design-qa.md`](../design-qa.md); Agent JSON: [JSON](entrypoints/design-qa.agent.json)
 - Document: [`docs/APP_ENGINE.md`](APP_ENGINE.md); Agent JSON: [JSON](APP_ENGINE.agent.json)
 - Document: [`docs/APP_ICON.md`](APP_ICON.md); Agent JSON: [JSON](APP_ICON.agent.json)
 - Document: [`docs/BUILD.md`](BUILD.md); Agent JSON: [JSON](BUILD.agent.json)
@@ -146,3 +146,10 @@ Sequence > Render Audio와 중첩 시퀀스 재생: [오디오 렌더 계약](SE
 긴 타임라인의 프레임 범위와 맞춤: [재생 범위 계약](SEQUENCE_TIMELINE_RANGE.md), [재생 범위 JSON](SEQUENCE_TIMELINE_RANGE.agent.json).
 
 레이어 기반 슬라이스와 보기 명령: [기능 계약](LAYER_BASED_SLICES.md), [계약 JSON](LAYER_BASED_SLICES.agent.json).
+
+---
+수정: Codex (GPT-6) · 2026-12-13 10:52 KST · 저장소의 진입 문서 JSON 경로 대소문자 정정
+
+## 작성·변경 기록
+
+- 변경: Codex | 2026-12-13T10:52:00+09:00 | GitHub와 대소문자를 구분하는 파일 시스템에서 문서 링크가 일치하도록 정정.

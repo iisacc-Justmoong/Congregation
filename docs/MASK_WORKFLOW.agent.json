@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/MASK_WORKFLOW.md",
-    "sha256": "8b891c8a03f3667ead186923f92fc8deb29a025a0f347dccbe97dcfcc8201157",
-    "bytes": 14117,
-    "line_count": 83,
+    "sha256": "bc395d8a9aeb07e6455c5f891445140c61a652feb75e7d20797e77833f5e1399",
+    "bytes": 19153,
+    "line_count": 119,
     "encoding": "utf-8",
     "language": "ko"
   },
@@ -182,9 +182,9 @@
       "kind": "heading",
       "start_line": 23,
       "end_line": 23,
-      "raw": "## 선택 픽셀 명령\n",
+      "raw": "## 헤드리스 편집 명령과 스키마\n",
       "level": 2,
-      "title": "선택 픽셀 명령",
+      "title": "헤드리스 편집 명령과 스키마",
       "id": "b000023"
     },
     {
@@ -198,7 +198,7 @@
       "kind": "paragraph",
       "start_line": 25,
       "end_line": 25,
-      "raw": "독립 에이전트 세션은 현재 레이어와 지정 프레임에서 `clear_pixels`와 `cut_pixels`를 호출한다. 이 명령은 GUI에서 열린 문서나 운영체제 클립보드를 조작하지 않고 세션의 작업 파일만 편집하며, 원본 문서는 기존 `save` 호출 전까지 변경하지 않는다. Cut은 선택된 이미지를 PNG와 문서 좌표로 명시적으로 반환하고 결과 크기 제한이나 인코딩 실패 시 편집을 게시하지 않는다. PNG가 1 MiB를 넘으면 게시 전에 거부한다. Python `cut_pixels`는 PNG 바이트와 원점·상태를 반환하고, MCP `cut_pixels`는 PNG 이미지 콘텐츠와 원점·상태를 반환한다. Python과 MCP의 `clear_pixels`도 같은 Undo·Redo 계약을 제공한다. 네이티브 및 Python·MCP 헤드리스 검사를 통과했으며 이 검사는 실제 운영체제 클립보드나 GUI 문서를 제어하지 않는다.\n",
+      "raw": "레이어 생성·복제·삭제·이름 변경, 일반 브러시 획, 자동 보정·샤픈·래스터 필터, 사본 저장, Undo·Redo의 대표 경로는 GUI와 독립 세션이 같은 C++ `execute_edit_command` 요청·결과 경계를 사용한다. 호출자는 문서 소유자와 실행 순서를 관리하며 요청은 GUI 이벤트나 창 객체를 필요로 하지 않는다. 이 경계가 현재 `Artwork` 라이브러리 전체의 iiGUI 링크 의존성까지 제거한 것은 아니다.\n",
       "id": "b000025"
     },
     {
@@ -209,11 +209,11 @@
       "raw": "\n"
     },
     {
-      "id": "b000027",
       "kind": "paragraph",
       "start_line": 27,
       "end_line": 27,
-      "raw": "줄 기반 에이전트·Python·MCP는 `create_vector_mask`, `set_vector_mask_enabled`, `remove_vector_mask`를 제공한다. 생성에는 호출자가 고유한 자산 ID를 주며 변경은 이력과 렌더러에 반영된다. 벡터 경로 편집과 Current Path 명령은 포함하지 않는다.\n"
+      "raw": "이 편집 경로는 iiPaintEngine의 독립 비트맵 파일용 `BitmapPaintSession`을 사용하지 않는다. 그 별도 세션은 획을 이력에 확정한 뒤 자동 저장에 실패할 수 있으며, C++ 결과는 `accepted=false`, `committed=true`를 함께 반환한다. C API 호출자는 오류와 `IIPPaintUpdate.committed`를 함께 확인하고, Python 호출자는 `EngineError.update.committed`를 확인해야 한다. 이 경우 실패만 보고 획을 재실행하면 중복 편집이 될 수 있다.\n",
+      "id": "b000027"
     },
     {
       "id": "b000028",
@@ -223,11 +223,11 @@
       "raw": "\n"
     },
     {
-      "id": "b000029",
       "kind": "paragraph",
       "start_line": 29,
       "end_line": 29,
-      "raw": "에이전트 CLI·Python·MCP의 `purge_histories`는 호출자가 명시적으로 선택한 세션의 모든 열린 문서에서 실행 취소·다시 실행을 되돌릴 수 없이 비우며 문서와 리비전은 변경하지 않는다.\n"
+      "raw": "데스크톱 빌드의 `CONGREGATION_BUILD_AGENT` 옵션은 독립 실행 파일 `CongregationAgent`를 만든다. 이 프로세스는 창이나 GUI 이벤트 루프 없이 독립 문서 세션을 소유한다. 직접 네이티브 JSON 줄 프로토콜을 이용할 때는 기존에 존재하는 임시 작업 디렉터리를 명시한다.\n",
+      "id": "b000029"
     },
     {
       "id": "b000030",
@@ -237,375 +237,601 @@
       "raw": "\n"
     },
     {
-      "id": "b000031",
-      "kind": "paragraph",
+      "kind": "fenced_code",
       "start_line": 31,
-      "end_line": 31,
-      "raw": "에이전트 CLI·Python·MCP의 `set_layer_isolation`은 그 에이전트가 소유한 세션의 목록 필터만 변경한다. `state`의 `layer_isolation`과 `visible_layers`는 필터 상태와 표시 순서를 반환하며 GUI 세션과 별개이다.\n"
+      "end_line": 33,
+      "raw": "```sh\n/path/to/CongregationAgent --mask-agent --mask-agent-root /path/to/existing-directory\n```\n",
+      "language": "sh",
+      "code": "/path/to/CongregationAgent --mask-agent --mask-agent-root /path/to/existing-directory\n",
+      "closed": true,
+      "id": "b000031"
     },
     {
       "id": "b000032",
-      "kind": "blank",
-      "start_line": 32,
-      "end_line": 32,
-      "raw": "\n"
-    },
-    {
-      "id": "b000033",
-      "kind": "paragraph",
-      "start_line": 33,
-      "end_line": 33,
-      "raw": "독립 에이전트 CLI·Python·MCP의 `deselect_layers`는 해당 세션에서 레이어와 마스크 편집 대상을 해제한다. 픽셀 선택과 문서 및 이력을 바꾸지 않고, 레이어 격리 상태에서 보이는 목록은 비운다.\n"
-    },
-    {
-      "id": "b000034",
       "kind": "blank",
       "start_line": 34,
       "end_line": 34,
       "raw": "\n"
     },
     {
-      "id": "b000035",
       "kind": "paragraph",
       "start_line": 35,
       "end_line": 35,
-      "raw": "독립 에이전트 CLI·Python·MCP의 `find_layers(query)`와 `clear_layer_filter()`는 그 세션의 레이어 목록 필터를 변경한다. `state`는 검색 활성 상태, 검색어, 표시 레이어를 반환하며 GUI 문서를 제어하거나 문서·이력을 편집하지 않는다.\n"
+      "raw": "Python 어댑터는 같은 독립 실행 파일을 사용하여 스키마를 검증하는 JSON 줄 CLI, 명령 목록과 MCP 서버를 제공한다. 다음 명령의 마지막 옵션을 각각 `--json-stdin`, `--list-tools`, `--mcp`로 선택한다. JSON 줄 CLI의 입력은 `{\"method\":\"create_document\",\"params\":{\"width\":64,\"height\":64}}`처럼 한 줄에 한 요청이다. Python에서는 `MaskSession(..., temporary_root=...)`의 `call(method, **params)`를 사용할 수 있다.\n",
+      "id": "b000033"
     },
     {
-      "id": "b000036",
+      "id": "b000034",
       "kind": "blank",
       "start_line": 36,
       "end_line": 36,
       "raw": "\n"
     },
     {
-      "id": "b000037",
-      "kind": "paragraph",
+      "kind": "fenced_code",
       "start_line": 37,
-      "end_line": 37,
-      "raw": "독립 에이전트의 `set_selection_edges_visible(visible)`은 해당 세션의 선택 경계 표시 선호만 바꾸고 `state.selection_edges_visible`로 값을 반환한다. 새 픽셀 선택은 선호를 다시 켠다. 이 세션에는 GUI 렌더러가 없고 다른 GUI 창을 제어하지 않는다.\n"
-    },
-    {
-      "id": "b000038",
-      "kind": "blank",
-      "start_line": 38,
-      "end_line": 38,
-      "raw": "\n"
-    },
-    {
-      "id": "b000039",
-      "kind": "paragraph",
-      "start_line": 39,
-      "end_line": 39,
-      "raw": "독립 에이전트는 `select_all_layers`, `translate_layers`, `merge_layers`와 `state.selected_layer_ids`를 사용할 수 있다. 각 요청은 해당 세션의 문서만 소유하며 네이티브 GUI 창을 제어하지 않는다.\n"
-    },
-    {
-      "id": "b000040",
-      "kind": "blank",
-      "start_line": 40,
-      "end_line": 40,
-      "raw": "\n"
-    },
-    {
-      "id": "b000041",
-      "kind": "paragraph",
-      "start_line": 41,
       "end_line": 41,
-      "raw": "독립 에이전트는 `transform_layers`에 방향과 프레임을 전달할 수 있다. 현재 활성 픽셀 선택이나 레이어 마스크를 대상으로 하는 변형은 미구현이며 전체 레이어를 임의로 바꾸지 않고 오류를 반환한다.\n"
+      "raw": "```sh\npython3 -B /path/to/congregation_mask.py \\\n  --executable /path/to/CongregationAgent \\\n  --temporary-root /path/to/existing-directory --list-tools\n```\n",
+      "language": "sh",
+      "code": "python3 -B /path/to/congregation_mask.py \\\n  --executable /path/to/CongregationAgent \\\n  --temporary-root /path/to/existing-directory --list-tools\n",
+      "closed": true,
+      "id": "b000035"
     },
     {
-      "id": "b000042",
+      "id": "b000036",
       "kind": "blank",
       "start_line": 42,
       "end_line": 42,
       "raw": "\n"
     },
     {
-      "id": "b000043",
       "kind": "paragraph",
       "start_line": 43,
       "end_line": 43,
-      "raw": "독립 세션은 `set_view_flipped`와 `state.view_flipped`로 표시 방향 상태를 설정·조회한다. 이 상태는 독립 세션 소유이며 네이티브 GUI 창을 제어하거나 문서를 변경하지 않는다.\n"
+      "raw": "설치 규칙은 실행 파일을 `bin/`, 어댑터를 `share/Congregation/agent/`에 배치한다. 그 위치의 어댑터는 설치 접두부의 실행 파일을 찾으며, `--executable` 또는 `CONGREGATION_AGENT_EXECUTABLE`로 명시할 수도 있다. 각 세션은 자신의 작업 문서와 임시 파일을 소유하고 GUI에서 열린 문서와 상태를 공유하지 않는다. 원본 저장이나 사본 내보내기는 명시적으로 요청해야 한다.\n",
+      "id": "b000037"
     },
     {
-      "id": "b000044",
+      "id": "b000038",
       "kind": "blank",
       "start_line": 44,
       "end_line": 44,
       "raw": "\n"
     },
     {
-      "id": "b000045",
-      "kind": "paragraph",
+      "kind": "list",
       "start_line": 45,
-      "end_line": 45,
-      "raw": "독립 세션의 `apply_layer_mask`는 지원되는 래스터 마스크를 선택 레이어의 복사된 픽셀 알파에 적용하고 마스크 참조를 제거한다. 공유 자산과 선택을 보존하며 Undo·Redo가 가능하다. 상세 지원 범위는 [레이어 마스크 명령](LAYER_MASK_COMMANDS.md)을 따른다.\n"
+      "end_line": 48,
+      "raw": "- `add_layer`는 빈 래스터·벡터·애니메이션 래스터·애니메이션 벡터·오디오 레이어를 만든다. `duplicate_layer`와 `delete_layer`는 현재 선택된 레이어의 명시적인 `layer_id`를 요구한다.\n- `paint_stroke`는 현재 선택된 래스터 레이어 ID, 프레임, 브러시 크기와 ARGB 색상, 2개 이상 4096개 이하의 샘플을 받는다. 샘플에는 문서 좌표 `x`, `y`, 감소하지 않는 초 단위 `time`, 0부터 1까지의 `pressure`가 필요하다. 기울기·회전·접선 압력은 선택 사항이다. 완성된 획은 하나의 이력으로 되돌릴 수 있으며, 획이 시작된 뒤 실패하면 미완성 획을 취소한다.\n- 핵심 편집 요청은 선택적인 `document_id`, `expected_revision`, `expected_generation`으로 문서와 이력 상태를 검사할 수 있다. 대상 선택이나 기대 상태가 바뀌면 해당 편집을 거부한다. 결과의 `changed`는 리비전 변경 여부이며 `committed`는 문서를 변경하며 완료된 브러시 획을 뜻한다.\n- JSON CLI의 `--list-tools`와 MCP `tools/list`는 실행 중인 네이티브 작업자의 기능을 반영한 같은 입력 스키마를 제공한다. 비활성 컴파일 기능은 목록에서 제외한다. 핵심 편집 및 빠른 JPG 내보내기는 결과 스키마와 MCP `structuredContent`도 제공한다. 빠른 내보내기 중 일부 파일이 이미 생성된 뒤 실패하면 오류의 `written` 경로를 보존한다.\n",
+      "items": [
+        {
+          "marker": "-",
+          "text": "`add_layer`는 빈 래스터·벡터·애니메이션 래스터·애니메이션 벡터·오디오 레이어를 만든다. `duplicate_layer`와 `delete_layer`는 현재 선택된 레이어의 명시적인 `layer_id`를 요구한다.",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "`paint_stroke`는 현재 선택된 래스터 레이어 ID, 프레임, 브러시 크기와 ARGB 색상, 2개 이상 4096개 이하의 샘플을 받는다. 샘플에는 문서 좌표 `x`, `y`, 감소하지 않는 초 단위 `time`, 0부터 1까지의 `pressure`가 필요하다. 기울기·회전·접선 압력은 선택 사항이다. 완성된 획은 하나의 이력으로 되돌릴 수 있으며, 획이 시작된 뒤 실패하면 미완성 획을 취소한다.",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "핵심 편집 요청은 선택적인 `document_id`, `expected_revision`, `expected_generation`으로 문서와 이력 상태를 검사할 수 있다. 대상 선택이나 기대 상태가 바뀌면 해당 편집을 거부한다. 결과의 `changed`는 리비전 변경 여부이며 `committed`는 문서를 변경하며 완료된 브러시 획을 뜻한다.",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "JSON CLI의 `--list-tools`와 MCP `tools/list`는 실행 중인 네이티브 작업자의 기능을 반영한 같은 입력 스키마를 제공한다. 비활성 컴파일 기능은 목록에서 제외한다. 핵심 편집 및 빠른 JPG 내보내기는 결과 스키마와 MCP `structuredContent`도 제공한다. 빠른 내보내기 중 일부 파일이 이미 생성된 뒤 실패하면 오류의 `written` 경로를 보존한다.",
+          "checked": null
+        }
+      ],
+      "id": "b000039"
+    },
+    {
+      "id": "b000040",
+      "kind": "blank",
+      "start_line": 49,
+      "end_line": 49,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 50,
+      "end_line": 50,
+      "raw": "macOS arm64에서 표준 iiSDKBuilder의 컴파일 전용 구성과 전체 빌드를 완료했다. GUI 창 실행과 실제 모델 추론을 제외한 자동 회귀 440건, 별도로 실행한 공통 명령·CLI·MCP 집중 검사 2건이 통과했다. 집중 검사는 같은 편집 결과와 Undo, 오래된 리비전 거부, 사본 저장 실패 시의 상태 보존과 오류 일치, 부분 JPG 게시 오류의 경로 전달을 확인했다. 부분 게시 오류 검사는 주입한 실패 응답을 사용한다. GUI 수동 실행, Windows·Linux 실행 및 패키징은 이 검증에 포함하지 않는다.\n",
+      "id": "b000041"
+    },
+    {
+      "id": "b000042",
+      "kind": "blank",
+      "start_line": 51,
+      "end_line": 51,
+      "raw": "\n"
+    },
+    {
+      "kind": "heading",
+      "start_line": 52,
+      "end_line": 52,
+      "raw": "## 선택 픽셀 명령\n",
+      "level": 2,
+      "title": "선택 픽셀 명령",
+      "id": "b000043"
+    },
+    {
+      "id": "b000044",
+      "kind": "blank",
+      "start_line": 53,
+      "end_line": 53,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 54,
+      "end_line": 54,
+      "raw": "독립 에이전트 세션은 현재 레이어와 지정 프레임에서 `clear_pixels`와 `cut_pixels`를 호출한다. 이 명령은 GUI에서 열린 문서나 운영체제 클립보드를 조작하지 않고 세션의 작업 파일만 편집하며, 원본 문서는 기존 `save` 호출 전까지 변경하지 않는다. Cut은 선택된 이미지를 PNG와 문서 좌표로 명시적으로 반환하고 결과 크기 제한이나 인코딩 실패 시 편집을 게시하지 않는다. PNG가 1 MiB를 넘으면 게시 전에 거부한다. Python `cut_pixels`는 PNG 바이트와 원점·상태를 반환하고, MCP `cut_pixels`는 PNG 이미지 콘텐츠와 원점·상태를 반환한다. Python과 MCP의 `clear_pixels`도 같은 Undo·Redo 계약을 제공한다. 네이티브 및 Python·MCP 헤드리스 검사를 통과했으며 이 검사는 실제 운영체제 클립보드나 GUI 문서를 제어하지 않는다.\n",
+      "id": "b000045"
     },
     {
       "id": "b000046",
       "kind": "blank",
-      "start_line": 46,
-      "end_line": 46,
+      "start_line": 55,
+      "end_line": 55,
       "raw": "\n"
     },
     {
       "id": "b000047",
       "kind": "paragraph",
-      "start_line": 47,
-      "end_line": 47,
-      "raw": "`create_mask_from_transparency`는 지원되는 비트맵의 투명도를 새 편집 가능 마스크로 옮기는 독립 세션 명령이다. 정확한 지원 및 거부 범위는 [레이어 마스크 명령](LAYER_MASK_COMMANDS.md)을 따른다.\n"
+      "start_line": 56,
+      "end_line": 56,
+      "raw": "줄 기반 에이전트·Python·MCP는 `create_vector_mask`, `set_vector_mask_enabled`, `remove_vector_mask`를 제공한다. 생성에는 호출자가 고유한 자산 ID를 주며 변경은 이력과 렌더러에 반영된다. 벡터 경로 편집과 Current Path 명령은 포함하지 않는다.\n"
     },
     {
       "id": "b000048",
       "kind": "blank",
-      "start_line": 48,
-      "end_line": 48,
+      "start_line": 57,
+      "end_line": 57,
       "raw": "\n"
     },
     {
       "id": "b000049",
       "kind": "paragraph",
-      "start_line": 49,
-      "end_line": 49,
-      "raw": "독립 에이전트의 `set_pixel_aspect_ratio`는 양의 정수 분자·분모를 문서에 기록하며 `set_pixel_aspect_correction`은 에이전트 세션의 표시 상태만 바꾼다. GUI 창과 독립된 상태이며 자세한 계약은 [픽셀 종횡비](VIEW_PIXEL_ASPECT.md)를 따른다.\n"
+      "start_line": 58,
+      "end_line": 58,
+      "raw": "에이전트 CLI·Python·MCP의 `purge_histories`는 호출자가 명시적으로 선택한 세션의 모든 열린 문서에서 실행 취소·다시 실행을 되돌릴 수 없이 비우며 문서와 리비전은 변경하지 않는다.\n"
     },
     {
       "id": "b000050",
       "kind": "blank",
-      "start_line": 50,
-      "end_line": 50,
+      "start_line": 59,
+      "end_line": 59,
       "raw": "\n"
     },
     {
       "id": "b000051",
       "kind": "paragraph",
-      "start_line": 51,
-      "end_line": 51,
-      "raw": "독립 세션의 `save_copy`는 현재 문서의 `.iisc` 사본을 저장하면서 열린 원본과 세션 이력은 유지한다. 같은 계약과 지원되는 비네이티브 형식 및 변환 경고를 Python과 MCP가 노출한다. 실제 OS 선택기 동작은 검증하지 않았다. [사본 저장](FILE_SAVE_COPY.md)을 따른다.\n"
+      "start_line": 60,
+      "end_line": 60,
+      "raw": "에이전트 CLI·Python·MCP의 `set_layer_isolation`은 그 에이전트가 소유한 세션의 목록 필터만 변경한다. `state`의 `layer_isolation`과 `visible_layers`는 필터 상태와 표시 순서를 반환하며 GUI 세션과 별개이다.\n"
     },
     {
       "id": "b000052",
       "kind": "blank",
-      "start_line": 52,
-      "end_line": 52,
+      "start_line": 61,
+      "end_line": 61,
       "raw": "\n"
     },
     {
       "id": "b000053",
       "kind": "paragraph",
-      "start_line": 53,
-      "end_line": 53,
-      "raw": "독립 세션의 `rotate_canvas`는 부호 있는 시계 방향 각도로 문서와 활성 선택을 함께 회전하며 Python과 MCP에도 같은 명령을 제공한다. [이미지 회전 계약](IMAGE_ORIENTATION_MENU.md)을 따른다.\n"
+      "start_line": 62,
+      "end_line": 62,
+      "raw": "독립 에이전트 CLI·Python·MCP의 `deselect_layers`는 해당 세션에서 레이어와 마스크 편집 대상을 해제한다. 픽셀 선택과 문서 및 이력을 바꾸지 않고, 레이어 격리 상태에서 보이는 목록은 비운다.\n"
     },
     {
       "id": "b000054",
       "kind": "blank",
-      "start_line": 54,
-      "end_line": 54,
+      "start_line": 63,
+      "end_line": 63,
       "raw": "\n"
     },
     {
       "id": "b000055",
       "kind": "paragraph",
-      "start_line": 55,
-      "end_line": 55,
-      "raw": "독립 세션은 명시적인 ID와 이름을 받는 `group_layers`, `ungroup_layers`, `set_group_visible`을 제공하고 그룹·레이어 관계를 상태로 반환한다. Python과 MCP도 같은 명령을 제공하며 지원 제한은 [레이어 그룹 계약](LAYER_GROUP_COMMANDS.md)을 따른다.\n"
+      "start_line": 64,
+      "end_line": 64,
+      "raw": "독립 에이전트 CLI·Python·MCP의 `find_layers(query)`와 `clear_layer_filter()`는 그 세션의 레이어 목록 필터를 변경한다. `state`는 검색 활성 상태, 검색어, 표시 레이어를 반환하며 GUI 문서를 제어하거나 문서·이력을 편집하지 않는다.\n"
     },
     {
       "id": "b000056",
       "kind": "blank",
-      "start_line": 56,
-      "end_line": 56,
+      "start_line": 65,
+      "end_line": 65,
       "raw": "\n"
     },
     {
       "id": "b000057",
       "kind": "paragraph",
-      "start_line": 57,
-      "end_line": 57,
-      "raw": "독립 세션의 `feather_selection(radius)`는 현재 선택을 부드럽게 하며 Python과 MCP에도 노출된다. 값과 예산의 제한, 선택 이력은 [선택 영역 페더 계약](SELECT_MODIFY_FEATHER.md)을 따른다.\n"
+      "start_line": 66,
+      "end_line": 66,
+      "raw": "독립 에이전트의 `set_selection_edges_visible(visible)`은 해당 세션의 선택 경계 표시 선호만 바꾸고 `state.selection_edges_visible`로 값을 반환한다. 새 픽셀 선택은 선호를 다시 켠다. 이 세션에는 GUI 렌더러가 없고 다른 GUI 창을 제어하지 않는다.\n"
     },
     {
       "id": "b000058",
       "kind": "blank",
-      "start_line": 58,
-      "end_line": 58,
+      "start_line": 67,
+      "end_line": 67,
       "raw": "\n"
     },
     {
       "id": "b000059",
       "kind": "paragraph",
-      "start_line": 59,
-      "end_line": 59,
-      "raw": "독립 세션의 `resize_selection`은 선택 확장과 축소를 제공하며 Python·MCP도 같은 정수 입력과 실패·Undo/Redo 계약을 사용한다. 커널과 경계 처리는 [확장·축소 계약](SELECT_MODIFY_EXPAND_CONTRACT.md)을 따른다.\n"
+      "start_line": 68,
+      "end_line": 68,
+      "raw": "독립 에이전트는 `select_all_layers`, `translate_layers`, `merge_layers`와 `state.selected_layer_ids`를 사용할 수 있다. 각 요청은 해당 세션의 문서만 소유하며 네이티브 GUI 창을 제어하지 않는다.\n"
     },
     {
       "id": "b000060",
       "kind": "blank",
-      "start_line": 60,
-      "end_line": 60,
+      "start_line": 69,
+      "end_line": 69,
       "raw": "\n"
     },
     {
       "id": "b000061",
       "kind": "paragraph",
-      "start_line": 61,
-      "end_line": 61,
-      "raw": "독립 세션의 `border_selection(width)`와 `smooth_selection(radius)`는 같은 선택 연산을 수행하며 Python과 MCP에도 노출된다. [선택 영역 계약](SELECT_MODIFY_BORDER_SMOOTH.md)을 따른다.\n"
+      "start_line": 70,
+      "end_line": 70,
+      "raw": "독립 에이전트는 `transform_layers`에 방향과 프레임을 전달할 수 있다. 현재 활성 픽셀 선택이나 레이어 마스크를 대상으로 하는 변형은 미구현이며 전체 레이어를 임의로 바꾸지 않고 오류를 반환한다.\n"
     },
     {
       "id": "b000062",
       "kind": "blank",
-      "start_line": 62,
-      "end_line": 62,
+      "start_line": 71,
+      "end_line": 71,
       "raw": "\n"
     },
     {
       "id": "b000063",
       "kind": "paragraph",
-      "start_line": 63,
-      "end_line": 63,
-      "raw": "독립 세션은 `sharpen(operation, frame)`과 `raster_filter(operation, frame)`을 C++·Python·MCP에 제공한다. 메뉴와 같은 선택·잠금·실패·Undo/Redo 계약은 [필터 명세](FILTER_IMMEDIATE.md)에 기록한다.\n"
+      "start_line": 72,
+      "end_line": 72,
+      "raw": "독립 세션은 `set_view_flipped`와 `state.view_flipped`로 표시 방향 상태를 설정·조회한다. 이 상태는 독립 세션 소유이며 네이티브 GUI 창을 제어하거나 문서를 변경하지 않는다.\n"
     },
     {
       "id": "b000064",
       "kind": "blank",
-      "start_line": 64,
-      "end_line": 64,
+      "start_line": 73,
+      "end_line": 73,
       "raw": "\n"
     },
     {
       "id": "b000065",
       "kind": "paragraph",
-      "start_line": 65,
-      "end_line": 65,
-      "raw": "독립 세션은 `quick_export_jpg`를 C++·Python·MCP에 제공하며 출력 경로, 경고와 게시 중 실패한 경우 이미 생성한 경로를 반환한다. [빠른 내보내기 계약](LAYER_QUICK_EXPORT_JPG.md)을 따른다.\n"
+      "start_line": 74,
+      "end_line": 74,
+      "raw": "독립 세션의 `apply_layer_mask`는 지원되는 래스터 마스크를 선택 레이어의 복사된 픽셀 알파에 적용하고 마스크 참조를 제거한다. 공유 자산과 선택을 보존하며 Undo·Redo가 가능하다. 상세 지원 범위는 [레이어 마스크 명령](LAYER_MASK_COMMANDS.md)을 따른다.\n"
     },
     {
       "id": "b000066",
       "kind": "blank",
-      "start_line": 66,
-      "end_line": 66,
+      "start_line": 75,
+      "end_line": 75,
       "raw": "\n"
     },
     {
       "id": "b000067",
       "kind": "paragraph",
-      "start_line": 67,
-      "end_line": 67,
-      "raw": "독립 데스크톱 세션은 `open_as`, `document_state`, `create_document`, `activate_document`, `close_document`, `close_all_documents`, `close_other_documents`, `decide_document_close`, `restore_recent_documents`와 안전한 `save`를 C++ 요청·Python·MCP로 제공한다. GUI 창과 문서 소유권은 공유하지 않는다.\n"
+      "start_line": 76,
+      "end_line": 76,
+      "raw": "`create_mask_from_transparency`는 지원되는 비트맵의 투명도를 새 편집 가능 마스크로 옮기는 독립 세션 명령이다. 정확한 지원 및 거부 범위는 [레이어 마스크 명령](LAYER_MASK_COMMANDS.md)을 따른다.\n"
     },
     {
       "id": "b000068",
       "kind": "blank",
-      "start_line": 68,
-      "end_line": 68,
+      "start_line": 77,
+      "end_line": 77,
       "raw": "\n"
     },
     {
       "id": "b000069",
       "kind": "paragraph",
-      "start_line": 69,
-      "end_line": 69,
-      "raw": "독립 세션의 `duplicate_document`는 문서 ID, 이름, 병합 여부와 선택적인 기대 리비전을 받아 새 미저장 문서를 연다. GUI 문서와 소유권을 공유하지 않는다.\n"
+      "start_line": 78,
+      "end_line": 78,
+      "raw": "독립 에이전트의 `set_pixel_aspect_ratio`는 양의 정수 분자·분모를 문서에 기록하며 `set_pixel_aspect_correction`은 에이전트 세션의 표시 상태만 바꾼다. GUI 창과 독립된 상태이며 자세한 계약은 [픽셀 종횡비](VIEW_PIXEL_ASPECT.md)를 따른다.\n"
     },
     {
       "id": "b000070",
       "kind": "blank",
-      "start_line": 70,
-      "end_line": 70,
+      "start_line": 79,
+      "end_line": 79,
       "raw": "\n"
     },
     {
       "id": "b000071",
       "kind": "paragraph",
-      "start_line": 71,
-      "end_line": 71,
-      "raw": "독립 세션은 픽셀 비율 카탈로그를 관리하고 `render_clouds`에 색상·시드를 명시한다. GUI 창이나 다른 세션의 상태를 변경하지 않는다.\n"
+      "start_line": 80,
+      "end_line": 80,
+      "raw": "독립 세션의 `save_copy`는 현재 문서의 `.iisc` 사본을 저장하면서 열린 원본과 세션 이력은 유지한다. 같은 계약과 지원되는 비네이티브 형식 및 변환 경고를 Python과 MCP가 노출한다. 실제 OS 선택기 동작은 검증하지 않았다. [사본 저장](FILE_SAVE_COPY.md)을 따른다.\n"
     },
     {
       "id": "b000072",
       "kind": "blank",
-      "start_line": 72,
-      "end_line": 72,
+      "start_line": 81,
+      "end_line": 81,
       "raw": "\n"
     },
     {
       "id": "b000073",
       "kind": "paragraph",
-      "start_line": 73,
-      "end_line": 73,
-      "raw": "독립 C++·Python·MCP 에이전트의 `purge_undo`는 자신의 열린 문서에 한해 공유 Undo·Redo 이력을 정리한다. GUI의 문서나 운영체제 클립보드는 접근하지 않는다.\n"
+      "start_line": 82,
+      "end_line": 82,
+      "raw": "독립 세션의 `rotate_canvas`는 부호 있는 시계 방향 각도로 문서와 활성 선택을 함께 회전하며 Python과 MCP에도 같은 명령을 제공한다. [이미지 회전 계약](IMAGE_ORIENTATION_MENU.md)을 따른다.\n"
     },
     {
       "id": "b000074",
       "kind": "blank",
-      "start_line": 74,
-      "end_line": 74,
+      "start_line": 83,
+      "end_line": 83,
       "raw": "\n"
     },
     {
       "id": "b000075",
       "kind": "paragraph",
-      "start_line": 75,
-      "end_line": 75,
-      "raw": "독립 C++·Python·MCP 에이전트의 패턴 정의·적용은 명시적인 문서 세션과 호출자가 소유한 프리셋 저장소만 사용한다. 타일의 색상과 알파를 보존하며 문서 적용은 실행 취소할 수 있다.\n"
+      "start_line": 84,
+      "end_line": 84,
+      "raw": "독립 세션은 명시적인 ID와 이름을 받는 `group_layers`, `ungroup_layers`, `set_group_visible`을 제공하고 그룹·레이어 관계를 상태로 반환한다. Python과 MCP도 같은 명령을 제공하며 지원 제한은 [레이어 그룹 계약](LAYER_GROUP_COMMANDS.md)을 따른다.\n"
     },
     {
       "id": "b000076",
       "kind": "blank",
-      "start_line": 76,
-      "end_line": 76,
+      "start_line": 85,
+      "end_line": 85,
       "raw": "\n"
     },
     {
       "id": "b000077",
       "kind": "paragraph",
-      "start_line": 77,
-      "end_line": 77,
-      "raw": "독립 C++·Python·MCP 에이전트의 피사체·하늘 선택은 명시적인 문서 세션과 로컬 모델 리소스를 사용한다. 추론 실패나 오래된 문서 리비전은 기존 선택을 보존한다.\n"
+      "start_line": 86,
+      "end_line": 86,
+      "raw": "독립 세션의 `feather_selection(radius)`는 현재 선택을 부드럽게 하며 Python과 MCP에도 노출된다. 값과 예산의 제한, 선택 이력은 [선택 영역 페더 계약](SELECT_MODIFY_FEATHER.md)을 따른다.\n"
     },
     {
       "id": "b000078",
       "kind": "blank",
-      "start_line": 78,
-      "end_line": 78,
+      "start_line": 87,
+      "end_line": 87,
       "raw": "\n"
     },
     {
       "id": "b000079",
       "kind": "paragraph",
-      "start_line": 79,
-      "end_line": 79,
-      "raw": "독립 C++·Python·MCP 에이전트의 맞춤 대상 All은 자신의 설정에서 현재 사용 가능한 문서 경계·레이어·표시 격자를 선택한다. 문서와 이력은 변경하지 않는다.\n"
+      "start_line": 88,
+      "end_line": 88,
+      "raw": "독립 세션의 `resize_selection`은 선택 확장과 축소를 제공하며 Python·MCP도 같은 정수 입력과 실패·Undo/Redo 계약을 사용한다. 커널과 경계 처리는 [확장·축소 계약](SELECT_MODIFY_EXPAND_CONTRACT.md)을 따른다.\n"
     },
     {
       "id": "b000080",
       "kind": "blank",
-      "start_line": 80,
-      "end_line": 80,
+      "start_line": 89,
+      "end_line": 89,
       "raw": "\n"
     },
     {
       "id": "b000081",
       "kind": "paragraph",
-      "start_line": 81,
-      "end_line": 81,
-      "raw": "독립 C++·Python·MCP 에이전트는 명시적인 문서 세션과 프리셋 저장소에서 사용자 도형을 저장하고 적용한다. 픽셀 선택은 불투명도 마스크로 보존하며 실패 시 문서와 저장소를 유지한다.\n"
+      "start_line": 90,
+      "end_line": 90,
+      "raw": "독립 세션의 `border_selection(width)`와 `smooth_selection(radius)`는 같은 선택 연산을 수행하며 Python과 MCP에도 노출된다. [선택 영역 계약](SELECT_MODIFY_BORDER_SMOOTH.md)을 따른다.\n"
     },
     {
       "id": "b000082",
       "kind": "blank",
-      "start_line": 82,
-      "end_line": 82,
+      "start_line": 91,
+      "end_line": 91,
       "raw": "\n"
     },
     {
       "id": "b000083",
       "kind": "paragraph",
-      "start_line": 83,
-      "end_line": 83,
+      "start_line": 92,
+      "end_line": 92,
+      "raw": "독립 세션은 `sharpen(operation, frame)`과 `raster_filter(operation, frame)`을 C++·Python·MCP에 제공한다. 메뉴와 같은 선택·잠금·실패·Undo/Redo 계약은 [필터 명세](FILTER_IMMEDIATE.md)에 기록한다.\n"
+    },
+    {
+      "id": "b000084",
+      "kind": "blank",
+      "start_line": 93,
+      "end_line": 93,
+      "raw": "\n"
+    },
+    {
+      "id": "b000085",
+      "kind": "paragraph",
+      "start_line": 94,
+      "end_line": 94,
+      "raw": "독립 세션은 `quick_export_jpg`를 C++·Python·MCP에 제공하며 출력 경로, 경고와 게시 중 실패한 경우 이미 생성한 경로를 반환한다. [빠른 내보내기 계약](LAYER_QUICK_EXPORT_JPG.md)을 따른다.\n"
+    },
+    {
+      "id": "b000086",
+      "kind": "blank",
+      "start_line": 95,
+      "end_line": 95,
+      "raw": "\n"
+    },
+    {
+      "id": "b000087",
+      "kind": "paragraph",
+      "start_line": 96,
+      "end_line": 96,
+      "raw": "독립 데스크톱 세션은 `open_as`, `document_state`, `create_document`, `activate_document`, `close_document`, `close_all_documents`, `close_other_documents`, `decide_document_close`, `restore_recent_documents`와 안전한 `save`를 C++ 요청·Python·MCP로 제공한다. GUI 창과 문서 소유권은 공유하지 않는다.\n"
+    },
+    {
+      "id": "b000088",
+      "kind": "blank",
+      "start_line": 97,
+      "end_line": 97,
+      "raw": "\n"
+    },
+    {
+      "id": "b000089",
+      "kind": "paragraph",
+      "start_line": 98,
+      "end_line": 98,
+      "raw": "독립 세션의 `duplicate_document`는 문서 ID, 이름, 병합 여부와 선택적인 기대 리비전을 받아 새 미저장 문서를 연다. GUI 문서와 소유권을 공유하지 않는다.\n"
+    },
+    {
+      "id": "b000090",
+      "kind": "blank",
+      "start_line": 99,
+      "end_line": 99,
+      "raw": "\n"
+    },
+    {
+      "id": "b000091",
+      "kind": "paragraph",
+      "start_line": 100,
+      "end_line": 100,
+      "raw": "독립 세션은 픽셀 비율 카탈로그를 관리하고 `render_clouds`에 색상·시드를 명시한다. GUI 창이나 다른 세션의 상태를 변경하지 않는다.\n"
+    },
+    {
+      "id": "b000092",
+      "kind": "blank",
+      "start_line": 101,
+      "end_line": 101,
+      "raw": "\n"
+    },
+    {
+      "id": "b000093",
+      "kind": "paragraph",
+      "start_line": 102,
+      "end_line": 102,
+      "raw": "독립 C++·Python·MCP 에이전트의 `purge_undo`는 자신의 열린 문서에 한해 공유 Undo·Redo 이력을 정리한다. GUI의 문서나 운영체제 클립보드는 접근하지 않는다.\n"
+    },
+    {
+      "id": "b000094",
+      "kind": "blank",
+      "start_line": 103,
+      "end_line": 103,
+      "raw": "\n"
+    },
+    {
+      "id": "b000095",
+      "kind": "paragraph",
+      "start_line": 104,
+      "end_line": 104,
+      "raw": "독립 C++·Python·MCP 에이전트의 패턴 정의·적용은 명시적인 문서 세션과 호출자가 소유한 프리셋 저장소만 사용한다. 타일의 색상과 알파를 보존하며 문서 적용은 실행 취소할 수 있다.\n"
+    },
+    {
+      "id": "b000096",
+      "kind": "blank",
+      "start_line": 105,
+      "end_line": 105,
+      "raw": "\n"
+    },
+    {
+      "id": "b000097",
+      "kind": "paragraph",
+      "start_line": 106,
+      "end_line": 106,
+      "raw": "독립 C++·Python·MCP 에이전트의 피사체·하늘 선택은 명시적인 문서 세션과 로컬 모델 리소스를 사용한다. 추론 실패나 오래된 문서 리비전은 기존 선택을 보존한다.\n"
+    },
+    {
+      "id": "b000098",
+      "kind": "blank",
+      "start_line": 107,
+      "end_line": 107,
+      "raw": "\n"
+    },
+    {
+      "id": "b000099",
+      "kind": "paragraph",
+      "start_line": 108,
+      "end_line": 108,
+      "raw": "독립 C++·Python·MCP 에이전트의 맞춤 대상 All은 자신의 설정에서 현재 사용 가능한 문서 경계·레이어·표시 격자를 선택한다. 문서와 이력은 변경하지 않는다.\n"
+    },
+    {
+      "id": "b000100",
+      "kind": "blank",
+      "start_line": 109,
+      "end_line": 109,
+      "raw": "\n"
+    },
+    {
+      "id": "b000101",
+      "kind": "paragraph",
+      "start_line": 110,
+      "end_line": 110,
+      "raw": "독립 C++·Python·MCP 에이전트는 명시적인 문서 세션과 프리셋 저장소에서 사용자 도형을 저장하고 적용한다. 픽셀 선택은 불투명도 마스크로 보존하며 실패 시 문서와 저장소를 유지한다.\n"
+    },
+    {
+      "id": "b000102",
+      "kind": "blank",
+      "start_line": 111,
+      "end_line": 111,
+      "raw": "\n"
+    },
+    {
+      "id": "b000103",
+      "kind": "paragraph",
+      "start_line": 112,
+      "end_line": 112,
       "raw": "객체별 편집 가능한 그룹 마스크와 Paste Special 마스크를 지원한다. 원본 선택과 공유 자산을 보존하고 실패 시 이력을 변경하지 않는다.\n"
+    },
+    {
+      "id": "b000104",
+      "kind": "blank",
+      "start_line": 113,
+      "end_line": 113,
+      "raw": "\n"
+    },
+    {
+      "kind": "thematic_break",
+      "start_line": 114,
+      "end_line": 114,
+      "raw": "---\n",
+      "id": "b000105"
+    },
+    {
+      "id": "b000106",
+      "kind": "blank",
+      "start_line": 115,
+      "end_line": 115,
+      "raw": "\n"
+    },
+    {
+      "kind": "heading",
+      "start_line": 116,
+      "end_line": 116,
+      "raw": "## 작성·변경 기록\n",
+      "level": 2,
+      "title": "작성·변경 기록",
+      "id": "b000107"
+    },
+    {
+      "id": "b000108",
+      "kind": "blank",
+      "start_line": 117,
+      "end_line": 117,
+      "raw": "\n"
+    },
+    {
+      "kind": "list",
+      "start_line": 118,
+      "end_line": 119,
+      "raw": "- 변경: Codex (GPT-6) | 2026-12-11T13:48:39+09:00 | 공통 편집 경계와 독립 CLI·MCP 계약 및 자동 회귀 결과 추가.\n- 변경: Codex (GPT-6) | 2026-12-11T13:55:30+09:00 | 비트맵 자동 저장 실패의 확정 상태와 저장 실패 비교 검사 명시.\n",
+      "items": [
+        {
+          "marker": "-",
+          "text": "변경: Codex (GPT-6) | 2026-12-11T13:48:39+09:00 | 공통 편집 경계와 독립 CLI·MCP 계약 및 자동 회귀 결과 추가.",
+          "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "변경: Codex (GPT-6) | 2026-12-11T13:55:30+09:00 | 비트맵 자동 저장 실패의 확정 상태와 저장 실패 비교 검사 명시.",
+          "checked": null
+        }
+      ],
+      "id": "b000109"
     }
   ],
   "outline": [
@@ -621,9 +847,25 @@
       "block_id": "b000023",
       "parent_id": "b000001",
       "level": 2,
+      "title": "헤드리스 편집 명령과 스키마",
+      "anchor": "헤드리스-편집-명령과-스키마",
+      "start_line": 23
+    },
+    {
+      "block_id": "b000043",
+      "parent_id": "b000001",
+      "level": 2,
       "title": "선택 픽셀 명령",
       "anchor": "선택-픽셀-명령",
-      "start_line": 23
+      "start_line": 52
+    },
+    {
+      "block_id": "b000107",
+      "parent_id": "b000001",
+      "level": 2,
+      "title": "작성·변경 기록",
+      "anchor": "작성변경-기록",
+      "start_line": 116
     }
   ],
   "indexes": {
@@ -659,12 +901,149 @@
       {
         "block_id": "b000025",
         "line": 25,
+        "text": "레이어 생성·복제·삭제·이름 변경, 일반 브러시 획, 자동 보정·샤픈·래스터 필터, 사본 저장, Undo·Redo의 대표 경로는 GUI와 독립 세션이 같은 C++ `execute_edit_command` 요청·결과 경계를 사용한다. 호출자는 문서 소유자와 실행 순서를 관리하며 요청은 GUI 이벤트나 창 객체를 필요로 하지 않는다. 이 경계가 현재 `Artwork` 라이브러리 전체의 iiGUI 링크 의존성까지 제거한 것은 아니다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000027",
+        "line": 27,
+        "text": "이 편집 경로는 iiPaintEngine의 독립 비트맵 파일용 `BitmapPaintSession`을 사용하지 않는다. 그 별도 세션은 획을 이력에 확정한 뒤 자동 저장에 실패할 수 있으며, C++ 결과는 `accepted=false`, `committed=true`를 함께 반환한다. C API 호출자는 오류와 `IIPPaintUpdate.committed`를 함께 확인하고, Python 호출자는 `EngineError.update.committed`를 확인해야 한다. 이 경우 실패만 보고 획을 재실행하면 중복 편집이 될 수 있다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000037",
+        "line": 43,
+        "text": "설치 규칙은 실행 파일을 `bin/`, 어댑터를 `share/Congregation/agent/`에 배치한다. 그 위치의 어댑터는 설치 접두부의 실행 파일을 찾으며, `--executable` 또는 `CONGREGATION_AGENT_EXECUTABLE`로 명시할 수도 있다. 각 세션은 자신의 작업 문서와 임시 파일을 소유하고 GUI에서 열린 문서와 상태를 공유하지 않는다. 원본 저장이나 사본 내보내기는 명시적으로 요청해야 한다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000039",
+        "line": 48,
+        "text": "- JSON CLI의 `--list-tools`와 MCP `tools/list`는 실행 중인 네이티브 작업자의 기능을 반영한 같은 입력 스키마를 제공한다. 비활성 컴파일 기능은 목록에서 제외한다. 핵심 편집 및 빠른 JPG 내보내기는 결과 스키마와 MCP `structuredContent`도 제공한다. 빠른 내보내기 중 일부 파일이 이미 생성된 뒤 실패하면 오류의 `written` 경로를 보존한다.",
+        "basis": "lexical_match",
+        "context": "list"
+      },
+      {
+        "block_id": "b000041",
+        "line": 50,
+        "text": "macOS arm64에서 표준 iiSDKBuilder의 컴파일 전용 구성과 전체 빌드를 완료했다. GUI 창 실행과 실제 모델 추론을 제외한 자동 회귀 440건, 별도로 실행한 공통 명령·CLI·MCP 집중 검사 2건이 통과했다. 집중 검사는 같은 편집 결과와 Undo, 오래된 리비전 거부, 사본 저장 실패 시의 상태 보존과 오류 일치, 부분 JPG 게시 오류의 경로 전달을 확인했다. 부분 게시 오류 검사는 주입한 실패 응답을 사용한다. GUI 수동 실행, Windows·Linux 실행 및 패키징은 이 검증에 포함하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000045",
+        "line": 54,
         "text": "독립 에이전트 세션은 현재 레이어와 지정 프레임에서 `clear_pixels`와 `cut_pixels`를 호출한다. 이 명령은 GUI에서 열린 문서나 운영체제 클립보드를 조작하지 않고 세션의 작업 파일만 편집하며, 원본 문서는 기존 `save` 호출 전까지 변경하지 않는다. Cut은 선택된 이미지를 PNG와 문서 좌표로 명시적으로 반환하고 결과 크기 제한이나 인코딩 실패 시 편집을 게시하지 않는다. PNG가 1 MiB를 넘으면 게시 전에 거부한다. Python `cut_pixels`는 PNG 바이트와 원점·상태를 반환하고, MCP `cut_pixels`는 PNG 이미지 콘텐츠와 원점·상태를 반환한다. Python과 MCP의 `clear_pixels`도 같은 Undo·Redo 계약을 제공한다. 네이티브 및 Python·MCP 헤드리스 검사를 통과했으며 이 검사는 실제 운영체제 클립보드나 GUI 문서를 제어하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000047",
+        "line": 56,
+        "text": "줄 기반 에이전트·Python·MCP는 `create_vector_mask`, `set_vector_mask_enabled`, `remove_vector_mask`를 제공한다. 생성에는 호출자가 고유한 자산 ID를 주며 변경은 이력과 렌더러에 반영된다. 벡터 경로 편집과 Current Path 명령은 포함하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000049",
+        "line": 58,
+        "text": "에이전트 CLI·Python·MCP의 `purge_histories`는 호출자가 명시적으로 선택한 세션의 모든 열린 문서에서 실행 취소·다시 실행을 되돌릴 수 없이 비우며 문서와 리비전은 변경하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000055",
+        "line": 64,
+        "text": "독립 에이전트 CLI·Python·MCP의 `find_layers(query)`와 `clear_layer_filter()`는 그 세션의 레이어 목록 필터를 변경한다. `state`는 검색 활성 상태, 검색어, 표시 레이어를 반환하며 GUI 문서를 제어하거나 문서·이력을 편집하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000057",
+        "line": 66,
+        "text": "독립 에이전트의 `set_selection_edges_visible(visible)`은 해당 세션의 선택 경계 표시 선호만 바꾸고 `state.selection_edges_visible`로 값을 반환한다. 새 픽셀 선택은 선호를 다시 켠다. 이 세션에는 GUI 렌더러가 없고 다른 GUI 창을 제어하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000059",
+        "line": 68,
+        "text": "독립 에이전트는 `select_all_layers`, `translate_layers`, `merge_layers`와 `state.selected_layer_ids`를 사용할 수 있다. 각 요청은 해당 세션의 문서만 소유하며 네이티브 GUI 창을 제어하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000063",
+        "line": 72,
+        "text": "독립 세션은 `set_view_flipped`와 `state.view_flipped`로 표시 방향 상태를 설정·조회한다. 이 상태는 독립 세션 소유이며 네이티브 GUI 창을 제어하거나 문서를 변경하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000087",
+        "line": 96,
+        "text": "독립 데스크톱 세션은 `open_as`, `document_state`, `create_document`, `activate_document`, `close_document`, `close_all_documents`, `close_other_documents`, `decide_document_close`, `restore_recent_documents`와 안전한 `save`를 C++ 요청·Python·MCP로 제공한다. GUI 창과 문서 소유권은 공유하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000089",
+        "line": 98,
+        "text": "독립 세션의 `duplicate_document`는 문서 ID, 이름, 병합 여부와 선택적인 기대 리비전을 받아 새 미저장 문서를 연다. GUI 문서와 소유권을 공유하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000091",
+        "line": 100,
+        "text": "독립 세션은 픽셀 비율 카탈로그를 관리하고 `render_clouds`에 색상·시드를 명시한다. GUI 창이나 다른 세션의 상태를 변경하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000093",
+        "line": 102,
+        "text": "독립 C++·Python·MCP 에이전트의 `purge_undo`는 자신의 열린 문서에 한해 공유 Undo·Redo 이력을 정리한다. GUI의 문서나 운영체제 클립보드는 접근하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000097",
+        "line": 106,
+        "text": "독립 C++·Python·MCP 에이전트의 피사체·하늘 선택은 명시적인 문서 세션과 로컬 모델 리소스를 사용한다. 추론 실패나 오래된 문서 리비전은 기존 선택을 보존한다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000099",
+        "line": 108,
+        "text": "독립 C++·Python·MCP 에이전트의 맞춤 대상 All은 자신의 설정에서 현재 사용 가능한 문서 경계·레이어·표시 격자를 선택한다. 문서와 이력은 변경하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000103",
+        "line": 112,
+        "text": "객체별 편집 가능한 그룹 마스크와 Paste Special 마스크를 지원한다. 원본 선택과 공유 자산을 보존하고 실패 시 이력을 변경하지 않는다.",
         "basis": "lexical_match",
         "context": "paragraph"
       }
     ],
-    "commands": [],
+    "commands": [
+      {
+        "block_id": "b000031",
+        "language": "sh",
+        "code": "/path/to/CongregationAgent --mask-agent --mask-agent-root /path/to/existing-directory\n"
+      },
+      {
+        "block_id": "b000035",
+        "language": "sh",
+        "code": "python3 -B /path/to/congregation_mask.py \\\n  --executable /path/to/CongregationAgent \\\n  --temporary-root /path/to/existing-directory --list-tools\n"
+      }
+    ],
     "links": [
       {
         "block_id": "b000003",
@@ -681,81 +1060,81 @@
         "line": 13
       },
       {
-        "block_id": "b000045",
+        "block_id": "b000065",
         "label": "레이어 마스크 명령",
         "target": "LAYER_MASK_COMMANDS.md",
         "kind": "relative",
-        "line": 45
+        "line": 74
       },
       {
-        "block_id": "b000047",
+        "block_id": "b000067",
         "label": "레이어 마스크 명령",
         "target": "LAYER_MASK_COMMANDS.md",
         "kind": "relative",
-        "line": 47
+        "line": 76
       },
       {
-        "block_id": "b000049",
+        "block_id": "b000069",
         "label": "픽셀 종횡비",
         "target": "VIEW_PIXEL_ASPECT.md",
         "kind": "relative",
-        "line": 49
+        "line": 78
       },
       {
-        "block_id": "b000051",
+        "block_id": "b000071",
         "label": "사본 저장",
         "target": "FILE_SAVE_COPY.md",
         "kind": "relative",
-        "line": 51
+        "line": 80
       },
       {
-        "block_id": "b000053",
+        "block_id": "b000073",
         "label": "이미지 회전 계약",
         "target": "IMAGE_ORIENTATION_MENU.md",
         "kind": "relative",
-        "line": 53
+        "line": 82
       },
       {
-        "block_id": "b000055",
+        "block_id": "b000075",
         "label": "레이어 그룹 계약",
         "target": "LAYER_GROUP_COMMANDS.md",
         "kind": "relative",
-        "line": 55
+        "line": 84
       },
       {
-        "block_id": "b000057",
+        "block_id": "b000077",
         "label": "선택 영역 페더 계약",
         "target": "SELECT_MODIFY_FEATHER.md",
         "kind": "relative",
-        "line": 57
+        "line": 86
       },
       {
-        "block_id": "b000059",
+        "block_id": "b000079",
         "label": "확장·축소 계약",
         "target": "SELECT_MODIFY_EXPAND_CONTRACT.md",
         "kind": "relative",
-        "line": 59
+        "line": 88
       },
       {
-        "block_id": "b000061",
+        "block_id": "b000081",
         "label": "선택 영역 계약",
         "target": "SELECT_MODIFY_BORDER_SMOOTH.md",
         "kind": "relative",
-        "line": 61
+        "line": 90
       },
       {
-        "block_id": "b000063",
+        "block_id": "b000083",
         "label": "필터 명세",
         "target": "FILTER_IMMEDIATE.md",
         "kind": "relative",
-        "line": 63
+        "line": 92
       },
       {
-        "block_id": "b000065",
+        "block_id": "b000085",
         "label": "빠른 내보내기 계약",
         "target": "LAYER_QUICK_EXPORT_JPG.md",
         "kind": "relative",
-        "line": 65
+        "line": 94
       }
     ],
     "tables": []

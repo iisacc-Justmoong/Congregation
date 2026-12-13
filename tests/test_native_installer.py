@@ -1,8 +1,11 @@
 """Installer payload contracts without expanding a second application bundle."""
 import hashlib
 import importlib.util
+import json
+import plistlib
 from pathlib import Path
 import stat
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -26,6 +29,21 @@ def odc(name, data=b"", mode=stat.S_IFREG | 0o644):
 
 
 class PayloadTests(unittest.TestCase):
+    def test_name_migration_target_is_a_non_executing_builder_release(self):
+        path = ROOT / "resources/iiSDKBuilder/macos-arm64-name-target.json"
+        manifest = json.loads(path.read_text())
+        cache = manifest["project"]["cache"]
+        self.assertEqual((cache["CONGREGATION_RELEASE_VERSION"], cache["CONGREGATION_RELEASE_BUILD"]), ("0.2.3", "6"))
+        contract = json.loads((ROOT / cache["CONGREGATION_RELEASE_CONTRACT"]).read_text())
+        self.assertEqual((contract["version"], contract["bundle_build"]),
+                         (cache["CONGREGATION_RELEASE_VERSION"], cache["CONGREGATION_RELEASE_BUILD"]))
+        self.assertEqual(cache["IISDKBUILDER_INSTALL_NAME"], "iisacc Congregation")
+        self.assertEqual(cache["IISDKBUILDER_PACKAGE"], "ON")
+        self.assertEqual((path.parent / manifest["project"]["source"]).resolve(), ROOT)
+        self.assertTrue(manifest["projectBuildDirectory"])
+        self.assertFalse(manifest.get("run", False))
+        self.assertFalse(manifest.get("deploy", False))
+
     def test_fixture_root_is_inside_resources(self):
         root = Path(sys.argv[1]).resolve()
         resources = (ROOT / "resources").resolve()
@@ -167,7 +185,7 @@ class PayloadTests(unittest.TestCase):
     def test_upgrade_policy_and_identity_guards(self):
         def info():
             return ET.fromstring('<pkg-info identifier="com.iisacc.congregation.painter.pkg" version="1.0.0" install-location="/Applications" relocatable="true">'
-                                 '<bundle id="com.iisacc.congregation.painter" CFBundleVersion="1" CFBundleShortVersionString="1.0.0" path="./Congregation.app"/>'
+                                 '<bundle id="com.iisacc.congregation.painter" CFBundleVersion="1" CFBundleShortVersionString="1.0.0" path="./iisacc Congregation.app"/>'
                                  '<relocate><bundle id="com.iisacc.congregation.painter"/></relocate><update-bundle><bundle id="com.iisacc.congregation.painter"/></update-bundle></pkg-info>')
         xml = info()
         installer.configure_component_info(xml, "1.0.0", "1")
@@ -239,6 +257,44 @@ class PayloadTests(unittest.TestCase):
                 installer.verify_payload(good, app)
             executable = [(good[0][0], stat.S_IFREG | 0o755, good[0][2])]
             self.assertEqual(installer.verify_payload(executable, app)["files"], 1)
+
+    def test_installed_name_preserves_and_restores_the_only_bundle(self):
+        with tempfile.TemporaryDirectory(prefix="installer-name-", dir=Path(sys.argv[1])) as temp:
+            app = Path(temp) / "Congregation.app"
+            app.mkdir()
+            (app / "signed").write_bytes(b"content")
+            with self.assertRaisesRegex(RuntimeError, "fixture failure"):
+                with installer.named_component_bundle(app) as named:
+                    self.assertEqual(named.name, "iisacc Congregation.app")
+                    self.assertFalse(app.exists())
+                    entries = [("iisacc Congregation.app/signed", stat.S_IFREG | 0o644, b"content")]
+                    self.assertEqual(installer.verify_payload(entries, named, installer.INSTALLED_BUNDLE)["files"], 1)
+                    raise RuntimeError("fixture failure")
+            self.assertTrue((app / "signed").is_file())
+            self.assertFalse((app.parent / installer.INSTALLED_BUNDLE).exists())
+
+    @unittest.skipUnless(sys.platform == "darwin", "macOS pkgbuild is required")
+    def test_pkgbuild_records_the_branded_installed_path(self):
+        with tempfile.TemporaryDirectory(prefix="installer-payload-", dir=Path(sys.argv[1])) as inputs, \
+             tempfile.TemporaryDirectory(prefix="installer-payload-", dir=ROOT / "build") as outputs:
+            app = Path(inputs) / "Congregation.app"
+            contents = app / "Contents"
+            executable = contents / "MacOS/Congregation"
+            executable.parent.mkdir(parents=True)
+            executable.write_bytes(b"fixture executable; never run")
+            executable.chmod(0o755)
+            (contents / "Info.plist").write_bytes(plistlib.dumps({
+                "CFBundleIdentifier": "com.example.congregation.fixture", "CFBundleExecutable": "Congregation",
+                "CFBundlePackageType": "APPL", "CFBundleVersion": "1", "CFBundleShortVersionString": "1.0.0"}))
+            package = Path(outputs) / "fixture.pkg"
+            with installer.named_component_bundle(app) as named:
+                subprocess.run(["/usr/bin/pkgbuild", "--component", str(named), "--install-location", "/Applications",
+                                "--identifier", "com.example.congregation.fixture.pkg", "--version", "1.0.0",
+                                str(package)], check=True, capture_output=True, text=True)
+            listing = subprocess.run(["/usr/sbin/pkgutil", "--payload-files", str(package)],
+                                     check=True, capture_output=True, text=True).stdout
+            self.assertIn("iisacc Congregation.app/Contents/MacOS/Congregation", listing)
+            self.assertTrue(app.is_dir())
 
 
 if __name__ == "__main__":

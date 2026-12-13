@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "default_duration_milliseconds": 3000,
+  "initial_text": "New Caption",
+  "font_family": "Pretendard",
+  "font_size_permyriad": 400,
+  "side_margin_permyriad": 500,
+  "bottom_margin_permyriad": 700,
+  "maximum_height_permyriad": 3500
+}

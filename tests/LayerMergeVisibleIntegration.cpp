@@ -15,6 +15,16 @@ namespace {
 void check(bool value, const char* message) {
     if (!value) throw std::runtime_error(message);
 }
+
+// Render a detached infinite view to check off-canvas pixels as well.
+FrameRenderResult complete_frame(Document document, FrameIndex frame) {
+    const CanvasRegion region{{0, 0}, {3, 1}};
+    document.canvasMode = CanvasMode::Infinite;
+    document.infiniteCanvas.origin = region.origin;
+    document.extent = region.extent;
+    document.formatVersion.minor = CurrentFormatMinor;
+    return renderFrameRegion(document, frame, region, region.extent, RasterSampling::Nearest);
+}
 Document fixture() {
     Document doc; doc.extent = {2, 1}; doc.timeline.frameCount = 2;
     auto first = makeRasterLayer(2, 1, 0); first.pixels[0] = 0x80ff0000U;
@@ -66,9 +76,20 @@ int main() try {
     auto outside = fixture(); layerProperties(outside.layers[2]).transform.translationX = 1;
     Artwork shifted(directory.path());
     check(shifted.replace(std::move(outside)), "cannot create outside visible merge fixture");
-    const auto shifted_before = shifted.snapshot(); const auto shifted_revision = shifted.revision();
-    check(!shifted.merge_visible() && shifted.snapshot() == shifted_before && shifted.revision() == shifted_revision,
+    const auto shifted_before = shifted.snapshot();
+    const auto outside_frame0 = complete_frame(shifted.document(), 0);
+    const auto outside_frame1 = complete_frame(shifted.document(), 1);
+    check(outside_frame0.ok() && outside_frame1.ok() && outside_frame0.pixels.pixels[2] != 0,
+          "the fixture has no visible pixels outside the canvas");
+    check(shifted.merge_visible(), "visible merge with outside pixels failed");
+    const auto outside_after0 = complete_frame(shifted.document(), 0);
+    const auto outside_after1 = complete_frame(shifted.document(), 1);
+    check(outside_after0.ok() && outside_after1.ok() &&
+          outside_after0.pixels.pixels == outside_frame0.pixels.pixels &&
+          outside_after1.pixels.pixels == outside_frame1.pixels.pixels,
           "visible merge discarded outside pixels");
+    check(shifted.undo() && shifted.snapshot() == shifted_before,
+          "outside visible merge was not reversible");
 
     auto locked_doc = fixture(); locked_doc.relations.locks.setLayer("base", LayerLock::Structure);
     Artwork locked(directory.path());

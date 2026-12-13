@@ -6,10 +6,10 @@
   <string>@BUNDLE_ID@</string>
 
   <key>CFBundleName</key>
-  <string>Congregation</string>
+  <string>iisacc Congregation</string>
 
   <key>CFBundleDisplayName</key>
-  <string>Congregation</string>
+  <string>iisacc Congregation</string>
 
   <key>CFBundleIconFile</key>
   <string>@CONGREGATION_MACOS_APP_ICON_FILE@</string>

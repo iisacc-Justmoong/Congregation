@@ -1,6 +1,8 @@
 #include <Shared/EditorLayout.h>
 #include <Shared/EditorPalette.h>
+#include <Canvas/RulerDrawing.h>
 #include <Canvas/RulerGeometry.h>
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
@@ -20,6 +22,29 @@ int main()
         const auto moved = canvas_ruler_geometry(150, 60, 1, 40, 20, 200, 100);
         check(moved.left == 190 && moved.top == 80 && moved.width == 200 && moved.height == 100,
               "Ruler did not follow viewport pan and scale");
+        const auto drawing=canvas_ruler_drawing({ruler,400,300,0.5,0.5,200,100});
+        bool horizontal_tick=false, vertical_tick=false;
+        for (const auto& panel:drawing.panels) {
+            const auto& bounds=panel.bounds;
+            horizontal_tick |= bounds.height==Metric::stroke1 && bounds.width==Metric::space4;
+            vertical_tick |= bounds.width==Metric::stroke1 && bounds.height==Metric::space4;
+            check(bounds.width<=Metric::stroke1 || bounds.height<=Metric::stroke1,
+                  "Canvas ruler must not draw an opaque background strip");
+        }
+        check(horizontal_tick && vertical_tick,"Canvas ruler lost an axis of tick marks");
+        bool top_zero=false,left_zero=false;
+        for (const auto& run:drawing.texts) if (run.text=="0") {
+            top_zero |= std::abs(run.bounds.x-(ruler.left+Metric::space2))<0.01 &&
+                        std::abs(run.bounds.y-(ruler.top-Metric::size18))<0.01;
+            left_zero |= std::abs(run.bounds.x-(ruler.left-Metric::size28))<0.01 &&
+                         std::abs(run.bounds.y-(ruler.top+Metric::space2))<0.01;
+        }
+        check(top_zero && left_zero,"Ruler labels no longer follow the active canvas origin");
+        const auto clipped=canvas_ruler_geometry(-25,80,1,0,0,200,100);
+        const auto visible=canvas_ruler_drawing({clipped,180,160,1,1,200,100});
+        check(!visible.panels.empty() && std::ranges::all_of(visible.panels,[](const auto& panel) {
+                  return panel.bounds.x>=0 && panel.bounds.x<=180 && panel.bounds.width<=Metric::stroke1;
+              }),"Offscreen canvas edge produced a background or offscreen ruler ticks");
         auto f = editor::fit(1341, 692, 1536, 1024);
         check(std::abs(f.scale - 562. / 1024) < 1e-12 && std::abs(f.x - 235) < 1e-9 &&
                   std::abs(f.y - 66) < 1e-9,

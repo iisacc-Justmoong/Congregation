@@ -80,6 +80,9 @@ function Assert-StorePackagePolicy {
     if ([string]::IsNullOrWhiteSpace($DisplayName)) {
         throw "Package/Properties/DisplayName is required. Copy an exact reserved app name from Partner Center."
     }
+    if (-not $DisplayName.StartsWith("iisacc ", [System.StringComparison]::Ordinal)) {
+        throw "Package/Properties/DisplayName must use the reserved iisacc-prefixed app name from Partner Center."
+    }
     if ([string]::IsNullOrWhiteSpace($PublisherDisplayName)) {
         throw "Package/Properties/PublisherDisplayName is required. Copy it exactly from Partner Center Product identity."
     }

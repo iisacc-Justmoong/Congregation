@@ -1,4 +1,4 @@
-#include "../App/Tools/StreamingBrush.h"
+#include "../App/Congregation/Tools/StreamingBrush.h"
 
 #include <algorithm>
 #include <cstdlib>

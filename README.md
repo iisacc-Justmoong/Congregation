@@ -1,4 +1,4 @@
-# Congregation 0.2.0
+# Congregation
 
 Congregation is a local canvas editor built with the native iiSDK platform. Its application lifecycle and asynchronous services use iiSDKCore; its views use LVUI-owned native widgets hosted by iiGUI. The active application does not link LVRS, Qt, QML, a browser engine, or a WebView.
 
@@ -15,6 +15,8 @@ The current Main window uses a 54 px vertical icon toolbar at the left window ed
 - PNG/JPEG/BMP/GIF/TGA/WebP/TIFF, layered PSD, and OpenRaster input. PNG/JPEG/BMP/TGA/WebP/TIFF and layered PSD output.
 - Native file dialogs, clipboard images, file/image drops, application menus, shortcuts, preferences, and collaboration windows.
 - Browser sign-in at iisacc.com and online product-license checks use a device-scoped iiAccountManager session; the app never asks for a password or license key. The web-account migration and its update path are still being validated. LAN discovery and shared-canvas services remain native.
+
+The standalone `CongregationAgent` exposes an isolated, headless document session for layer edits, pressure-aware strokes, filters, undo/redo, and explicit export. Its Python adapter offers a schema-validated JSON-lines CLI and MCP tools using the same available command catalogue. The GUI and the agent route these core edits through a shared application command boundary. See [the headless editing contract](docs/MASK_WORKFLOW.md) for startup, ownership, and supported operations.
 
 The document SDK retains vector paths and exports them as PDF smart objects in PSD files. Unsupported foreign-document features fail explicitly. Migrated legacy text is rendered into an individual native bitmap layer. Undo history is bounded to 32 commands and 64 MiB of serialized snapshots.
 
@@ -65,7 +67,9 @@ Navigation and selection do not change document revisions. Each finished stroke 
 
 `App/` groups application objects and their declarative LVUI views by domain, including `Canvas`, `Document`, `Tools`, `Timeline`, `Account`, and `Agent`. Shared contracts live in `App/Shared`; see [the domain map](docs/APP_DOMAINS.md). `tests/` contains executable contracts. `src/App` is preserved migration reference material and is excluded from every active build and runtime resource set.
 
-The current source declares version 0.2.0 and macOS bundle build 4. This describes the source on this branch; the separately recorded [1.0.0 release](https://github.com/iisacc-Justmoong/Congregation/releases/tag/v1.0.0) is an earlier release record, and an installed package must be identified by its own version metadata. A successful local build does not establish Windows/Linux runtime compatibility, physical-tablet validation, execution on an older macOS machine, or production account/update-server behavior.
+Default source version: `0.2.2`; macOS bundle build: `5`. The default is declared in `CMakeLists.txt` and checked against [`tests/release_version.json`](tests/release_version.json). The checked-in named macOS distribution manifest has a separate distribution override: `0.2.3`; macOS bundle build: `6`, checked against its own [version contract](resources/iiSDKBuilder/macos-arm64-name-target-version.json). A configured build or installed bundle can differ; inspect its own metadata rather than inferring it from this README. The earlier [1.0.0 release](https://github.com/iisacc-Justmoong/Congregation/releases/tag/v1.0.0) is a published 2026 historical artifact. The current planned Congregation 1.0 launch target is not the version declared by either build contract.
+
+A successful local build does not establish Windows/Linux runtime compatibility, physical-tablet validation, execution on an older macOS machine, or production account/update-server behavior.
 
 <!-- workspace-docs:readme:start -->
 ## Documentation entry points
@@ -77,8 +81,9 @@ The current source declares version 0.2.0 and macOS bundle build 4. This describ
 <!-- workspace-docs:readme:end -->
 
 ---
-수정: Codex (GPT-6) · 2026-12-09 22:41 KST · 현재 소스 버전과 기존 릴리스 이력 구분
 
 ## 작성·변경 기록
 
-- 변경: Codex | 2026-12-09T22:41:44+09:00 | 현재 소스 버전과 기존 릴리스 이력 구분
+- 변경: Codex | 2026-12-09T22:41:44+09:00 | 현재 소스 버전과 기존 릴리스 이력을 구분하는 이슈 5 제안.
+- 변경: Codex (GPT-6) | 2026-12-11T13:48:39+09:00 | 독립 편집 에이전트와 공통 명령 경계 안내 추가.
+- 변경: Codex | 2026-12-13T10:42:00+09:00 | 기본 소스·배포 설정·출시 목표의 버전 기준을 구분.

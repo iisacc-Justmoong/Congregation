@@ -5,7 +5,7 @@ import sys
 from lvui_source_contract import component, components, contains_html_syntax
 
 root = Path(sys.argv[1])
-source = root / "App"
+source = root / "App/Congregation"
 patterns = (
     re.compile(r"(?:#\s*include\s*[<\"]LVRS/|\blvrs::|\bFRAMEWORK\s+LVRS\b)"),
     re.compile(r"#\s*include\s*[<\"](?:Qt|Q[A-Z][A-Za-z0-9_/]*)"),

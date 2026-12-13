@@ -45,10 +45,19 @@ class NativePackageDirectoryTests(unittest.TestCase):
                 'CFBundleInfoDictionaryVersion': '6.0'}))
             subprocess.run(common + [str(main), '-L' + str(libraries), '-lshared', '-lparent',
                            '-o', str(executable)], check=True, capture_output=True)
+            # Repackaging an existing build must not retain a dependency from
+            # an older version when it is outside the new load graph.
+            frameworks = contents / 'Frameworks'
+            frameworks.mkdir()
+            obsolete = frameworks / 'libobsolete.0.dylib'
+            obsolete.write_bytes((libraries / 'libshared.dylib').read_bytes())
+            subprocess.run(['codesign', '--force', '--sign', '-', str(obsolete)],
+                           check=True, capture_output=True)
             packaged = subprocess.run([sys.executable, '-B', str(ROOT / 'cmake/package_native_macos.py'),
                                        '--bundle', str(bundle), '--prefix', str(prefix)],
                                       text=True, capture_output=True)
             self.assertEqual(packaged.returncode, 0, packaged.stdout + packaged.stderr)
+            self.assertFalse(obsolete.exists(), 'stale library remained in the packaged bundle')
             installed = contents / 'Frameworks/libshared.dylib'
             self.assertIn('@rpath/libshared.dylib', module.dependencies(installed))
             self.assertIn('@rpath/libshared.dylib', module.dependencies(contents / 'Frameworks/libparent.dylib'))

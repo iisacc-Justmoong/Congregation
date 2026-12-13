@@ -132,12 +132,12 @@ class UIStyleTokenTests(unittest.TestCase):
 
     def test_description_labels_use_the_default_lvui_style(self):
         for name in ('Workspace/Main.lvui', 'Preferences/Preferences.lvui'):
-            source = (ROOT / 'App' / name).read_text(encoding='utf-8')
+            source = (ROOT / 'App/Congregation' / name).read_text(encoding='utf-8')
             self.assertNotRegex(source, r'\bfontSize\s*:\s*Metric\.textDescription\b')
             self.assertNotRegex(source, r'\bcolor\s*:\s*Color\.text\.description\b')
 
     def test_brush_popup_uses_lvui_mini_sliders_and_scroll_view(self):
-        source = (ROOT / 'App/Workspace/Main.lvui').read_text(encoding='utf-8')
+        source = (ROOT / 'App/Congregation/Workspace/Main.lvui').read_text(encoding='utf-8')
         popup = component(source, 'Popover', 'brush-popup')
         self.assertIsNotNone(popup)
         opening, body = popup
@@ -152,14 +152,14 @@ class UIStyleTokenTests(unittest.TestCase):
 
     def test_native_slider_sizes_come_from_lvui(self):
         for name, expected in [('Timeline/TimelineView.cpp', 2), ('Workspace/WorkspaceView.cpp', 1)]:
-            source = (ROOT / 'App' / name).read_text(encoding='utf-8')
+            source = (ROOT / 'App/Congregation' / name).read_text(encoding='utf-8')
             self.assertEqual(source.count('.size = lvui::SliderSize::mini'), expected)
             self.assertNotRegex(source, r'\.(?:thumb_diameter|track_height|range_inset)\s*=')
 
     def test_native_icon_buttons_do_not_embed_a_product_palette(self):
         cmake = (ROOT / 'CMakeLists.txt').read_text(encoding='utf-8')
-        widgets = (ROOT / 'App/Shared/OwnedWidgetStyle.cpp').read_text(encoding='utf-8')
-        bindings = (ROOT / 'App/Shared/LVUIHostBindings.h').read_text(encoding='utf-8')
+        widgets = (ROOT / 'App/Congregation/Shared/OwnedWidgetStyle.cpp').read_text(encoding='utf-8')
+        bindings = (ROOT / 'App/Congregation/Shared/LVUIHostBindings.h').read_text(encoding='utf-8')
         self.assertNotIn('EditorAssets.generated.h', cmake)
         self.assertNotIn('EditorIcons.cpp', cmake)
         self.assertIn('lvui_host::Button::create', widgets)
@@ -168,12 +168,12 @@ class UIStyleTokenTests(unittest.TestCase):
         self.assertIn('options.icon_source=lvui::design_icon_catalog()', widgets)
 
     def test_application_has_no_independent_color_palette(self):
-        profile = (ROOT / 'App/Shared/Layout.lvui').read_text(encoding='utf-8')
+        profile = (ROOT / 'App/Congregation/Shared/Layout.lvui').read_text(encoding='utf-8')
         self.assertNotRegex(profile, r'(?m)^\s*let\s+\w+\s*:\s*Color\b')
         for path in (ROOT / 'App').rglob('*.lvui'):
             if path.name != 'Layout.lvui':
                 self.assertNotRegex(path.read_text(encoding='utf-8'), r'Color\.(?:popup|secondaryText|memberSelection|panelEdgeResolved)\b')
-        palette = (ROOT / 'App/Shared/EditorPalette.cpp').read_text(encoding='utf-8')
+        palette = (ROOT / 'App/Congregation/Shared/EditorPalette.cpp').read_text(encoding='utf-8')
         self.assertIn('Color::canvas', palette)
         self.assertIn('Color::materialSurfaceDenseEdge', palette)
 
@@ -203,7 +203,7 @@ class UIStyleTokenTests(unittest.TestCase):
         self.assertEqual(lvui_violations('Window(width: Metric.windowWidth) { Slider(from: 0, to: 1, value: 0.5) VStack(spacing: Metric.space8) {} }'), [])
 
     def test_active_native_views_use_shared_types(self):
-        root = ROOT / 'App'
+        root = ROOT / 'App/Congregation'
         paths = set(root.rglob('*View.cpp'))
         paths.update(root / name for name in ('Application/MainWindow.cpp', 'Shared/WidgetStyle.cpp', 'Shared/EditorLayout.cpp', 'Shared/EditorPalette.cpp', 'Tools/ToolPanel.cpp', 'Canvas/CanvasSetupWindow.cpp', 'Application/Application.cpp', 'Shared/WidgetStyle.h', 'Shared/EditorPalette.h', 'Shared/EditorLayout.h'))
         violations = []
@@ -225,11 +225,11 @@ class UIStyleTokenTests(unittest.TestCase):
                     self.assertEqual(lvui_violations(path.read_text(encoding="utf-8")), [])
         cmake = (ROOT / 'CMakeLists.txt').read_text(encoding="utf-8")
         calls = re.findall(r'lvui_generate\([^)]*\)', cmake, flags=re.DOTALL)
-        views = {name for call in calls for name in re.findall(r'SOURCE App/(?:Workspace|Preferences|Canvas)/(Main|Preferences|CanvasSetup)\.lvui', call)}
+        views = {name for call in calls for name in re.findall(r'SOURCE App/Congregation/(?:Workspace|Preferences|Canvas)/(Main|Preferences|CanvasSetup)\.lvui', call)}
         self.assertEqual(views, {'Main', 'Preferences', 'CanvasSetup'})
         self.assertTrue(all('STYLE_FILE "${_style_profile}"' in c for c in calls))
         self.assertIn('lvui_generate_styles(', cmake)
-        style = (ROOT / 'App/Shared/Style.h').read_text(encoding="utf-8")
+        style = (ROOT / 'App/Congregation/Shared/Style.h').read_text(encoding="utf-8")
         self.assertIn('CongregationStyle.generated.h', style)
         self.assertNotIn('<LVUI/', style)
 

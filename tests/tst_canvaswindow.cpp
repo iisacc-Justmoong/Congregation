@@ -1,4 +1,5 @@
 #include <Canvas/CanvasSetupWindow.h>
+#include <Shared/Style.h>
 #include <array>
 #include <cmath>
 #include <filesystem>
@@ -137,22 +138,33 @@ int main(int argc, char** argv)
                 check(parent_actions == 1, "Parent input was blocked");
                 stage = "capture";
                 const auto pixels = take(child.capture_canvas());
+                check(pixels.width > 0 && pixels.height > 0 &&
+                          pixels.rgba.size() >= std::size_t(pixels.width) * pixels.height * 4,
+                      "Chooser capture has invalid pixel storage");
                 const auto scale = pixels.width / 1280.;
                 const auto pixel = [&](double x, double y, std::array<int, 3> expected)
                 {
-                    auto index = (std::size_t((y + .5) * scale) * pixels.width +
-                                  std::size_t((x + .5) * scale)) *
-                                 4;
+                    const auto px = std::size_t((x + .5) * scale);
+                    const auto py = std::size_t((y + .5) * scale);
+                    check(px < pixels.width && py < pixels.height,
+                          "Chooser capture is smaller than the sampled view");
+                    const auto index = (py * pixels.width + px) * 4;
                     for (int c = 0; c < 3; ++c)
-                        check(std::abs(int(pixels.rgba[index + c]) - expected[c]) <= 2,
-                              "Chooser authored surface color changed");
+                        if (std::abs(int(pixels.rgba[index + c]) - expected[c]) > 2)
+                            throw std::runtime_error("Chooser color changed at " + std::to_string(x) + "," +
+                                std::to_string(y) + ": actual=" + std::to_string(pixels.rgba[index]) + "," +
+                                std::to_string(pixels.rgba[index + 1]) + "," + std::to_string(pixels.rgba[index + 2]));
                 };
-                pixel(16, 16, {36, 36, 36});
-                pixel(16, 112, {32, 32, 32});
-                pixel(0, 112, {32, 32, 32});
-                pixel(1279, 112, {32, 32, 32});
-                pixel(16, 0, {32, 32, 32});
-                pixel(16, 879, {32, 32, 32});
+                const auto rgb = [](ii::gui::WidgetColor color) {
+                    return std::array<int, 3>{int(std::lround(color.red * 255)),
+                        int(std::lround(color.green * 255)), int(std::lround(color.blue * 255))};
+                };
+                pixel(16, 16, rgb(Color::surfaceSolid));
+                pixel(16, 112, rgb(Color::window));
+                pixel(0, 112, rgb(Color::window));
+                pixel(1279, 112, rgb(Color::window));
+                pixel(16, 0, rgb(Color::window));
+                pixel(16, 879, rgb(Color::window));
                 capture(child, output / "desktop.png");
                 stage = "card selection";
                 good(find(mount, "canvasPresetCard_01-01-02").activate());
@@ -266,6 +278,8 @@ int main(int argc, char** argv)
             {
                 failure = std::current_exception();
                 std::cerr << "Canvas assertion failed at " << stage << '\n';
+                try { std::rethrow_exception(failure); }
+                catch (const std::exception& error) { std::cerr << error.what() << '\n'; }
                 if (auto state = child.snapshot(); state && !state->closed)
                     (void)child.request_close();
             }

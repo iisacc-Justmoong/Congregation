@@ -3,8 +3,8 @@
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>Congregation</string>
 <key>CFBundleIdentifier</key><string>com.iisacc.congregation.painter</string>
-<key>CFBundleName</key><string>Congregation</string>
-<key>CFBundleDisplayName</key><string>Congregation</string>
+<key>CFBundleName</key><string>iisacc Congregation</string>
+<key>CFBundleDisplayName</key><string>iisacc Congregation</string>
 <key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>com.iisacc.congregation.account</string><key>CFBundleURLSchemes</key><array><string>congregation</string></array></dict></array>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>@PROJECT_VERSION@</string>

@@ -15,6 +15,17 @@ void check(bool value, const char* message) {
     if (!value) throw std::runtime_error(message);
 }
 
+// Inspect a detached infinite view so the assertion covers pixels outside the
+// persisted finite canvas without changing the artwork being tested.
+FrameRenderResult complete_frame(Document document, FrameIndex frame) {
+    const CanvasRegion region{{0, 0}, {3, 1}};
+    document.canvasMode = CanvasMode::Infinite;
+    document.infiniteCanvas.origin = region.origin;
+    document.extent = region.extent;
+    document.formatVersion.minor = CurrentFormatMinor;
+    return renderFrameRegion(document, frame, region, region.extent, RasterSampling::Nearest);
+}
+
 // The active layer is above an animated bitmap; a separate hidden layer must
 // survive the operation untouched, even though it is absent from the composite.
 Document fixture() {
@@ -79,9 +90,20 @@ int main() try {
     layerProperties(outside.layers[1]).transform.translationX = 1;
     Artwork shifted(directory.path());
     check(shifted.replace(std::move(outside)) && shifted.select("upper-layer"), "cannot create outside fixture");
-    const auto outside_before = shifted.snapshot(); const auto outside_revision = shifted.revision();
-    check(!shifted.merge_down() && shifted.snapshot() == outside_before && shifted.revision() == outside_revision &&
-          !shifted.can_undo(), "merge lost pixels outside the canvas");
+    const auto outside_before = shifted.snapshot();
+    const auto outside_frame0 = complete_frame(shifted.document(), 0);
+    const auto outside_frame1 = complete_frame(shifted.document(), 1);
+    check(outside_frame0.ok() && outside_frame1.ok() && outside_frame0.pixels.pixels[2] != 0,
+          "the fixture has no visible pixels outside the canvas");
+    check(shifted.merge_down(), "merge with outside pixels failed");
+    const auto outside_after0 = complete_frame(shifted.document(), 0);
+    const auto outside_after1 = complete_frame(shifted.document(), 1);
+    check(outside_after0.ok() && outside_after1.ok() &&
+          outside_after0.pixels.pixels == outside_frame0.pixels.pixels &&
+          outside_after1.pixels.pixels == outside_frame1.pixels.pixels,
+          "merge lost pixels outside the canvas");
+    check(shifted.undo() && shifted.snapshot() == outside_before,
+          "outside merge was not reversible");
 
     auto locked_doc = fixture(); locked_doc.relations.locks.setLayer("base", LayerLock::Structure);
     Artwork locked(directory.path());

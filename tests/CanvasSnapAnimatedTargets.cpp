@@ -120,11 +120,31 @@ int main() try {
                 targets->y == std::vector<double>({0, 2}),
             "A held animated vector was not measured");
 
-    auto unsupported = fixture();
-    unsupported.assets.emplace_back(VideoAsset{"video", {24, 1}, {makeRasterLayer(2, 2, 0xffffffff)}});
-    unsupported.layers.emplace_back(VideoLayer{{"video-layer", "Video"}, StaticSource{"video"}});
-    require(!collect_snap_layer_targets({unsupported, 1, none, 128, 8}),
-            "An unsupported video target was silently approximated");
+    // Video frames are now measured explicitly. Verify the sampled frame,
+    // translated occupied pixels and the transparent end of the source.
+    auto video = fixture();
+    video.timeline.frameRate = {24, 1};
+    auto video_first = makeRasterLayer(2, 2, 0xffffffff);
+    auto video_second = makeRasterLayer(2, 2, 0);
+    video_second.pixels[3] = 0xffffffff;
+    video.assets.emplace_back(VideoAsset{"video", {24, 1}, {video_first, video_second}});
+    LayerProperties video_properties{"video-layer", "Video"};
+    video_properties.transform.translationX = 40;
+    video_properties.transform.translationY = 10;
+    video.layers.emplace_back(VideoLayer{std::move(video_properties), StaticSource{"video"}});
+    targets = collect_snap_layer_targets({video, 0, none, 128, 8});
+    require(targets && targets->x == std::vector<double>({11, 13, 40, 42}) &&
+                targets->y == std::vector<double>({20, 22, 10, 12}),
+            "The first video frame did not contribute its translated bounds");
+    targets = collect_snap_layer_targets({video, 1, none, 128, 8});
+    require(targets && targets->x == std::vector<double>({1, 3, 13, 15, 31, 33, 41, 42}) &&
+                targets->y == std::vector<double>({0, 2, 21, 23, 0, 2, 11, 12}),
+            "The sampled video frame did not use its occupied pixels");
+    targets = collect_snap_layer_targets({video, 2, none, 128, 8});
+    require(targets && targets->x == std::vector<double>({3, 4, 15, 17, 31, 33}),
+            "A video past its transparent source end contributed a target");
+    require(!collect_snap_layer_targets({video, 1, none, 25, 8}),
+            "Video sampling exceeded the caller's pixel budget");
     std::cout << "CANVAS_SNAP_ANIMATED_TARGETS_OK\n";
     return 0;
 } catch (const std::exception& error) {

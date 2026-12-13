@@ -1,4 +1,4 @@
-#include "../App/Tools/StrokeProfile.h"
+#include "../App/Congregation/Tools/StrokeProfile.h"
 
 #include <iostream>
 #include <limits>
