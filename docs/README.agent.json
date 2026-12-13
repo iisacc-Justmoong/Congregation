@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/README.md",
-    "sha256": "46db31ffc004dc3b8b9094ea1f5a42b9c2e4716475f58ed51ecaad6ed455d9c6",
-    "bytes": 15835,
-    "line_count": 148,
+    "sha256": "30c01a271a3801cdf5ad98ed26bbf77ed43190cf07561811fc4bf03b63139027",
+    "bytes": 16124,
+    "line_count": 155,
     "encoding": "utf-8",
     "language": "en"
   },
@@ -76,40 +76,39 @@
       "raw": "\n"
     },
     {
-      "id": "b000008",
       "kind": "list",
       "start_line": 8,
       "end_line": 58,
-      "raw": "- Document: [`AGENT.md`](../AGENT.md); Agent JSON: [JSON](Entrypoints/AGENT.agent.json)\n- Document: [`AGENTS.md`](../AGENTS.md); Agent JSON: [JSON](Entrypoints/AGENTS.agent.json)\n- Document: [`CONTRIBUTING.md`](../CONTRIBUTING.md); Agent JSON: [JSON](Entrypoints/CONTRIBUTING.agent.json)\n- Document: [`Changelog.md`](../Changelog.md); Agent JSON: [JSON](Entrypoints/Changelog.agent.json)\n- Document: [`README.md`](../README.md); Agent JSON: [JSON](Entrypoints/README.agent.json)\n- Document: [`design-qa.md`](../design-qa.md); Agent JSON: [JSON](Entrypoints/design-qa.agent.json)\n- Document: [`docs/APP_ENGINE.md`](APP_ENGINE.md); Agent JSON: [JSON](APP_ENGINE.agent.json)\n- Document: [`docs/APP_ICON.md`](APP_ICON.md); Agent JSON: [JSON](APP_ICON.agent.json)\n- Document: [`docs/BUILD.md`](BUILD.md); Agent JSON: [JSON](BUILD.agent.json)\n- Document: [`docs/CONTRIBUTING.md`](CONTRIBUTING.md); Agent JSON: [JSON](CONTRIBUTING.agent.json)\n- Document: [`docs/Changelog.md`](Changelog.md); Agent JSON: [JSON](Changelog.agent.json)\n- Document: [`docs/DocumentationPaths.md`](DocumentationPaths.md); Agent JSON: [JSON](DocumentationPaths.agent.json)\n- Document: [`docs/FIGMA_APPLICATION_WINDOW.md`](FIGMA_APPLICATION_WINDOW.md); Agent JSON: [JSON](FIGMA_APPLICATION_WINDOW.agent.json)\n- Document: [`docs/FIGMA_UI_VERIFICATION.md`](FIGMA_UI_VERIFICATION.md); Agent JSON: [JSON](FIGMA_UI_VERIFICATION.agent.json)\n- Document: [`docs/FILE_PROVIDER.md`](FILE_PROVIDER.md); Agent JSON: [JSON](FILE_PROVIDER.agent.json)\n- Document: [`docs/GLOBAL_MENU_SDK_ALLOCATION.md`](GLOBAL_MENU_SDK_ALLOCATION.md); Agent JSON: [JSON](GLOBAL_MENU_SDK_ALLOCATION.agent.json)\n- Document: [`docs/GLOBAL_MENU_IMPLEMENTATION.md`](GLOBAL_MENU_IMPLEMENTATION.md); Agent JSON: [JSON](GLOBAL_MENU_IMPLEMENTATION.agent.json)\n- Document: [`docs/IPADOS.md`](IPADOS.md); Agent JSON: [JSON](IPADOS.agent.json)\n- Document: [`docs/IPADOS_BRUSH_PROFILE_2026-11-09.md`](IPADOS_BRUSH_PROFILE_2026-11-09.md); Agent JSON: [JSON](IPADOS_BRUSH_PROFILE_2026-11-09.agent.json)\n- Document: [`docs/IPADOS_INCREMENTAL_UPDATES_2026-11-08.md`](IPADOS_INCREMENTAL_UPDATES_2026-11-08.md); Agent JSON: [JSON](IPADOS_INCREMENTAL_UPDATES_2026-11-08.agent.json)\n- Document: [`docs/LVUI_VIEWMODELS.md`](LVUI_VIEWMODELS.md); Agent JSON: [JSON](LVUI_VIEWMODELS.agent.json)\n- Document: [`docs/LVUI_VIEW_MIGRATION.md`](LVUI_VIEW_MIGRATION.md); Agent JSON: [JSON](LVUI_VIEW_MIGRATION.agent.json)\n- Document: [`docs/MACOS_INSTALLER.md`](MACOS_INSTALLER.md); Agent JSON: [JSON](MACOS_INSTALLER.agent.json)\n- Document: [`docs/NATIVE_RUNTIME.md`](NATIVE_RUNTIME.md); Agent JSON: [JSON](NATIVE_RUNTIME.agent.json)\n- Document: [`docs/NATIVE_UI.md`](NATIVE_UI.md); Agent JSON: [JSON](NATIVE_UI.agent.json)\n- Document: [`docs/NATIVE_VERIFICATION.md`](NATIVE_VERIFICATION.md); Agent JSON: [JSON](NATIVE_VERIFICATION.agent.json)\n- Document: [`docs/NEW_CANVAS_WINDOW.md`](NEW_CANVAS_WINDOW.md); Agent JSON: [JSON](NEW_CANVAS_WINDOW.agent.json)\n- Document: [`docs/PAINTING_INCREMENTAL_RENDERING.md`](PAINTING_INCREMENTAL_RENDERING.md); Agent JSON: [JSON](PAINTING_INCREMENTAL_RENDERING.agent.json)\n- Document: [`docs/QT_INDEPENDENCE_AUDIT.md`](QT_INDEPENDENCE_AUDIT.md); Agent JSON: [JSON](QT_INDEPENDENCE_AUDIT.agent.json)\n- Document: [`docs/SDK_CAPABILITY_AUDIT_2026-10-26.md`](SDK_CAPABILITY_AUDIT_2026-10-26.md); Agent JSON: [JSON](SDK_CAPABILITY_AUDIT_2026-10-26.agent.json)\n- Document: [`docs/SDK_CAPABILITY_REVIEW_2026-10-27.md`](SDK_CAPABILITY_REVIEW_2026-10-27.md); Agent JSON: [JSON](SDK_CAPABILITY_REVIEW_2026-10-27.agent.json)\n- Document: [`docs/SDK_UPGRADE_PROGRESS.md`](SDK_UPGRADE_PROGRESS.md); Agent JSON: [JSON](SDK_UPGRADE_PROGRESS.agent.json)\n- Document: [`docs/SHARED_CANVAS.md`](SHARED_CANVAS.md); Agent JSON: [JSON](SHARED_CANVAS.agent.json)\n- Document: [`docs/SingleAppBuild.md`](SingleAppBuild.md); Agent JSON: [JSON](SingleAppBuild.agent.json)\n- Document: [`docs/TOOLBAR_FUNCTIONAL_SPEC_2026-10-30.md`](TOOLBAR_FUNCTIONAL_SPEC_2026-10-30.md); Agent JSON: [JSON](TOOLBAR_FUNCTIONAL_SPEC_2026-10-30.agent.json)\n- Document: [`docs/TOOL_SHORTCUTS.md`](TOOL_SHORTCUTS.md); Agent JSON: [JSON](TOOL_SHORTCUTS.agent.json)\n- Document: [`docs/UI_STYLE_TOKENS.md`](UI_STYLE_TOKENS.md); Agent JSON: [JSON](UI_STYLE_TOKENS.agent.json)\n- Document: [`docs/VINCENT_UI.md`](VINCENT_UI.md); Agent JSON: [JSON](VINCENT_UI.agent.json)\n- Document: [`docs/WEB_ACCOUNT.md`](WEB_ACCOUNT.md); Agent JSON: [JSON](WEB_ACCOUNT.agent.json)\n- Document: [`docs/WindowsValidation.md`](WindowsValidation.md); Agent JSON: [JSON](WindowsValidation.agent.json)\n- Document: [`docs/app_structure.md`](app_structure.md); Agent JSON: [JSON](app_structure.agent.json)\n- Document: [`docs/design-qa.md`](design-qa.md); Agent JSON: [JSON](design-qa.agent.json)\n- Document: [`docs/documentation-structure.md`](documentation-structure.md); Agent JSON: [JSON](documentation-structure.agent.json)\n- Document: [`docs/Legacy/BUILD_QT.md`](Legacy/BUILD_QT.md); Agent JSON: [JSON](Legacy/BUILD_QT.agent.json)\n- Document: [`docs/Legacy/app_structure.md`](Legacy/app_structure.md); Agent JSON: [JSON](Legacy/app_structure.agent.json)\n- Document: [`docs/Legacy/Automation/AUTOMATION.md`](Legacy/Automation/AUTOMATION.md); Agent JSON: [JSON](Legacy/Automation/AUTOMATION.agent.json)\n- Document: [`docs/Marketing/PLATFORM_COPY.md`](Marketing/PLATFORM_COPY.md); Agent JSON: [JSON](Marketing/PLATFORM_COPY.agent.json)\n- Document: [`example/README.md`](../example/README.md); Agent JSON: [JSON](Mirrors/Example/README.agent.json)\n- Document: [`resources/AppStore/6.0/README.md`](../resources/AppStore/6.0/README.md); Agent JSON: [JSON](Mirrors/Resources/AppStore/6.0/README.agent.json)\n- Document: [`resources/figma/README.md`](../resources/figma/README.md); Agent JSON: [JSON](Mirrors/Resources/Figma/README.agent.json)\n- Document: [`resources/icons/README.md`](../resources/icons/README.md); Agent JSON: [JSON](Mirrors/Resources/Icons/README.agent.json)\n",
+      "raw": "- Document: [`AGENT.md`](../AGENT.md); Agent JSON: [JSON](entrypoints/AGENT.agent.json)\n- Document: [`AGENTS.md`](../AGENTS.md); Agent JSON: [JSON](entrypoints/AGENTS.agent.json)\n- Document: [`CONTRIBUTING.md`](../CONTRIBUTING.md); Agent JSON: [JSON](entrypoints/CONTRIBUTING.agent.json)\n- Document: [`Changelog.md`](../Changelog.md); Agent JSON: [JSON](entrypoints/Changelog.agent.json)\n- Document: [`README.md`](../README.md); Agent JSON: [JSON](entrypoints/README.agent.json)\n- Document: [`design-qa.md`](../design-qa.md); Agent JSON: [JSON](entrypoints/design-qa.agent.json)\n- Document: [`docs/APP_ENGINE.md`](APP_ENGINE.md); Agent JSON: [JSON](APP_ENGINE.agent.json)\n- Document: [`docs/APP_ICON.md`](APP_ICON.md); Agent JSON: [JSON](APP_ICON.agent.json)\n- Document: [`docs/BUILD.md`](BUILD.md); Agent JSON: [JSON](BUILD.agent.json)\n- Document: [`docs/CONTRIBUTING.md`](CONTRIBUTING.md); Agent JSON: [JSON](CONTRIBUTING.agent.json)\n- Document: [`docs/Changelog.md`](Changelog.md); Agent JSON: [JSON](Changelog.agent.json)\n- Document: [`docs/DocumentationPaths.md`](DocumentationPaths.md); Agent JSON: [JSON](DocumentationPaths.agent.json)\n- Document: [`docs/FIGMA_APPLICATION_WINDOW.md`](FIGMA_APPLICATION_WINDOW.md); Agent JSON: [JSON](FIGMA_APPLICATION_WINDOW.agent.json)\n- Document: [`docs/FIGMA_UI_VERIFICATION.md`](FIGMA_UI_VERIFICATION.md); Agent JSON: [JSON](FIGMA_UI_VERIFICATION.agent.json)\n- Document: [`docs/FILE_PROVIDER.md`](FILE_PROVIDER.md); Agent JSON: [JSON](FILE_PROVIDER.agent.json)\n- Document: [`docs/GLOBAL_MENU_SDK_ALLOCATION.md`](GLOBAL_MENU_SDK_ALLOCATION.md); Agent JSON: [JSON](GLOBAL_MENU_SDK_ALLOCATION.agent.json)\n- Document: [`docs/GLOBAL_MENU_IMPLEMENTATION.md`](GLOBAL_MENU_IMPLEMENTATION.md); Agent JSON: [JSON](GLOBAL_MENU_IMPLEMENTATION.agent.json)\n- Document: [`docs/IPADOS.md`](IPADOS.md); Agent JSON: [JSON](IPADOS.agent.json)\n- Document: [`docs/IPADOS_BRUSH_PROFILE_2026-11-09.md`](IPADOS_BRUSH_PROFILE_2026-11-09.md); Agent JSON: [JSON](IPADOS_BRUSH_PROFILE_2026-11-09.agent.json)\n- Document: [`docs/IPADOS_INCREMENTAL_UPDATES_2026-11-08.md`](IPADOS_INCREMENTAL_UPDATES_2026-11-08.md); Agent JSON: [JSON](IPADOS_INCREMENTAL_UPDATES_2026-11-08.agent.json)\n- Document: [`docs/LVUI_VIEWMODELS.md`](LVUI_VIEWMODELS.md); Agent JSON: [JSON](LVUI_VIEWMODELS.agent.json)\n- Document: [`docs/LVUI_VIEW_MIGRATION.md`](LVUI_VIEW_MIGRATION.md); Agent JSON: [JSON](LVUI_VIEW_MIGRATION.agent.json)\n- Document: [`docs/MACOS_INSTALLER.md`](MACOS_INSTALLER.md); Agent JSON: [JSON](MACOS_INSTALLER.agent.json)\n- Document: [`docs/NATIVE_RUNTIME.md`](NATIVE_RUNTIME.md); Agent JSON: [JSON](NATIVE_RUNTIME.agent.json)\n- Document: [`docs/NATIVE_UI.md`](NATIVE_UI.md); Agent JSON: [JSON](NATIVE_UI.agent.json)\n- Document: [`docs/NATIVE_VERIFICATION.md`](NATIVE_VERIFICATION.md); Agent JSON: [JSON](NATIVE_VERIFICATION.agent.json)\n- Document: [`docs/NEW_CANVAS_WINDOW.md`](NEW_CANVAS_WINDOW.md); Agent JSON: [JSON](NEW_CANVAS_WINDOW.agent.json)\n- Document: [`docs/PAINTING_INCREMENTAL_RENDERING.md`](PAINTING_INCREMENTAL_RENDERING.md); Agent JSON: [JSON](PAINTING_INCREMENTAL_RENDERING.agent.json)\n- Document: [`docs/QT_INDEPENDENCE_AUDIT.md`](QT_INDEPENDENCE_AUDIT.md); Agent JSON: [JSON](QT_INDEPENDENCE_AUDIT.agent.json)\n- Document: [`docs/SDK_CAPABILITY_AUDIT_2026-10-26.md`](SDK_CAPABILITY_AUDIT_2026-10-26.md); Agent JSON: [JSON](SDK_CAPABILITY_AUDIT_2026-10-26.agent.json)\n- Document: [`docs/SDK_CAPABILITY_REVIEW_2026-10-27.md`](SDK_CAPABILITY_REVIEW_2026-10-27.md); Agent JSON: [JSON](SDK_CAPABILITY_REVIEW_2026-10-27.agent.json)\n- Document: [`docs/SDK_UPGRADE_PROGRESS.md`](SDK_UPGRADE_PROGRESS.md); Agent JSON: [JSON](SDK_UPGRADE_PROGRESS.agent.json)\n- Document: [`docs/SHARED_CANVAS.md`](SHARED_CANVAS.md); Agent JSON: [JSON](SHARED_CANVAS.agent.json)\n- Document: [`docs/SingleAppBuild.md`](SingleAppBuild.md); Agent JSON: [JSON](SingleAppBuild.agent.json)\n- Document: [`docs/TOOLBAR_FUNCTIONAL_SPEC_2026-10-30.md`](TOOLBAR_FUNCTIONAL_SPEC_2026-10-30.md); Agent JSON: [JSON](TOOLBAR_FUNCTIONAL_SPEC_2026-10-30.agent.json)\n- Document: [`docs/TOOL_SHORTCUTS.md`](TOOL_SHORTCUTS.md); Agent JSON: [JSON](TOOL_SHORTCUTS.agent.json)\n- Document: [`docs/UI_STYLE_TOKENS.md`](UI_STYLE_TOKENS.md); Agent JSON: [JSON](UI_STYLE_TOKENS.agent.json)\n- Document: [`docs/VINCENT_UI.md`](VINCENT_UI.md); Agent JSON: [JSON](VINCENT_UI.agent.json)\n- Document: [`docs/WEB_ACCOUNT.md`](WEB_ACCOUNT.md); Agent JSON: [JSON](WEB_ACCOUNT.agent.json)\n- Document: [`docs/WindowsValidation.md`](WindowsValidation.md); Agent JSON: [JSON](WindowsValidation.agent.json)\n- Document: [`docs/app_structure.md`](app_structure.md); Agent JSON: [JSON](app_structure.agent.json)\n- Document: [`docs/design-qa.md`](design-qa.md); Agent JSON: [JSON](design-qa.agent.json)\n- Document: [`docs/documentation-structure.md`](documentation-structure.md); Agent JSON: [JSON](documentation-structure.agent.json)\n- Document: [`docs/Legacy/BUILD_QT.md`](Legacy/BUILD_QT.md); Agent JSON: [JSON](Legacy/BUILD_QT.agent.json)\n- Document: [`docs/Legacy/app_structure.md`](Legacy/app_structure.md); Agent JSON: [JSON](Legacy/app_structure.agent.json)\n- Document: [`docs/Legacy/Automation/AUTOMATION.md`](Legacy/Automation/AUTOMATION.md); Agent JSON: [JSON](Legacy/Automation/AUTOMATION.agent.json)\n- Document: [`docs/Marketing/PLATFORM_COPY.md`](Marketing/PLATFORM_COPY.md); Agent JSON: [JSON](Marketing/PLATFORM_COPY.agent.json)\n- Document: [`example/README.md`](../example/README.md); Agent JSON: [JSON](Mirrors/Example/README.agent.json)\n- Document: [`resources/AppStore/6.0/README.md`](../resources/AppStore/6.0/README.md); Agent JSON: [JSON](Mirrors/Resources/AppStore/6.0/README.agent.json)\n- Document: [`resources/figma/README.md`](../resources/figma/README.md); Agent JSON: [JSON](Mirrors/Resources/Figma/README.agent.json)\n- Document: [`resources/icons/README.md`](../resources/icons/README.md); Agent JSON: [JSON](Mirrors/Resources/Icons/README.agent.json)\n",
       "items": [
         {
           "marker": "-",
-          "text": "Document: [`AGENT.md`](../AGENT.md); Agent JSON: [JSON](Entrypoints/AGENT.agent.json)",
+          "text": "Document: [`AGENT.md`](../AGENT.md); Agent JSON: [JSON](entrypoints/AGENT.agent.json)",
           "checked": null
         },
         {
           "marker": "-",
-          "text": "Document: [`AGENTS.md`](../AGENTS.md); Agent JSON: [JSON](Entrypoints/AGENTS.agent.json)",
+          "text": "Document: [`AGENTS.md`](../AGENTS.md); Agent JSON: [JSON](entrypoints/AGENTS.agent.json)",
           "checked": null
         },
         {
           "marker": "-",
-          "text": "Document: [`CONTRIBUTING.md`](../CONTRIBUTING.md); Agent JSON: [JSON](Entrypoints/CONTRIBUTING.agent.json)",
+          "text": "Document: [`CONTRIBUTING.md`](../CONTRIBUTING.md); Agent JSON: [JSON](entrypoints/CONTRIBUTING.agent.json)",
           "checked": null
         },
         {
           "marker": "-",
-          "text": "Document: [`Changelog.md`](../Changelog.md); Agent JSON: [JSON](Entrypoints/Changelog.agent.json)",
+          "text": "Document: [`Changelog.md`](../Changelog.md); Agent JSON: [JSON](entrypoints/Changelog.agent.json)",
           "checked": null
         },
         {
           "marker": "-",
-          "text": "Document: [`README.md`](../README.md); Agent JSON: [JSON](Entrypoints/README.agent.json)",
+          "text": "Document: [`README.md`](../README.md); Agent JSON: [JSON](entrypoints/README.agent.json)",
           "checked": null
         },
         {
           "marker": "-",
-          "text": "Document: [`design-qa.md`](../design-qa.md); Agent JSON: [JSON](Entrypoints/design-qa.agent.json)",
+          "text": "Document: [`design-qa.md`](../design-qa.md); Agent JSON: [JSON](entrypoints/design-qa.agent.json)",
           "checked": null
         },
         {
@@ -337,7 +336,8 @@
           "text": "Document: [`resources/icons/README.md`](../resources/icons/README.md); Agent JSON: [JSON](Mirrors/Resources/Icons/README.agent.json)",
           "checked": null
         }
-      ]
+      ],
+      "id": "b000008"
     },
     {
       "id": "b000009",
@@ -877,6 +877,64 @@
       "start_line": 148,
       "end_line": 148,
       "raw": "레이어 기반 슬라이스와 보기 명령: [기능 계약](LAYER_BASED_SLICES.md), [계약 JSON](LAYER_BASED_SLICES.agent.json).\n"
+    },
+    {
+      "id": "b000086",
+      "kind": "blank",
+      "start_line": 149,
+      "end_line": 149,
+      "raw": "\n"
+    },
+    {
+      "kind": "thematic_break",
+      "start_line": 150,
+      "end_line": 150,
+      "raw": "---\n",
+      "id": "b000087"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 151,
+      "end_line": 151,
+      "raw": "수정: Codex (GPT-6) · 2026-12-13 10:52 KST · 저장소의 진입 문서 JSON 경로 대소문자 정정\n",
+      "id": "b000088"
+    },
+    {
+      "id": "b000089",
+      "kind": "blank",
+      "start_line": 152,
+      "end_line": 152,
+      "raw": "\n"
+    },
+    {
+      "kind": "heading",
+      "start_line": 153,
+      "end_line": 153,
+      "raw": "## 작성·변경 기록\n",
+      "level": 2,
+      "title": "작성·변경 기록",
+      "id": "b000090"
+    },
+    {
+      "id": "b000091",
+      "kind": "blank",
+      "start_line": 154,
+      "end_line": 154,
+      "raw": "\n"
+    },
+    {
+      "kind": "list",
+      "start_line": 155,
+      "end_line": 155,
+      "raw": "- 변경: Codex | 2026-12-13T10:52:00+09:00 | GitHub와 대소문자를 구분하는 파일 시스템에서 문서 링크가 일치하도록 정정.\n",
+      "items": [
+        {
+          "marker": "-",
+          "text": "변경: Codex | 2026-12-13T10:52:00+09:00 | GitHub와 대소문자를 구분하는 파일 시스템에서 문서 링크가 일치하도록 정정.",
+          "checked": null
+        }
+      ],
+      "id": "b000092"
     }
   ],
   "outline": [
@@ -895,6 +953,14 @@
       "title": "Human and agent document map",
       "anchor": "human-and-agent-document-map",
       "start_line": 4
+    },
+    {
+      "block_id": "b000090",
+      "parent_id": "b000001",
+      "level": 2,
+      "title": "작성·변경 기록",
+      "anchor": "작성변경-기록",
+      "start_line": 153
     }
   ],
   "indexes": {
@@ -919,7 +985,7 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "Entrypoints/AGENT.agent.json",
+        "target": "entrypoints/AGENT.agent.json",
         "kind": "relative",
         "line": 8
       },
@@ -933,7 +999,7 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "Entrypoints/AGENTS.agent.json",
+        "target": "entrypoints/AGENTS.agent.json",
         "kind": "relative",
         "line": 9
       },
@@ -947,7 +1013,7 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "Entrypoints/CONTRIBUTING.agent.json",
+        "target": "entrypoints/CONTRIBUTING.agent.json",
         "kind": "relative",
         "line": 10
       },
@@ -961,7 +1027,7 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "Entrypoints/Changelog.agent.json",
+        "target": "entrypoints/Changelog.agent.json",
         "kind": "relative",
         "line": 11
       },
@@ -975,7 +1041,7 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "Entrypoints/README.agent.json",
+        "target": "entrypoints/README.agent.json",
         "kind": "relative",
         "line": 12
       },
@@ -989,7 +1055,7 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "Entrypoints/design-qa.agent.json",
+        "target": "entrypoints/design-qa.agent.json",
         "kind": "relative",
         "line": 13
       },

@@ -2,6 +2,16 @@
 
 # 변경 내역
 
+## 현재 버전의 기준
+
+- 현재 기본 소스: `0.2.2`; macOS 번들 빌드: `5`. `CMakeLists.txt`와
+  `tests/release_version.json`을 함께 따른다.
+- 이름이 지정된 macOS 배포 manifest의 설정은 `0.2.3` / 빌드 `6`이며 별도
+  버전 계약을 가진다. 실제 빌드와 설치본의 버전은 해당 산출물에서 확인한다.
+- 현재 `1.0`은 예정된 출시 목표이다. 아래 2026-09-07의 `1.0.0`은 당시 공개된
+  [별도의 릴리스 이력](https://github.com/iisacc-Justmoong/Congregation/releases/tag/v1.0.0)이며
+  현재 기본 빌드나 예정된 새 출시의 완료를 뜻하지 않는다.
+
 ## 1.0.0 — 2026-09-07
 
 ### Congregation 첫 소스 릴리스
@@ -16,7 +26,7 @@
 
 ## 이전 프로젝트에서 이어받은 개발 이력
 
-아래 버전과 날짜는 이름 변경 전에 축적된 개발 기록이며, Congregation의 현재 릴리스 버전은 위의 `1.0.0`이다.
+아래 버전과 날짜는 이름 변경 전에 축적된 개발 기록이며 현재 기본 소스 버전과는 별개이다.
 
 ## 2026-08-25
 
@@ -281,3 +291,11 @@
 - `dist/Congregation-appstore.pkg` payload의 `Appicon.icns`는 canonical `resources/Appicon.icns`와 일치하며, `CFBundleIconFile`도 `Appicon.icns`로 해석된다.
 - `dist/Congregation.pkg`는 unsigned 상태이므로 `spctl -a -vv -t install dist/Congregation.pkg`는 `no usable signature`로 거부된다. 신뢰 배포용 패키지는 Developer ID Installer 서명과 notarization이 필요하다.
 - Windows 스크립트는 macOS 호스트에서 직접 실행 검증할 수 없으므로, `tests_windowsbuildworkflowcontract`가 PowerShell 실행 계약, CMake Windows install/ZIP CPack 설정, 문서화된 Windows 실행 명령을 텍스트 계약으로 고정한다.
+
+---
+수정: Codex (GPT-6) · 2026-12-13 10:42 KST · 현행 빌드와 과거 릴리스 이력을 구분
+
+## 작성·변경 기록
+
+- 변경: Codex | 2026-12-09T22:41:44+09:00 | 현재 소스 버전과 기존 릴리스 이력을 구분하는 이슈 5 제안.
+- 변경: Codex | 2026-12-13T10:42:00+09:00 | 기본 소스와 배포 버전을 과거 이력 및 출시 목표와 구분.

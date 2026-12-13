@@ -1610,6 +1610,8 @@ if(BUILD_TESTING)
     target_include_directories(tests_license_presentation PRIVATE App/Congregation App/Congregation)
     target_compile_features(tests_license_presentation PRIVATE cxx_std_23)
     add_test(NAME Congregation.license_presentation COMMAND tests_license_presentation)
+    add_test(NAME Congregation.version_documentation COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_SOURCE_DIR}/tests/test_version_documentation.py")
     add_executable(tests_async_license tests/AsyncLicenseServiceTest.cpp)
     target_link_libraries(tests_async_license PRIVATE Congregation::Engine)
     add_test(NAME Congregation.async_license COMMAND tests_async_license)

@@ -13,42 +13,42 @@
     {
       "document_id": "urn:iisacc:document:ef8c573667502a1b2d48319475d569fa41e27dd96fef8c96a0740a938208f3f5",
       "source": "AGENT.md",
-      "agent_json": "docs/Entrypoints/AGENT.agent.json",
+      "agent_json": "docs/entrypoints/AGENT.agent.json",
       "source_sha256": "b8f441d0e4cae7d053cb3e2756eab3b579eac8f58468a619be70b555aabe614f",
       "role": "instructions"
     },
     {
       "document_id": "urn:iisacc:document:c612acd92e1c28aed989f0bd23f72a31677729958b6d602bab7853f8edc772b3",
       "source": "AGENTS.md",
-      "agent_json": "docs/Entrypoints/AGENTS.agent.json",
+      "agent_json": "docs/entrypoints/AGENTS.agent.json",
       "source_sha256": "faa4d36a55f5bfce75f45cd216864e167660250b558b97c1988e9f6788f1c0ac",
       "role": "compatibility"
     },
     {
       "document_id": "urn:iisacc:document:d507978559a22338d6c982232a2ffb8791b4ac28ec773533afe0b0a1a9495464",
       "source": "CONTRIBUTING.md",
-      "agent_json": "docs/Entrypoints/CONTRIBUTING.agent.json",
+      "agent_json": "docs/entrypoints/CONTRIBUTING.agent.json",
       "source_sha256": "cd3be26e1e0839a7ad3d5faae6b43da721ce8be32d9378c50af45f393f77e526",
       "role": "compatibility"
     },
     {
       "document_id": "urn:iisacc:document:7f8a6d8246f4f992ec0519c0e523c92d0e066ac3d9d623a889c58df5cc8a2350",
       "source": "Changelog.md",
-      "agent_json": "docs/Entrypoints/Changelog.agent.json",
+      "agent_json": "docs/entrypoints/Changelog.agent.json",
       "source_sha256": "251b1d8f3fba021f3df95794e99c61eab92405dafb281532053f1d02154a4602",
       "role": "compatibility"
     },
     {
       "document_id": "urn:iisacc:document:6c378fe07f847e0922f26b171278b812de8a16ddf6d88c5f42bded4ec0c429e3",
       "source": "README.md",
-      "agent_json": "docs/Entrypoints/README.agent.json",
-      "source_sha256": "9137ea6931e42b9b4a22e1d60668deecec842d3b4b0b96ed65b3ed70e85b6bb7",
+      "agent_json": "docs/entrypoints/README.agent.json",
+      "source_sha256": "047c9b4d6d5fb17a8cda966f13f441d2a92160a4935cf1521d93926a2157e62e",
       "role": "overview"
     },
     {
       "document_id": "urn:iisacc:document:8490ab84b7e571acf15bf185cfe290ed3b55a7a4027f99784e703321e45a5107",
       "source": "design-qa.md",
-      "agent_json": "docs/Entrypoints/design-qa.agent.json",
+      "agent_json": "docs/entrypoints/design-qa.agent.json",
       "source_sha256": "65c0dc86f6c2165423090922b81cb3aa67bbe145e226751cc9bfaecc631761d6",
       "role": "compatibility"
     },
@@ -133,7 +133,7 @@
       "document_id": "urn:iisacc:document:5b25343de8541eb37daea3bcc8c0f0667cd61713821c332827c3ead5aa2afb65",
       "source": "docs/Changelog.md",
       "agent_json": "docs/Changelog.agent.json",
-      "source_sha256": "7b57c99a7dd6851a3e924a0a30a524bf125fcc71f2377b93c8e0a277f355adce",
+      "source_sha256": "76dc7abb05fb998942ef2a5a539e5073af16e4a6ed3907331cf5e41cc152506e",
       "role": "history"
     },
     {
@@ -728,7 +728,7 @@
       "document_id": "urn:iisacc:document:49223109d0b9ad68cf14eb96d3dfab1be34e1d01a89486a4b4612688d2a98e60",
       "source": "docs/README.md",
       "agent_json": "docs/README.agent.json",
-      "source_sha256": "46db31ffc004dc3b8b9094ea1f5a42b9c2e4716475f58ed51ecaad6ed455d9c6",
+      "source_sha256": "30c01a271a3801cdf5ad98ed26bbf77ed43190cf07561811fc4bf03b63139027",
       "role": "overview"
     },
     {
