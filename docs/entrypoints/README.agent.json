@@ -10,11 +10,11 @@
   },
   "source": {
     "path": "README.md",
-    "sha256": "047c9b4d6d5fb17a8cda966f13f441d2a92160a4935cf1521d93926a2157e62e",
-    "bytes": 10395,
-    "line_count": 89,
+    "sha256": "c09bb8feb0139df0dd2850c94a5ae4ffdde142f7dd0fe8c36941c742a87e0fd3",
+    "bytes": 10795,
+    "line_count": 94,
     "encoding": "utf-8",
-    "language": "en"
+    "language": "ko"
   },
   "document": {
     "title": "Congregation",
@@ -23,13 +23,13 @@
   },
   "blocks": [
     {
+      "id": "b000001",
       "kind": "heading",
       "start_line": 1,
       "end_line": 1,
       "raw": "# Congregation\n",
       "level": 1,
-      "title": "Congregation",
-      "id": "b000001"
+      "title": "Congregation"
     },
     {
       "id": "b000002",
@@ -57,7 +57,7 @@
       "kind": "paragraph",
       "start_line": 5,
       "end_line": 5,
-      "raw": "LVUI views use direct declarative syntax: `ApplicationWindow` or `Window` contains nested `HStack`, `VStack`, and native controls, with values and events connected to imported C++ view models. The views compile to C++23 during the build. macOS uses Cocoa and Metal; Vulkan is available through MoltenVK. Windows Win32/Direct3D and Linux X11/Vulkan adapters are implemented as source ports. Their execution is not verified by the macOS build.\n"
+      "raw": "The [historical Windows build record](docs/WindowsBuildAndRun.md) describes the retired Qt/LVRS source at commit `773ff7e`. Current platform guidance is in [the build guide](docs/BUILD.md).\n"
     },
     {
       "id": "b000006",
@@ -71,7 +71,7 @@
       "kind": "paragraph",
       "start_line": 7,
       "end_line": 7,
-      "raw": "The current Main window uses a 54 px vertical icon toolbar at the left window edge, a centered canvas with pixel rulers, a bottom timeline/layer dock, and a 352 px segmented inspector. The former 224 px asset sidebar is removed; the canvas and timeline share the recovered space. The rest of the layout follows the Congregation Figma design. The Tool panel exposes all 22 parameters through sliders and step buttons with a scrolling body and fixed preset/actions. See [the native Figma contract](docs/FIGMA_APPLICATION_WINDOW.md). The earlier [Vincent restoration](docs/VINCENT_UI.md) remains historical reference.\n"
+      "raw": "LVUI views use direct declarative syntax: `ApplicationWindow` or `Window` contains nested `HStack`, `VStack`, and native controls, with values and events connected to imported C++ view models. The views compile to C++23 during the build. macOS uses Cocoa and Metal; Vulkan is available through MoltenVK. Windows Win32/Direct3D and Linux X11/Vulkan adapters are implemented as source ports. Their execution is not verified by the macOS build.\n"
     },
     {
       "id": "b000008",
@@ -82,12 +82,10 @@
     },
     {
       "id": "b000009",
-      "kind": "heading",
+      "kind": "paragraph",
       "start_line": 9,
       "end_line": 9,
-      "raw": "## Editing\n",
-      "level": 2,
-      "title": "Editing"
+      "raw": "The current Main window uses a 54 px vertical icon toolbar at the left window edge, a centered canvas with pixel rulers, a bottom timeline/layer dock, and a 352 px segmented inspector. The former 224 px asset sidebar is removed; the canvas and timeline share the recovered space. The rest of the layout follows the Congregation Figma design. The Tool panel exposes all 22 parameters through sliders and step buttons with a scrolling body and fixed preset/actions. See [the native Figma contract](docs/FIGMA_APPLICATION_WINDOW.md). The earlier [Vincent restoration](docs/VINCENT_UI.md) remains historical reference.\n"
     },
     {
       "id": "b000010",
@@ -98,9 +96,25 @@
     },
     {
       "id": "b000011",
-      "kind": "list",
+      "kind": "heading",
       "start_line": 11,
-      "end_line": 17,
+      "end_line": 11,
+      "raw": "## Editing\n",
+      "level": 2,
+      "title": "Editing"
+    },
+    {
+      "id": "b000012",
+      "kind": "blank",
+      "start_line": 12,
+      "end_line": 12,
+      "raw": "\n"
+    },
+    {
+      "id": "b000013",
+      "kind": "list",
+      "start_line": 13,
+      "end_line": 19,
       "raw": "- Finite canvases, pressure-aware painting and erasing, flow, opacity, hardness, spacing, stabilization, and pressure response.\n- Native layer lists, selection, renaming, visibility, reordering, duplication, and deletion.\n- Vector lines and shapes, native font text placement, imported images, undo/redo, and tile-based viewport rendering.\n- Canonical `.iisc` documents, independent recovery files, and migration of earlier `.vrc` canvas containers.\n- PNG/JPEG/BMP/GIF/TGA/WebP/TIFF, layered PSD, and OpenRaster input. PNG/JPEG/BMP/TGA/WebP/TIFF and layered PSD output.\n- Native file dialogs, clipboard images, file/image drops, application menus, shortcuts, preferences, and collaboration windows.\n- Browser sign-in at iisacc.com and online product-license checks use a device-scoped iiAccountManager session; the app never asks for a password or license key. The web-account migration and its update path are still being validated. LAN discovery and shared-canvas services remain native.\n",
       "items": [
         {
@@ -141,20 +155,6 @@
       ]
     },
     {
-      "id": "b000012",
-      "kind": "blank",
-      "start_line": 18,
-      "end_line": 18,
-      "raw": "\n"
-    },
-    {
-      "kind": "paragraph",
-      "start_line": 19,
-      "end_line": 19,
-      "raw": "The standalone `CongregationAgent` exposes an isolated, headless document session for layer edits, pressure-aware strokes, filters, undo/redo, and explicit export. Its Python adapter offers a schema-validated JSON-lines CLI and MCP tools using the same available command catalogue. The GUI and the agent route these core edits through a shared application command boundary. See [the headless editing contract](docs/MASK_WORKFLOW.md) for startup, ownership, and supported operations.\n",
-      "id": "b000013"
-    },
-    {
       "id": "b000014",
       "kind": "blank",
       "start_line": 20,
@@ -166,7 +166,7 @@
       "kind": "paragraph",
       "start_line": 21,
       "end_line": 21,
-      "raw": "The document SDK retains vector paths and exports them as PDF smart objects in PSD files. Unsupported foreign-document features fail explicitly. Migrated legacy text is rendered into an individual native bitmap layer. Undo history is bounded to 32 commands and 64 MiB of serialized snapshots.\n"
+      "raw": "The standalone `CongregationAgent` exposes an isolated, headless document session for layer edits, pressure-aware strokes, filters, undo/redo, and explicit export. Its Python adapter offers a schema-validated JSON-lines CLI and MCP tools using the same available command catalogue. The GUI and the agent route these core edits through a shared application command boundary. See [the headless editing contract](docs/MASK_WORKFLOW.md) for startup, ownership, and supported operations.\n"
     },
     {
       "id": "b000016",
@@ -180,7 +180,7 @@
       "kind": "paragraph",
       "start_line": 23,
       "end_line": 23,
-      "raw": "UI colors and control styles use LVUI `Color` and `Metric` tokens, including the shared Figma-derived values migrated from LVRS. `App/Shared/Layout.lvui` contains product layout dimensions shared by the compiled views and the generated native C++ header; it defines no color palette. See [the styling contract](docs/UI_STYLE_TOKENS.md) for token selection, regeneration, data boundaries, and regression checks.\n"
+      "raw": "The document SDK retains vector paths and exports them as PDF smart objects in PSD files. Unsupported foreign-document features fail explicitly. Migrated legacy text is rendered into an individual native bitmap layer. Undo history is bounded to 32 commands and 64 MiB of serialized snapshots.\n"
     },
     {
       "id": "b000018",
@@ -194,7 +194,7 @@
       "kind": "paragraph",
       "start_line": 25,
       "end_line": 25,
-      "raw": "The editor's native view model exposes LVUI-compatible, revisioned list sources and a shared observable color alongside its existing commands. The current screens use those sources directly. See [the view-model contract](docs/LVUI_VIEWMODELS.md).\n"
+      "raw": "UI colors and control styles use LVUI `Color` and `Metric` tokens, including the shared Figma-derived values migrated from LVRS. `App/Shared/Layout.lvui` contains product layout dimensions shared by the compiled views and the generated native C++ header; it defines no color palette. See [the styling contract](docs/UI_STYLE_TOKENS.md) for token selection, regeneration, data boundaries, and regression checks.\n"
     },
     {
       "id": "b000020",
@@ -205,12 +205,10 @@
     },
     {
       "id": "b000021",
-      "kind": "heading",
+      "kind": "paragraph",
       "start_line": 27,
       "end_line": 27,
-      "raw": "## Build\n",
-      "level": 2,
-      "title": "Build"
+      "raw": "The editor's native view model exposes LVUI-compatible, revisioned list sources and a shared observable color alongside its existing commands. The current screens use those sources directly. See [the view-model contract](docs/LVUI_VIEWMODELS.md).\n"
     },
     {
       "id": "b000022",
@@ -221,10 +219,12 @@
     },
     {
       "id": "b000023",
-      "kind": "paragraph",
+      "kind": "heading",
       "start_line": 29,
       "end_line": 29,
-      "raw": "A C++23 compiler, CMake 3.31+, Python 3.9+, iiSDKBuilder, and a compatible native iiSDK kit are required. The standard entry point builds iiSDKCore, iiDocumentSession, iiSharedCanvas, iiPrint, iiColorManager, and iiPresetManager before the app; select a host or explicitly configured desktop kit:\n"
+      "raw": "## Build\n",
+      "level": 2,
+      "title": "Build"
     },
     {
       "id": "b000024",
@@ -235,27 +235,27 @@
     },
     {
       "id": "b000025",
-      "kind": "fenced_code",
+      "kind": "paragraph",
       "start_line": 31,
-      "end_line": 33,
-      "raw": "```sh\niisdk-builder build --manifest iiSDKBuilder.json --platform host\n```\n",
-      "language": "sh",
-      "code": "iisdk-builder build --manifest iiSDKBuilder.json --platform host\n",
-      "closed": true
+      "end_line": 31,
+      "raw": "A C++23 compiler, CMake 3.31+, Python 3.9+, iiSDKBuilder, and a compatible native iiSDK kit are required. The standard entry point builds iiSDKCore, iiDocumentSession, iiSharedCanvas, iiPrint, iiColorManager, and iiPresetManager before the app; select a host or explicitly configured desktop kit:\n"
     },
     {
       "id": "b000026",
       "kind": "blank",
-      "start_line": 34,
-      "end_line": 34,
+      "start_line": 32,
+      "end_line": 32,
       "raw": "\n"
     },
     {
       "id": "b000027",
-      "kind": "paragraph",
-      "start_line": 35,
+      "kind": "fenced_code",
+      "start_line": 33,
       "end_line": 35,
-      "raw": "`CONGREGATION_SDK_PREFIX` selects an installed aggregate kit; `CONGREGATION_DOCUMENT_SESSION_PREFIX` can select a separate iiDocumentSession installation. Configure these paths in the builder manifest when needed. All output stays in `build/`; the builder report identifies each isolated artifact. The compatibility scripts use `build/Congregation.app` for direct macOS builds. The packaging step closes the runtime dependency graph, includes third-party notices, checks the macOS 12.0 deployment declarations, and verifies an ad-hoc code signature. Notarization and Store publication are separate release steps.\n"
+      "raw": "```sh\niisdk-builder build --manifest iiSDKBuilder.json --platform host\n```\n",
+      "language": "sh",
+      "code": "iisdk-builder build --manifest iiSDKBuilder.json --platform host\n",
+      "closed": true
     },
     {
       "id": "b000028",
@@ -269,7 +269,7 @@
       "kind": "paragraph",
       "start_line": 37,
       "end_line": 37,
-      "raw": "The compatibility wrappers `build.sh` and `build-windows.ps1` remain available for existing configured kits. Windows and Linux builds require a kit and toolchain for the selected target architecture. Existing Qt-era Store/MSI authoring material remains historical and is not a verified release path for this native migration.\n"
+      "raw": "`CONGREGATION_SDK_PREFIX` selects an installed aggregate kit; `CONGREGATION_DOCUMENT_SESSION_PREFIX` can select a separate iiDocumentSession installation. Configure these paths in the builder manifest when needed. All output stays in `build/`; the builder report identifies each isolated artifact. The compatibility scripts use `build/Congregation.app` for direct macOS builds. The packaging step closes the runtime dependency graph, includes third-party notices, checks the macOS 12.0 deployment declarations, and verifies an ad-hoc code signature. Notarization and Store publication are separate release steps.\n"
     },
     {
       "id": "b000030",
@@ -279,11 +279,11 @@
       "raw": "\n"
     },
     {
+      "id": "b000031",
       "kind": "paragraph",
       "start_line": 39,
       "end_line": 39,
-      "raw": "For a connected iPad, build the isolated iPhoneOS SDK kit with `python3 -B tools/build_ipados_sdk.py all`, then use `python3 -B tools/build_ipados.py --device <iPad-UDID> --install --launch`. The UIKit/Metal source shares the C++ document engine and LVUI views. The independent LVUI build was installed on an iPad on 2026-11-24; its runtime behavior was not checked. The same canonical `build/Congregation.app` output slot is used; the previous macOS bundle is preserved in a verified ZIP before switching platforms. See [the iPadOS build and device checks](docs/IPADOS.md).\n",
-      "id": "b000031"
+      "raw": "The compatibility wrappers `build.sh` and `build-windows.ps1` remain available for existing configured kits. Windows and Linux builds require a kit and toolchain for the selected target architecture. Existing Qt-era Store/MSI authoring material remains historical and is not a verified release path for this native migration.\n"
     },
     {
       "id": "b000032",
@@ -297,7 +297,7 @@
       "kind": "paragraph",
       "start_line": 41,
       "end_line": 41,
-      "raw": "See [the build guide](docs/BUILD.md), [native runtime contracts](docs/NATIVE_RUNTIME.md), and [migration verification](docs/NATIVE_VERIFICATION.md).\n"
+      "raw": "For a connected iPad, build the isolated iPhoneOS SDK kit with `python3 -B tools/build_ipados_sdk.py all`, then use `python3 -B tools/build_ipados.py --device <iPad-UDID> --install --launch`. The UIKit/Metal source shares the C++ document engine and LVUI views. The independent LVUI build was installed on an iPad on 2026-11-24; its runtime behavior was not checked. The same canonical `build/Congregation.app` output slot is used; the previous macOS bundle is preserved in a verified ZIP before switching platforms. See [the iPadOS build and device checks](docs/IPADOS.md).\n"
     },
     {
       "id": "b000034",
@@ -311,7 +311,7 @@
       "kind": "paragraph",
       "start_line": 43,
       "end_line": 43,
-      "raw": "For a macOS installer, run `cmake --build build --target CongregationInstaller` after building and testing. It signs the canonical native app and creates `build/Congregation.pkg` for `/Applications/Congregation.app`, with a checksum and payload verification report. See [installer signing and notarization](docs/MACOS_INSTALLER.md); a signed package is ready for public distribution only after notarization and Gatekeeper validation pass.\n"
+      "raw": "See [the build guide](docs/BUILD.md), [native runtime contracts](docs/NATIVE_RUNTIME.md), and [migration verification](docs/NATIVE_VERIFICATION.md).\n"
     },
     {
       "id": "b000036",
@@ -322,12 +322,10 @@
     },
     {
       "id": "b000037",
-      "kind": "heading",
+      "kind": "paragraph",
       "start_line": 45,
       "end_line": 45,
-      "raw": "## Test\n",
-      "level": 2,
-      "title": "Test"
+      "raw": "For a macOS installer, run `cmake --build build --target CongregationInstaller` after building and testing. It signs the canonical native app and creates `build/Congregation.pkg` for `/Applications/Congregation.app`, with a checksum and payload verification report. See [installer signing and notarization](docs/MACOS_INSTALLER.md); a signed package is ready for public distribution only after notarization and Gatekeeper validation pass.\n"
     },
     {
       "id": "b000038",
@@ -338,27 +336,29 @@
     },
     {
       "id": "b000039",
-      "kind": "fenced_code",
+      "kind": "heading",
       "start_line": 47,
-      "end_line": 50,
-      "raw": "```sh\ncmake --build build --parallel 6\nctest --test-dir build --output-on-failure\n```\n",
-      "language": "sh",
-      "code": "cmake --build build --parallel 6\nctest --test-dir build --output-on-failure\n",
-      "closed": true
+      "end_line": 47,
+      "raw": "## Test\n",
+      "level": 2,
+      "title": "Test"
     },
     {
       "id": "b000040",
       "kind": "blank",
-      "start_line": 51,
-      "end_line": 51,
+      "start_line": 48,
+      "end_line": 48,
       "raw": "\n"
     },
     {
       "id": "b000041",
-      "kind": "paragraph",
-      "start_line": 52,
+      "kind": "fenced_code",
+      "start_line": 49,
       "end_line": 52,
-      "raw": "The suite covers the Core engine, native services, document editing and file compatibility, and real native-window runs with Metal and forced Vulkan. GUI self-tests use an isolated directory under `resources/` (also linked from `build/native-tests` when available), close automatically, and do not use the user's saved credentials or canvases. Runtime library override variables are removed from the test environment.\n"
+      "raw": "```sh\ncmake --build build --parallel 6\nctest --test-dir build --output-on-failure\n```\n",
+      "language": "sh",
+      "code": "cmake --build build --parallel 6\nctest --test-dir build --output-on-failure\n",
+      "closed": true
     },
     {
       "id": "b000042",
@@ -372,7 +372,7 @@
       "kind": "paragraph",
       "start_line": 54,
       "end_line": 54,
-      "raw": "The window tests verify the absence of the asset sidebar, the left-edge toolbar and tool selection, canvas/timeline expansion at full and minimum window sizes, 22 parameter controls, scroll clipping, time-based timeline navigation, and inspector tabs. Run `ctest --test-dir build -R figma_ui --output-on-failure` to reproduce the native-window captures. Tests use the original Figma artwork as document content; the whole-screen reference screenshot is never used as an implementation asset.\n"
+      "raw": "The suite covers the Core engine, native services, document editing and file compatibility, and real native-window runs with Metal and forced Vulkan. GUI self-tests use an isolated directory under `resources/` (also linked from `build/native-tests` when available), close automatically, and do not use the user's saved credentials or canvases. Runtime library override variables are removed from the test environment.\n"
     },
     {
       "id": "b000044",
@@ -383,12 +383,10 @@
     },
     {
       "id": "b000045",
-      "kind": "heading",
+      "kind": "paragraph",
       "start_line": 56,
       "end_line": 56,
-      "raw": "## Controls\n",
-      "level": 2,
-      "title": "Controls"
+      "raw": "The window tests verify the absence of the asset sidebar, the left-edge toolbar and tool selection, canvas/timeline expansion at full and minimum window sizes, 22 parameter controls, scroll clipping, time-based timeline navigation, and inspector tabs. Run `ctest --test-dir build -R figma_ui --output-on-failure` to reproduce the native-window captures. Tests use the original Figma artwork as document content; the whole-screen reference screenshot is never used as an implementation asset.\n"
     },
     {
       "id": "b000046",
@@ -399,10 +397,12 @@
     },
     {
       "id": "b000047",
-      "kind": "paragraph",
+      "kind": "heading",
       "start_line": 58,
       "end_line": 58,
-      "raw": "The New canvas child window shares Dreamscapes’ catalogue, layout, search, units, PPI, and background controls while keeping the main editor interactive. See [the native chooser contract](docs/NEW_CANVAS_WINDOW.md).\n"
+      "raw": "## Controls\n",
+      "level": 2,
+      "title": "Controls"
     },
     {
       "id": "b000048",
@@ -416,7 +416,7 @@
       "kind": "paragraph",
       "start_line": 60,
       "end_line": 60,
-      "raw": "Use B for brush, E for eraser, T for text, V for selection, and H for pan. Space or the middle pointer button temporarily pans the view. Selection drag moves a layer; Shift drag scales it and Alt drag rotates it. Text editors retain their own keyboard input instead of invoking canvas shortcuts.\n"
+      "raw": "The New canvas child window shares Dreamscapes’ catalogue, layout, search, units, PPI, and background controls while keeping the main editor interactive. See [the native chooser contract](docs/NEW_CANVAS_WINDOW.md).\n"
     },
     {
       "id": "b000050",
@@ -430,7 +430,7 @@
       "kind": "paragraph",
       "start_line": 62,
       "end_line": 62,
-      "raw": "Focus a timeline layer and press Enter to rename it; drag its name to reorder it. Drag the timeline playhead to scrub elapsed time, or hold Alt and drag its frame ticks vertically to change the document rate.\n"
+      "raw": "Use B for brush, E for eraser, T for text, V for selection, and H for pan. Space or the middle pointer button temporarily pans the view. Selection drag moves a layer; Shift drag scales it and Alt drag rotates it. Text editors retain their own keyboard input instead of invoking canvas shortcuts.\n"
     },
     {
       "id": "b000052",
@@ -444,7 +444,7 @@
       "kind": "paragraph",
       "start_line": 64,
       "end_line": 64,
-      "raw": "Navigation and selection do not change document revisions. Each finished stroke is one durable edit; focus loss or Escape cancels its preview. The recent-canvas preference records only regular recovery files inside the app's own managed directory.\n"
+      "raw": "Focus a timeline layer and press Enter to rename it; drag its name to reorder it. Drag the timeline playhead to scrub elapsed time, or hold Alt and drag its frame ticks vertically to change the document rate.\n"
     },
     {
       "id": "b000054",
@@ -455,12 +455,10 @@
     },
     {
       "id": "b000055",
-      "kind": "heading",
+      "kind": "paragraph",
       "start_line": 66,
       "end_line": 66,
-      "raw": "## Source organization\n",
-      "level": 2,
-      "title": "Source organization"
+      "raw": "Navigation and selection do not change document revisions. Each finished stroke is one durable edit; focus loss or Escape cancels its preview. The recent-canvas preference records only regular recovery files inside the app's own managed directory.\n"
     },
     {
       "id": "b000056",
@@ -471,10 +469,12 @@
     },
     {
       "id": "b000057",
-      "kind": "paragraph",
+      "kind": "heading",
       "start_line": 68,
       "end_line": 68,
-      "raw": "`App/` groups application objects and their declarative LVUI views by domain, including `Canvas`, `Document`, `Tools`, `Timeline`, `Account`, and `Agent`. Shared contracts live in `App/Shared`; see [the domain map](docs/APP_DOMAINS.md). `tests/` contains executable contracts. `src/App` is preserved migration reference material and is excluded from every active build and runtime resource set.\n"
+      "raw": "## Source organization\n",
+      "level": 2,
+      "title": "Source organization"
     },
     {
       "id": "b000058",
@@ -484,11 +484,11 @@
       "raw": "\n"
     },
     {
+      "id": "b000059",
       "kind": "paragraph",
       "start_line": 70,
       "end_line": 70,
-      "raw": "Default source version: `0.2.2`; macOS bundle build: `5`. The default is declared in `CMakeLists.txt` and checked against [`tests/release_version.json`](tests/release_version.json). The checked-in named macOS distribution manifest has a separate distribution override: `0.2.3`; macOS bundle build: `6`, checked against its own [version contract](resources/iiSDKBuilder/macos-arm64-name-target-version.json). A configured build or installed bundle can differ; inspect its own metadata rather than inferring it from this README. The earlier [1.0.0 release](https://github.com/iisacc-Justmoong/Congregation/releases/tag/v1.0.0) is a published 2026 historical artifact. The current planned Congregation 1.0 launch target is not the version declared by either build contract.\n",
-      "id": "b000059"
+      "raw": "`App/` groups application objects and their declarative LVUI views by domain, including `Canvas`, `Document`, `Tools`, `Timeline`, `Account`, and `Agent`. Shared contracts live in `App/Shared`; see [the domain map](docs/APP_DOMAINS.md). `tests/` contains executable contracts. `src/App` is preserved migration reference material and is excluded from every active build and runtime resource set.\n"
     },
     {
       "id": "b000060",
@@ -498,11 +498,11 @@
       "raw": "\n"
     },
     {
+      "id": "b000061",
       "kind": "paragraph",
       "start_line": 72,
       "end_line": 72,
-      "raw": "A successful local build does not establish Windows/Linux runtime compatibility, physical-tablet validation, execution on an older macOS machine, or production account/update-server behavior.\n",
-      "id": "b000061"
+      "raw": "Default source version: `0.2.2`; macOS bundle build: `5`. The default is declared in `CMakeLists.txt` and checked against [`tests/release_version.json`](tests/release_version.json). The checked-in named macOS distribution manifest has a separate distribution override: `0.2.3`; macOS bundle build: `6`, checked against its own [version contract](resources/iiSDKBuilder/macos-arm64-name-target-version.json). A configured build or installed bundle can differ; inspect its own metadata rather than inferring it from this README. The earlier [1.0.0 release](https://github.com/iisacc-Justmoong/Congregation/releases/tag/v1.0.0) is a published 2026 historical artifact. The current planned Congregation 1.0 launch target is not the version declared by either build contract.\n"
     },
     {
       "id": "b000062",
@@ -513,32 +513,46 @@
     },
     {
       "id": "b000063",
-      "kind": "html",
+      "kind": "paragraph",
       "start_line": 74,
       "end_line": 74,
-      "raw": "<!-- workspace-docs:readme:start -->\n"
+      "raw": "A successful local build does not establish Windows/Linux runtime compatibility, physical-tablet validation, execution on an older macOS machine, or production account/update-server behavior.\n"
     },
     {
       "id": "b000064",
-      "kind": "heading",
+      "kind": "blank",
       "start_line": 75,
       "end_line": 75,
+      "raw": "\n"
+    },
+    {
+      "id": "b000065",
+      "kind": "html",
+      "start_line": 76,
+      "end_line": 76,
+      "raw": "<!-- workspace-docs:readme:start -->\n"
+    },
+    {
+      "id": "b000066",
+      "kind": "heading",
+      "start_line": 77,
+      "end_line": 77,
       "raw": "## Documentation entry points\n",
       "level": 2,
       "title": "Documentation entry points"
     },
     {
-      "id": "b000065",
+      "id": "b000067",
       "kind": "blank",
-      "start_line": 76,
-      "end_line": 76,
+      "start_line": 78,
+      "end_line": 78,
       "raw": "\n"
     },
     {
-      "id": "b000066",
+      "id": "b000068",
       "kind": "list",
-      "start_line": 77,
-      "end_line": 80,
+      "start_line": 79,
+      "end_line": 82,
       "raw": "- Human overview: this English `README.md`.\n- Agent instructions: [AGENT.md](AGENT.md).\n- Human documentation: [documentation index](docs/README.md).\n- Structured agent documentation: [agent index](docs/agent-index.json).\n",
       "items": [
         {
@@ -564,25 +578,11 @@
       ]
     },
     {
-      "id": "b000067",
+      "id": "b000069",
       "kind": "html",
-      "start_line": 81,
-      "end_line": 81,
-      "raw": "<!-- workspace-docs:readme:end -->\n"
-    },
-    {
-      "id": "b000068",
-      "kind": "blank",
-      "start_line": 82,
-      "end_line": 82,
-      "raw": "\n"
-    },
-    {
-      "kind": "thematic_break",
       "start_line": 83,
       "end_line": 83,
-      "raw": "---\n",
-      "id": "b000069"
+      "raw": "<!-- workspace-docs:readme:end -->\n"
     },
     {
       "id": "b000070",
@@ -592,13 +592,11 @@
       "raw": "\n"
     },
     {
-      "kind": "heading",
+      "id": "b000071",
+      "kind": "thematic_break",
       "start_line": 85,
       "end_line": 85,
-      "raw": "## 작성·변경 기록\n",
-      "level": 2,
-      "title": "작성·변경 기록",
-      "id": "b000071"
+      "raw": "---\n"
     },
     {
       "id": "b000072",
@@ -608,10 +606,41 @@
       "raw": "\n"
     },
     {
-      "kind": "list",
+      "id": "b000073",
+      "kind": "paragraph",
       "start_line": 87,
+      "end_line": 87,
+      "raw": "수정: Codex (GPT-6) · 2026-12-13 21:53 KST · 과거 Windows 빌드 기록의 적용 범위를 명시\n"
+    },
+    {
+      "id": "b000074",
+      "kind": "blank",
+      "start_line": 88,
+      "end_line": 88,
+      "raw": "\n"
+    },
+    {
+      "id": "b000075",
+      "kind": "heading",
+      "start_line": 89,
       "end_line": 89,
-      "raw": "- 변경: Codex | 2026-12-09T22:41:44+09:00 | 현재 소스 버전과 기존 릴리스 이력을 구분하는 이슈 5 제안.\n- 변경: Codex (GPT-6) | 2026-12-11T13:48:39+09:00 | 독립 편집 에이전트와 공통 명령 경계 안내 추가.\n- 변경: Codex | 2026-12-13T10:42:00+09:00 | 기본 소스·배포 설정·출시 목표의 버전 기준을 구분.\n",
+      "raw": "## 작성·변경 기록\n",
+      "level": 2,
+      "title": "작성·변경 기록"
+    },
+    {
+      "id": "b000076",
+      "kind": "blank",
+      "start_line": 90,
+      "end_line": 90,
+      "raw": "\n"
+    },
+    {
+      "id": "b000077",
+      "kind": "list",
+      "start_line": 91,
+      "end_line": 94,
+      "raw": "- 변경: Codex | 2026-12-09T22:41:44+09:00 | 현재 소스 버전과 기존 릴리스 이력을 구분하는 이슈 5 제안.\n- 변경: Codex (GPT-6) | 2026-12-11T13:48:39+09:00 | 독립 편집 에이전트와 공통 명령 경계 안내 추가.\n- 변경: Codex | 2026-12-13T10:42:00+09:00 | 기본 소스·배포 설정·출시 목표의 버전 기준을 구분.\n- 변경: Codex | 2026-12-13T21:53:24+09:00 | 과거 Windows 빌드 기록의 적용 범위를 명시.\n",
       "items": [
         {
           "marker": "-",
@@ -627,9 +656,13 @@
           "marker": "-",
           "text": "변경: Codex | 2026-12-13T10:42:00+09:00 | 기본 소스·배포 설정·출시 목표의 버전 기준을 구분.",
           "checked": null
+        },
+        {
+          "marker": "-",
+          "text": "변경: Codex | 2026-12-13T21:53:24+09:00 | 과거 Windows 빌드 기록의 적용 범위를 명시.",
+          "checked": null
         }
-      ],
-      "id": "b000073"
+      ]
     }
   ],
   "outline": [
@@ -642,102 +675,95 @@
       "start_line": 1
     },
     {
-      "block_id": "b000009",
+      "block_id": "b000011",
       "parent_id": "b000001",
       "level": 2,
       "title": "Editing",
       "anchor": "editing",
-      "start_line": 9
+      "start_line": 11
     },
     {
-      "block_id": "b000021",
+      "block_id": "b000023",
       "parent_id": "b000001",
       "level": 2,
       "title": "Build",
       "anchor": "build",
-      "start_line": 27
+      "start_line": 29
     },
     {
-      "block_id": "b000037",
+      "block_id": "b000039",
       "parent_id": "b000001",
       "level": 2,
       "title": "Test",
       "anchor": "test",
-      "start_line": 45
+      "start_line": 47
     },
     {
-      "block_id": "b000045",
+      "block_id": "b000047",
       "parent_id": "b000001",
       "level": 2,
       "title": "Controls",
       "anchor": "controls",
-      "start_line": 56
+      "start_line": 58
     },
     {
-      "block_id": "b000055",
+      "block_id": "b000057",
       "parent_id": "b000001",
       "level": 2,
       "title": "Source organization",
       "anchor": "source-organization",
-      "start_line": 66
+      "start_line": 68
     },
     {
-      "block_id": "b000064",
+      "block_id": "b000066",
       "parent_id": "b000001",
       "level": 2,
       "title": "Documentation entry points",
       "anchor": "documentation-entry-points",
-      "start_line": 75
+      "start_line": 77
     },
     {
-      "block_id": "b000071",
+      "block_id": "b000075",
       "parent_id": "b000001",
       "level": 2,
       "title": "작성·변경 기록",
       "anchor": "작성변경-기록",
-      "start_line": 85
+      "start_line": 89
     }
   ],
   "indexes": {
     "directive_candidates": [
       {
-        "block_id": "b000011",
-        "line": 17,
+        "block_id": "b000013",
+        "line": 19,
         "text": "- Browser sign-in at iisacc.com and online product-license checks use a device-scoped iiAccountManager session; the app never asks for a password or license key. The web-account migration and its update path are still being validated. LAN discovery and shared-canvas services remain native.",
         "basis": "lexical_match",
         "context": "list"
       },
       {
-        "block_id": "b000023",
-        "line": 29,
+        "block_id": "b000025",
+        "line": 31,
         "text": "A C++23 compiler, CMake 3.31+, Python 3.9+, iiSDKBuilder, and a compatible native iiSDK kit are required. The standard entry point builds iiSDKCore, iiDocumentSession, iiSharedCanvas, iiPrint, iiColorManager, and iiPresetManager before the app; select a host or explicitly configured desktop kit:",
-        "basis": "lexical_match",
-        "context": "paragraph"
-      },
-      {
-        "block_id": "b000035",
-        "line": 43,
-        "text": "For a macOS installer, run `cmake --build build --target CongregationInstaller` after building and testing. It signs the canonical native app and creates `build/Congregation.pkg` for `/Applications/Congregation.app`, with a checksum and payload verification report. See [installer signing and notarization](docs/MACOS_INSTALLER.md); a signed package is ready for public distribution only after notarization and Gatekeeper validation pass.",
-        "basis": "lexical_match",
-        "context": "paragraph"
-      },
-      {
-        "block_id": "b000041",
-        "line": 52,
-        "text": "The suite covers the Core engine, native services, document editing and file compatibility, and real native-window runs with Metal and forced Vulkan. GUI self-tests use an isolated directory under `resources/` (also linked from `build/native-tests` when available), close automatically, and do not use the user's saved credentials or canvases. Runtime library override variables are removed from the test environment.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000043",
         "line": 54,
+        "text": "The suite covers the Core engine, native services, document editing and file compatibility, and real native-window runs with Metal and forced Vulkan. GUI self-tests use an isolated directory under `resources/` (also linked from `build/native-tests` when available), close automatically, and do not use the user's saved credentials or canvases. Runtime library override variables are removed from the test environment.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000045",
+        "line": 56,
         "text": "The window tests verify the absence of the asset sidebar, the left-edge toolbar and tool selection, canvas/timeline expansion at full and minimum window sizes, 22 parameter controls, scroll clipping, time-based timeline navigation, and inspector tabs. Run `ctest --test-dir build -R figma_ui --output-on-failure` to reproduce the native-window captures. Tests use the original Figma artwork as document content; the whole-screen reference screenshot is never used as an implementation asset.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
-        "block_id": "b000053",
-        "line": 64,
+        "block_id": "b000055",
+        "line": 66,
         "text": "Navigation and selection do not change document revisions. Each finished stroke is one durable edit; focus loss or Escape cancels its preview. The recent-canvas preference records only regular recovery files inside the app's own managed directory.",
         "basis": "lexical_match",
         "context": "paragraph"
@@ -745,148 +771,162 @@
     ],
     "commands": [
       {
-        "block_id": "b000025",
+        "block_id": "b000027",
         "language": "sh",
         "code": "iisdk-builder build --manifest iiSDKBuilder.json --platform host\n"
       },
       {
-        "block_id": "b000039",
+        "block_id": "b000041",
         "language": "sh",
         "code": "cmake --build build --parallel 6\nctest --test-dir build --output-on-failure\n"
       }
     ],
     "links": [
       {
-        "block_id": "b000007",
+        "block_id": "b000005",
+        "label": "historical Windows build record",
+        "target": "docs/WindowsBuildAndRun.md",
+        "kind": "relative",
+        "line": 5
+      },
+      {
+        "block_id": "b000005",
+        "label": "the build guide",
+        "target": "docs/BUILD.md",
+        "kind": "relative",
+        "line": 5
+      },
+      {
+        "block_id": "b000009",
         "label": "the native Figma contract",
         "target": "docs/FIGMA_APPLICATION_WINDOW.md",
         "kind": "relative",
-        "line": 7
+        "line": 9
       },
       {
-        "block_id": "b000007",
+        "block_id": "b000009",
         "label": "Vincent restoration",
         "target": "docs/VINCENT_UI.md",
         "kind": "relative",
-        "line": 7
+        "line": 9
       },
       {
-        "block_id": "b000013",
+        "block_id": "b000015",
         "label": "the headless editing contract",
         "target": "docs/MASK_WORKFLOW.md",
         "kind": "relative",
-        "line": 19
-      },
-      {
-        "block_id": "b000017",
-        "label": "the styling contract",
-        "target": "docs/UI_STYLE_TOKENS.md",
-        "kind": "relative",
-        "line": 23
+        "line": 21
       },
       {
         "block_id": "b000019",
-        "label": "the view-model contract",
-        "target": "docs/LVUI_VIEWMODELS.md",
+        "label": "the styling contract",
+        "target": "docs/UI_STYLE_TOKENS.md",
         "kind": "relative",
         "line": 25
       },
       {
-        "block_id": "b000031",
+        "block_id": "b000021",
+        "label": "the view-model contract",
+        "target": "docs/LVUI_VIEWMODELS.md",
+        "kind": "relative",
+        "line": 27
+      },
+      {
+        "block_id": "b000033",
         "label": "the iPadOS build and device checks",
         "target": "docs/IPADOS.md",
-        "kind": "relative",
-        "line": 39
-      },
-      {
-        "block_id": "b000033",
-        "label": "the build guide",
-        "target": "docs/BUILD.md",
-        "kind": "relative",
-        "line": 41
-      },
-      {
-        "block_id": "b000033",
-        "label": "native runtime contracts",
-        "target": "docs/NATIVE_RUNTIME.md",
-        "kind": "relative",
-        "line": 41
-      },
-      {
-        "block_id": "b000033",
-        "label": "migration verification",
-        "target": "docs/NATIVE_VERIFICATION.md",
         "kind": "relative",
         "line": 41
       },
       {
         "block_id": "b000035",
-        "label": "installer signing and notarization",
-        "target": "docs/MACOS_INSTALLER.md",
+        "label": "the build guide",
+        "target": "docs/BUILD.md",
         "kind": "relative",
         "line": 43
       },
       {
-        "block_id": "b000047",
+        "block_id": "b000035",
+        "label": "native runtime contracts",
+        "target": "docs/NATIVE_RUNTIME.md",
+        "kind": "relative",
+        "line": 43
+      },
+      {
+        "block_id": "b000035",
+        "label": "migration verification",
+        "target": "docs/NATIVE_VERIFICATION.md",
+        "kind": "relative",
+        "line": 43
+      },
+      {
+        "block_id": "b000037",
+        "label": "installer signing and notarization",
+        "target": "docs/MACOS_INSTALLER.md",
+        "kind": "relative",
+        "line": 45
+      },
+      {
+        "block_id": "b000049",
         "label": "the native chooser contract",
         "target": "docs/NEW_CANVAS_WINDOW.md",
         "kind": "relative",
-        "line": 58
+        "line": 60
       },
       {
-        "block_id": "b000057",
+        "block_id": "b000059",
         "label": "the domain map",
         "target": "docs/APP_DOMAINS.md",
         "kind": "relative",
-        "line": 68
+        "line": 70
       },
       {
-        "block_id": "b000059",
+        "block_id": "b000061",
         "label": "`tests/release_version.json`",
         "target": "tests/release_version.json",
         "kind": "relative",
-        "line": 70
+        "line": 72
       },
       {
-        "block_id": "b000059",
+        "block_id": "b000061",
         "label": "version contract",
         "target": "resources/iiSDKBuilder/macos-arm64-name-target-version.json",
         "kind": "relative",
-        "line": 70
+        "line": 72
       },
       {
-        "block_id": "b000059",
+        "block_id": "b000061",
         "label": "1.0.0 release",
         "target": "https://github.com/iisacc-Justmoong/Congregation/releases/tag/v1.0.0",
         "kind": "external",
-        "line": 70
+        "line": 72
       },
       {
-        "block_id": "b000066",
+        "block_id": "b000068",
         "label": "AGENT.md",
         "target": "AGENT.md",
         "kind": "relative",
-        "line": 78
+        "line": 80
       },
       {
-        "block_id": "b000066",
+        "block_id": "b000068",
         "label": "documentation index",
         "target": "docs/README.md",
         "kind": "relative",
-        "line": 79
+        "line": 81
       },
       {
-        "block_id": "b000066",
+        "block_id": "b000068",
         "label": "agent index",
         "target": "docs/agent-index.json",
         "kind": "relative",
-        "line": 80
+        "line": 82
       }
     ],
     "tables": []
   },
   "provenance": {
-    "generator": "codex-document-projection",
+    "generator": "workspace-docs",
     "version": "1.0.0",
     "profile": "lossless-blocks-v1",
     "derived": true

@@ -2,6 +2,8 @@
 
 Congregation is a local canvas editor built with the native iiSDK platform. Its application lifecycle and asynchronous services use iiSDKCore; its views use LVUI-owned native widgets hosted by iiGUI. The active application does not link LVRS, Qt, QML, a browser engine, or a WebView.
 
+The [historical Windows build record](docs/WindowsBuildAndRun.md) describes the retired Qt/LVRS source at commit `773ff7e`. Current platform guidance is in [the build guide](docs/BUILD.md).
+
 LVUI views use direct declarative syntax: `ApplicationWindow` or `Window` contains nested `HStack`, `VStack`, and native controls, with values and events connected to imported C++ view models. The views compile to C++23 during the build. macOS uses Cocoa and Metal; Vulkan is available through MoltenVK. Windows Win32/Direct3D and Linux X11/Vulkan adapters are implemented as source ports. Their execution is not verified by the macOS build.
 
 The current Main window uses a 54 px vertical icon toolbar at the left window edge, a centered canvas with pixel rulers, a bottom timeline/layer dock, and a 352 px segmented inspector. The former 224 px asset sidebar is removed; the canvas and timeline share the recovered space. The rest of the layout follows the Congregation Figma design. The Tool panel exposes all 22 parameters through sliders and step buttons with a scrolling body and fixed preset/actions. See [the native Figma contract](docs/FIGMA_APPLICATION_WINDOW.md). The earlier [Vincent restoration](docs/VINCENT_UI.md) remains historical reference.
@@ -82,8 +84,11 @@ A successful local build does not establish Windows/Linux runtime compatibility,
 
 ---
 
+수정: Codex (GPT-6) · 2026-12-13 21:53 KST · 과거 Windows 빌드 기록의 적용 범위를 명시
+
 ## 작성·변경 기록
 
 - 변경: Codex | 2026-12-09T22:41:44+09:00 | 현재 소스 버전과 기존 릴리스 이력을 구분하는 이슈 5 제안.
 - 변경: Codex (GPT-6) | 2026-12-11T13:48:39+09:00 | 독립 편집 에이전트와 공통 명령 경계 안내 추가.
 - 변경: Codex | 2026-12-13T10:42:00+09:00 | 기본 소스·배포 설정·출시 목표의 버전 기준을 구분.
+- 변경: Codex | 2026-12-13T21:53:24+09:00 | 과거 Windows 빌드 기록의 적용 범위를 명시.

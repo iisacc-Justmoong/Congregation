@@ -47,6 +47,7 @@ Markdown is the maintained human source. Agent JSON is a structured, source-trac
 - Document: [`docs/UI_STYLE_TOKENS.md`](UI_STYLE_TOKENS.md); Agent JSON: [JSON](UI_STYLE_TOKENS.agent.json)
 - Document: [`docs/VINCENT_UI.md`](VINCENT_UI.md); Agent JSON: [JSON](VINCENT_UI.agent.json)
 - Document: [`docs/WEB_ACCOUNT.md`](WEB_ACCOUNT.md); Agent JSON: [JSON](WEB_ACCOUNT.agent.json)
+- Document: [`docs/WindowsBuildAndRun.md`](WindowsBuildAndRun.md); Agent JSON: [JSON](WindowsBuildAndRun.agent.json)
 - Document: [`docs/WindowsValidation.md`](WindowsValidation.md); Agent JSON: [JSON](WindowsValidation.agent.json)
 - Document: [`docs/app_structure.md`](app_structure.md); Agent JSON: [JSON](app_structure.agent.json)
 - Document: [`docs/design-qa.md`](design-qa.md); Agent JSON: [JSON](design-qa.agent.json)
@@ -157,6 +158,8 @@ Sequence > Render Audio와 중첩 시퀀스 재생: [오디오 렌더 계약](SE
 수정: Codex (GPT-6) · 2026-12-13 11:30 KST · GitHub 이슈 검증 기록 등록
 수정: Codex (GPT-6) · 2026-12-13 21:49 KST · 맥과 Windows 문서 색인 및 변경 이력 병합
 
+수정: Codex (GPT-6) · 2026-12-13 21:53 KST · 과거 Windows 검증 문서를 색인에 추가
+
 ## 작성·변경 기록
 
 - 변경: Codex | 2026-12-13T07:27:33+09:00 | 페인팅·이미지 편집 실행 기록을 문서 지도에 추가한다.
@@ -164,3 +167,4 @@ Sequence > Render Audio와 중첩 시퀀스 재생: [오디오 렌더 계약](SE
 - 변경: Codex | 2026-12-13T10:52:00+09:00 | GitHub와 대소문자를 구분하는 파일 시스템에서 문서 링크가 일치하도록 정정.
 - 변경: Codex | 2026-12-13T11:30:00+09:00 | GitHub 이슈 조치와 검증 기록을 문서 지도에 추가.
 - 변경: Codex | 2026-12-13T21:49:14+09:00 | 양쪽 문서 링크와 변경 이력을 유지한다.
+- 변경: Codex | 2026-12-13T21:53:24+09:00 | 과거 Windows 검증 문서를 색인에 추가.

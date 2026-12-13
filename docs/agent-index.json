@@ -42,7 +42,7 @@
       "document_id": "urn:iisacc:document:6c378fe07f847e0922f26b171278b812de8a16ddf6d88c5f42bded4ec0c429e3",
       "source": "README.md",
       "agent_json": "docs/entrypoints/README.agent.json",
-      "source_sha256": "047c9b4d6d5fb17a8cda966f13f441d2a92160a4935cf1521d93926a2157e62e",
+      "source_sha256": "c09bb8feb0139df0dd2850c94a5ae4ffdde142f7dd0fe8c36941c742a87e0fd3",
       "role": "overview"
     },
     {
@@ -749,7 +749,7 @@
       "document_id": "urn:iisacc:document:49223109d0b9ad68cf14eb96d3dfab1be34e1d01a89486a4b4612688d2a98e60",
       "source": "docs/README.md",
       "agent_json": "docs/README.agent.json",
-      "source_sha256": "e327dc84777a5c04868dd369ec2e22608cb2a45263089becd23defdde8e27247",
+      "source_sha256": "bcd4a2a4eb57f2d9dc260edf9ad5b3a4ff70b279c21756a892578722b348aad6",
       "role": "overview"
     },
     {
@@ -981,6 +981,13 @@
       "source": "docs/WEB_ACCOUNT.md",
       "agent_json": "docs/WEB_ACCOUNT.agent.json",
       "source_sha256": "ef48478eee0ae7db5b85122b77a3b136bd8c487f19545c934da4b599a39f15db",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:249fa9c16a55d631c443753708b640e13621d77092ee8086ca6b5101105c04a9",
+      "source": "docs/WindowsBuildAndRun.md",
+      "agent_json": "docs/WindowsBuildAndRun.agent.json",
+      "source_sha256": "aa4796ba8bfca7d788f2c6c288aa72069ac7da56222438a61d8cbb7289f5f4c2",
       "role": "guide"
     },
     {
